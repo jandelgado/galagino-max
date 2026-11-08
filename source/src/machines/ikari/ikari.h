@@ -4,6 +4,7 @@
 #include "ikari_logo.h"
 #include "ikari_arena_plan.h"
 #include "../machineBase.h"
+#include "../../emulation/seqlock.h"
 
 // SNK Ikari Warriors, MAME set ikarijpb (Korean joystick bootleg: the
 // stick also sets the rotary nibble, the player fires where he faces).
@@ -48,6 +49,15 @@ public:
 
 private:
   static const int WIDTH = 216;
+  static const int NATIVE_W = 288; // native visible x, panel rows
+
+  static const uint8_t SP16_COUNT = 50;
+  static const uint8_t SP32_COUNT = 25;
+  static const uint8_t SPRITES = SP16_COUNT + SP32_COUNT;
+  static const uint16_t BG_BYTES = 0x800;
+  static const uint16_t TX_PAGE = 0x400;   // columns 2..33
+  static const uint8_t TX_EDGE_COLS = 4;  // columns 0, 1, 34, 35 from page 2
+  static const uint8_t TX_ROWS = 32;
 
   // memory[] layout; CPU A and B see the same RAM
   static const uint16_t BG_RAM = 0x0000;   // $D000-$D7FF, mirror $D800
@@ -62,12 +72,20 @@ private:
   // cached Asset::data()
   const uint8_t *rom_a = nullptr;
   const uint8_t *rom_b = nullptr;
+  const uint32_t (*chars)[8] = nullptr;
+  const uint32_t (*bg_tiles)[32] = nullptr;
+  const uint32_t (*sp16_gfx)[32] = nullptr;
+  const uint32_t (*sp32_gfx)[128] = nullptr;
+  const unsigned short *palette = nullptr;
+  const unsigned short *bg_shadow = nullptr;
+  uint32_t blank_chars[512 / 32] = {}; // bit set: every pen transparent
 
   // latches written by CPU A (scroll) and both CPUs (hardflags)
   uint16_t bg_x = 0, bg_y = 0;
   uint16_t sp16_x = 0, sp16_y = 0;
   uint16_t sp32_x = 0, sp32_y = 0;
   uint16_t hf_x = 0, hf_y = 0;
+  uint8_t tx_bank = 0; // $C980: b4 char bank, b0 palette offset (test mode)
 
   // NMI lines: a read by the other CPU asserts, a write by the owner acks;
   // the Z80 takes NMI on the rising edge
@@ -79,6 +97,40 @@ private:
   uint8_t sound_latch = 0;
   uint8_t sound_status = 0;
 
+  // render input as of the vblank IRQ (see seqlock.h): sprite blocks,
+  // bg RAM (scrolled), the text RAM the 36 x 28 map reads, scroll
+  struct VideoState {
+    uint8_t sp32[SP32_COUNT][4];
+    uint8_t sp16[SP16_COUNT][4];
+    uint8_t bg[BG_BYTES];
+    uint8_t tx[TX_PAGE];
+    uint8_t tx_edge[TX_EDGE_COLS][TX_ROWS];
+    uint16_t bg_x, bg_y, sp16_x, sp16_y, sp32_x, sp32_y;
+    uint8_t tx_bank;
+  };
+  Seqlock<VideoState> vblank;
+  VideoState video = {};
+
+  // prepare_frame(): visible sprites in MAME draw order (later on top)
+  struct SpriteDraw {
+    int16_t sx, sy;     // native screen position of pixel (0, 0)
+    uint16_t code;
+    uint8_t color;      // palette base of its 8 pens
+    uint8_t size;       // 16 or 32
+  };
+  SpriteDraw spr_list[SPRITES];
+  uint8_t spr_count = 0;
+
+  // per strip pixel: bg color index (0..127) or UNDER_SPRITE, for shadows
+  static const uint8_t UNDER_SPRITE = 0xff;
+  uint8_t under[8][WIDTH];
+
+  void latchVideo();
+  void addSprites(const uint8_t (*e)[4], uint8_t first, uint8_t last, uint16_t x0, uint16_t y0,
+                  uint8_t size);
+  void blitBgLine(uint16_t *dst, uint8_t *und, int x);
+  void blitSprites(int x_top);
+  void blitText(int x_top);
   static uint8_t hardflagsCheck(const uint8_t *sr, uint16_t x0, uint16_t y0, uint8_t n);
   static uint8_t readIn1(unsigned keys);
   uint8_t hardflags8(uint8_t first) const;

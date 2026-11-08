@@ -65,6 +65,26 @@ static const uint8_t IN1_RIGHT = 0x18;
 static const uint8_t IN3_FIRE = 0x01;
 static const uint8_t IN3_GRENADE = 0x02;
 
+// video (MAME snk_v.cpp ikari): bg 32x32 tiles of 16x16, SCAN_COLS, 2 bytes
+// each (code, attr b1-0 code bits 9-8, b6-4 color); scrolldx 15, scrolldy 8
+// against the visible area (native y 8..223 = panel column 0..215)
+static const int BG_DX = 15;
+static const uint16_t BG_WRAP = 0x1ff;
+static const uint8_t BG_ROWS = 32;
+static const uint16_t BG_PALETTE = 0x100;
+static const int VISIBLE_Y0 = 8;
+static const uint16_t TX_RAM = 0x1800;  // $F800 in RAM_E000
+static const uint16_t TX_PALETTE = 0x180;
+static const uint8_t TX_CLEAR = 15;
+static const uint8_t TX_ROWS_SHOWN = 27; // 216 / 8
+static const uint8_t TX_BANK_CHARS = 0x10; // $C980 (MAME ikari_unknown_video_w)
+static const uint8_t TX_BANK_PALETTE = 0x01;
+static const uint16_t TX_BANK_SIZE = 0x100;
+static const uint8_t SP16_BASE = 0x00;  // sprite palette bases
+static const uint8_t SP32_BASE = 0x80;
+static const uint8_t SPR_CLEAR = 7;
+static const uint8_t SPR_SHADOW = 6;
+
 // sound_status bits (MAME snk.cpp sndirq_update_callback)
 static const uint8_t SND_BUSY = 0x04;
 static const uint8_t SND_CMD = 0x08;
@@ -81,6 +101,23 @@ ikari::ikari()
     ikari_sp32(ikari_sp32_blob) {
   rom_a = ikari_rom_a.data();
   rom_b = ikari_rom_b.data();
+  chars = ikari_chars.data();
+  palette = ikari_palette.data();
+  bg_shadow = ikari_bg_shadow.data();
+  bg_tiles = ikari_bg.data();
+  sp16_gfx = ikari_sp16.data();
+  sp32_gfx = ikari_sp32.data();
+
+  // skip fully transparent chars (most of the text layer)
+  for (uint16_t c = 0; c < ikari_chars.size(); c++) {
+    bool blank = true;
+    for (int l = 0; l < 8; l++) {
+      blank = blank && chars[c][l] == 0xffffffffu;
+    }
+    if (blank) {
+      blank_chars[c >> 5] |= 1u << (c & 31);
+    }
+  }
 }
 
 void ikari::reset() {
@@ -89,6 +126,7 @@ void ikari::reset() {
   sp16_x = sp16_y = 0;
   sp32_x = sp32_y = 0;
   hf_x = hf_y = 0;
+  tx_bank = 0;
   for (uint8_t c = 0; c < MAIN_CPUS; c++) {
     nmi_line[c] = false;
     nmi_pending[c] = false;
@@ -247,9 +285,12 @@ uint8_t ikari::rdB(uint16_t Addr) {
   return rdCommon(Addr);
 }
 
-// hardflags position; $C980 (video unknown) ignored
+// hardflags position, text bank
 void ikari::wrCommon(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
+    case 0xc980:
+      tx_bank = Value;
+      return;
     case 0xcc00:
       hf_y = (hf_y & 0x100) | Value;
       return;
@@ -358,15 +399,173 @@ void ikari::run_frame() {
     runCpu(CPU_B, MAIN_CYCLES / SLICES);
   }
   current_cpu = CPU_A;
+
+  latchVideo();
   irq_pending[CPU_A] = true;
   irq_pending[CPU_B] = true;
 }
 
-void ikari::prepare_frame() {}
+// the render input as the vblank IRQ sees it
+void ikari::latchVideo() {
+  vblank.publish([this](VideoState &v) {
+    const uint8_t *ram = memory + RAM_E000;
+    memcpy(v.sp32, ram, sizeof(v.sp32));
+    memcpy(v.sp16, ram + HF_SPRITES, sizeof(v.sp16));
+    memcpy(v.bg, memory + BG_RAM, sizeof(v.bg));
+    memcpy(v.tx, ram + TX_RAM, sizeof(v.tx));
+    // page 2: columns 34, 35 at rows 0, 32; columns 0, 1 at rows 30, 31
+    const uint8_t *edge = ram + TX_RAM + TX_PAGE;
+    memcpy(v.tx_edge[0], edge + 30 * TX_ROWS, 2 * TX_ROWS);
+    memcpy(v.tx_edge[2], edge, 2 * TX_ROWS);
+    v.bg_x = bg_x;
+    v.bg_y = bg_y;
+    v.sp16_x = sp16_x;
+    v.sp16_y = sp16_y;
+    v.sp32_x = sp32_x;
+    v.sp32_y = sp32_y;
+    v.tx_bank = tx_bank;
+  });
+}
 
-// video comes in its own task
-void ikari::render_row(short row) {
-  memset(frame_buffer, 0, WIDTH * 8 * sizeof(*frame_buffer));
+// MAME ikari_draw_sprites: entries first..last-1 of a block, culled to the
+// visible area
+void ikari::addSprites(const uint8_t (*e)[4], uint8_t first, uint8_t last, uint16_t x0,
+                       uint16_t y0, uint8_t size) {
+  const uint8_t big = size == 32;
+  for (uint8_t n = first; n < last; n++) {
+    const uint8_t *s = e[n];
+    int sx = (x0 + 300 - size - s[2] + ((s[3] & 0x80) << 1)) & 0x1ff;
+    int sy = (-y0 + 7 - size + s[0] + ((s[3] & 0x10) << 4)) & 0x1ff;
+    if (sx > 512 - size) {
+      sx -= 512;
+    }
+    if (sy > 512 - size) {
+      sy -= 512;
+    }
+    if (sx + size <= 0 || sx >= NATIVE_W || sy + size <= VISIBLE_Y0 || sy >= VISIBLE_Y0 + WIDTH) {
+      continue;
+    }
+
+    SpriteDraw &d = spr_list[spr_count++];
+    d.sx = sx;
+    d.sy = sy;
+    d.code = big ? s[1] | ((s[3] & 0x40) << 2) : s[1] | ((s[3] & 0x60) << 3);
+    d.color = (big ? SP32_BASE : SP16_BASE) + 8 * (s[3] & 0x0f);
+    d.size = size;
+  }
+}
+
+// order: sp16 0..24, sp32 0..24, sp16 25..49
+void ikari::prepare_frame() {
+  vblank.read(video);
+
+  spr_count = 0;
+  addSprites(video.sp16, 0, SP16_COUNT / 2, video.sp16_x, video.sp16_y, 16);
+  addSprites(video.sp32, 0, SP32_COUNT, video.sp32_x, video.sp32_y, 32);
+  addSprites(video.sp16, SP16_COUNT / 2, SP16_COUNT, video.sp16_x, video.sp16_y, 16);
+}
+
+// One panel line = native column x of the 512 x 512 bg plane, walked along
+// native y; und gets each pixel's color index for shadows
+void HAL_HOT_CODE ikari::blitBgLine(uint16_t *dst, uint8_t *und, int x) {
+  const uint16_t tx = (x + video.bg_x - BG_DX) & BG_WRAP;
+  const uint8_t *map = video.bg + 2 * BG_ROWS * (tx >> 4);
+  const int px = tx & 15;
+
+  int ty = video.bg_y;
+  for (int u = 0; u < WIDTH;) {
+    const int trow = (ty >> 4) & (BG_ROWS - 1);
+    const uint8_t attr = map[2 * trow + 1];
+    const uint16_t code = map[2 * trow] | ((attr & 3) << 8);
+    const uint8_t color = (attr & 0x70) >> 4 << 4;
+    const unsigned short *colors = palette + BG_PALETTE + color;
+    const uint32_t *line = bg_tiles[code] + 2 * px;
+
+    const int from = ty & 15;
+    const int to = from + WIDTH - u < 16 ? from + WIDTH - u : 16;
+    for (int i = from; i < to; i++, u++) {
+      const uint8_t pen = (line[i >> 3] >> ((i & 7) << 2)) & 15;
+      dst[u] = colors[pen];
+      und[u] = color + pen;
+    }
+    ty = (ty | 15) + 1;
+  }
+}
+
+// pen 7 transparent, pen 6 darkens: the bg color's shadow, black on sprites
+void HAL_HOT_CODE ikari::blitSprites(int x_top) {
+  for (uint8_t n = 0; n < spr_count; n++) {
+    const SpriteDraw &s = spr_list[n];
+    if (s.sx > x_top || s.sx + s.size <= x_top - 7) {
+      continue;
+    }
+    const unsigned short *colors = palette + s.color;
+    const int words = s.size / 8;
+    const uint32_t *gfx = s.size == 32 ? sp32_gfx[s.code] : sp16_gfx[s.code];
+    const int u0 = s.sy - VISIBLE_Y0;
+
+    for (int l = 0; l < 8; l++) {
+      const int sl = x_top - l - s.sx; // sprite line = native x inside
+      if (sl < 0 || sl >= s.size) {
+        continue;
+      }
+      const uint32_t *line = gfx + words * sl;
+      uint16_t *dst = frame_buffer + WIDTH * l;
+      uint8_t *und = under[l];
+      for (int i = 0; i < s.size; i++) {
+        const int u = u0 + i;
+        if (u < 0 || u >= WIDTH) {
+          continue;
+        }
+        const uint8_t pen = (line[i >> 3] >> ((i & 7) << 2)) & 15;
+        if (pen == SPR_CLEAR) {
+          continue;
+        }
+        if (pen == SPR_SHADOW) {
+          dst[u] = und[u] == UNDER_SPRITE ? 0 : bg_shadow[und[u]];
+          continue;
+        }
+        dst[u] = colors[pen];
+        und[u] = UNDER_SPRITE;
+      }
+    }
+  }
+}
+
+// text, not scrolled: a strip is one char column (x_top & 7 == 7), char
+// rows along the panel; columns 0, 1, 34, 35 are opaque (TILE_FORCE_LAYER0)
+void HAL_HOT_CODE ikari::blitText(int x_top) {
+  const int col = x_top >> 3;
+  const bool edge = col < 2 || col >= 34;
+  const uint8_t *codes = edge ? video.tx_edge[col < 2 ? col : col - 32] : video.tx + (col - 2) * TX_ROWS;
+  const unsigned short *colors = palette + TX_PALETTE + ((video.tx_bank & TX_BANK_PALETTE) << 4);
+  const uint16_t bank = (video.tx_bank & TX_BANK_CHARS) ? TX_BANK_SIZE : 0;
+
+  for (int trow = 0; trow < TX_ROWS_SHOWN; trow++) {
+    const uint16_t code = bank + codes[trow];
+    if (!edge && (blank_chars[code >> 5] & (1u << (code & 31)))) {
+      continue;
+    }
+    for (int l = 0; l < 8; l++) {
+      uint32_t pens = chars[code][(x_top - l) & 7];
+      uint16_t *dst = frame_buffer + WIDTH * l + 8 * trow;
+      for (int i = 0; i < 8; i++, pens >>= 4) {
+        if (edge || (pens & 15) != TX_CLEAR) {
+          dst[i] = colors[pens & 15];
+        }
+      }
+    }
+  }
+}
+
+// layers bottom to top: bg, sprites, text
+void HAL_HOT_CODE ikari::render_row(short row) {
+  const int x_top = NATIVE_W - 1 - 8 * row; // native x of strip line 0
+  for (int l = 0; l < 8; l++) {
+    blitBgLine(frame_buffer + WIDTH * l, under[l], x_top - l);
+  }
+  blitSprites(x_top);
+  blitText(x_top);
 }
 
 #ifdef LED_PIN
