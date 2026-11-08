@@ -47,16 +47,22 @@ static const uint8_t LFO_PM = 0x40;
 static const uint8_t CH_BD = 6;
 static const uint8_t CH_HH_SD = 7;
 static const uint8_t CH_TOM_TC = 8;
-static const uint8_t OP_HH = 13; // phase select source (channel 7, operator 1)
-static const uint8_t OP_TC = 17; // phase select source (channel 8, operator 2)
+static const uint8_t OP_HH = 2 * 7;     // phase select source (channel 7, operator 1)
+static const uint8_t OP_TC = 2 * 8 + 1; // phase select source (channel 8, operator 2)
 
 // opl_key_scale_atten: top 4 bits of FNUM at block 7, 0.75 dB units
 static const uint8_t HAL_HOT_DATA KSL_TABLE[16] = {0,  24, 32, 37, 40, 43, 45, 47,
                                                    48, 50, 51, 52, 53, 54, 55, 56};
 
-// operator of channel c: n 0 = modulator, 1 = carrier (ymfm operator_map)
+// op[] is channel major: op[2 * c + n], n 0 = modulator, 1 = carrier
 static inline uint8_t opIndex(uint8_t c, uint8_t n) {
-  return (c % 3) + 6 * (c / 3) + 3 * n;
+  return 2 * c + n;
+}
+
+// ymfm operator number of op[i] (operator_map), it gives the register offset
+static uint8_t chipOperator(uint8_t i) {
+  const uint8_t c = i >> 1;
+  return (c % 3) + 6 * (c / 3) + 3 * (i & 1);
 }
 
 // PM LFO value of one LFO step (opl_clock_noise_and_lfo)
@@ -69,7 +75,8 @@ void Ym3526Fm::reset() {
   memset(op, 0, sizeof(op));
   memset(ch, 0, sizeof(ch));
   for (uint8_t n = 0; n < OPS; n++) {
-    op[n].offset = n + 2 * (n / 6);
+    const uint8_t chip_op = chipOperator(n);
+    op[n].offset = chip_op + 2 * (chip_op / 6);
     op[n].env = EG_MAX;
     op[n].state = EG_RELEASE;
   }
@@ -80,6 +87,7 @@ void Ym3526Fm::reset() {
   lfo_am = 0;
   lfo_pm = 0;
   active = (1 << CHANNELS) - 1;
+  eg_any = 0;
   modified = true;
   prepare_count = 0;
 
@@ -280,11 +288,16 @@ void HAL_HOT_CODE Ym3526Fm::keystate(Op &o, uint8_t on) {
 // fm_channel::prepare for all channels: cache registers, apply key changes
 void HAL_HOT_CODE Ym3526Fm::prepare() {
   active = 0;
+  eg_any = 0x7ff;
   for (uint8_t c = 0; c < CHANNELS; c++) {
     for (uint8_t n = 0; n < 2; n++) {
       Op &o = op[opIndex(c, n)];
       cacheOp(c, o);
       keystate(o, o.keyon_live != 0);
+      settle(o);
+      if (o.state != EG_RELEASE || o.env != EG_MAX) {
+        eg_any &= o.eg_mask;
+      }
       if (o.state != EG_RELEASE || o.env < EG_QUIET) {
         active |= 1 << c;
       }
@@ -292,21 +305,29 @@ void HAL_HOT_CODE Ym3526Fm::prepare() {
   }
 }
 
-// clock_envelope at envelope counter `counter`
-void HAL_HOT_CODE Ym3526Fm::envelope(Op &o, uint32_t counter) {
+// state changes at the start of clock_envelope: attack ends at 0, decay at
+// the sustain level. They depend on state, env, sustain and rates only, so
+// they run after each change of those instead of every tick: after
+// prepare() and after an envelope step. Caches the step mask of the rate.
+inline __attribute__((always_inline)) void Ym3526Fm::settle(Op &o) {
   if (o.state == EG_ATTACK && o.env == 0) {
     o.state = EG_DECAY;
   }
   if (o.state == EG_DECAY && o.env >= o.sustain) {
     o.state = EG_SUSTAIN;
   }
+  // (counter << shift) & 0x7ff == 0 as counter & mask == 0; shift <= 15
+  o.eg_mask = 0x7ffu >> (o.rate[o.state] >> 2);
+}
 
+// clock_envelope at envelope counter `counter`, settled state
+inline __attribute__((always_inline)) void Ym3526Fm::envelope(Op &o, uint32_t counter) {
+  if (counter & o.eg_mask) {
+    return;
+  }
   const uint32_t rate = o.rate[o.state];
   const uint32_t shift = rate >> 2;
   counter <<= shift;
-  if (bits(counter, 0, 11) != 0) {
-    return;
-  }
   const uint32_t index = bits(counter, shift <= 11 ? 11 : shift, 3);
   const uint32_t inc = bits(INCREMENT_TABLE[rate], 4 * index, 4);
 
@@ -314,16 +335,18 @@ void HAL_HOT_CODE Ym3526Fm::envelope(Op &o, uint32_t counter) {
     if (rate < 62) {
       o.env += (~o.env * inc) >> 4;
     }
-    return;
+  } else {
+    o.env += inc;
+    if (o.env >= 0x400) {
+      o.env = EG_MAX;
+    }
   }
-  o.env += inc;
-  if (o.env >= 0x400) {
-    o.env = EG_MAX;
-  }
+  settle(o);
 }
 
 // compute_volume: 14-bit signed operator output, AM from the LFO
-int32_t HAL_HOT_CODE Ym3526Fm::volume(const Op &o, uint32_t phase) const {
+inline __attribute__((always_inline)) int32_t Ym3526Fm::volume(const Op &o,
+                                                               uint32_t phase) const {
   if (o.env > EG_QUIET) {
     return 0;
   }
@@ -350,7 +373,7 @@ int32_t HAL_HOT_CODE Ym3526Fm::volume(const Op &o, uint32_t phase) const {
 
 // operator 1 of a channel with self-feedback (fm_channel::output_2op);
 // its output is the feedback and the carrier's modulation of the next tick
-int32_t HAL_HOT_CODE Ym3526Fm::modulator(uint8_t c) {
+inline __attribute__((always_inline)) int32_t Ym3526Fm::modulator(uint8_t c) {
   Channel &chan = ch[c];
   const Op &mod = op[opIndex(c, 0)];
   const uint32_t feedback = bits(regs[REG_FB_CONN + c], 1, 3);
@@ -451,37 +474,60 @@ void HAL_HOT_CODE Ym3526Fm::tick() {
     }
   }
 
-  // a silent released operator (envelope at max) stays silent, and its
-  // phase restarts at the next key on; rhythm mode reads two phases always
   for (uint8_t c = 0; c < CHANNELS; c++) {
     Channel &chan = ch[c];
     chan.feedback[0] = chan.feedback[1];
     chan.feedback[1] = chan.feedback_in;
-
-    for (uint8_t n = 0; n < 2; n++) {
-      const uint8_t i = opIndex(c, n);
-      Op &o = op[i];
-      if (o.state == EG_RELEASE && o.env == EG_MAX && i != OP_HH && i != OP_TC) {
-        continue;
-      }
-      envelope(o, env_counter);
-      o.phase += o.phase_step;
-    }
+  }
+  // most ticks step no envelope: eg_mask of every rate is 2^k - 1, so the
+  // AND of all masks is the smallest, and no operator steps while it hits
+  if (!(env_counter & eg_any)) {
+    envelopes();
+  }
+  // every phase advances, silent ones too: in rhythm mode HH and TC read
+  // the phase of other operators
+  for (uint8_t i = 0; i < OPS; i++) {
+    op[i].phase += op[i].phase_step;
   }
 }
 
-// ticks native ticks; every tick but the last also runs the modulators,
-// whose outputs feed back into the next ticks. Carriers feed nothing back:
-// mix() after the last tick gives exactly the native sample of that tick.
+// envelope step of every sounding operator, eg_any of the new rates
+void HAL_HOT_CODE Ym3526Fm::envelopes() {
+  uint16_t any = 0x7ff;
+  for (uint8_t i = 0; i < OPS; i++) {
+    Op &o = op[i];
+    if (o.state == EG_RELEASE && o.env == EG_MAX) {
+      continue;
+    }
+    envelope(o, env_counter);
+    any &= o.eg_mask;
+  }
+  eg_any = any;
+}
+
+// ticks native ticks; mix() after the last tick gives exactly the native
+// sample of that tick. Carriers feed nothing back. A modulator output is
+// read by its own feedback on the next two ticks and by the carrier on the
+// next tick: ticks before the last run the modulators with feedback, the
+// others only on the tick before the last (mix() runs all on the last).
 void HAL_HOT_CODE Ym3526Fm::advance(uint32_t ticks) {
   const bool rhythm_mode = bits(regs[REG_RHYTHM], 5, 1);
+  uint16_t feedback = 0; // channel bits
+  for (uint8_t c = 0; c < CHANNELS; c++) {
+    if (bits(regs[REG_FB_CONN + c], 1, 3) != 0) {
+      feedback |= 1 << c;
+    }
+  }
   for (uint32_t t = 1; t < ticks; t++) {
     tick();
-    for (uint8_t c = 0; c < CHANNELS; c++) {
-      if (!(active & (1 << c)) || (rhythm_mode && c > CH_BD)) {
-        continue;
+    uint16_t run = t == ticks - 1 ? active : (active & feedback);
+    if (rhythm_mode) {
+      run &= (1 << (CH_BD + 1)) - 1;
+    }
+    for (uint8_t c = 0; run; c++, run >>= 1) {
+      if (run & 1) {
+        modulator(c);
       }
-      modulator(c);
     }
   }
   tick();

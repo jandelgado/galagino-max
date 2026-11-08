@@ -66,6 +66,7 @@ private:
     uint8_t keyon_live;  // bit 0 channel key, bit 1 rhythm key
     uint8_t multiple;    // x.1
     uint8_t lfo;         // AM and PM enable, reg $20 b7/b6
+    uint16_t eg_mask;    // envelope steps where counter & eg_mask == 0
     uint8_t rate[EG_RELEASE + 1];
   };
 
@@ -85,6 +86,7 @@ private:
   uint8_t lfo_am;
   int8_t lfo_pm;    // PM value the PM operators' phase_step holds
   uint16_t active;  // channel bit set: some operator still sounds
+  uint16_t eg_any;  // AND of the eg_mask of the sounding operators
   bool modified;    // a register changed since the last prepare()
   uint16_t prepare_count;
 
@@ -110,7 +112,9 @@ private:
   void prepare();
   void cacheOp(uint8_t c, Op &o);
   void keystate(Op &o, uint8_t on);
+  void settle(Op &o);
   void envelope(Op &o, uint32_t counter);
+  void envelopes();
   uint32_t phaseStep(uint8_t c, const Op &o, int32_t pm) const;
   int32_t volume(const Op &o, uint32_t phase) const;
   int32_t modulator(uint8_t c);
