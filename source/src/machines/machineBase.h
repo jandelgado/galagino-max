@@ -183,6 +183,7 @@ enum {
   MCH_KRULL,
   MCH_JUNOFRST,
   MCH_TYLZ,
+  MCH_IKARI,
   MCH_SELFTEST
 };
 

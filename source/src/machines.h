@@ -824,6 +824,12 @@
     #include "machines/1943/1943_bundle.h"
   #endif
 #endif
+#ifdef GAME_IKARI
+  #include "machines/ikari/ikari.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/ikari/ikari_bundle.h"
+  #endif
+#endif
 #ifdef GAME_CBDASH
   #include "machines/cbdash/cbdash.h"
   #ifdef ASSETS_REMOTE
@@ -1523,6 +1529,13 @@ constexpr machineInfo machines[] = {
     _1943::menuLeds,
 #endif
     MCH_1943, &_1943_arena_plan BUNDLE_REF(_1943_bundle_ref) },
+#endif
+#ifdef GAME_IKARI
+  { createMachine<ikari>, ikari::logo,
+#ifdef LED_PIN
+    ikari::menuLeds,
+#endif
+    MCH_IKARI, &ikari_arena_plan BUNDLE_REF(ikari_bundle_ref) },
 #endif
 #ifdef GAME_CBDASH
   { createMachine<cbdash>, cbdash::logo,
