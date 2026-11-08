@@ -43,10 +43,12 @@ void PatchZ80(Z80 *) {}
 word LoopZ80(Z80 *) { return INT_NONE; }
 }
 
-static const int WIDTH = 216, HEIGHT = 288, STRIPS = HEIGHT / 8;
+// the panel viewport takes 224 or 240 columns: 216 game columns centered
+static const int WIDTH = 216, OUT_W = 224, MARGIN = 4, HEIGHT = 288, STRIPS = HEIGHT / 8;
 static const uint16_t REG_ADDR[9] = {0xc800, 0xc880, 0xc900, 0xca00, 0xca80, 0xcb00, 0xcb80, 0xcd00, 0xc980};
 static Input input;
-static unsigned short frame_buffer[WIDTH * 8];
+static unsigned short frame_buffer[OUT_W * 8];
+static int margin_pixels; // non-black pixels left and right of the game
 static unsigned short screen[HEIGHT][WIDTH];
 static sprite_S sprites[128];
 static unsigned char memory[RAMSIZE];
@@ -88,10 +90,21 @@ static void load(const MameFrame &m) {
 }
 
 static void render(void) {
+  TEST_ASSERT_EQUAL_INT(OUT_W, machine->renderWidth());
   machine->prepare_frame();
   for (int s = 0; s < STRIPS; s++) {
+    for (int i = 0; i < OUT_W * 8; i++) {
+      frame_buffer[i] = 0xffff; // a margin the renderer leaves alone shows up
+    }
     machine->render_row(s);
-    memcpy(screen[8 * s], frame_buffer, sizeof(frame_buffer));
+    for (int l = 0; l < 8; l++) {
+      const unsigned short *line = frame_buffer + OUT_W * l;
+      memcpy(screen[8 * s + l], line + MARGIN, WIDTH * sizeof(*line));
+      for (int x = 0; x < MARGIN; x++) {
+        margin_pixels += line[x] != 0;
+        margin_pixels += line[OUT_W - 1 - x] != 0;
+      }
+    }
   }
 }
 
@@ -132,6 +145,7 @@ static void test_frames_match_mame(void) {
     }
   }
   TEST_ASSERT_EQUAL_INT(0, bad_frames);
+  TEST_ASSERT_EQUAL_INT(0, margin_pixels);
 }
 #endif
 

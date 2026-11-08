@@ -694,7 +694,7 @@ void HAL_HOT_CODE ikari::blitSprites(int x_top) {
         continue;
       }
       const uint32_t *line = gfx + words * sl;
-      uint16_t *dst = frame_buffer + WIDTH * l;
+      uint16_t *dst = stripLine(l);
       uint8_t *und = under[l];
       for (int i = 0; i < s.size; i++) {
         const int u = u0 + i;
@@ -732,7 +732,7 @@ void HAL_HOT_CODE ikari::blitText(int x_top) {
     }
     for (int l = 0; l < 8; l++) {
       uint32_t pens = chars[code][(x_top - l) & 7];
-      uint16_t *dst = frame_buffer + WIDTH * l + 8 * trow;
+      uint16_t *dst = stripLine(l) + 8 * trow;
       for (int i = 0; i < 8; i++, pens >>= 4) {
         if (edge || (pens & 15) != TX_CLEAR) {
           dst[i] = colors[pens & 15];
@@ -742,11 +742,14 @@ void HAL_HOT_CODE ikari::blitText(int x_top) {
   }
 }
 
-// layers bottom to top: bg, sprites, text
+// layers bottom to top: bg, sprites, text; black margins
 void HAL_HOT_CODE ikari::render_row(short row) {
   const int x_top = NATIVE_W - 1 - 8 * row; // native x of strip line 0
   for (int l = 0; l < 8; l++) {
-    blitBgLine(frame_buffer + WIDTH * l, under[l], x_top - l);
+    uint16_t *dst = stripLine(l);
+    memset(dst - MARGIN, 0, MARGIN * sizeof(*dst));
+    memset(dst + WIDTH, 0, MARGIN * sizeof(*dst));
+    blitBgLine(dst, under[l], x_top - l);
   }
   blitSprites(x_top);
   blitText(x_top);

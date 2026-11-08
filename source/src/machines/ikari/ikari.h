@@ -13,7 +13,7 @@
 // CPU A and B: Z80 3.35 MHz sharing bg, sprite and text RAM, each starts
 // the other's NMI by a read. Sound: Z80 4 MHz with two YM3526.
 //
-// ROT270 onto the panel, 216 columns:
+// ROT270 onto the panel, 216 columns centered in a 224 column viewport:
 //   native x' (0..287) -> panel row 287 - x'
 //   native y' (0..215) -> panel column y'
 class ikari : public machineBase {
@@ -34,8 +34,8 @@ protected:
 public:
   ikari();
   uint8_t machineType() override { return MCH_IKARI; }
-  const int renderWidth() override { return WIDTH; }
-  const int renderBuffer() override { return WIDTH * 2 * 8; }
+  const int renderWidth() override { return OUT_W; }
+  const int renderBuffer() override { return OUT_W * 2 * 8; }
   void reset() override;
   void renderAudio(int16_t *out, int n) override;
   unsigned char opZ80(unsigned short Addr) override;
@@ -51,7 +51,9 @@ public:
 #endif
 
 private:
-  static const int WIDTH = 216;
+  static const int WIDTH = 216;  // game columns
+  static const int OUT_W = 224;  // panel viewport (224 or 240): game centered
+  static const int MARGIN = (OUT_W - WIDTH) / 2;
   static const int NATIVE_W = 288; // native visible x, panel rows
 
   static const uint8_t SP16_COUNT = 50;
@@ -144,6 +146,7 @@ private:
   void blitBgLine(uint16_t *dst, uint8_t *und, int x);
   void blitSprites(int x_top);
   void blitText(int x_top);
+  uint16_t *stripLine(int l) const { return frame_buffer + OUT_W * l + MARGIN; }
   static uint8_t hardflagsCheck(const uint8_t *sr, uint16_t x0, uint16_t y0, uint8_t n);
   static uint8_t readIn1(unsigned keys);
   uint8_t hardflags8(uint8_t first) const;
