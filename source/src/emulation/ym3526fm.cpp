@@ -130,7 +130,9 @@ void HAL_HOT_CODE Ym3526Fm::drain() {
   for (; t != h; t = (t + 1) % RING_SIZE) {
     if (ring[t] == MARK) {
       marks_out++;
-      if ((uint16_t)(marks - marks_out) <= MARK_LAG) {
+      // signed: writeMark() queues the mark before it counts it, so a mark
+      // seen early gives -1, which must stop here too
+      if ((int16_t)(marks - marks_out) <= MARK_LAG) {
         t = (t + 1) % RING_SIZE;
         break;
       }
