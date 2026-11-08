@@ -38,6 +38,23 @@ static const uint8_t SLICES = 16;
 static const int MIN_STEP_CYCLES = 4;
 static const uint8_t OP_EI = 0xfb;
 
+// Wait loops for the vblank IRQ handler; stepping them is wasted host time
+// (A 54 %, B 66 %, sound 96 % of their fetches in play). A and B have no
+// cycle timers: their slice ends. Sound passes are charged in cycles (the
+// YM timers run on them).
+//   A $0097: bit 7,(hl) / jr nz,$0097        hl = $FC40
+//   B $0095: ei / ld hl,$FEC0 / bit 0,(hl) / jr nz,$0095
+//   S $00A0: ld a,(hl) / or a / jp z,$00A0   hl = $C0A9, 7 + 4 + 10 cycles
+static const uint16_t A_IDLE_PC = 0x0097;
+static const uint16_t A_IDLE_FLAG = 0xfc40;
+static const uint8_t A_IDLE_BUSY = 0x80;
+static const uint16_t B_IDLE_PC = 0x0095;
+static const uint16_t B_IDLE_FLAG = 0xfec0;
+static const uint8_t B_IDLE_BUSY = 0x01;
+static const uint16_t SOUND_IDLE_PC = 0x00a0;
+static const uint16_t SOUND_IDLE_FLAG = 0xc0a9;
+static const uint32_t SOUND_IDLE_PASS = 21;
+
 // hardflags: sprites 0..49 of the sp16 block at $E800, 4 bytes each
 static const uint16_t HF_SPRITES = 0x0800;
 static const uint16_t HF_NEAR = 0x20;
@@ -85,9 +102,23 @@ static const uint8_t SP32_BASE = 0x80;
 static const uint8_t SPR_CLEAR = 7;
 static const uint8_t SPR_SHADOW = 6;
 
-// sound_status bits (MAME snk.cpp sndirq_update_callback)
+// sound Z80 8 MHz / 2, both YM3526 on the same clock: one CPU cycle is
+// one chip cycle
+static const int32_t SOUND_CYCLES = 4000000 / 60;
+static const uint16_t SOUND_RAM_START = 0xc000;
+static const uint16_t SOUND_RAM_END = 0xd000;
+static const uint8_t AUDIO_MARKS = 6; // render() calls per frame, one mark each
+static const uint32_t OUT_RATE = 24000;
+// play peaks ~1080, ~0.2 % of attract samples clip at AUDIO_MAX. Level kept
+// high: the 8 bit ESP32 DAC hisses on quiet passages
+static const int FM_SHIFT = 3;
+
+// sound_status bits (MAME snk.cpp sndirq_update_callback): YM IRQ edges,
+// busy (IN0), command; the sound IRQ is status & SND_IRQS
+static const uint8_t SND_YM1 = 0x01;
 static const uint8_t SND_BUSY = 0x04;
 static const uint8_t SND_CMD = 0x08;
+static const uint8_t SND_IRQS = 0x0b;
 
 ikari::ikari()
   : ikari_rom_a(ikari_rom_a_blob),
@@ -100,7 +131,9 @@ ikari::ikari()
     ikari_sp16(ikari_sp16_blob),
     ikari_sp32(ikari_sp32_blob) {
   rom_a = ikari_rom_a.data();
+  cur_rom = rom_a;
   rom_b = ikari_rom_b.data();
+  rom_snd = ikari_rom_snd.data();
   chars = ikari_chars.data();
   palette = ikari_palette.data();
   bg_shadow = ikari_bg_shadow.data();
@@ -134,6 +167,12 @@ void ikari::reset() {
   }
   sound_latch = 0;
   sound_status = 0;
+  sound_budget = 0;
+  for (uint8_t i = 0; i < CHIPS; i++) {
+    ym_irq[i] = false;
+    ym[i].reset();
+    fm[i].reset();
+  }
 }
 
 // MAME hardflags_check: 1 unless sprite n is more than 0x20 away from
@@ -183,11 +222,17 @@ uint8_t ikari::readIn1(unsigned keys) {
   return v;
 }
 
-unsigned char HAL_HOT_CODE ikari::opZ80(unsigned short Addr) {
+unsigned char GAME_IRAM ikari::opZ80(unsigned short Addr) {
+  if (Addr < ROM_END) {
+    return cur_rom[Addr];
+  }
   return rdZ80(Addr);
 }
 
-unsigned char HAL_HOT_CODE ikari::rdZ80(unsigned short Addr) {
+unsigned char GAME_IRAM ikari::rdZ80(unsigned short Addr) {
+  if (current_cpu == CPU_SOUND) {
+    return rdSound(Addr);
+  }
   if (Addr < ROM_END) {
     return (current_cpu == CPU_A ? rom_a : rom_b)[Addr];
   }
@@ -200,7 +245,11 @@ unsigned char HAL_HOT_CODE ikari::rdZ80(unsigned short Addr) {
   return current_cpu == CPU_A ? rdA(Addr) : rdB(Addr);
 }
 
-void HAL_HOT_CODE ikari::wrZ80(unsigned short Addr, unsigned char Value) {
+void GAME_IRAM ikari::wrZ80(unsigned short Addr, unsigned char Value) {
+  if (current_cpu == CPU_SOUND) {
+    wrSound(Addr, Value);
+    return;
+  }
   if (Addr < ROM_END) {
     return;
   }
@@ -220,7 +269,7 @@ void HAL_HOT_CODE ikari::wrZ80(unsigned short Addr, unsigned char Value) {
 }
 
 // $C000-$CFFF ports both CPUs see: hardflags
-uint8_t ikari::rdCommon(uint16_t Addr) {
+uint8_t GAME_IRAM ikari::rdCommon(uint16_t Addr) {
   switch (Addr) {
     case 0xce00:
     case 0xce20:
@@ -235,7 +284,7 @@ uint8_t ikari::rdCommon(uint16_t Addr) {
   return IN_IDLE;
 }
 
-uint8_t ikari::rdA(uint16_t Addr) {
+uint8_t GAME_IRAM ikari::rdA(uint16_t Addr) {
   const unsigned int keys = input->buttons_get();
   switch (Addr) {
     case 0xc000: {
@@ -277,7 +326,7 @@ uint8_t ikari::rdA(uint16_t Addr) {
   return rdCommon(Addr);
 }
 
-uint8_t ikari::rdB(uint16_t Addr) {
+uint8_t GAME_IRAM ikari::rdB(uint16_t Addr) {
   if (Addr == 0xc000) {
     assertNmi(CPU_A);
     return IN_IDLE;
@@ -286,7 +335,7 @@ uint8_t ikari::rdB(uint16_t Addr) {
 }
 
 // hardflags position, text bank
-void ikari::wrCommon(uint16_t Addr, uint8_t Value) {
+void GAME_IRAM ikari::wrCommon(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xc980:
       tx_bank = Value;
@@ -304,7 +353,7 @@ void ikari::wrCommon(uint16_t Addr, uint8_t Value) {
   }
 }
 
-void ikari::wrA(uint16_t Addr, uint8_t Value) {
+void GAME_IRAM ikari::wrA(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xc400:
       sound_latch = Value;
@@ -346,7 +395,7 @@ void ikari::wrA(uint16_t Addr, uint8_t Value) {
   wrCommon(Addr, Value);
 }
 
-void ikari::wrB(uint16_t Addr, uint8_t Value) {
+void GAME_IRAM ikari::wrB(uint16_t Addr, uint8_t Value) {
   if (Addr == 0xc000) {
     nmi_line[CPU_B] = false;
     return;
@@ -365,8 +414,8 @@ void ikari::assertNmi(uint8_t c) {
 // One instruction; returns its cycles. ICount starts at minus the opcode's
 // cycles, so block opcodes (LDIR) do one pass per step, StepZ80 adds the
 // prefixed opcode cycles.
-static int stepZ80(Z80 &z) {
-  const uint8_t op = OpZ80_INL(z.PC.W);
+int GAME_IRAM ikari::stepZ80(Z80 &z) {
+  const uint8_t op = ikari::opZ80(z.PC.W);
   z.ICount = -Cycles[op];
   StepZ80(&z);
   if (op == OP_EI) {
@@ -376,8 +425,22 @@ static int stepZ80(Z80 &z) {
   return used > MIN_STEP_CYCLES ? used : MIN_STEP_CYCLES;
 }
 
-void ikari::runCpu(uint8_t c, int32_t cycles) {
+// CPU A or B waits for its vblank IRQ handler (no IRQ or NMI pending)
+bool GAME_IRAM ikari::mainIdle(uint8_t c) const {
+  const Z80 &z = cpu[c];
+  if (!(z.IFF & IFF_1)) {
+    return false;
+  }
+  const uint8_t *ram = memory + RAM_E000 - RAM_START;
+  if (c == CPU_A) {
+    return z.PC.W == A_IDLE_PC && (ram[A_IDLE_FLAG] & A_IDLE_BUSY);
+  }
+  return z.PC.W == B_IDLE_PC && (ram[B_IDLE_FLAG] & B_IDLE_BUSY);
+}
+
+void GAME_IRAM ikari::runCpu(uint8_t c, int32_t cycles) {
   current_cpu = c;
+  cur_rom = c == CPU_A ? rom_a : rom_b;
   Z80 &z = cpu[c];
   while (cycles > 0) {
     if (nmi_pending[c]) {
@@ -389,7 +452,122 @@ void ikari::runCpu(uint8_t c, int32_t cycles) {
       irq_pending[c] = false;
       IntZ80(&z, INT_RST38);
     }
+    if (mainIdle(c)) {
+      return;
+    }
     cycles -= stepZ80(z);
+  }
+}
+
+uint8_t GAME_IRAM ikari::rdSound(uint16_t Addr) {
+  if (Addr < ROM_END) {
+    return rom_snd[Addr];
+  }
+  if (Addr >= SOUND_RAM_START && Addr < SOUND_RAM_END) {
+    return memory[SOUND_RAM + Addr - SOUND_RAM_START];
+  }
+  switch (Addr) {
+    case 0xe000:
+      return sound_latch;
+    case 0xe800:
+      return ym[0].readStatus();
+    case 0xf000:
+      return ym[1].readStatus();
+    case 0xf800:
+      return sound_status;
+  }
+  return IN_IDLE;
+}
+
+// $F800: a low bit 4..7 acks YM1 IRQ, YM2 IRQ, busy, command
+void GAME_IRAM ikari::wrSound(uint16_t Addr, uint8_t Value) {
+  if (Addr >= SOUND_RAM_START && Addr < SOUND_RAM_END) {
+    memory[SOUND_RAM + Addr - SOUND_RAM_START] = Value;
+    return;
+  }
+  switch (Addr) {
+    case 0xe800:
+      ym[0].writeAddress(Value);
+      return;
+    case 0xec00:
+      ym[0].writeData(Value);
+      ymEdges();
+      return;
+    case 0xf000:
+      ym[1].writeAddress(Value);
+      return;
+    case 0xf400:
+      ym[1].writeData(Value);
+      ymEdges();
+      return;
+    case 0xf800:
+      sound_status &= (Value >> 4) | 0xf0;
+      return;
+  }
+}
+
+bool GAME_IRAM ikari::soundIrq() const {
+  return sound_status & SND_IRQS;
+}
+
+// a rising YM IRQ line sets its status bit, which stays until acked
+void GAME_IRAM ikari::ymEdges() {
+  for (uint8_t i = 0; i < CHIPS; i++) {
+    const bool irq = ym[i].irq();
+    if (irq && !ym_irq[i]) {
+      sound_status |= SND_YM1 << i;
+    }
+    ym_irq[i] = irq;
+  }
+}
+
+void GAME_IRAM ikari::tickYm(uint32_t cycles) {
+  ym[0].tick(cycles);
+  ym[1].tick(cycles);
+  ymEdges();
+}
+
+// steps the sound CPU in chunks that end at the next timer overflow, so a
+// timer IRQ lands within one instruction; the overshoot is carried
+void GAME_IRAM ikari::runSound(int32_t cycles) {
+  current_cpu = CPU_SOUND;
+  cur_rom = rom_snd;
+  Z80 &z = cpu[CPU_SOUND];
+  sound_budget += cycles;
+  while (sound_budget > 0) {
+    uint32_t chunk = sound_budget;
+    for (uint8_t i = 0; i < CHIPS; i++) {
+      const uint32_t next = ym[i].cyclesToIrq();
+      chunk = next < chunk ? next : chunk;
+    }
+    chunk = chunk ? chunk : 1;
+
+    uint32_t used = 0;
+    while (used < chunk) {
+      if (soundIrq() && (z.IFF & IFF_1)) {
+        IntZ80(&z, INT_RST38);
+      }
+      // whole idle passes to the chunk end: the IRQ comes at its end
+      if (z.PC.W == SOUND_IDLE_PC && (z.IFF & IFF_1) &&
+          !memory[SOUND_RAM + SOUND_IDLE_FLAG - SOUND_RAM_START]) {
+        used += (chunk - used + SOUND_IDLE_PASS - 1) / SOUND_IDLE_PASS * SOUND_IDLE_PASS;
+        break;
+      }
+      used += stepZ80(z);
+    }
+    tickYm(used);
+    sound_budget -= used;
+  }
+}
+
+// both YM3526 into one stream; render() takes the writes up to the next
+// mark, run_frame() marks as often as render() runs
+void HAL_HOT_CODE ikari::renderAudio(int16_t *out, int n) {
+  int32_t acc[AUDIO_CHUNK] = {};
+  fm[0].render(acc, n, OUT_RATE);
+  fm[1].render(acc, n, OUT_RATE);
+  for (int i = 0; i < n; i++) {
+    out[i] = audioClamp(acc[i] >> FM_SHIFT, AUDIO_MAX);
   }
 }
 
@@ -397,8 +575,14 @@ void ikari::run_frame() {
   for (uint8_t s = 0; s < SLICES; s++) {
     runCpu(CPU_A, MAIN_CYCLES / SLICES);
     runCpu(CPU_B, MAIN_CYCLES / SLICES);
+    runSound(SOUND_CYCLES / SLICES);
+    if (AUDIO_MARKS * (s + 1) / SLICES != AUDIO_MARKS * s / SLICES) {
+      fm[0].writeMark();
+      fm[1].writeMark();
+    }
   }
   current_cpu = CPU_A;
+  cur_rom = rom_a;
 
   latchVideo();
   irq_pending[CPU_A] = true;

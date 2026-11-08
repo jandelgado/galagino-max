@@ -5,6 +5,8 @@
 #include "ikari_arena_plan.h"
 #include "../machineBase.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/ym3526.h"
+#include "../../emulation/ym3526fm.h"
 
 // SNK Ikari Warriors, MAME set ikarijpb (Korean joystick bootleg: the
 // stick also sets the rotary nibble, the player fires where he faces).
@@ -35,6 +37,7 @@ public:
   const int renderWidth() override { return WIDTH; }
   const int renderBuffer() override { return WIDTH * 2 * 8; }
   void reset() override;
+  void renderAudio(int16_t *out, int n) override;
   unsigned char opZ80(unsigned short Addr) override;
   unsigned char rdZ80(unsigned short Addr) override;
   void wrZ80(unsigned short Addr, unsigned char Value) override;
@@ -62,16 +65,21 @@ private:
   // memory[] layout; CPU A and B see the same RAM
   static const uint16_t BG_RAM = 0x0000;   // $D000-$D7FF, mirror $D800
   static const uint16_t RAM_E000 = 0x0800; // $E000-$F7FF sprites + work, $F800 text + work
-  static const uint16_t RAM_END = 0x2800;
+  static const uint16_t SOUND_RAM = 0x2800; // sound CPU $C000-$CFFF
+  static const uint16_t RAM_END = 0x3800;
   static_assert(RAM_END <= RAMSIZE, "ikari RAM does not fit memory[]");
 
   static const uint8_t CPU_A = 0;
   static const uint8_t CPU_B = 1;
   static const uint8_t MAIN_CPUS = 2;
+  static const uint8_t CPU_SOUND = 2;
+  static const uint8_t CHIPS = 2;
 
   // cached Asset::data()
   const uint8_t *rom_a = nullptr;
   const uint8_t *rom_b = nullptr;
+  const uint8_t *rom_snd = nullptr;
+  const uint8_t *cur_rom = nullptr; // ROM of current_cpu
   const uint32_t (*chars)[8] = nullptr;
   const uint32_t (*bg_tiles)[32] = nullptr;
   const uint32_t (*sp16_gfx)[32] = nullptr;
@@ -93,9 +101,14 @@ private:
   bool nmi_pending[MAIN_CPUS] = {};
   bool irq_pending[MAIN_CPUS] = {}; // irq0_line_hold at vblank
 
-  // sound board (emulation core): latch and status bits (MAME sound_status)
+  // sound board (emulation core): latch, status bits (MAME sound_status),
+  // the chips' IRQ lines for edges, cycles owed to the sound CPU
   uint8_t sound_latch = 0;
   uint8_t sound_status = 0;
+  bool ym_irq[CHIPS] = {};
+  int32_t sound_budget = 0;
+  Ym3526Fm fm[CHIPS];
+  Ym3526 ym[CHIPS] = {Ym3526(&fm[0]), Ym3526(&fm[1])}; // after fm[], which it points into
 
   // render input as of the vblank IRQ (see seqlock.h): sprite blocks,
   // bg RAM (scrolled), the text RAM the 36 x 28 map reads, scroll
@@ -142,7 +155,15 @@ private:
   void wrA(uint16_t Addr, uint8_t Value);
   void wrB(uint16_t Addr, uint8_t Value);
   void assertNmi(uint8_t c);
+  int stepZ80(Z80 &z);
+  bool mainIdle(uint8_t c) const;
   void runCpu(uint8_t c, int32_t cycles);
+  uint8_t rdSound(uint16_t Addr);
+  void wrSound(uint16_t Addr, uint8_t Value);
+  bool soundIrq() const;
+  void ymEdges();
+  void tickYm(uint32_t cycles);
+  void runSound(int32_t cycles);
 };
 
 #endif
