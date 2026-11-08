@@ -1,6 +1,7 @@
 #include <unity.h>
 
 #include "../../src/emulation/ym2203.cpp"
+#include "../../src/emulation/fm_common.cpp"
 #include "../../src/emulation/ym2203fm.cpp"
 #include "../../src/emulation/ay8910.cpp"
 

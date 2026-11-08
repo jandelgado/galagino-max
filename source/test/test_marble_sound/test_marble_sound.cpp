@@ -13,6 +13,7 @@
 #include "../../src/cpus/m6502/m6502.c"
 #include "../../src/emulation/sid.cpp"
 #include "../../src/emulation/sidplayer.cpp"
+#include "../../src/emulation/fm_common.cpp"
 #include "../../src/emulation/ym2203fm.cpp"
 #include "../../src/emulation/pokey.cpp"
 #include "../../src/emulation/lzma/LzmaDec.c"

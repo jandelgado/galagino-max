@@ -2,6 +2,7 @@
 #include <string.h>
 #include <unity.h>
 
+#include "../../src/emulation/fm_common.cpp"
 #include "../../src/emulation/ym2203fm.cpp"
 #include "ym_trace_1943.h"
 

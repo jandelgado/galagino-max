@@ -13,6 +13,7 @@
 #include "../../src/emulation/arena.cpp"
 #include "../../src/cpus/m6809/m6809.c"
 #include "../../src/cpus/z80/Z80.c"
+#include "../../src/emulation/fm_common.cpp"
 #include "../../src/emulation/ym2203fm.cpp"
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/emulation/ym2203.cpp"
