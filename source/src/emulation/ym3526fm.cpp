@@ -40,6 +40,8 @@ static const uint8_t KEYON_RHYTHM = 1;
 static const uint16_t AM_PERIOD = 210 * 64;
 static const uint16_t AM_HALF = 105 * 64;
 static const int8_t HAL_HOT_DATA PM_SCALE[8] = {8, 4, 0, -4, -8, -4, 0, 4};
+static const uint8_t LFO_AM = 0x80; // reg $20 bits
+static const uint8_t LFO_PM = 0x40;
 
 // rhythm channels: 6 bass drum, 7 high hat + snare, 8 tom + top cymbal
 static const uint8_t CH_BD = 6;
@@ -76,6 +78,7 @@ void Ym3526Fm::reset() {
   lfo_am_counter = 0;
   lfo_pm_counter = 0;
   lfo_am = 0;
+  lfo_pm = 0;
   active = (1 << CHANNELS) - 1;
   modified = true;
   prepare_count = 0;
@@ -222,7 +225,8 @@ void HAL_HOT_CODE Ym3526Fm::cacheOp(uint8_t c, Op &o) {
   if (o.multiple == 0) {
     o.multiple = 1;
   }
-  o.phase_step = phaseStep(c, o, 0);
+  o.lfo = r20 & (LFO_AM | LFO_PM);
+  o.phase_step = phaseStep(c, o, (o.lfo & LFO_PM) ? lfo_pm : 0);
 
   // total level plus key scale level (KSL bits swapped: 1.5, 3, 6 dB/oct)
   const uint8_t r40 = reg(0x40, o);
@@ -331,7 +335,7 @@ int32_t HAL_HOT_CODE Ym3526Fm::volume(const Op &o, uint32_t phase) const {
   const uint32_t sin_att = SIN_TABLE[in & 0xff];
 
   uint32_t env = o.env + o.total_level;
-  if (bits(reg(0x20, o), 7, 1)) {
+  if (o.lfo & LFO_AM) {
     env += lfo_am;
   }
   if (env > EG_MAX) {
@@ -431,19 +435,35 @@ void HAL_HOT_CODE Ym3526Fm::tick() {
   }
   const uint32_t am_shift = 9 - 2 * bits(regs[REG_RHYTHM], 7, 1);
   lfo_am = (am < AM_HALF ? am : (AM_PERIOD + 63 - am)) >> am_shift;
+  // PM changes every 1024 ticks: refresh the PM operators' steps then
   const int32_t pm = pmValue(lfo_pm_counter++, bits(regs[REG_RHYTHM], 6, 1));
+  if (pm != lfo_pm) {
+    lfo_pm = pm;
+    for (uint8_t c = 0; c < CHANNELS; c++) {
+      for (uint8_t n = 0; n < 2; n++) {
+        Op &o = op[opIndex(c, n)];
+        if (o.lfo & LFO_PM) {
+          o.phase_step = phaseStep(c, o, pm);
+        }
+      }
+    }
+  }
 
+  // a silent released operator (envelope at max) stays silent, and its
+  // phase restarts at the next key on; rhythm mode reads two phases always
   for (uint8_t c = 0; c < CHANNELS; c++) {
     Channel &chan = ch[c];
     chan.feedback[0] = chan.feedback[1];
     chan.feedback[1] = chan.feedback_in;
 
     for (uint8_t n = 0; n < 2; n++) {
-      Op &o = op[opIndex(c, n)];
-      if (o.state != EG_RELEASE || o.env != EG_MAX) {
-        envelope(o, env_counter);
+      const uint8_t i = opIndex(c, n);
+      Op &o = op[i];
+      if (o.state == EG_RELEASE && o.env == EG_MAX && i != OP_HH && i != OP_TC) {
+        continue;
       }
-      o.phase += bits(reg(0x20, o), 6, 1) ? phaseStep(c, o, pm) : o.phase_step;
+      envelope(o, env_counter);
+      o.phase += o.phase_step;
     }
   }
 }

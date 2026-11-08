@@ -1,9 +1,12 @@
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <unity.h>
 
 #include "../../src/emulation/fm_common.cpp"
+#include "../../src/emulation/ym2203fm.h" // .cpp: deps_ym2203fm.cpp
 #include "../../src/emulation/ym3526fm.cpp"
+#include "../test_ym2203fm/ym_trace_1943.h"
 #include "ym3526_rhythm_ref.h"
 // MAME write traces, local only (.gitignore)
 #if __has_include("ym3526_trace_athena.h") && __has_include("ym3526_trace_ikari.h")
@@ -341,6 +344,75 @@ void test_overflow_counts(void) {
   TEST_ASSERT_EQUAL_UINT16(11, a.dropped());
 }
 
+#ifdef HAVE_TRACES
+// informational, not asserted: host time of 1 s of the two ikari chips at
+// 24 kHz vs the two 1943 YM2203 FM parts (device budget: 2 OPL chips < 3 ms
+// per 16.7 ms frame on the video core)
+static double secondsOf(void (*fn)()) {
+  const clock_t t0 = clock();
+  fn();
+  return (double)(clock() - t0) / CLOCKS_PER_SEC;
+}
+
+static void opl2Chips() {
+  static Ym3526Fm chips[2];
+  for (uint8_t c = 0; c < 2; c++) {
+    chips[c].reset();
+  }
+  size_t w = 0;
+  for (uint32_t done = 0; done < OUT_RATE; done += 64) {
+    const uint32_t tick = (uint64_t)done * chips[0].fmRate() / OUT_RATE;
+    for (; w < IKARI.writes && IKARI.trace[w].tick <= tick; w++) {
+      chips[IKARI.trace[w].chip].writeData(IKARI.trace[w].reg, IKARI.trace[w].value);
+    }
+    int32_t buf[64] = {};
+    chips[0].render(buf, 64, OUT_RATE);
+    chips[1].render(buf, 64, OUT_RATE);
+  }
+}
+
+static void opn2Chips() {
+  static Ym2203Fm chips[2];
+  const size_t n = sizeof(YM_TRACE) / sizeof(YM_TRACE[0]);
+  for (uint8_t c = 0; c < 2; c++) {
+    chips[c].reset();
+  }
+  size_t w = 0;
+  const uint32_t start = YM_REF_HEAD_START[0];
+  for (; w < n && YM_TRACE[w].tick <= start; w++) {
+    const YmTraceWrite &e = YM_TRACE[w];
+    if (e.is_addr) {
+      chips[e.chip].applyAddress(e.reg);
+    } else {
+      chips[e.chip].applyWrite(e.reg, e.value);
+    }
+  }
+  for (uint32_t done = 0; done < OUT_RATE; done += 64) {
+    const uint32_t tick = start + (uint64_t)done * chips[0].fmRate() / OUT_RATE;
+    for (; w < n && YM_TRACE[w].tick <= tick; w++) {
+      const YmTraceWrite &e = YM_TRACE[w];
+      if (e.is_addr) {
+        chips[e.chip].writeAddress(e.reg);
+      } else {
+        chips[e.chip].writeData(e.reg, e.value);
+      }
+    }
+    int32_t buf[64] = {};
+    chips[0].render(buf, 64, OUT_RATE);
+    chips[1].render(buf, 64, OUT_RATE);
+  }
+}
+
+void test_cost_vs_ym2203(void) {
+  const double opl = secondsOf(opl2Chips);
+  const double opn = secondsOf(opn2Chips);
+  char msg[96];
+  snprintf(msg, sizeof(msg), "1 s, 2 chips: OPL %.2f ms, OPN (1943) %.2f ms, ratio %.2f",
+           opl * 1000, opn * 1000, opl / opn);
+  TEST_MESSAGE(msg);
+}
+#endif  // HAVE_TRACES
+
 #ifndef HAVE_TRACES
 static void test_mame_traces(void) {
   TEST_IGNORE_MESSAGE("no ym3526_trace_*.h, local only");
@@ -375,5 +447,8 @@ int main(int, char **) {
   RUN_TEST(test_init_burst_fits);
 #endif  // HAVE_TRACES
   RUN_TEST(test_overflow_counts);
+#ifdef HAVE_TRACES
+  RUN_TEST(test_cost_vs_ym2203);
+#endif  // HAVE_TRACES
   return UNITY_END();
 }

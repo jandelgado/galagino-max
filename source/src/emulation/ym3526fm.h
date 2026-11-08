@@ -56,7 +56,7 @@ private:
 
   struct Op {
     uint32_t phase;      // 10.10
-    uint32_t phase_step; // cached without PM
+    uint32_t phase_step; // cached, with the current PM value
     uint16_t env;        // attenuation 0..0x3ff
     uint16_t total_level; // TL << 3 plus key scale level
     uint16_t sustain;
@@ -65,6 +65,7 @@ private:
     uint8_t key_state;
     uint8_t keyon_live;  // bit 0 channel key, bit 1 rhythm key
     uint8_t multiple;    // x.1
+    uint8_t lfo;         // AM and PM enable, reg $20 b7/b6
     uint8_t rate[EG_RELEASE + 1];
   };
 
@@ -82,6 +83,7 @@ private:
   uint16_t lfo_am_counter;
   uint16_t lfo_pm_counter;
   uint8_t lfo_am;
+  int8_t lfo_pm;    // PM value the PM operators' phase_step holds
   uint16_t active;  // channel bit set: some operator still sounds
   bool modified;    // a register changed since the last prepare()
   uint16_t prepare_count;
