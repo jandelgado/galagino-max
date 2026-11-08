@@ -1,6 +1,7 @@
 #ifndef YM3526FM_H
 #define YM3526FM_H
 
+#include <atomic>
 #include <stdint.h>
 
 // Synth part of a Yamaha YM3526 (OPL): 9 channels of 2 operators, rhythm
@@ -9,15 +10,37 @@
 // ymfm ym3526::generate() sample at the native rate (clock / 72). Timers,
 // status and IRQ live in Ym3526 (emulation core); CSM is not emulated (no
 // traced game sets it).
+//
+//   emulation core (sound CPU)      audio core
+//   writeData ---------------> ring --> render(): apply writes, then
+//   writeMark() after a slice           advance() by the native ticks of
+//                                       each output sample, mix() once
+//
+// Without marks render() applies every queued write. With marks it applies
+// the writes up to the next mark only: one mark per render() call keeps the
+// sound CPU's timing inside a frame.
 class Ym3526Fm {
 public:
+  static const uint16_t RING_SIZE = 256;
+
   // chip clock in Hz (Ikari, Athena, TNK III: 4 MHz; Bubble Bobble: 3 MHz)
   explicit Ym3526Fm(uint32_t clock = 4000000) : clock_hz(clock) {}
 
   // both cores stopped
   void reset();
 
-  // host tests: apply a synth register write ($08, $20-$F5) now
+  // emulation core: synth register write ($08, $20-$F5), queued
+  void writeData(uint8_t reg, uint8_t value);
+  // emulation core: the writes so far belong to the next render() call
+  void writeMark();
+  uint16_t dropped() const { return dropped_; } // queue overflows
+
+  // audio core: adds n samples at out_rate onto out. Each sample is the
+  // native sample of its latest tick: the native ticks before it run the
+  // envelopes, phases, LFOs and modulators (feedback), not the carriers.
+  void render(int32_t *out, int n, uint32_t out_rate);
+
+  // host tests: apply a synth register write now
   void applyWrite(uint8_t reg, uint8_t value);
 
   // one native sample (ymfm ym3526::generate)
@@ -63,6 +86,20 @@ private:
   bool modified;    // a register changed since the last prepare()
   uint16_t prepare_count;
 
+  // single producer, single consumer; one slot stays empty. Entry:
+  // reg << 8 | value, MARK (reg $00, never a synth write) a writeMark().
+  uint16_t ring[RING_SIZE];
+  std::atomic<uint16_t> head; // producer
+  std::atomic<uint16_t> tail; // consumer
+  std::atomic<uint16_t> marks_in; // producer: marks pushed
+  uint16_t marks_out;             // consumer: marks applied
+  uint16_t dropped_;
+  uint32_t tick_frac; // 16.16 native ticks owed to the output
+  int16_t last;       // sample held between ticks
+
+  void push(uint16_t entry);
+  void drain();
+  void tick();
   void advance(uint32_t ticks);
   int16_t mix();
   void keyon(uint8_t c, uint8_t ops, uint8_t type);
@@ -74,6 +111,7 @@ private:
   void envelope(Op &o, uint32_t counter);
   uint32_t phaseStep(uint8_t c, const Op &o, int32_t pm) const;
   int32_t volume(const Op &o, uint32_t phase) const;
+  int32_t modulator(uint8_t c);
   int32_t output(uint8_t c);
   int32_t rhythm(uint8_t c);
 };
