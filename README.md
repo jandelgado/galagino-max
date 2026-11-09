@@ -18,6 +18,7 @@ of flash**. You can also **have all 125+ games in flash, with some ROMs download
   * Gottlieb: Q*bert, Krull, Tylz
   * Data East DECO Cassette: Boulder Dash
   * Bally Astrocade: Gorf
+  * SNK: Vanguard, Vanguard II, HAL21, Ikari Warriors, T.N.K III, ASO
   * **more highlights:** Contra, Zaxxon, Bubble Bobble, 1943, Ghosts'n Goblins, Commando, Mario Bros., Moon Patrol, Arkanoid, Green Beret, Track & Field, Yie Ar Kung-Fu, Pole Position, Pole Position II.
 * **Bonus: native ports** of Marble Madness (arcade) and H.E.R.O. (Atari 2600) run as C++ rewrites with
   graphics and levels from the original ROM.
@@ -530,3 +531,4 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Pole Position II (polepos2.zip) | ![Pole Position II marquee](/logos/polepos2.png) | ![Pole Position II screenshot](/images/polepos2.png) | Japan set (km/h). Also needs galaga.zip (54xx program). Controls as Pole Position |
 | Gun.Smoke (gunsmoke.zip)      | ![Gun.Smoke marquee](/logos/gunsmoke.png) | ![Gun.Smoke screenshot](/images/gunsmoke.png) | World set. FIRE=shot forward, sideways while the stick points left or right (controller L1/R1 = left/right), START=coin and start |
 | Vanguard II (vangrd2.zip)     | ![Vanguard II marquee](/logos/vangrd2.png) | ![Vanguard II screenshot](/images/vangrd2.png) | FIRE=button 1, START=button 2 |
+| ASO (aso.zip)                 | ![ASO marquee](/logos/aso.png) | ![ASO screenshot](/images/aso.png) | ASO - Armored Scrum Object. FIRE=shot + missile, START=armor |
