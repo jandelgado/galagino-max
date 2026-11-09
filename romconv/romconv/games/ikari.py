@@ -2,9 +2,7 @@
 romszip/ikari.zip, merged set) into galagino headers (MAME snk/snk.cpp,
 snk_v.cpp).
 
-Gfx are stored for galagino's ROT270 strips like 1943: one "line" per
-native x column, its pixels along native y, 4 bits per pixel, pixel y at
-nibble y % 8 of word y / 8:
+Gfx are stored as galagino lines (romconv.hw.snk):
   tx chars  uint32_t[8]    8x8   (pen 15 transparent)
   bg tiles  uint32_t[32]   16x16
   sp16      uint32_t[32]   16x16 3bpp (pen 7 transparent, 6 shadow)
@@ -17,8 +15,8 @@ from romconv.emit.asset import emit_compressed, emit_plain
 from romconv.emit.text import hex_block
 from romconv.emit.write import banner
 from romconv.gfx.color import prom_level_4bit, rgb565_swapped
-from romconv.gfx.gfxutil import mame_decode, step
 from romconv.gfx.rom import rom_bytes_all
+from romconv.hw import snk
 
 # MAME ROM_START( ikarijpb ); files of clones live in <clone>/ of the zip
 _CPU_A = (("ikarijpb/ik1.4l", "4b52567fee81018f7a4b33bac79ea521c7d19d52"),
@@ -53,47 +51,20 @@ _BG_COLORS = 0x80
 _SHADOW = 0x200       # shadow_table[i] = i | 0x200
 
 
-def _packed_lsb(data: bytes, size: int) -> list[list[list[int]]]:
-    """gfx_<size>x<size>x4_packed_lsb: low nibble = even x."""
-    xoffs = [(x // 2) * 8 + (0 if x & 1 else 4) for x in range(size)]
-    bits = size * size * 4
-    return mame_decode(data, size, size, step(0, 1, 4), xoffs, step(0, size * 4, size), bits, len(data) * 8 // bits)
-
-
 def _decode_tx(data: bytes) -> list[list[list[int]]]:
-    return _packed_lsb(data, 8)
+    return snk.packed_lsb(data, 8)
 
 
 def _decode_bg(data: bytes) -> list[list[list[int]]]:
-    return _packed_lsb(data, 16)
-
-
-def _sprites_3bpp(data: bytes, size: int) -> list[list[list[int]]]:
-    """spritelayout_3bpp / bigspritelayout_3bpp: planes RGN_FRAC(2,3),
-    (1,3), (0,3); x STEP8(8n+7,-1) per byte, rows of size bits."""
-    plane = len(data) * 8 // 3
-    xoffs = [o for n in range(size // 8) for o in step(8 * n + 7, -1, 8)]
-    bits = size * size
-    return mame_decode(data, size, size, [2 * plane, plane, 0], xoffs, step(0, size, size), bits, plane // bits)
+    return snk.packed_lsb(data, 16)
 
 
 def _decode_sp16(data: bytes) -> list[list[list[int]]]:
-    return _sprites_3bpp(data, 16)
+    return snk.sprites_3bpp(data, 16)
 
 
 def _decode_sp32(data: bytes) -> list[list[list[int]]]:
-    return _sprites_3bpp(data, 32)
-
-
-def _lines(tile: list[list[int]], bpp: int) -> list[int]:
-    """Pack a decoded tile (tile[y][x]) as galagino lines (see module doc)."""
-    size = len(tile)
-    per_word = min(32 // bpp, size)
-    words = []
-    for x in range(size):
-        for w in range(0, size, per_word):
-            words.append(sum(tile[w + i][x] << (bpp * i) for i in range(per_word)))
-    return words
+    return snk.sprites_3bpp(data, 32)
 
 
 def _body32(rows: list[list[int]]) -> str:
@@ -110,7 +81,7 @@ def _emit_rom(ctx: Context, header: str, name: str, entries) -> None:
 
 
 def _emit_plain_gfx(ctx: Context, header: str, name: str, words: int, tiles) -> None:
-    lines = [_lines(t, 4) for t in tiles]
+    lines = [snk.lines(t, 4) for t in tiles]
     with ctx.header(header, plan=False) as f:
         f.write(banner(__file__))
         # PLAIN: larger than an Arena block; read per visible line
@@ -129,7 +100,7 @@ def _convert(ctx: Context) -> None:
     _emit_rom(ctx, "ikari_rom_b.h", "ikari_rom_b", _CPU_B)
     _emit_rom(ctx, "ikari_rom_snd.h", "ikari_rom_snd", _SOUND)
 
-    chars = [_lines(t, 4) for t in _decode_tx(rom_bytes_all(ctx, _TX))]
+    chars = [snk.lines(t, 4) for t in _decode_tx(rom_bytes_all(ctx, _TX))]
     with ctx.header("ikari_chars.h") as f:
         f.write(banner(__file__))
         emit_compressed(f, "ikari_chars", "uint32_t", "[8]", len(chars), [w for c in chars for w in c])

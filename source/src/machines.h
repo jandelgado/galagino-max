@@ -830,6 +830,12 @@
     #include "machines/ikari/ikari_bundle.h"
   #endif
 #endif
+#ifdef GAME_TNK3
+  #include "machines/tnk3/tnk3.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/tnk3/tnk3_bundle.h"
+  #endif
+#endif
 #ifdef GAME_CBDASH
   #include "machines/cbdash/cbdash.h"
   #ifdef ASSETS_REMOTE
@@ -1536,6 +1542,13 @@ constexpr machineInfo machines[] = {
     ikari::menuLeds,
 #endif
     MCH_IKARI, &ikari_arena_plan BUNDLE_REF(ikari_bundle_ref) },
+#endif
+#ifdef GAME_TNK3
+  { createMachine<tnk3>, tnk3::logo,
+#ifdef LED_PIN
+    tnk3::menuLeds,
+#endif
+    MCH_TNK3, &tnk3_arena_plan BUNDLE_REF(tnk3_bundle_ref) },
 #endif
 #ifdef GAME_CBDASH
   { createMachine<cbdash>, cbdash::logo,

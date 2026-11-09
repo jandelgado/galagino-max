@@ -184,6 +184,7 @@ enum {
   MCH_JUNOFRST,
   MCH_TYLZ,
   MCH_IKARI,
+  MCH_TNK3,
   MCH_SELFTEST
 };
 

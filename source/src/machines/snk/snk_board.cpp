@@ -30,11 +30,7 @@ static const uint32_t OUT_RATE = 24000;
 // high: the 8 bit ESP32 DAC hisses on quiet passages
 static const int FM_SHIFT = 3;
 
-// sound_status bits (MAME snk.cpp sndirq_update_callback): YM IRQ edges,
-// busy (IN0), command; the sound IRQ is status & SND_IRQS
-static const uint8_t SND_YM1 = 0x01;
-static const uint8_t SND_BUSY = 0x04;
-static const uint8_t SND_CMD = 0x08;
+// the sound IRQ is sound_status & SND_IRQS (YM edges, command)
 static const uint8_t SND_IRQS = 0x0b;
 
 // IN0, active low but busy

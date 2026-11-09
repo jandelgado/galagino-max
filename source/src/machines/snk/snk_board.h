@@ -59,6 +59,12 @@ protected:
   };
   static const uint16_t NO_IDLE = 0xffff;
 
+  // sound_status bits (MAME snk.cpp sndirq_update_callback): YM1 IRQ edge
+  // (YM2 the next bit), busy (IN0), command pending
+  static const uint8_t SND_YM1 = 0x01;
+  static const uint8_t SND_BUSY = 0x04;
+  static const uint8_t SND_CMD = 0x08;
+
   // visible sprite in draw order (later on top)
   struct SpriteDraw {
     int16_t sx, sy;     // native screen position of pixel (0, 0)
