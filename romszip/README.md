@@ -144,6 +144,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * HAL21: hal21.zip (3ce0ccdbc8077dca84e3180b9eb74945aa3dc606)
 * Gun.Smoke: gunsmoke.zip (147056e059ab9bc873fbbc56fb31d0cdf5a3b0d8)
 * Vanguard II: vangrd2.zip (1d02261ea75d21e535837af6d83d826770419110)
+* ASO - Armored Scrum Object: aso.zip (10ace633fe9064f3a318624ed113a7210e6ca8f8) - parent set aso
 
 ## CPU cores and tools
 

@@ -1,5 +1,5 @@
-"""Gfx helpers of the SNK triple Z80 board (MAME snk/snk.cpp; Ikari Warriors,
-T.N.K III, HAL21).
+"""Gfx and palette helpers of the SNK triple Z80 board (MAME snk/snk.cpp;
+Ikari Warriors, T.N.K III, HAL21, ASO).
 
 Gfx are stored for galagino's ROT270 strips: one "line" per native x
 column, its pixels along native y, 4 bits per pixel, pixel y at nibble
@@ -35,7 +35,7 @@ def lines(tile: list[list[int]], bpp: int) -> list[int]:
     return words
 
 
-# tnk3_palette (snk_v.cpp, T.N.K III, HAL21): 0x400 entries from 3 PROMs,
+# tnk3_palette (snk_v.cpp, T.N.K III, HAL21, ASO): 0x400 entries from 3 PROMs,
 # 0x200-0x3ff the shadows (shadow_table[i] = i | 0x200)
 _COLORS = 0x400
 _SHADOW = 0x200
