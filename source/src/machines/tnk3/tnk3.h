@@ -22,9 +22,11 @@ protected:
   tnk3_palette_asset tnk3_palette;
   tnk3_sprite_shadow_asset tnk3_sprite_shadow;
   tnk3_bg_shadow_asset tnk3_bg_shadow;
-  // CPU A and B run most instructions: where a ROM must stay in flash, it
-  // is the sound ROM
-  static constexpr const char *ARENA_RAM[] = { "tnk3_rom_a", "tnk3_rom_b" };
+  // CPU A and B run most instructions; blitBgLine() reads the bg tiles for
+  // every pixel row: in flash goes the sound ROM (its CPU runs ~5 % of the
+  // emulated cycles)
+  static constexpr const char *ARENA_RAM[] = { "tnk3_rom_a", "tnk3_rom_b", "tnk3_bg" };
+  static constexpr const char *ARENA_FLASH[] = { "tnk3_rom_snd" };
 
 public:
   tnk3();

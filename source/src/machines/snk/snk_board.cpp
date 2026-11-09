@@ -139,14 +139,16 @@ void snkBoard::soundCommand(uint8_t value) {
   game_started = 1; // first command comes after the boot test
 }
 
-// One instruction; returns its cycles. ICount starts at the cycles left
+// One instruction; returns its cycles. rom, rom_end: the CPU's ROM (in
+// locals of the caller: StepZ80 calls out, members would be reloaded). ICount starts at the cycles left
 // (limit) minus the opcode's: StepZ80 subtracts the prefixed opcode's and
 // repeats a block opcode (LDIR) while ICount stays positive, so a copy
 // costs one step, not one per byte. Nothing can interrupt within a slice
 // (the other CPU raises the NMI, the frame the IRQ).
-__attribute__((always_inline)) inline int snkBoard::stepZ80(Z80 &z, int32_t limit) {
+__attribute__((always_inline)) inline int snkBoard::stepZ80(Z80 &z, int32_t limit, const uint8_t *rom,
+                                                          uint16_t rom_end) {
   const uint16_t pc = z.PC.W;
-  const uint8_t op = pc < cur_rom_end ? cur_rom[pc] : opZ80(pc);
+  const uint8_t op = pc < rom_end ? rom[pc] : opZ80(pc);
   z.ICount = limit - Cycles[op];
   StepZ80(&z);
   if (op == OP_EI) {
@@ -160,12 +162,13 @@ __attribute__((always_inline)) inline int snkBoard::stepZ80(Z80 &z, int32_t limi
 // IRQ handler (no IRQ or NMI pending) ends the slice: the rest is dropped.
 void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
   current_cpu = c;
-  cur_rom = c == CPU_A ? rom_a : rom_b;
-  cur_rom_end = ROM_END;
+  const uint8_t *rom = c == CPU_A ? rom_a : rom_b;
+  cur_rom = rom;
   Z80 &z = cpu[c];
   int32_t left = budget[c] + cycles;
-  const IdleLoop &w = idle[c];
-  const uint8_t *idle_flag = memory + w.flag;
+  const uint16_t idle_pc = idle[c].pc;
+  const uint8_t idle_busy = idle[c].busy;
+  const uint8_t *idle_flag = memory + idle[c].flag;
 
   // the other CPU raised it before this slice
   if (nmi_pending[c] && left > 0) {
@@ -178,12 +181,12 @@ void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
       if (irq_pending[c]) {
         irq_pending[c] = false;
         IntZ80(&z, INT_RST38);
-      } else if (z.PC.W == w.pc && (*idle_flag & w.busy)) {
+      } else if (z.PC.W == idle_pc && (*idle_flag & idle_busy)) {
         budget[c] = 0;
         return;
       }
     }
-    left -= stepZ80(z, left);
+    left -= stepZ80(z, left, rom, ROM_END);
   }
   budget[c] = left;
 }
@@ -229,8 +232,12 @@ void GAME_IRAM snkBoard::tickYm(uint32_t cycles) {
 // timer IRQ lands within one instruction; the overshoot is carried
 void GAME_IRAM snkBoard::runSound(int32_t cycles) {
   current_cpu = CPU_SOUND;
-  cur_rom = rom_snd;
-  cur_rom_end = snd_rom_end;
+  const uint8_t *rom = rom_snd;
+  const uint16_t rom_end = snd_rom_end;
+  const uint16_t idle_pc = idle_snd.pc;
+  const uint32_t idle_pass = idle_snd.pass;
+  const uint8_t *idle_flag = memory + idle_snd.flag;
+  cur_rom = rom;
   Z80 &z = cpu[CPU_SOUND];
   sound_budget += cycles;
   while (sound_budget > 0) {
@@ -247,11 +254,11 @@ void GAME_IRAM snkBoard::runSound(int32_t cycles) {
         IntZ80(&z, INT_RST38);
       }
       // whole idle passes to the chunk end: the IRQ comes at its end
-      if (z.PC.W == idle_snd.pc && (z.IFF & IFF_1) && !memory[idle_snd.flag]) {
-        used += (chunk - used + idle_snd.pass - 1) / idle_snd.pass * idle_snd.pass;
+      if (z.PC.W == idle_pc && (z.IFF & IFF_1) && !*idle_flag) {
+        used += (chunk - used + idle_pass - 1) / idle_pass * idle_pass;
         break;
       }
-      used += stepZ80(z, chunk - used);
+      used += stepZ80(z, chunk - used, rom, rom_end);
       if (ym_rechunk) {
         ym_rechunk = false;
         break;
@@ -287,7 +294,6 @@ void snkBoard::runSlices(int32_t main_cycles, int32_t sound_cycles) {
   }
   current_cpu = CPU_A;
   cur_rom = rom_a;
-  cur_rom_end = ROM_END;
 
   latchVideo();
   irq_pending[CPU_A] = true;

@@ -134,7 +134,7 @@ private:
 
   uint8_t spriteUnder(uint8_t n, int x, int u) const;
   uint16_t shadeSprite(uint8_t n, int x, int u) const;
-  int stepZ80(Z80 &z, int32_t limit);
+  int stepZ80(Z80 &z, int32_t limit, const uint8_t *rom, uint16_t rom_end);
   void runCpu(uint8_t c, int32_t cycles);
   void runSound(int32_t cycles);
   bool soundIrq() const;
@@ -147,7 +147,6 @@ private:
   const IdleLoop idle[MAIN_CPUS];
   const SoundIdle idle_snd;
   const uint16_t snd_rom_end;
-  uint16_t cur_rom_end = ROM_END;
 
   // NMI lines: a read by the other CPU asserts, a write by the owner acks;
   // the Z80 takes NMI on the rising edge
