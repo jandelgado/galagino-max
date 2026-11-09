@@ -4,6 +4,16 @@
 #include <atomic>
 #include <stdint.h>
 
+#include "../hal/hal_attr.h"
+
+// Hot YM3526 code. GAME_NO_IRAM (remote builds) keeps it in flash: the
+// Pico 2 W remote build needs the RAM for its Arena.
+#ifdef GAME_NO_IRAM
+#define YM3526_HOT
+#else
+#define YM3526_HOT HAL_HOT_CODE
+#endif
+
 // Synth part of a Yamaha YM3526 (OPL): 9 channels of 2 operators, rhythm
 // mode, AM/PM LFOs, one mono output. Port of ymfm's OPL engine (BSD-3-Clause,
 // Copyright Aaron Giles), integer math kept 1:1 so one clock() equals one

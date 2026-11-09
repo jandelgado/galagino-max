@@ -100,7 +100,7 @@ void Ym3526Fm::reset() {
   last = 0;
 }
 
-void HAL_HOT_CODE Ym3526Fm::push(uint16_t entry) {
+void YM3526_HOT Ym3526Fm::push(uint16_t entry) {
   const uint16_t h = head.load(std::memory_order_relaxed);
   const uint16_t next = (h + 1) % RING_SIZE;
   if (next == tail.load(std::memory_order_acquire)) {
@@ -111,13 +111,13 @@ void HAL_HOT_CODE Ym3526Fm::push(uint16_t entry) {
   head.store(next, std::memory_order_release);
 }
 
-void HAL_HOT_CODE Ym3526Fm::writeData(uint8_t reg, uint8_t value) {
+void YM3526_HOT Ym3526Fm::writeData(uint8_t reg, uint8_t value) {
   if (reg == REG_NOTE_SELECT || reg >= REG_FIRST_OP) {
     push((uint16_t)(reg << 8) | value);
   }
 }
 
-void HAL_HOT_CODE Ym3526Fm::writeMark() {
+void YM3526_HOT Ym3526Fm::writeMark() {
   const uint16_t dropped_before = dropped_;
   push(MARK);
   if (dropped_ == dropped_before) {
@@ -130,7 +130,7 @@ void HAL_HOT_CODE Ym3526Fm::writeMark() {
 // milliseconds apart on the sound CPU but land between two ticks here: a
 // second key write to the same channel runs prepare() first, so a key off +
 // key on pair retriggers instead of collapsing into "on".
-void HAL_HOT_CODE Ym3526Fm::drain() {
+void YM3526_HOT Ym3526Fm::drain() {
   uint16_t t = tail.load(std::memory_order_relaxed);
   const uint16_t h = head.load(std::memory_order_acquire);
   const uint16_t marks = marks_in.load(std::memory_order_acquire);
@@ -162,7 +162,7 @@ void HAL_HOT_CODE Ym3526Fm::drain() {
 
 // native ticks per output sample in 16.16; at out_rate == fmRate() this is
 // exactly clock() per sample
-void HAL_HOT_CODE Ym3526Fm::render(int32_t *out, int n, uint32_t out_rate) {
+void YM3526_HOT Ym3526Fm::render(int32_t *out, int n, uint32_t out_rate) {
   drain();
   const uint32_t step = (uint32_t)(((uint64_t)fmRate() << 16) / out_rate);
   for (int i = 0; i < n; i++) {
@@ -178,7 +178,7 @@ void HAL_HOT_CODE Ym3526Fm::render(int32_t *out, int n, uint32_t out_rate) {
 }
 
 // fm_channel::keyonoff for both operators of a channel
-void HAL_HOT_CODE Ym3526Fm::keyon(uint8_t c, uint8_t ops, uint8_t type) {
+void YM3526_HOT Ym3526Fm::keyon(uint8_t c, uint8_t ops, uint8_t type) {
   for (uint8_t n = 0; n < 2; n++) {
     Op &o = op[opIndex(c, n)];
     o.keyon_live = (o.keyon_live & ~(1 << type)) | (bits(ops, n, 1) << type);
@@ -186,7 +186,7 @@ void HAL_HOT_CODE Ym3526Fm::keyon(uint8_t c, uint8_t ops, uint8_t type) {
 }
 
 // fm_engine_base::write + opl_registers_base::write
-void HAL_HOT_CODE Ym3526Fm::applyWrite(uint8_t reg, uint8_t value) {
+void YM3526_HOT Ym3526Fm::applyWrite(uint8_t reg, uint8_t value) {
   regs[reg] = value;
   modified = true;
 
@@ -210,7 +210,7 @@ uint32_t Ym3526Fm::blockFreq(uint8_t c) const {
 }
 
 // opl_compute_phase_step: 10-bit FNUM as a 12-bit fraction, PM by its top 3 bits
-uint32_t HAL_HOT_CODE Ym3526Fm::phaseStep(uint8_t c, const Op &o, int32_t pm) const {
+uint32_t YM3526_HOT Ym3526Fm::phaseStep(uint8_t c, const Op &o, int32_t pm) const {
   const uint32_t block_freq = blockFreq(c);
   uint32_t fnum = bits(block_freq, 0, 10) << 2;
   fnum += ((uint32_t)pm * bits(block_freq, 7, 3)) >> 1;
@@ -220,7 +220,7 @@ uint32_t HAL_HOT_CODE Ym3526Fm::phaseStep(uint8_t c, const Op &o, int32_t pm) co
 }
 
 // opl_registers_base::cache_operator_data
-void HAL_HOT_CODE Ym3526Fm::cacheOp(uint8_t c, Op &o) {
+void YM3526_HOT Ym3526Fm::cacheOp(uint8_t c, Op &o) {
   const uint32_t block_freq = blockFreq(c);
   const uint32_t block = bits(block_freq, 10, 3);
 
@@ -264,7 +264,7 @@ void HAL_HOT_CODE Ym3526Fm::cacheOp(uint8_t c, Op &o) {
 }
 
 // clock_keystate, start_attack, start_release
-void HAL_HOT_CODE Ym3526Fm::keystate(Op &o, uint8_t on) {
+void YM3526_HOT Ym3526Fm::keystate(Op &o, uint8_t on) {
   if (on == o.key_state) {
     return;
   }
@@ -286,7 +286,7 @@ void HAL_HOT_CODE Ym3526Fm::keystate(Op &o, uint8_t on) {
 }
 
 // fm_channel::prepare for all channels: cache registers, apply key changes
-void HAL_HOT_CODE Ym3526Fm::prepare() {
+void YM3526_HOT Ym3526Fm::prepare() {
   active = 0;
   eg_any = 0x7ff;
   for (uint8_t c = 0; c < CHANNELS; c++) {
@@ -387,7 +387,7 @@ inline __attribute__((always_inline)) int32_t Ym3526Fm::modulator(uint8_t c) {
 
 // fm_channel::output_2op, rshift 1; the carrier is modulated by the
 // modulator's previous output (MODULATOR_DELAY)
-int32_t HAL_HOT_CODE Ym3526Fm::output(uint8_t c) {
+int32_t YM3526_HOT Ym3526Fm::output(uint8_t c) {
   modulator(c);
   const Channel &chan = ch[c];
   const Op &car = op[opIndex(c, 1)];
@@ -401,7 +401,7 @@ int32_t HAL_HOT_CODE Ym3526Fm::output(uint8_t c) {
 }
 
 // output_rhythm_ch6/7/8: bass drum, high hat + snare, tom + top cymbal
-int32_t HAL_HOT_CODE Ym3526Fm::rhythm(uint8_t c) {
+int32_t YM3526_HOT Ym3526Fm::rhythm(uint8_t c) {
   const Op &op1 = op[opIndex(c, 0)];
   const Op &op2 = op[opIndex(c, 1)];
 
@@ -431,14 +431,14 @@ int32_t HAL_HOT_CODE Ym3526Fm::rhythm(uint8_t c) {
 }
 
 // ym3526::generate: engine clock, output of the active channels, DAC
-int16_t HAL_HOT_CODE Ym3526Fm::clock() {
+int16_t YM3526_HOT Ym3526Fm::clock() {
   advance(1);
   return mix();
 }
 
 // fm_engine_base::clock for one native tick: prepare after writes,
 // envelope counter, noise and LFOs, envelopes and phases
-void HAL_HOT_CODE Ym3526Fm::tick() {
+void YM3526_HOT Ym3526Fm::tick() {
   if (modified) {
     prepare();
     modified = false;
@@ -492,7 +492,7 @@ void HAL_HOT_CODE Ym3526Fm::tick() {
 }
 
 // envelope step of every sounding operator, eg_any of the new rates
-void HAL_HOT_CODE Ym3526Fm::envelopes() {
+void YM3526_HOT Ym3526Fm::envelopes() {
   uint16_t any = 0x7ff;
   for (uint8_t i = 0; i < OPS; i++) {
     Op &o = op[i];
@@ -510,7 +510,7 @@ void HAL_HOT_CODE Ym3526Fm::envelopes() {
 // read by its own feedback on the next two ticks and by the carrier on the
 // next tick: ticks before the last run the modulators with feedback, the
 // others only on the tick before the last (mix() runs all on the last).
-void HAL_HOT_CODE Ym3526Fm::advance(uint32_t ticks) {
+void YM3526_HOT Ym3526Fm::advance(uint32_t ticks) {
   const bool rhythm_mode = bits(regs[REG_RHYTHM], 5, 1);
   uint16_t feedback = 0; // channel bits
   for (uint8_t c = 0; c < CHANNELS; c++) {
@@ -534,7 +534,7 @@ void HAL_HOT_CODE Ym3526Fm::advance(uint32_t ticks) {
 }
 
 // fm_engine_base::output + roundtrip_fp
-int16_t HAL_HOT_CODE Ym3526Fm::mix() {
+int16_t YM3526_HOT Ym3526Fm::mix() {
   const bool rhythm_mode = bits(regs[REG_RHYTHM], 5, 1);
   int32_t sum = 0;
   for (uint8_t c = 0; c < CHANNELS; c++) {

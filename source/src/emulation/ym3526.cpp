@@ -22,7 +22,7 @@ void Ym3526::reset() {
   clocks = 0;
 }
 
-void HAL_HOT_CODE Ym3526::writeData(uint8_t value) {
+void YM3526_HOT Ym3526::writeData(uint8_t value) {
   switch (addr) {
   case REG_TIMER1:
     t1_val = value;
@@ -83,7 +83,7 @@ void Ym3526::updateIrq() {
 }
 
 // one timer over cycles: flag per overflow, reload from the register
-uint32_t HAL_HOT_CODE Ym3526::run(uint32_t cycles, uint32_t left, uint8_t flag) {
+uint32_t YM3526_HOT Ym3526::run(uint32_t cycles, uint32_t left, uint8_t flag) {
   while (cycles >= left) {
     cycles -= left;
     status |= flag;
@@ -93,7 +93,7 @@ uint32_t HAL_HOT_CODE Ym3526::run(uint32_t cycles, uint32_t left, uint8_t flag) 
   return left - cycles;
 }
 
-void HAL_HOT_CODE Ym3526::tick(uint32_t cycles) {
+void YM3526_HOT Ym3526::tick(uint32_t cycles) {
   clocks = (clocks + cycles) % (T2_DIVIDER * CYCLES_PER_TICK);
   if (t1_run) {
     t1_left = run(cycles, t1_left, STATUS_T1);
