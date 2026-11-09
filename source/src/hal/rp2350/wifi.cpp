@@ -19,6 +19,7 @@
 #include <string.h>
 #include <FreeRTOS.h>
 #include <pico/cyw43_arch.h>
+#include <lwip/netdb.h>
 #include <lwip/netif.h>
 #include <lwip/sockets.h>
 #include "cyw43.h"
@@ -71,6 +72,26 @@ bool connectTimeout(int s, const sockaddr_in &addr) {
   return err == 0;
 }
 
+// host: a dotted IP, else a name for the DNS server DHCP handed out
+bool resolve(const char *host, in_addr *out) {
+  if (inet_aton(host, out)) {
+    return true;
+  }
+
+  addrinfo hints;
+  memset(&hints, 0, sizeof(hints));
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_STREAM;
+  addrinfo *res = nullptr;
+  if (getaddrinfo(host, nullptr, &hints, &res) != 0 || !res) {
+    printf("wifi: cannot resolve %s\n", host);
+    return false;
+  }
+  *out = ((const sockaddr_in *)res->ai_addr)->sin_addr;
+  freeaddrinfo(res);
+  return true;
+}
+
 } // namespace
 
 bool Wifi::begin(const char *ssid, const char *pass, uint8_t *, uint32_t) {
@@ -119,7 +140,7 @@ bool Wifi::up(uint32_t timeoutMs) {
   return true;
 }
 
-// url: http://a.b.c.d[:port]/path (no DNS)
+// url: http://host[:port]/path, host an IP or a DNS name
 bool Wifi::get(const char *url, uint8_t *buf, uint32_t bufBytes, Receive receive, void *ctx) {
   static const char PREFIX[] = "http://";
   if (strncmp(url, PREFIX, sizeof(PREFIX) - 1)) {
@@ -142,8 +163,7 @@ bool Wifi::get(const char *url, uint8_t *buf, uint32_t bufBytes, Receive receive
   sockaddr_in addr = {};
   addr.sin_family = AF_INET;
   addr.sin_port = htons(port);
-  if (!inet_aton(host, &addr.sin_addr)) {
-    printf("wifi: host must be an IP: %s\n", host);
+  if (!resolve(host, &addr.sin_addr)) {
     return false;
   }
 

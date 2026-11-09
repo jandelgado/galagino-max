@@ -22,9 +22,10 @@ namespace Wifi {
   // Waits until connected, at most timeoutMs after begin(). On false, still
   // call down().
   bool up(uint32_t timeoutMs);
-  // http://a.b.c.d[:port]/path (no DNS). Hands what recv() delivers, in
-  // chunks of up to bufBytes, to receive until it returns false or the
-  // server closes. False if the request could not be sent.
+  // http://host[:port]/path, host an IP or a DNS name. Hands what recv()
+  // delivers, in chunks of up to bufBytes, to receive until it returns
+  // false or the server closes. False if the host does not resolve or the
+  // request could not be sent.
   bool get(const char *url, uint8_t *buf, uint32_t bufBytes, Receive receive, void *ctx);
   // Aborts if driver memory is left in the heap.
   void down();

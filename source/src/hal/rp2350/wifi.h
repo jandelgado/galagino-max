@@ -18,9 +18,10 @@ namespace Wifi {
   bool begin(const char *ssid, const char *pass, uint8_t *heap, uint32_t heapBytes);
   // Waits until connected with an IP, at most timeoutMs after begin().
   bool up(uint32_t timeoutMs);
-  // http://a.b.c.d[:port]/path (no DNS). Hands what recv() delivers, in
-  // chunks of up to bufBytes, to receive until it returns false or the
-  // server closes. False if the request could not be sent.
+  // http://host[:port]/path, host an IP or a DNS name. Hands what recv()
+  // delivers, in chunks of up to bufBytes, to receive until it returns
+  // false or the server closes. False if the host does not resolve or the
+  // request could not be sent.
   bool get(const char *url, uint8_t *buf, uint32_t bufBytes, Receive receive, void *ctx);
   // Leaves the network; the CYW43 stays on for Bluetooth.
   void down();

@@ -359,7 +359,7 @@ once**. Use a `*-remote` env to build images with that feature enabled.
    ```c
    #define GALAGINO_WIFI_SSID   "my-ssid"
    #define GALAGINO_WIFI_PASS   "my-password"
-   #define GALAGINO_ASSETS_URL  "http://192.168.1.2:8080"  // IP, no DNS. Currently no https
+   #define GALAGINO_ASSETS_URL  "http://192.168.1.2:8080"  // IP or DNS name. Currently no https
    ```
 
 2. Convert: `romconv/convert.sh` writes one bundle per downloadable game to
