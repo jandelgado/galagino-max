@@ -64,6 +64,12 @@ static const uint8_t SPR_Y8 = 0x10;     // y bit 8
 static const uint8_t SPR_BANK9 = 0x20;  // code bit 9
 static const uint8_t SPR_BANK8 = 0x40;  // code bit 8
 
+#ifdef LED_PIN
+// sound command of CPU A (with 0xa7) as an enemy explodes (attract demo)
+static const uint8_t SFX_EXPLOSION = 0x95;
+static const uint8_t LED_FLASH_FRAMES = 12;
+#endif
+
 // Wait loops for an IRQ handler (A 15 %, B 25 %, sound 44 % of their
 // fetches in attract): the handler clears the flag bit the loop polls.
 //   A $009F: bit 7,(hl) / jp nz,$009F           hl = $E776
@@ -226,6 +232,11 @@ uint8_t aso::rdA(uint16_t Addr) {
 void aso::wrA(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xc400:
+#ifdef LED_PIN
+      if (Value == SFX_EXPLOSION) {
+        led_flash = LED_FLASH_FRAMES;
+      }
+#endif
       soundCommand(Value);
       return;
     case 0xc700:
@@ -406,9 +417,31 @@ void SNK_RENDER_HOT aso::render_row(short row) {
 }
 
 #ifdef LED_PIN
-const CRGB aso::MENU_LEDS[NUM_LEDS] = {};
+// logo colors: blue shadow, purple letters and their highlight, gold "S"
+static constexpr CRGB ASO_LED_BLUE = CRGB(0x00439d);
+static constexpr CRGB ASO_LED_PURPLE = CRGB(0x8f628f);
+static constexpr CRGB ASO_LED_LIGHT = CRGB(0xae8fae);
+static constexpr CRGB ASO_LED_GOLD = CRGB(0xe0a123);
+static const int LED_CENTER = NUM_LEDS / 2;
 
-void aso::gameLeds(CRGB *leds) {}
+// blue at the ends, gold in the middle
+const CRGB aso::MENU_LEDS[NUM_LEDS] = {ASO_LED_BLUE, ASO_LED_PURPLE, ASO_LED_LIGHT, ASO_LED_GOLD,
+                                      ASO_LED_LIGHT, ASO_LED_PURPLE, ASO_LED_BLUE};
+
+// menu colors; an explosion flashes gold out from the center
+void aso::gameLeds(CRGB *leds) {
+  ledShow(leds, MENU_LEDS);
+  if (!led_flash) {
+    return;
+  }
+  const uint8_t left = --led_flash;
+  const int radius = (LED_FLASH_FRAMES - left) / 3;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    if (abs(i - LED_CENTER) <= radius) {
+      nblend(leds[i], ASO_LED_GOLD, left * 20);
+    }
+  }
+}
 #endif
 
 #endif // GAME_ASO
