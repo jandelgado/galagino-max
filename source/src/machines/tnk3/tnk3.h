@@ -69,6 +69,9 @@ private:
   // latches written by CPU A
   uint16_t bg_x = 0, bg_y = 0;
   uint16_t sp_x = 0, sp_y = 0;
+#ifdef LED_PIN
+  volatile uint8_t led_cannon = 0; // frames left, set by the emulation core
+#endif
 
   // render input as of the vblank IRQ (see seqlock.h): sprites, the bg
   // window from tile column bg_col0 / row bg_row0, text RAM, scroll

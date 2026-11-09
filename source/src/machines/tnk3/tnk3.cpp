@@ -50,6 +50,12 @@ static const uint8_t SPR_Y8 = 0x10;    // y bit 8
 static const uint8_t SPR_FLIP_Y = 0x20;
 static const uint8_t SPR_BANK = 0x40;  // code bit 8
 
+#ifdef LED_PIN
+// sound command of CPU A (found in play): 0xa2 cannon shot (0xa6 gun)
+static const uint8_t SFX_CANNON = 0xa2;
+static const uint8_t LED_CANNON_FRAMES = 12;
+#endif
+
 // Wait loops for the vblank IRQ handler (A 68 %, B 90 % of their fetches
 // in attract); no cycle timers on A and B: their slice ends.
 //   A $0097: bit 7,(hl) / jr nz,$0097              hl = $FC58
@@ -192,6 +198,11 @@ uint8_t tnk3::rdA(uint16_t Addr) {
 void tnk3::wrA(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xc400:
+#ifdef LED_PIN
+      if (Value == SFX_CANNON) {
+        led_cannon = LED_CANNON_FRAMES;
+      }
+#endif
       soundCommand(Value);
       return;
     case 0xc700:
@@ -372,12 +383,33 @@ void HAL_HOT_CODE tnk3::render_row(short row) {
 }
 
 #ifdef LED_PIN
+// logo colors: letter face, its shades, the maroon outline
+static const CRGB TNK3_LED_FACE = CRGB(0xe0d2d2);
+static const CRGB TNK3_LED_LIGHT = CRGB(0xbc9d9d);
+static const CRGB TNK3_LED_SHADE = CRGB(0x795656);
+static const CRGB TNK3_LED_OUTLINE = CRGB(0x511f1f);
+static const int LED_CENTER = NUM_LEDS / 2;
+
+// outline at the ends, face in the middle
 void tnk3::menuLeds(CRGB *leds) {
-  fill_solid(leds, NUM_LEDS, CRGB(CRGB::Black));
+  static const CRGB menu_leds[NUM_LEDS] = {TNK3_LED_OUTLINE, TNK3_LED_SHADE, TNK3_LED_LIGHT, TNK3_LED_FACE,
+                                           TNK3_LED_LIGHT,   TNK3_LED_SHADE, TNK3_LED_OUTLINE};
+  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
 }
 
+// menu colors; a cannon shot flashes the face color out from the center
 void tnk3::gameLeds(CRGB *leds) {
   menuLeds(leds);
+  if (!led_cannon) {
+    return;
+  }
+  const uint8_t left = --led_cannon;
+  const int radius = (LED_CANNON_FRAMES - left) / 3;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    if (abs(i - LED_CENTER) <= radius) {
+      nblend(leds[i], TNK3_LED_FACE, left * 20);
+    }
+  }
 }
 #endif
 
