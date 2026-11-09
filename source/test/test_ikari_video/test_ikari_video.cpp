@@ -93,9 +93,7 @@ static void render(void) {
   TEST_ASSERT_EQUAL_INT(OUT_W, machine->renderWidth());
   machine->prepare_frame();
   for (int s = 0; s < STRIPS; s++) {
-    for (int i = 0; i < OUT_W * 8; i++) {
-      frame_buffer[i] = 0xffff; // a margin the renderer leaves alone shows up
-    }
+    memset(frame_buffer, 0, OUT_W * 8 * sizeof(*frame_buffer)); // as main.cpp renderRow()
     machine->render_row(s);
     for (int l = 0; l < 8; l++) {
       const unsigned short *line = frame_buffer + OUT_W * l;

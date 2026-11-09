@@ -107,6 +107,7 @@ static const uint32_t SPR_CLEAR_WORD = 0x77777777;
 // one chip cycle
 static const int32_t SOUND_CYCLES = 4000000 / 60;
 static const uint16_t SOUND_RAM_START = 0xc000;
+static const uint8_t YM_TIMER_CTRL = 0x04; // YM3526 register 4: timer start, mask, reset
 static const uint16_t SOUND_RAM_END = 0xd000;
 static const uint8_t AUDIO_MARKS = 6; // render() calls per frame, one mark each
 static const uint32_t OUT_RATE = 24000;
@@ -179,12 +180,15 @@ void ikari::reset() {
     nmi_line[c] = false;
     nmi_pending[c] = false;
     irq_pending[c] = false;
+    budget[c] = 0;
   }
   sound_latch = 0;
   sound_status = 0;
   sound_budget = 0;
+  ym_rechunk = false;
   for (uint8_t i = 0; i < CHIPS; i++) {
     ym_irq[i] = false;
+    ym_addr[i] = 0;
     ym[i].reset();
     fm[i].reset();
   }
@@ -284,7 +288,7 @@ void GAME_IRAM ikari::wrZ80(unsigned short Addr, unsigned char Value) {
 }
 
 // $C000-$CFFF ports both CPUs see: hardflags
-uint8_t GAME_IRAM ikari::rdCommon(uint16_t Addr) {
+uint8_t ikari::rdCommon(uint16_t Addr) {
   switch (Addr) {
     case 0xce00:
     case 0xce20:
@@ -299,10 +303,10 @@ uint8_t GAME_IRAM ikari::rdCommon(uint16_t Addr) {
   return IN_IDLE;
 }
 
-uint8_t GAME_IRAM ikari::rdA(uint16_t Addr) {
-  const unsigned int keys = input->buttons_get();
+uint8_t ikari::rdA(uint16_t Addr) {
   switch (Addr) {
     case 0xc000: {
+      const unsigned int keys = input->buttons_get();
       uint8_t v = IN_IDLE & ~IN0_BUSY;
       if (keys & BUTTON_COIN) {
         v &= ~IN0_COIN1;
@@ -316,10 +320,11 @@ uint8_t GAME_IRAM ikari::rdA(uint16_t Addr) {
       return v;
     }
     case 0xc100:
-      return readIn1(keys);
+      return readIn1(input->buttons_get());
     case 0xc200:
       return IN1_IDLE;
     case 0xc300: {
+      const unsigned int keys = input->buttons_get();
       uint8_t v = IN_IDLE;
       if (keys & (BUTTON_FIRE | BUTTON_L1)) {
         v &= ~IN3_FIRE;
@@ -341,7 +346,7 @@ uint8_t GAME_IRAM ikari::rdA(uint16_t Addr) {
   return rdCommon(Addr);
 }
 
-uint8_t GAME_IRAM ikari::rdB(uint16_t Addr) {
+uint8_t ikari::rdB(uint16_t Addr) {
   if (Addr == 0xc000) {
     assertNmi(CPU_A);
     return IN_IDLE;
@@ -350,7 +355,7 @@ uint8_t GAME_IRAM ikari::rdB(uint16_t Addr) {
 }
 
 // hardflags position, text bank
-void GAME_IRAM ikari::wrCommon(uint16_t Addr, uint8_t Value) {
+void ikari::wrCommon(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xc980:
       tx_bank = Value;
@@ -368,7 +373,7 @@ void GAME_IRAM ikari::wrCommon(uint16_t Addr, uint8_t Value) {
   }
 }
 
-void GAME_IRAM ikari::wrA(uint16_t Addr, uint8_t Value) {
+void ikari::wrA(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xc400:
 #ifdef LED_PIN
@@ -417,7 +422,7 @@ void GAME_IRAM ikari::wrA(uint16_t Addr, uint8_t Value) {
   wrCommon(Addr, Value);
 }
 
-void GAME_IRAM ikari::wrB(uint16_t Addr, uint8_t Value) {
+void ikari::wrB(uint16_t Addr, uint8_t Value) {
   if (Addr == 0xc000) {
     nmi_line[CPU_B] = false;
     return;
@@ -453,18 +458,19 @@ bool GAME_IRAM ikari::mainIdle(uint8_t c) const {
   if (!(z.IFF & IFF_1)) {
     return false;
   }
-  const uint8_t *ram = memory + RAM_E000 - RAM_START;
   if (c == CPU_A) {
-    return z.PC.W == A_IDLE_PC && (ram[A_IDLE_FLAG] & A_IDLE_BUSY);
+    return z.PC.W == A_IDLE_PC && (memory[RAM_E000 + A_IDLE_FLAG - RAM_START] & A_IDLE_BUSY);
   }
-  return z.PC.W == B_IDLE_PC && (ram[B_IDLE_FLAG] & B_IDLE_BUSY);
+  return z.PC.W == B_IDLE_PC && (memory[RAM_E000 + B_IDLE_FLAG - RAM_START] & B_IDLE_BUSY);
 }
 
+// the overshoot is carried to the next slice; an idle exit drops the rest
 void GAME_IRAM ikari::runCpu(uint8_t c, int32_t cycles) {
   current_cpu = c;
   cur_rom = c == CPU_A ? rom_a : rom_b;
   Z80 &z = cpu[c];
-  while (cycles > 0) {
+  budget[c] += cycles;
+  while (budget[c] > 0) {
     if (nmi_pending[c]) {
       nmi_pending[c] = false;
       IntZ80(&z, INT_NMI);
@@ -475,9 +481,10 @@ void GAME_IRAM ikari::runCpu(uint8_t c, int32_t cycles) {
       IntZ80(&z, INT_RST38);
     }
     if (mainIdle(c)) {
+      budget[c] = 0;
       return;
     }
-    cycles -= stepZ80(z);
+    budget[c] -= stepZ80(z);
   }
 }
 
@@ -510,21 +517,31 @@ void GAME_IRAM ikari::wrSound(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xe800:
       ym[0].writeAddress(Value);
+      ym_addr[0] = Value;
       return;
     case 0xec00:
-      ym[0].writeData(Value);
-      ymEdges();
+      ymData(0, Value);
       return;
     case 0xf000:
       ym[1].writeAddress(Value);
+      ym_addr[1] = Value;
       return;
     case 0xf400:
-      ym[1].writeData(Value);
-      ymEdges();
+      ymData(1, Value);
       return;
     case 0xf800:
       sound_status &= (Value >> 4) | 0xf0;
       return;
+  }
+}
+
+// a timer control write (start, mask) moves the next IRQ: runSound()
+// recomputes its chunk end
+void ikari::ymData(uint8_t chip, uint8_t value) {
+  ym[chip].writeData(value);
+  ymEdges();
+  if (ym_addr[chip] == YM_TIMER_CTRL) {
+    ym_rechunk = true;
   }
 }
 
@@ -533,7 +550,7 @@ bool GAME_IRAM ikari::soundIrq() const {
 }
 
 // a rising YM IRQ line sets its status bit, which stays until acked
-void GAME_IRAM ikari::ymEdges() {
+void ikari::ymEdges() {
   for (uint8_t i = 0; i < CHIPS; i++) {
     const bool irq = ym[i].irq();
     if (irq && !ym_irq[i]) {
@@ -576,6 +593,10 @@ void GAME_IRAM ikari::runSound(int32_t cycles) {
         break;
       }
       used += stepZ80(z);
+      if (ym_rechunk) {
+        ym_rechunk = false;
+        break;
+      }
     }
     tickYm(used);
     sound_budget -= used;
@@ -793,13 +814,11 @@ void HAL_HOT_CODE ikari::blitText(int x_top) {
   }
 }
 
-// layers bottom to top: bg, sprites, text; black margins
+// layers bottom to top: bg, sprites, text; main.cpp zeroes the margins
 void HAL_HOT_CODE ikari::render_row(short row) {
   const int x_top = NATIVE_W - 1 - 8 * row; // native x of strip line 0
   for (int l = 0; l < 8; l++) {
     uint16_t *dst = stripLine(l);
-    memset(dst - MARGIN, 0, MARGIN * sizeof(*dst));
-    memset(dst + WIDTH, 0, MARGIN * sizeof(*dst));
     blitBgLine(dst, x_top - l);
   }
   blitSprites(x_top);

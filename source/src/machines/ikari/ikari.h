@@ -109,12 +109,15 @@ private:
   bool nmi_line[MAIN_CPUS] = {};
   bool nmi_pending[MAIN_CPUS] = {};
   bool irq_pending[MAIN_CPUS] = {}; // irq0_line_hold at vblank
+  int32_t budget[MAIN_CPUS] = {};     // cycles owed to CPU A, B
 
   // sound board (emulation core): latch, status bits (MAME sound_status),
   // the chips' IRQ lines for edges, cycles owed to the sound CPU
   uint8_t sound_latch = 0;
   uint8_t sound_status = 0;
   bool ym_irq[CHIPS] = {};
+  uint8_t ym_addr[CHIPS] = {}; // latched register of each chip
+  bool ym_rechunk = false;     // timer control written: end the runSound() chunk
   int32_t sound_budget = 0;
   Ym3526Fm fm[CHIPS];
   Ym3526 ym[CHIPS] = {Ym3526(&fm[0]), Ym3526(&fm[1])}; // after fm[], which it points into
@@ -172,6 +175,7 @@ private:
   void wrSound(uint16_t Addr, uint8_t Value);
   bool soundIrq() const;
   void ymEdges();
+  void ymData(uint8_t chip, uint8_t value);
   void tickYm(uint32_t cycles);
   void runSound(int32_t cycles);
 };
