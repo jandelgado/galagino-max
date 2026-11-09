@@ -519,3 +519,4 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Juno First (junofrst.zip)     | ![Juno First marquee](/logos/junofrst.png) | ![Juno First screenshot](/images/junofrst.png) | FIRE=fire, START=warp |
 | Tylz (tylz.zip)               | ![Tylz marquee](/logos/tylz.png) | ![Tylz screenshot](/images/tylz.png) | Also needs votrax-qbert.zip (speech). FIRE=fire |
 | Ikari Warriors (ikari.zip)    | ![Ikari Warriors marquee](/logos/ikari.png) | ![Ikari Warriors screenshot](/images/ikari.png) | Korean joystick bootleg ikarijpb from the merged ikari.zip: the player fires where he faces. FIRE=fire, START=grenade |
+| T.N.K III (tnk3.zip)          | ![T.N.K III marquee](/logos/tnk3.png) | ![T.N.K III screenshot](/images/tnk3.png) | Korean joystick bootleg tnk3b from the merged tnk3.zip: the tank fires where it faces. FIRE=gun, START=cannon |
