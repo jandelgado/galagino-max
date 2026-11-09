@@ -143,14 +143,14 @@ private:
   SpriteDraw spr_list[SPRITES];
   uint8_t spr_count = 0;
 
-  // per strip pixel: bg color index (0..127) or UNDER_SPRITE, for shadows
-  static const uint8_t UNDER_SPRITE = 0xff;
-  uint8_t under[8][WIDTH];
+  static const int COVER_WORDS = (WIDTH + 31) / 32; // blitSprites() pixel bits
 
   void latchVideo();
   void addSprites(const uint8_t (*e)[4], uint8_t first, uint8_t last, uint16_t x0, uint16_t y0,
                   uint8_t size);
-  void blitBgLine(uint16_t *dst, uint8_t *und, int x);
+  const uint32_t *bgTile(int x, int ty, uint8_t *color) const;
+  uint8_t bgIndex(int x, int u) const;
+  void blitBgLine(uint16_t *dst, int x);
   void blitSprites(int x_top);
   void blitText(int x_top);
   uint16_t *stripLine(int l) const { return frame_buffer + OUT_W * l + MARGIN; }

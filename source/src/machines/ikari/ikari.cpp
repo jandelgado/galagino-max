@@ -101,6 +101,7 @@ static const uint8_t SP16_BASE = 0x00;  // sprite palette bases
 static const uint8_t SP32_BASE = 0x80;
 static const uint8_t SPR_CLEAR = 7;
 static const uint8_t SPR_SHADOW = 6;
+static const uint32_t SPR_CLEAR_WORD = 0x77777777;
 
 // sound Z80 8 MHz / 2, both YM3526 on the same clock: one CPU cycle is
 // one chip cycle
@@ -670,35 +671,55 @@ void ikari::prepare_frame() {
   addSprites(video.sp16, SP16_COUNT / 2, SP16_COUNT, video.sp16_x, video.sp16_y, 16);
 }
 
-// One panel line = native column x of the 512 x 512 bg plane, walked along
-// native y; und gets each pixel's color index for shadows
-void HAL_HOT_CODE ikari::blitBgLine(uint16_t *dst, uint8_t *und, int x) {
+// bg pen at native column x, panel column u: a tile line holds 16 pens
+// along native y in 2 words, pen 0 in the low nibble
+__attribute__((always_inline)) inline const uint32_t *ikari::bgTile(int x, int ty,
+                                                                    uint8_t *color) const {
   const uint16_t tx = (x + video.bg_x - BG_DX) & BG_WRAP;
   const uint8_t *map = video.bg + 2 * BG_ROWS * (tx >> 4);
-  const int px = tx & 15;
+  const int trow = (ty >> 4) & (BG_ROWS - 1);
+  const uint8_t attr = map[2 * trow + 1];
+  const uint16_t code = map[2 * trow] | ((attr & 3) << 8);
+  *color = (attr & 0x70) >> 4 << 4;
+  return bg_tiles[code] + 2 * (tx & 15);
+}
 
+// bg color index (color + pen) under panel column u of native column x
+uint8_t HAL_HOT_CODE ikari::bgIndex(int x, int u) const {
+  const int ty = video.bg_y + u;
+  uint8_t color;
+  const uint32_t *line = bgTile(x, ty, &color);
+  const int i = ty & 15;
+  return color + ((line[i >> 3] >> ((i & 7) << 2)) & 15);
+}
+
+// One panel line = native column x of the 512 x 512 bg plane, walked along
+// native y, a word (8 pens) at a time
+__attribute__((optimize("O2"))) void HAL_HOT_CODE ikari::blitBgLine(uint16_t *dst, int x) {
   int ty = video.bg_y;
   for (int u = 0; u < WIDTH;) {
-    const int trow = (ty >> 4) & (BG_ROWS - 1);
-    const uint8_t attr = map[2 * trow + 1];
-    const uint16_t code = map[2 * trow] | ((attr & 3) << 8);
-    const uint8_t color = (attr & 0x70) >> 4 << 4;
+    uint8_t color;
+    const uint32_t *line = bgTile(x, ty, &color);
     const unsigned short *colors = palette + BG_PALETTE + color;
-    const uint32_t *line = bg_tiles[code] + 2 * px;
 
-    const int from = ty & 15;
-    const int to = from + WIDTH - u < 16 ? from + WIDTH - u : 16;
-    for (int i = from; i < to; i++, u++) {
-      const uint8_t pen = (line[i >> 3] >> ((i & 7) << 2)) & 15;
-      dst[u] = colors[pen];
-      und[u] = color + pen;
+    int i = ty & 15;
+    const int to = i + WIDTH - u < 16 ? i + WIDTH - u : 16;
+    u += to - i;
+    while (i < to) {
+      const int end = (i | 7) + 1 < to ? (i | 7) + 1 : to;
+      uint32_t p = line[i >> 3] >> ((i & 7) << 2);
+      for (; i < end; i++, p >>= 4) {
+        *dst++ = colors[p & 15];
+      }
     }
     ty = (ty | 15) + 1;
   }
 }
 
 // pen 7 transparent, pen 6 darkens: the bg color's shadow, black on sprites
-void HAL_HOT_CODE ikari::blitSprites(int x_top) {
+// (covered: a bit per pixel drawn by a sprite)
+__attribute__((optimize("O2"))) void HAL_HOT_CODE ikari::blitSprites(int x_top) {
+  uint32_t covered[8][COVER_WORDS] = {};
   for (uint8_t n = 0; n < spr_count; n++) {
     const SpriteDraw &s = spr_list[n];
     if (s.sx > x_top || s.sx + s.size <= x_top - 7) {
@@ -708,30 +729,39 @@ void HAL_HOT_CODE ikari::blitSprites(int x_top) {
     const int words = s.size / 8;
     const uint32_t *gfx = s.size == 32 ? sp32_gfx[s.code] : sp16_gfx[s.code];
     const int u0 = s.sy - VISIBLE_Y0;
+    const int i0 = u0 < 0 ? -u0 : 0;
+    const int i1 = u0 + s.size > WIDTH ? WIDTH - u0 : s.size;
 
     for (int l = 0; l < 8; l++) {
-      const int sl = x_top - l - s.sx; // sprite line = native x inside
+      const int x = x_top - l;
+      const int sl = x - s.sx; // sprite line = native x inside
       if (sl < 0 || sl >= s.size) {
         continue;
       }
       const uint32_t *line = gfx + words * sl;
       uint16_t *dst = stripLine(l);
-      uint8_t *und = under[l];
-      for (int i = 0; i < s.size; i++) {
-        const int u = u0 + i;
-        if (u < 0 || u >= WIDTH) {
+      uint32_t *cov = covered[l];
+      int i = i0;
+      while (i < i1) {
+        const int end = (i | 7) + 1 < i1 ? (i | 7) + 1 : i1;
+        uint32_t p = line[i >> 3] >> ((i & 7) << 2);
+        if (p == SPR_CLEAR_WORD >> ((i & 7) << 2) && end == (i | 7) + 1) {
+          i = end;
           continue;
         }
-        const uint8_t pen = (line[i >> 3] >> ((i & 7) << 2)) & 15;
-        if (pen == SPR_CLEAR) {
-          continue;
+        for (; i < end; i++, p >>= 4) {
+          const uint8_t pen = p & 15;
+          if (pen == SPR_CLEAR) {
+            continue;
+          }
+          const int u = u0 + i;
+          if (pen == SPR_SHADOW) {
+            dst[u] = (cov[u >> 5] >> (u & 31)) & 1 ? 0 : bg_shadow[bgIndex(x, u)];
+            continue;
+          }
+          dst[u] = colors[pen];
+          cov[u >> 5] |= 1u << (u & 31);
         }
-        if (pen == SPR_SHADOW) {
-          dst[u] = und[u] == UNDER_SPRITE ? 0 : bg_shadow[und[u]];
-          continue;
-        }
-        dst[u] = colors[pen];
-        und[u] = UNDER_SPRITE;
       }
     }
   }
@@ -770,7 +800,7 @@ void HAL_HOT_CODE ikari::render_row(short row) {
     uint16_t *dst = stripLine(l);
     memset(dst - MARGIN, 0, MARGIN * sizeof(*dst));
     memset(dst + WIDTH, 0, MARGIN * sizeof(*dst));
-    blitBgLine(dst, under[l], x_top - l);
+    blitBgLine(dst, x_top - l);
   }
   blitSprites(x_top);
   blitText(x_top);
