@@ -120,6 +120,20 @@ static const uint8_t SND_BUSY = 0x04;
 static const uint8_t SND_CMD = 0x08;
 static const uint8_t SND_IRQS = 0x0b;
 
+#ifdef LED_PIN
+// sound commands of CPU A (found in play): 0x84 grenade thrown, 0x93 its
+// blast, 0x90 big explosion (tank shell, tank, building)
+static const uint8_t SFX_BLAST = 0x93;
+static const uint8_t SFX_BOOM = 0x90;
+static const uint8_t LED_BLAST_FRAMES = 18;
+static const uint8_t LED_BOOM_FRAMES = 24;
+// player 1 state: b7 set from the hit until the respawn
+static const uint16_t P1_STATE = 0x1db4; // $FDB4, offset in RAM_E000
+static const uint8_t P1_DYING = 0x80;
+static const uint8_t LED_DEATH_FRAMES = 112;
+static const uint8_t LED_DEATH_FADE = 48; // last frames fade, before blink
+#endif
+
 ikari::ikari()
   : ikari_rom_a(ikari_rom_a_blob),
     ikari_rom_b(ikari_rom_b_blob),
@@ -356,6 +370,13 @@ void GAME_IRAM ikari::wrCommon(uint16_t Addr, uint8_t Value) {
 void GAME_IRAM ikari::wrA(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xc400:
+#ifdef LED_PIN
+      if (Value == SFX_BLAST) {
+        led_blast = LED_BLAST_FRAMES;
+      } else if (Value == SFX_BOOM) {
+        led_boom = LED_BOOM_FRAMES;
+      }
+#endif
       sound_latch = Value;
       sound_status |= SND_CMD | SND_BUSY;
       game_started = 1; // first command comes after the boot test
@@ -756,12 +777,91 @@ void HAL_HOT_CODE ikari::render_row(short row) {
 }
 
 #ifdef LED_PIN
+// game colors: Ralf's red, olive drab, jungle green, Clark's blue, blasts
+static const CRGB IKARI_LED_RED = CRGB(0xd00808);
+static const CRGB IKARI_LED_OLIVE = CRGB(0x585808);
+static const CRGB IKARI_LED_JUNGLE = CRGB(0x10a018);
+static const CRGB IKARI_LED_BLUE = CRGB(0x1030d0);
+static const CRGB IKARI_LED_MUZZLE = CRGB(0xffc020);
+static const CRGB IKARI_LED_BLAST = CRGB(0xff5000);
+static const int LED_CENTER = NUM_LEDS / 2;
+
+// red player left, jungle in the middle, blue player right
 void ikari::menuLeds(CRGB *leds) {
-  defaultMenuLeds(leds);
+  static const CRGB menu_leds[NUM_LEDS] = {IKARI_LED_RED,    IKARI_LED_OLIVE, IKARI_LED_JUNGLE, IKARI_LED_JUNGLE,
+                                           IKARI_LED_JUNGLE, IKARI_LED_OLIVE, IKARI_LED_BLUE};
+  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
 }
 
+// player died: red blinks, then fades out
+static void deathLeds(CRGB *leds, uint8_t left) {
+  CRGB c = IKARI_LED_RED;
+  if (left >= LED_DEATH_FADE) {
+    c = (left & 8) ? c : CRGB(CRGB::Black);
+  } else {
+    c.nscale8(left * 5);
+  }
+  fill_solid(leds, NUM_LEDS, c);
+}
+
+// big explosion: yellow flash cooling to red, flickering
+static void boomLeds(CRGB *leds, uint8_t left, uint8_t frame) {
+  CRGB c = IKARI_LED_MUZZLE;
+  nblend(c, IKARI_LED_RED, (LED_BOOM_FRAMES - left) * 10);
+  c.nscale8(left * 10 + 15);
+  if (frame & 1) {
+    c.nscale8(160);
+  }
+  fill_solid(leds, NUM_LEDS, c);
+}
+
+// grenade blast: orange ring growing from the center, fading
+static void blastLeds(CRGB *leds, uint8_t left) {
+  const int radius = (LED_BLAST_FRAMES - left) / 3;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    if (abs(i - LED_CENTER) <= radius) {
+      nblend(leds[i], IKARI_LED_BLAST, left * 14);
+    }
+  }
+}
+
+// menu colors with breathing jungle, muzzle flicker while FIRE is held,
+// blasts and explosions from the sound commands, death from game RAM
 void ikari::gameLeds(CRGB *leds) {
-  defaultMenuLeds(leds);
+  led_frame++;
+
+  // the boot RAM test sets the flag too
+  const bool dying = game_started && (memory[RAM_E000 + P1_STATE] & P1_DYING);
+  if (dying && !led_dying) {
+    led_death = LED_DEATH_FRAMES;
+  }
+  led_dying = dying;
+  if (led_death) {
+    led_blast = led_boom = 0; // no stale blast after the death
+    deathLeds(leds, --led_death);
+    return;
+  }
+
+  if (led_boom) {
+    boomLeds(leds, --led_boom, led_frame);
+    return;
+  }
+
+  // jungle breathes, period 128 frames
+  menuLeds(leds);
+  const uint8_t t = led_frame & 0x7f;
+  const uint8_t level = 128 + 2 * (t < 64 ? t : 127 - t);
+  for (int i = 1; i < NUM_LEDS - 1; i++) {
+    leds[i].nscale8(level);
+  }
+
+  if ((input->buttons_get() & BUTTON_FIRE) && (led_frame & 2)) {
+    leds[LED_CENTER] = IKARI_LED_MUZZLE;
+  }
+
+  if (led_blast) {
+    blastLeds(leds, --led_blast);
+  }
 }
 #endif
 

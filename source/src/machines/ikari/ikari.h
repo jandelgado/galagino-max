@@ -96,6 +96,13 @@ private:
   uint16_t sp32_x = 0, sp32_y = 0;
   uint16_t hf_x = 0, hf_y = 0;
   uint8_t tx_bank = 0; // $C980: b4 char bank, b0 palette offset (test mode)
+#ifdef LED_PIN
+  uint8_t led_frame = 0;          // gameLeds() animation counter
+  volatile uint8_t led_blast = 0; // frames left, set by the emulation core
+  volatile uint8_t led_boom = 0;  // frames left, set by the emulation core
+  uint8_t led_death = 0;          // frames left
+  bool led_dying = false;         // player 1 dying flag, last gameLeds()
+#endif
 
   // NMI lines: a read by the other CPU asserts, a write by the owner acks;
   // the Z80 takes NMI on the rising edge
