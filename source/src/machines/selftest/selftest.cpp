@@ -318,7 +318,7 @@ const SelfTest::Phase SelfTest::PHASES[] = {
 };
 const uint8_t SelfTest::PHASE_COUNT = sizeof(PHASES) / sizeof(PHASES[0]);
 
-SelfTest::SelfTest(Input *input, uint8_t games)
+SelfTest::SelfTest(Input *input, uint16_t games)
     : controls(input, games == 1 ? ControlTest::EXIT_NONE : ControlTest::EXIT_RESET), games_total(games) {
   hal::SysInfo sys;
   hal::sysInfo(sys);

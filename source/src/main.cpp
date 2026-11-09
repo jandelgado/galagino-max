@@ -38,6 +38,7 @@
 #endif
 
 int16_t machinesCount = countof(machines);
+static_assert(countof(machines) <= Menu::MAX_MACHINES, "Menu::MAX_MACHINES too small");
 
 machineBase *currentMachine;
 
@@ -45,22 +46,22 @@ machineBase *currentMachine;
 Menu *menu;
 
 // switchTo() argument for the menu
-static const int8_t SHOW_MENU = -1;
+static const int16_t SHOW_MENU = -1;
 
 #ifdef BOOT_SELFTEST
 // switchTo() argument for the boot self-test
-static const int8_t SHOW_SELFTEST = -2;
+static const int16_t SHOW_SELFTEST = -2;
 
 // non-null while the boot self-test is the running machine
 SelfTest *selftest;
 #endif
 
 // last started game, the menu strip starts there. Boot: second logo, centred
-static int8_t lastIndex = 1;
+static int16_t lastIndex = 1;
 
 // highlighted when the menu opens: lastIndex, or the next game after an
 // attract timeout (the strip then scrolls one logo)
-static int8_t menuPreselect = 1;
+static int16_t menuPreselect = 1;
 
 #ifdef MASTER_ATTRACT_GAME_TIMEOUT
 // game start time, 0 = disabled by player input
@@ -207,7 +208,7 @@ void galagino_loop(void) {
 
 // Replace the running machine (game, menu or self-test). The old one is deleted
 // first: the menu ctor resets Arena, which must not hold live assets.
-static void switchTo(int8_t index) {
+static void switchTo(int16_t index) {
   if (currentMachine) {
     emulation_stop();
     video.flipReset(currentMachine->videoFlipY(), currentMachine->videoFlipX());
@@ -268,7 +269,7 @@ static bool heapProbeStep() {
   // with the next game
   static const uint32_t PROBE_MAGIC = 0x50524f42;
   HAL_RETAINED static uint32_t probeMagic;
-  HAL_RETAINED static int8_t probeIndex;
+  HAL_RETAINED static int16_t probeIndex;
   static uint32_t probeStart = 0;
 
   if (!currentMachine) {
@@ -330,7 +331,7 @@ static bool attractGameTimeout() {
 void updateAudioVideo(void) {
   uint32_t t0 = hal::micros();
 
-  const int8_t first = machinesCount == 1 ? 0 : SHOW_MENU;
+  const int16_t first = machinesCount == 1 ? 0 : SHOW_MENU;
   if (heapProbeStep()) {
     // probe build: the probe picks the machine
   }

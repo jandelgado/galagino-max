@@ -52,7 +52,7 @@ static inline unsigned short shade_RGB565(unsigned short in, uint8_t shade, uint
 
 #endif
 
-Menu::Menu(const machineInfo *machines, int16_t machinesCount, int8_t shown, int8_t preselect)
+Menu::Menu(const machineInfo *machines, int16_t machinesCount, int16_t shown, int16_t preselect)
   : machines(machines), machinesCount(machinesCount), menu_sel(preselect + 1) {
   attract_start = hal::millis();
 

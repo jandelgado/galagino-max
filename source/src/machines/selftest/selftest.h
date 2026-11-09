@@ -19,7 +19,7 @@
 class SelfTest : public machineBase {
 public:
   // runs the checks, games is the number shown
-  SelfTest(Input *input, uint8_t games);
+  SelfTest(Input *input, uint16_t games);
 
   void start() override;
   void prepare_frame() override;
@@ -82,7 +82,7 @@ private:
   uint8_t beep_release = 0;  // frames until the released beep is silenced
 
   char lines[LINE_COUNT][LINE_CHARS] = {};
-  uint8_t games_total;
+  uint16_t games_total;
   uint32_t start_ms;
   uint32_t frame_ms = 0;
   uint32_t phase_ms = 0;  // since the current phase started
