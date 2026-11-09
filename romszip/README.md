@@ -136,6 +136,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Krull: krull.zip (808e941967e80294edfe76d47e501e0e17526c91)
 * Juno First: junofrst.zip (d9aac3753859e21f711117e2906aa74eb1c0ce64)
 * Tylz: tylz.zip (f74ee0a7ce2f05dd54f4fbf754c233a2098ba6dc), votrax-qbert.zip (14a5ff2c8ca68d35a77ebfbc227ed9c8e19d7524) - prototype; votrax-qbert.zip is the Votrax speech ROM
+* Ikari Warriors: ikari.zip (29b0f628b41cefe152c1542b0955de79b2ec89c9) - Korean joystick bootleg ikarijpb from the merged zip
 
 ## CPU cores and tools
 

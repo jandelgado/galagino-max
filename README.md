@@ -252,7 +252,7 @@ lists (`[games]`), and each mode picks lists (`[modes]`); every env of `[envs]` 
 | ---                   | ---   | ---                                                           |
 | `[games] builtin`     | 40    | All modes except `max`. In `remote` these are the only games in flash |
 | `[games] local`       | 35    | `local` and `full`. Downloaded in `remote`                    |
-| `[games] rest`        | 53    | `full` only (16 MB flash). Downloaded in `remote`             |
+| `[games] rest`        | 54    | `full` only (16 MB flash). Downloaded in `remote`             |
 | `[games] max`         | 106   | `max` only. Overlaps the lists above, smallest games first    |
 
 Modes: `local` = builtin + local (75 games, 4 MB). `max` = the max list (4 MB). `full` = builtin +
@@ -518,3 +518,4 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Krull (krull.zip)             | ![Krull marquee](/logos/krull.png) | ![Krull screenshot](/images/krull.png) | Twin sticks on one stick: stick=move, FIRE=throw the glaive where the stick points, held=direction locked (controller X/B/A/Y throw up/right/down/left) |
 | Juno First (junofrst.zip)     | ![Juno First marquee](/logos/junofrst.png) | ![Juno First screenshot](/images/junofrst.png) | FIRE=fire, START=warp |
 | Tylz (tylz.zip)               | ![Tylz marquee](/logos/tylz.png) | ![Tylz screenshot](/images/tylz.png) | Also needs votrax-qbert.zip (speech). FIRE=fire |
+| Ikari Warriors (ikari.zip)    | ![Ikari Warriors marquee](/logos/ikari.png) | ![Ikari Warriors screenshot](/images/ikari.png) | Korean joystick bootleg ikarijpb from the merged ikari.zip: the player fires where he faces. FIRE=fire, START=grenade |
