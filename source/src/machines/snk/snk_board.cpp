@@ -307,8 +307,38 @@ void snkBoard::markBlankChars(uint16_t count) {
   }
 }
 
-// pen 7 transparent, pen 6 darkens: the bg color's shadow, black on sprites
-// (covered: a bit per pixel drawn by a sprite)
+// pen of a sprite line at pixel i along native y
+static inline uint8_t spritePen(const uint32_t *line, int i) {
+  return (line[i >> 3] >> ((i & 7) << 2)) & 15;
+}
+
+// color index (color + pen) of the topmost sprite pixel before sprite n at
+// native column x, panel column u: a shadow over a shadow keeps the first
+// one's color (MAME shadow_table maps a shadow color to itself)
+uint8_t snkBoard::spriteUnder(uint8_t n, int x, int u) const {
+  const int y = u + VISIBLE_Y0;
+  while (n--) {
+    const SpriteDraw &s = spr_list[n];
+    const int sl = x - s.sx;
+    const int i = y - s.sy;
+    if (sl < 0 || sl >= s.size || i < 0 || i >= s.size) {
+      continue;
+    }
+    const uint8_t pen = spritePen(s.gfx + s.size / 8 * sl, s.flip_y ? s.size - 1 - i : i);
+    if (pen != SPR_CLEAR && pen != SPR_SHADOW) {
+      return s.color + pen;
+    }
+  }
+  return 0;
+}
+
+// pen 7 transparent, pen 6 darkens: the bg color's shadow, over a sprite
+// the sprite color's (black without a table). covered: a bit per pixel
+// drawn by a sprite; the sprite under a shadow is looked up only then
+inline uint16_t snkBoard::shadeSprite(uint8_t n, int x, int u) const {
+  return sprite_shadow ? sprite_shadow[spriteUnder(n, x, u)] : 0;
+}
+
 __attribute__((optimize("O2"))) void HAL_HOT_CODE snkBoard::blitSprites(int x_top) {
   uint32_t covered[8][COVER_WORDS] = {};
   for (uint8_t n = 0; n < spr_count; n++) {
@@ -335,14 +365,13 @@ __attribute__((optimize("O2"))) void HAL_HOT_CODE snkBoard::blitSprites(int x_to
       while (i < i1) {
         // flipped: pixel i shows pen size - 1 - i, one at a time
         if (s.flip_y) {
-          const int f = s.size - 1 - i;
-          const uint8_t pen = (line[f >> 3] >> ((f & 7) << 2)) & 15;
+          const uint8_t pen = spritePen(line, s.size - 1 - i);
           const int u = u0 + i++;
           if (pen == SPR_CLEAR) {
             continue;
           }
           if (pen == SPR_SHADOW) {
-            dst[u] = (cov[u >> 5] >> (u & 31)) & 1 ? 0 : bg_shadow[bgIndex(x, u)];
+            dst[u] = (cov[u >> 5] >> (u & 31)) & 1 ? shadeSprite(n, x, u) : bg_shadow[bgIndex(x, u)];
             continue;
           }
           dst[u] = colors[pen];
@@ -363,7 +392,7 @@ __attribute__((optimize("O2"))) void HAL_HOT_CODE snkBoard::blitSprites(int x_to
           }
           const int u = u0 + i;
           if (pen == SPR_SHADOW) {
-            dst[u] = (cov[u >> 5] >> (u & 31)) & 1 ? 0 : bg_shadow[bgIndex(x, u)];
+            dst[u] = (cov[u >> 5] >> (u & 31)) & 1 ? shadeSprite(n, x, u) : bg_shadow[bgIndex(x, u)];
             continue;
           }
           dst[u] = colors[pen];

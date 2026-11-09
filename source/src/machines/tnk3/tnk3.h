@@ -4,6 +4,7 @@
 #include "tnk3_logo.h"
 #include "tnk3_arena_plan.h"
 #include "../snk/snk_board.h"
+#include "../../emulation/seqlock.h"
 
 // SNK T.N.K III, MAME set tnk3b (Korean joystick bootleg: the stick also
 // sets the rotary nibble, the tank fires where it faces). Board logic, text
@@ -52,6 +53,14 @@ private:
   static_assert(RAM_END <= RAMSIZE, "tnk3 RAM does not fit memory[]");
 
   static const uint8_t CHIPS = 1;
+  static const uint8_t SPRITES = 50;
+  static_assert(SPRITES <= MAX_SPRITES, "tnk3 sprites do not fit spr_list");
+
+  // bg: 64 x 64 tiles of 8 x 8, the render reads a window of 37 tile
+  // columns (288 + 7 px) by 28 tile rows (216 + 7 px)
+  static const uint8_t BG_TILES = 64;
+  static const uint8_t BG_WIN_COLS = 37;
+  static const uint8_t BG_WIN_ROWS = 28;
 
   // cached Asset::data()
   const uint32_t (*bg_tiles)[8] = nullptr;
@@ -61,11 +70,26 @@ private:
   uint16_t bg_x = 0, bg_y = 0;
   uint16_t sp_x = 0, sp_y = 0;
 
+  // render input as of the vblank IRQ (see seqlock.h): sprites, the bg
+  // window from tile column bg_col0 / row bg_row0, text RAM, scroll
+  struct VideoState {
+    uint8_t spr[SPRITES][4];
+    uint8_t bg[BG_WIN_COLS][BG_WIN_ROWS][2];
+    uint8_t tx[TX_PAGE];
+    uint8_t tx_edge[TX_EDGE_COLS][TX_ROWS];
+    uint16_t bg_x, bg_y, sp_x, sp_y;
+    uint8_t bg_col0, bg_row0;
+  };
+  Seqlock<VideoState> vblank;
+  VideoState video = {};
+
   Ym3526Fm fm[CHIPS];
   Ym3526 ym[CHIPS] = {Ym3526(&fm[0])}; // after fm[], which it points into
 
   void latchVideo() override;
+  const uint8_t *bgCell(int x, int ty) const;
   uint8_t bgIndex(int x, int u) const override;
+  void blitBgLine(uint16_t *dst, int x);
   uint8_t rdA(uint16_t Addr);
   void wrA(uint16_t Addr, uint8_t Value);
   uint8_t rdSound(uint16_t Addr);

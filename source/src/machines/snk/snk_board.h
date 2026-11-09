@@ -118,6 +118,8 @@ protected:
   const uint32_t (*chars)[8] = nullptr;
   const unsigned short *palette = nullptr;
   const unsigned short *bg_shadow = nullptr;
+  // shadow of each sprite color (pen 6 over a sprite pixel); nullptr: black
+  const unsigned short *sprite_shadow = nullptr;
   uint32_t blank_chars[512 / 32] = {}; // bit set: every pen transparent
 
   SpriteDraw spr_list[MAX_SPRITES];
@@ -130,6 +132,8 @@ protected:
 private:
   static const int COVER_WORDS = (WIDTH + 31) / 32; // blitSprites() pixel bits
 
+  uint8_t spriteUnder(uint8_t n, int x, int u) const;
+  uint16_t shadeSprite(uint8_t n, int x, int u) const;
   int stepZ80(Z80 &z, int32_t limit);
   void runCpu(uint8_t c, int32_t cycles);
   void runSound(int32_t cycles);
