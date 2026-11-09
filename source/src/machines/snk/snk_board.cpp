@@ -1,5 +1,5 @@
 #include "../../catalog.h"
-#if defined(GAME_IKARI) || defined(GAME_TNK3) || defined(GAME_HAL21) || defined(GAME_VANGRD2)
+#if defined(GAME_IKARI) || defined(GAME_TNK3) || defined(GAME_HAL21) || defined(GAME_VANGRD2) || defined(GAME_ASO)
 
 #include "snk_board.h"
 
@@ -170,9 +170,11 @@ void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
   int32_t left = budget[c] + cycles;
   const uint16_t idle_pc = idle[c].pc;
   const uint8_t idle_busy = idle[c].busy;
+  const IdleWake idle_wake = idle[c].wake;
   const uint8_t *idle_flag = memory + idle[c].flag;
   const uint16_t idle_pc2 = idle2[c].pc;
   const uint8_t idle_busy2 = idle2[c].busy;
+  const IdleWake idle_wake2 = idle2[c].wake;
   const uint8_t *idle_flag2 = memory + idle2[c].flag;
 
   // the other CPU raised it before this slice
@@ -181,16 +183,17 @@ void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
     IntZ80(&z, INT_NMI);
   }
   while (left > 0) {
-    if (z.IFF & IFF_1) {
-      // irq0_line_hold: held until the CPU enables interrupts
-      if (irq_pending[c]) {
-        irq_pending[c] = false;
-        IntZ80(&z, INT_RST38);
-      } else if ((z.PC.W == idle_pc && (idle_busy == IDLE_ALWAYS || (*idle_flag & idle_busy))) ||
-                 (z.PC.W == idle_pc2 && (idle_busy2 == IDLE_ALWAYS || (*idle_flag2 & idle_busy2)))) {
-        budget[c] = 0;
-        return;
-      }
+    const bool irq_on = z.IFF & IFF_1;
+    // irq0_line_hold: held until the CPU enables interrupts
+    if (irq_on && irq_pending[c]) {
+      irq_pending[c] = false;
+      IntZ80(&z, INT_RST38);
+    } else if ((z.PC.W == idle_pc && (idle_busy == IDLE_ALWAYS || (*idle_flag & idle_busy)) &&
+                (irq_on || idle_wake == WAKE_WRITE)) ||
+               (z.PC.W == idle_pc2 && (idle_busy2 == IDLE_ALWAYS || (*idle_flag2 & idle_busy2)) &&
+                (irq_on || idle_wake2 == WAKE_WRITE))) {
+      budget[c] = 0;
+      return;
     }
     left -= stepZ80(z, left, rom, end);
   }
@@ -242,8 +245,9 @@ void GAME_IRAM snkBoard::runSound(int32_t cycles) {
   const uint16_t rom_end = snd_rom_end;
   const uint16_t idle_pc = idle_snd.pc;
   const uint32_t idle_pass = idle_snd.pass;
-  const uint8_t *idle_flag = memory + idle_snd.flag;
   const uint8_t idle_mask = idle_snd.mask;
+  const uint8_t idle_wait = idle_snd.wait;
+  const uint8_t *idle_flag = memory + idle_snd.flag;
   const uint16_t loop_pc0 = idle_snd.loop_pc[0];
   const uint16_t loop_pc1 = idle_snd.loop_pc[1];
   Z80 &z = cpu[CPU_SOUND];
@@ -266,7 +270,7 @@ void GAME_IRAM snkBoard::runSound(int32_t cycles) {
       }
       sound_ei = false; // a step or a skipped pass runs the next instruction
       // whole idle passes to the chunk end: the IRQ comes at its end
-      if (z.PC.W == idle_pc && (z.IFF & IFF_1) && !(*idle_flag & idle_mask)) {
+      if (z.PC.W == idle_pc && (z.IFF & IFF_1) && (*idle_flag & idle_mask) == idle_wait) {
         used += (chunk - used + idle_pass - 1) / idle_pass * idle_pass;
         break;
       }

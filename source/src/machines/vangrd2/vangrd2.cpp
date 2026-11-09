@@ -132,10 +132,10 @@ static const uint16_t B_IDLE_PC = 0x00e2;
 
 vangrd2::vangrd2()
   : snkBoard(nullptr, nullptr, 0, A_ROM_END, B_ROM_END,
-             {A_IDLE_PC, uint16_t(BG_RAM + A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY},
-             {B_IDLE_PC, 0, IDLE_ALWAYS},
-             {NO_IDLE, 0, 0, 1, {NO_IDLE, NO_IDLE}}, SOUND_ROM_END,
-             {A_MAIN_PC, uint16_t(BG_RAM + A_MAIN_FLAG - A_RAM_START), A_MAIN_BUSY}),
+             {A_IDLE_PC, uint16_t(BG_RAM + A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY, WAKE_IRQ},
+             {B_IDLE_PC, 0, IDLE_ALWAYS, WAKE_IRQ},
+             {NO_IDLE, 0, 0, 0, 1, {NO_IDLE, NO_IDLE}}, SOUND_ROM_END,
+             {A_MAIN_PC, uint16_t(BG_RAM + A_MAIN_FLAG - A_RAM_START), A_MAIN_BUSY, WAKE_IRQ}),
     vangrd2_rom_a(vangrd2_rom_a_blob),
     vangrd2_rom_b(vangrd2_rom_b_blob),
     vangrd2_rom_snd(vangrd2_rom_snd_blob),

@@ -135,8 +135,8 @@ static const int32_t CYC_RESUME = 130;    // $023B: restore, RETI
 
 hal21::hal21()
   : snkBoard(nullptr, nullptr, 0, A_ROM_END, B_ROM_END,
-             {A_IDLE_PC, uint16_t(A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY},
-             {B_IDLE_PC, 0, IDLE_ALWAYS}, {NO_IDLE, 0, 0, 1, {NO_IDLE, NO_IDLE}}, SOUND_ROM_END),
+             {A_IDLE_PC, uint16_t(A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY, WAKE_IRQ},
+             {B_IDLE_PC, 0, IDLE_ALWAYS, WAKE_IRQ}, {NO_IDLE, 0, 0, 0, 1, {NO_IDLE, NO_IDLE}}, SOUND_ROM_END),
     hal21_rom_a(hal21_rom_a_blob),
     hal21_rom_b(hal21_rom_b_blob),
     hal21_rom_snd(hal21_rom_snd_blob),

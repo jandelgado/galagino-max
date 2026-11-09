@@ -11,7 +11,7 @@
 // build needs the RAM for its Arena.
 #define SNK_RENDER_HOT GAME_IRAM
 
-// SNK triple Z80 board (MAME snk/snk.cpp; Ikari Warriors, T.N.K III).
+// SNK triple Z80 board (MAME snk/snk.cpp; Ikari Warriors, T.N.K III, ASO).
 // CPU A and B (3.35 MHz) share video RAM and start each other's NMI by a
 // read; both take IRQ0 at vblank. A sound Z80 (4 MHz) drives YM3526s
 // through the sound_status register. The game supplies the memory maps,
@@ -55,16 +55,23 @@ protected:
   static const uint16_t TX_PAGE = 0x400;   // columns 2..33
   static const uint8_t MAX_SPRITES = 75;
 
-  // wait loop for the vblank IRQ: PC, flag (memory[] offset), the flag bits
-  // that keep the CPU waiting (IDLE_ALWAYS: EI / JR $, no flag); pc NO_IDLE = none
+  // what ends a wait loop of CPU A or B. WAKE_IRQ: its IRQ handler clears
+  // the flag, skipped only with interrupts on (the loop may start with an
+  // EI). WAKE_WRITE: the other CPU clears it (ASO B polls with interrupts
+  // off), skipped any time: its write lands between slices
+  enum IdleWake : uint8_t { WAKE_IRQ, WAKE_WRITE };
+  // wait loop: PC, flag (memory[] offset), the flag bits that keep the CPU
+  // waiting (IDLE_ALWAYS: EI / JR $, no flag); pc NO_IDLE = none
   struct IdleLoop {
     uint16_t pc;
     uint16_t flag;
     uint8_t busy;
+    IdleWake wake;
   };
   // sound CPU idle (pc NO_IDLE = none):
-  // - wait loop at pc, skipped while memory[flag] & mask is 0, charged in
-  //   passes of `pass` cycles (the YM timers run on them)
+  // - wait loop at pc, skipped while (memory[flag] & mask) == wait (Ikari:
+  //   flag 0, ASO: bit 7 set, T.N.K III: bit 5 clear), charged in passes
+  //   of `pass` cycles (the YM timers run on them)
   // - loops at loop_pc whose pass changes nothing while soundLoopIdle(pc)
   //   holds: whole passes skipped up to the chunk end
   static const uint8_t SOUND_LOOPS = 2;
@@ -72,6 +79,7 @@ protected:
     uint16_t pc;
     uint16_t flag;
     uint8_t mask;
+    uint8_t wait;
     uint32_t pass;
     uint16_t loop_pc[SOUND_LOOPS];
   };
@@ -98,7 +106,7 @@ protected:
   // idle_a2, idle_b2: a second wait loop of CPU A, B (Vanguard II)
   snkBoard(Ym3526 *ym, Ym3526Fm *fm, uint8_t chips, uint16_t rom_end_a, uint16_t rom_end_b,
            IdleLoop idle_a, IdleLoop idle_b, SoundIdle idle_snd, uint16_t snd_rom_end,
-           IdleLoop idle_a2 = {NO_IDLE, 0, 0}, IdleLoop idle_b2 = {NO_IDLE, 0, 0});
+           IdleLoop idle_a2 = {NO_IDLE, 0, 0, WAKE_IRQ}, IdleLoop idle_b2 = {NO_IDLE, 0, 0, WAKE_IRQ});
 
   // per frame: CPUs in slices, then latchVideo() and the vblank IRQs
   void runSlices(int32_t main_cycles, int32_t sound_cycles);

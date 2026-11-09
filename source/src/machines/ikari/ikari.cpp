@@ -87,9 +87,9 @@ static const uint8_t LED_DEATH_FADE = 48; // last frames fade, before blink
 #endif
 
 ikari::ikari()
-  : snkBoard(ym, fm, CHIPS, ROM_END, ROM_END, {A_IDLE_PC, RAM_E000 + A_IDLE_FLAG - RAM_START, A_IDLE_BUSY},
-             {B_IDLE_PC, RAM_E000 + B_IDLE_FLAG - RAM_START, B_IDLE_BUSY},
-             {SOUND_IDLE_PC, SOUND_RAM + SOUND_IDLE_FLAG - SOUND_RAM_START, SOUND_IDLE_BUSY, SOUND_IDLE_PASS,
+  : snkBoard(ym, fm, CHIPS, ROM_END, ROM_END, {A_IDLE_PC, RAM_E000 + A_IDLE_FLAG - RAM_START, A_IDLE_BUSY, WAKE_IRQ},
+             {B_IDLE_PC, RAM_E000 + B_IDLE_FLAG - RAM_START, B_IDLE_BUSY, WAKE_IRQ},
+             {SOUND_IDLE_PC, SOUND_RAM + SOUND_IDLE_FLAG - SOUND_RAM_START, SOUND_IDLE_BUSY, 0, SOUND_IDLE_PASS,
               {NO_IDLE, NO_IDLE}},
              ROM_END),
     ikari_rom_a(ikari_rom_a_blob),

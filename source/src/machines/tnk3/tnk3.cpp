@@ -92,9 +92,9 @@ static const uint8_t FX_EXTRA = 72;
 static const uint8_t SEQ_STRIDE = 8; // bytes per channel
 
 tnk3::tnk3()
-  : snkBoard(ym, fm, CHIPS, ROM_END, ROM_END, {A_IDLE_PC, uint16_t(A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY},
-             {B_IDLE_PC, uint16_t(TX_RAM + B_IDLE_FLAG - TX_START), B_IDLE_BUSY},
-             {SOUND_IDLE_PC, uint16_t(SOUND_RAM + SOUND_FLAGS - SOUND_RAM_START), SOUND_CMD_NEW,
+  : snkBoard(ym, fm, CHIPS, ROM_END, ROM_END, {A_IDLE_PC, uint16_t(A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY, WAKE_IRQ},
+             {B_IDLE_PC, uint16_t(TX_RAM + B_IDLE_FLAG - TX_START), B_IDLE_BUSY, WAKE_IRQ},
+             {SOUND_IDLE_PC, uint16_t(SOUND_RAM + SOUND_FLAGS - SOUND_RAM_START), SOUND_CMD_NEW, 0,
               SOUND_IDLE_PASS, {MUSIC_LOOP_PC, FX_LOOP_PC}},
              SOUND_ROM_END),
     tnk3_rom_a(tnk3_rom_a_blob),
