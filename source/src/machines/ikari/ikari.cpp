@@ -241,14 +241,16 @@ uint8_t ikari::readIn1(unsigned keys) {
   return v;
 }
 
-unsigned char GAME_IRAM ikari::opZ80(unsigned short Addr) {
+// The Z80 handlers and the main CPU loop stay in RAM on the RP2350 remote
+// build (HAL_HOT_CODE): from flash they cost 3 ms a frame
+unsigned char GAME_IRAM HAL_HOT_CODE ikari::opZ80(unsigned short Addr) {
   if (Addr < ROM_END) {
     return cur_rom[Addr];
   }
   return rdZ80(Addr);
 }
 
-unsigned char GAME_IRAM ikari::rdZ80(unsigned short Addr) {
+unsigned char GAME_IRAM HAL_HOT_CODE ikari::rdZ80(unsigned short Addr) {
   if (current_cpu == CPU_SOUND) {
     return rdSound(Addr);
   }
@@ -264,7 +266,7 @@ unsigned char GAME_IRAM ikari::rdZ80(unsigned short Addr) {
   return current_cpu == CPU_A ? rdA(Addr) : rdB(Addr);
 }
 
-void GAME_IRAM ikari::wrZ80(unsigned short Addr, unsigned char Value) {
+void GAME_IRAM HAL_HOT_CODE ikari::wrZ80(unsigned short Addr, unsigned char Value) {
   if (current_cpu == CPU_SOUND) {
     wrSound(Addr, Value);
     return;
@@ -282,9 +284,9 @@ void GAME_IRAM ikari::wrZ80(unsigned short Addr, unsigned char Value) {
   }
   if (current_cpu == CPU_A) {
     wrA(Addr, Value);
-    return;
+  } else {
+    wrB(Addr, Value);
   }
-  wrB(Addr, Value);
 }
 
 // $C000-$CFFF ports both CPUs see: hardflags
@@ -438,54 +440,52 @@ void ikari::assertNmi(uint8_t c) {
   }
 }
 
-// One instruction; returns its cycles. ICount starts at minus the opcode's
-// cycles, so block opcodes (LDIR) do one pass per step, StepZ80 adds the
-// prefixed opcode cycles.
-int GAME_IRAM ikari::stepZ80(Z80 &z) {
+// One instruction; returns its cycles. ICount starts at the cycles left
+// (limit) minus the opcode's: StepZ80 subtracts the prefixed opcode's and
+// repeats a block opcode (LDIR) while ICount stays positive, so a copy
+// costs one step, not one per byte. Nothing can interrupt within a slice
+// (the other CPU raises the NMI, the frame the IRQ).
+__attribute__((always_inline)) inline int ikari::stepZ80(Z80 &z, int32_t limit) {
   const uint8_t op = ikari::opZ80(z.PC.W);
-  z.ICount = -Cycles[op];
+  z.ICount = limit - Cycles[op];
   StepZ80(&z);
   if (op == OP_EI) {
-    z.ICount = -Cycles[op]; // EI parks ICount at 1 for RunZ80
+    return Cycles[op]; // EI parks ICount at 1 for RunZ80
   }
-  const int used = -z.ICount;
+  const int used = limit - z.ICount;
   return used > MIN_STEP_CYCLES ? used : MIN_STEP_CYCLES;
 }
 
-// CPU A or B waits for its vblank IRQ handler (no IRQ or NMI pending)
-bool GAME_IRAM ikari::mainIdle(uint8_t c) const {
-  const Z80 &z = cpu[c];
-  if (!(z.IFF & IFF_1)) {
-    return false;
-  }
-  if (c == CPU_A) {
-    return z.PC.W == A_IDLE_PC && (memory[RAM_E000 + A_IDLE_FLAG - RAM_START] & A_IDLE_BUSY);
-  }
-  return z.PC.W == B_IDLE_PC && (memory[RAM_E000 + B_IDLE_FLAG - RAM_START] & B_IDLE_BUSY);
-}
-
-// the overshoot is carried to the next slice; an idle exit drops the rest
-void GAME_IRAM ikari::runCpu(uint8_t c, int32_t cycles) {
+// The overshoot is carried to the next slice. A wait loop for the vblank
+// IRQ handler (no IRQ or NMI pending) ends the slice: the rest is dropped.
+void GAME_IRAM HAL_HOT_CODE ikari::runCpu(uint8_t c, int32_t cycles) {
   current_cpu = c;
   cur_rom = c == CPU_A ? rom_a : rom_b;
   Z80 &z = cpu[c];
-  budget[c] += cycles;
-  while (budget[c] > 0) {
-    if (nmi_pending[c]) {
-      nmi_pending[c] = false;
-      IntZ80(&z, INT_NMI);
-    }
-    // irq0_line_hold: held until the CPU enables interrupts
-    if (irq_pending[c] && (z.IFF & IFF_1)) {
-      irq_pending[c] = false;
-      IntZ80(&z, INT_RST38);
-    }
-    if (mainIdle(c)) {
-      budget[c] = 0;
-      return;
-    }
-    budget[c] -= stepZ80(z);
+  int32_t left = budget[c] + cycles;
+  const uint16_t idle_pc = c == CPU_A ? A_IDLE_PC : B_IDLE_PC;
+  const uint8_t idle_busy = c == CPU_A ? A_IDLE_BUSY : B_IDLE_BUSY;
+  const uint8_t *idle_flag = memory + RAM_E000 + (c == CPU_A ? A_IDLE_FLAG : B_IDLE_FLAG) - RAM_START;
+
+  // the other CPU raised it before this slice
+  if (nmi_pending[c] && left > 0) {
+    nmi_pending[c] = false;
+    IntZ80(&z, INT_NMI);
   }
+  while (left > 0) {
+    if (z.IFF & IFF_1) {
+      // irq0_line_hold: held until the CPU enables interrupts
+      if (irq_pending[c]) {
+        irq_pending[c] = false;
+        IntZ80(&z, INT_RST38);
+      } else if (z.PC.W == idle_pc && (*idle_flag & idle_busy)) {
+        budget[c] = 0;
+        return;
+      }
+    }
+    left -= stepZ80(z, left);
+  }
+  budget[c] = left;
 }
 
 uint8_t GAME_IRAM ikari::rdSound(uint16_t Addr) {
@@ -592,7 +592,7 @@ void GAME_IRAM ikari::runSound(int32_t cycles) {
         used += (chunk - used + SOUND_IDLE_PASS - 1) / SOUND_IDLE_PASS * SOUND_IDLE_PASS;
         break;
       }
-      used += stepZ80(z);
+      used += stepZ80(z, chunk - used);
       if (ym_rechunk) {
         ym_rechunk = false;
         break;

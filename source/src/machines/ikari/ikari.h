@@ -30,6 +30,9 @@ protected:
   Asset<uint32_t[32], PLAIN> ikari_bg;
   Asset<uint32_t[32], PLAIN> ikari_sp16;
   Asset<uint32_t[128], PLAIN> ikari_sp32;
+  // CPU A and B step up to 9300 instructions a frame each, the sound CPU
+  // a few hundred: where one ROM must stay in flash, it is the sound ROM
+  static constexpr const char *ARENA_RAM[] = { "ikari_rom_a", "ikari_rom_b" };
 
 public:
   ikari();
@@ -168,8 +171,7 @@ private:
   void wrA(uint16_t Addr, uint8_t Value);
   void wrB(uint16_t Addr, uint8_t Value);
   void assertNmi(uint8_t c);
-  int stepZ80(Z80 &z);
-  bool mainIdle(uint8_t c) const;
+  int stepZ80(Z80 &z, int32_t limit);
   void runCpu(uint8_t c, int32_t cycles);
   uint8_t rdSound(uint16_t Addr);
   void wrSound(uint16_t Addr, uint8_t Value);
