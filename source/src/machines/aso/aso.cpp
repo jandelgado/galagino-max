@@ -292,15 +292,118 @@ void aso::run_frame() {
   runSlices(MAIN_CYCLES, SOUND_CYCLES);
 }
 
-void aso::latchVideo() {}
+// the render input as the vblank IRQ sees it: only the visible bg window
+void aso::latchVideo() {
+  vblank.publish([this](VideoState &v) {
+    memcpy(v.spr, memory + SPR_RAM, sizeof(v.spr));
 
-void aso::prepare_frame() {}
+    const uint8_t col0 = ((bg_x - BG_DX) & BG_WRAP) >> 3;
+    const uint8_t row0 = (bg_y & BG_WRAP) >> 3;
+    for (uint8_t c = 0; c < BG_WIN_COLS; c++) {
+      const uint8_t *col = memory + BG_RAM + BG_TILES * ((col0 + c) & (BG_TILES - 1));
+      const uint8_t first = BG_TILES - row0 < BG_WIN_ROWS ? BG_TILES - row0 : BG_WIN_ROWS;
+      memcpy(v.bg[c], col + row0, first);
+      memcpy(v.bg[c] + first, col, BG_WIN_ROWS - first);
+    }
+    v.bg_col0 = col0;
+    v.bg_row0 = row0;
 
-uint8_t aso::bgIndex(int x, int u) const {
-  return 0;
+    const uint8_t *tx = memory + TX_RAM;
+    memcpy(v.tx, tx, sizeof(v.tx));
+    // page 2: columns 34, 35 at rows 0, 32; columns 0, 1 at rows 30, 31
+    memcpy(v.tx_edge[0], tx + TX_EDGE + 30 * TX_ROWS, 2 * TX_ROWS);
+    memcpy(v.tx_edge[2], tx + TX_EDGE, 2 * TX_ROWS);
+    v.bg_x = bg_x;
+    v.bg_y = bg_y;
+    v.sp_x = sp_x;
+    v.sp_y = sp_y;
+    v.bg_bank = bg_bank;
+  });
 }
 
-void HAL_HOT_CODE aso::render_row(short row) {}
+// MAME tnk3_draw_sprites order (later on top), culled to the visible area
+void aso::prepare_frame() {
+  vblank.read(video);
+
+  spr_count = 0;
+  for (uint8_t n = 0; n < SPRITES; n++) {
+    const uint8_t *s = video.spr[n];
+    int sx = (video.sp_x + SPR_DX - SPR_SIZE - s[2] + ((s[3] & SPR_X8) << 1)) & BG_WRAP;
+    int sy = (-video.sp_y + SPR_DY - SPR_SIZE + s[0] + ((s[3] & SPR_Y8) << 4)) & BG_WRAP;
+    if (sx > 512 - SPR_SIZE) {
+      sx -= 512;
+    }
+    if (sy > 512 - SPR_SIZE) {
+      sy -= 512;
+    }
+    if (sx + SPR_SIZE <= 0 || sx >= NATIVE_W || sy + SPR_SIZE <= VISIBLE_Y0 || sy >= VISIBLE_Y0 + WIDTH) {
+      continue;
+    }
+
+    SpriteDraw &d = spr_list[spr_count++];
+    d.sx = sx;
+    d.sy = sy;
+    d.gfx = sp16_gfx[s[1] | ((s[3] & SPR_BANK8) << 2) | ((s[3] & SPR_BANK9) << 4)];
+    d.color = 8 * (s[3] & 0x0f);
+    d.size = SPR_SIZE;
+    d.flip_y = false;
+  }
+}
+
+// bg map byte under native column x at bg plane row ty
+__attribute__((always_inline)) inline uint8_t aso::bgCell(int x, int ty) const {
+  const uint16_t tx = (x + video.bg_x - BG_DX) & BG_WRAP;
+  const uint8_t c = ((tx >> 3) - video.bg_col0) & (BG_TILES - 1);
+  const uint8_t r = (((ty & BG_WRAP) >> 3) - video.bg_row0) & (BG_TILES - 1);
+  return video.bg[c][r];
+}
+
+// bg tile code bits 9-8 and the layer's palette offset (MAME aso_bg_bank_w)
+static inline uint16_t bgTileBank(uint8_t bank) {
+  return (bank & 0x30) << 4;
+}
+
+static inline uint8_t bgColor(uint8_t bank) {
+  return ((bank & 0x0f) ^ 8) << 4;
+}
+
+// bg color index (color + pen, 0..255) under panel column u of native column x
+uint8_t SNK_RENDER_HOT aso::bgIndex(int x, int u) const {
+  const int ty = video.bg_y + u;
+  const uint16_t code = bgCell(x, ty) + bgTileBank(video.bg_bank);
+  const uint32_t line = bg_tiles[code][(x + video.bg_x - BG_DX) & 7];
+  return bgColor(video.bg_bank) + ((line >> ((ty & 7) << 2)) & 15);
+}
+
+// One panel line = native column x of the 512 x 512 bg plane, walked along
+// native y a tile (one word of 8 pens) at a time
+__attribute__((optimize("O2"))) void SNK_RENDER_HOT aso::blitBgLine(uint16_t *dst, int x) {
+  const int px = (x + video.bg_x - BG_DX) & 7;
+  const uint16_t bank = bgTileBank(video.bg_bank);
+  const unsigned short *colors = palette + BG_PALETTE + bgColor(video.bg_bank);
+  int ty = video.bg_y;
+  for (int u = 0; u < WIDTH;) {
+    const uint16_t code = bgCell(x, ty) + bank;
+    int i = ty & 7;
+    uint32_t p = bg_tiles[code][px] >> (i << 2);
+    const int n = 8 - i < WIDTH - u ? 8 - i : WIDTH - u;
+    for (int k = 0; k < n; k++, p >>= 4) {
+      *dst++ = colors[p & 15];
+    }
+    u += n;
+    ty += n;
+  }
+}
+
+// layers bottom to top: bg, sprites, text; main.cpp zeroes the margins
+void SNK_RENDER_HOT aso::render_row(short row) {
+  const int x_top = NATIVE_W - 1 - 8 * row; // native x of strip line 0
+  for (int l = 0; l < 8; l++) {
+    blitBgLine(stripLine(l), x_top - l);
+  }
+  blitSprites(x_top, 0, spr_count);
+  blitText(x_top, video.tx, video.tx_edge, 0, TX_PALETTE, TX_COLOR_FROM_CODE);
+}
 
 #ifdef LED_PIN
 const CRGB aso::MENU_LEDS[NUM_LEDS] = {};
