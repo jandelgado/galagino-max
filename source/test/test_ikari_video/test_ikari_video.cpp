@@ -14,12 +14,13 @@
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
 #include "../../src/cpus/z80/Z80.c"
-#define IKARI_Z80_TABLES_INCLUDED
+#define SNK_Z80_TABLES_INCLUDED
 #include "../../src/emulation/fm_common.cpp"
 #include "../../src/emulation/ym3526fm.cpp"
 #include "../../src/emulation/ym3526.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/snk/snk_board.cpp"
 #include "../../src/machines/ikari/ikari.cpp"
 #undef private
 #undef protected

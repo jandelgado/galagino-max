@@ -12,31 +12,12 @@
 #include "ikari_cmap.h"
 #include "ikari_dipswitches.h"
 
-// Z80 opcode cycle table (static in Tables.h). A host test including
-// Z80.c already has it.
-#ifndef IKARI_Z80_TABLES_INCLUDED
-#include "../../cpus/z80/Tables.h"
-#endif
-
-// action key: START with a COIN pin or the galagino controller, else EXTRA
-// (without a COIN pin BUTTON_START only follows a virtual coin, 600 ms late)
-#ifdef INPUT_START_BUTTON
-static const unsigned int ACTION_KEY = BUTTON_START;
-#else
-static const unsigned int ACTION_KEY = BUTTON_EXTRA;
-#endif
-
-static const uint16_t ROM_END = 0xc000;
 static const uint16_t BG_START = 0xd000;
 static const uint16_t BG_MASK = 0x07ff; // $D000-$D7FF, mirror $D800
 static const uint16_t RAM_START = 0xe000;
 
-// CPU A and B: 13.4 MHz / 4 per 60 Hz frame, interleaved in slices
-// (MAME runs them in 1/6000 s quanta, 100 per frame)
+// CPU A and B: 13.4 MHz / 4 per 60 Hz frame
 static const int32_t MAIN_CYCLES = 3350000 / 60;
-static const uint8_t SLICES = 16;
-static const int MIN_STEP_CYCLES = 4;
-static const uint8_t OP_EI = 0xfb;
 
 // Wait loops for the vblank IRQ handler; stepping them is wasted host time
 // (A 54 %, B 66 %, sound 96 % of their fetches in play). A and B have no
@@ -65,23 +46,6 @@ static const uint8_t HF_MSB_X = 0x80;        // $CD80
 static const uint8_t HF_MSB_Y = 0x40;
 static const uint8_t HF7_FIRST = 6 * 8;
 
-// IN0 (ikaria layout), active low but busy
-static const uint8_t IN0_COIN1 = 0x01;
-static const uint8_t IN0_START1 = 0x08;
-static const uint8_t IN0_BUSY = 0x20; // active high
-static const uint8_t IN_IDLE = 0xff;
-
-// IN1/IN2: idle 0x0f; a direction flips its stick bit and a rotary bit
-static const uint8_t IN1_IDLE = 0x0f;
-static const uint8_t IN1_UP = 0x21;
-static const uint8_t IN1_DOWN = 0x42;
-static const uint8_t IN1_LEFT = 0x84;
-static const uint8_t IN1_RIGHT = 0x18;
-
-// IN3, active low
-static const uint8_t IN3_FIRE = 0x01;
-static const uint8_t IN3_GRENADE = 0x02;
-
 // video (MAME snk_v.cpp ikari): bg 32x32 tiles of 16x16, SCAN_COLS, 2 bytes
 // each (code, attr b1-0 code bits 9-8, b6-4 color); scrolldx 15, scrolldy 8
 // against the visible area (native y 8..223 = panel column 0..215)
@@ -89,38 +53,22 @@ static const int BG_DX = 15;
 static const uint16_t BG_WRAP = 0x1ff;
 static const uint8_t BG_ROWS = 32;
 static const uint16_t BG_PALETTE = 0x100;
-static const int VISIBLE_Y0 = 8;
 static const uint16_t TX_RAM = 0x1800;  // $F800 in RAM_E000
 static const uint16_t TX_PALETTE = 0x180;
-static const uint8_t TX_CLEAR = 15;
-static const uint8_t TX_ROWS_SHOWN = 27; // 216 / 8
 static const uint8_t TX_BANK_CHARS = 0x10; // $C980 (MAME ikari_unknown_video_w)
 static const uint8_t TX_BANK_PALETTE = 0x01;
 static const uint16_t TX_BANK_SIZE = 0x100;
 static const uint8_t SP16_BASE = 0x00;  // sprite palette bases
 static const uint8_t SP32_BASE = 0x80;
-static const uint8_t SPR_CLEAR = 7;
-static const uint8_t SPR_SHADOW = 6;
-static const uint32_t SPR_CLEAR_WORD = 0x77777777;
 
 // sound Z80 8 MHz / 2, both YM3526 on the same clock: one CPU cycle is
 // one chip cycle
 static const int32_t SOUND_CYCLES = 4000000 / 60;
 static const uint16_t SOUND_RAM_START = 0xc000;
-static const uint8_t YM_TIMER_CTRL = 0x04; // YM3526 register 4: timer start, mask, reset
 static const uint16_t SOUND_RAM_END = 0xd000;
-static const uint8_t AUDIO_MARKS = 6; // render() calls per frame, one mark each
-static const uint32_t OUT_RATE = 24000;
-// play peaks ~1080, ~0.2 % of attract samples clip at AUDIO_MAX. Level kept
-// high: the 8 bit ESP32 DAC hisses on quiet passages
-static const int FM_SHIFT = 3;
-
-// sound_status bits (MAME snk.cpp sndirq_update_callback): YM IRQ edges,
-// busy (IN0), command; the sound IRQ is status & SND_IRQS
-static const uint8_t SND_YM1 = 0x01;
-static const uint8_t SND_BUSY = 0x04;
-static const uint8_t SND_CMD = 0x08;
-static const uint8_t SND_IRQS = 0x0b;
+// sound_status acks at $F800: a low bit 4..7 clears status bit 0..3
+static const uint8_t SND_ACK_SHIFT = 4;
+static const uint8_t SND_BITS = 0x0f;
 
 #ifdef LED_PIN
 // sound commands of CPU A (found in play): 0x84 grenade thrown, 0x93 its
@@ -137,7 +85,11 @@ static const uint8_t LED_DEATH_FADE = 48; // last frames fade, before blink
 #endif
 
 ikari::ikari()
-  : ikari_rom_a(ikari_rom_a_blob),
+  : snkBoard(ym, fm, CHIPS, {A_IDLE_PC, RAM_E000 + A_IDLE_FLAG - RAM_START, A_IDLE_BUSY},
+             {B_IDLE_PC, RAM_E000 + B_IDLE_FLAG - RAM_START, B_IDLE_BUSY},
+             {SOUND_IDLE_PC, SOUND_RAM + SOUND_IDLE_FLAG - SOUND_RAM_START, SOUND_IDLE_PASS},
+             ROM_END),
+    ikari_rom_a(ikari_rom_a_blob),
     ikari_rom_b(ikari_rom_b_blob),
     ikari_rom_snd(ikari_rom_snd_blob),
     ikari_chars(ikari_chars_blob),
@@ -157,16 +109,7 @@ ikari::ikari()
   sp16_gfx = ikari_sp16.data();
   sp32_gfx = ikari_sp32.data();
 
-  // skip fully transparent chars (most of the text layer)
-  for (uint16_t c = 0; c < ikari_chars.size(); c++) {
-    bool blank = true;
-    for (int l = 0; l < 8; l++) {
-      blank = blank && chars[c][l] == 0xffffffffu;
-    }
-    if (blank) {
-      blank_chars[c >> 5] |= 1u << (c & 31);
-    }
-  }
+  markBlankChars(ikari_chars.size());
 }
 
 void ikari::reset() {
@@ -176,22 +119,7 @@ void ikari::reset() {
   sp32_x = sp32_y = 0;
   hf_x = hf_y = 0;
   tx_bank = 0;
-  for (uint8_t c = 0; c < MAIN_CPUS; c++) {
-    nmi_line[c] = false;
-    nmi_pending[c] = false;
-    irq_pending[c] = false;
-    budget[c] = 0;
-  }
-  sound_latch = 0;
-  sound_status = 0;
-  sound_budget = 0;
-  ym_rechunk = false;
-  for (uint8_t i = 0; i < CHIPS; i++) {
-    ym_irq[i] = false;
-    ym_addr[i] = 0;
-    ym[i].reset();
-    fm[i].reset();
-  }
+  resetBoard();
 }
 
 // MAME hardflags_check: 1 unless sprite n is more than 0x20 away from
@@ -222,23 +150,6 @@ uint8_t ikari::hardflags7() const {
   const uint8_t a = hardflagsCheck(sr, hf_x, hf_y, HF7_FIRST);
   const uint8_t b = hardflagsCheck(sr, hf_x, hf_y, HF7_FIRST + 1);
   return a | (b << 1) | (a << 4) | (b << 5);
-}
-
-uint8_t ikari::readIn1(unsigned keys) {
-  uint8_t v = IN1_IDLE;
-  if (keys & BUTTON_UP) {
-    v ^= IN1_UP;
-  }
-  if (keys & BUTTON_DOWN) {
-    v ^= IN1_DOWN;
-  }
-  if (keys & BUTTON_LEFT) {
-    v ^= IN1_LEFT;
-  }
-  if (keys & BUTTON_RIGHT) {
-    v ^= IN1_RIGHT;
-  }
-  return v;
 }
 
 // The Z80 handlers and the main CPU loop stay in RAM on the RP2350 remote
@@ -307,35 +218,14 @@ uint8_t ikari::rdCommon(uint16_t Addr) {
 
 uint8_t ikari::rdA(uint16_t Addr) {
   switch (Addr) {
-    case 0xc000: {
-      const unsigned int keys = input->buttons_get();
-      uint8_t v = IN_IDLE & ~IN0_BUSY;
-      if (keys & BUTTON_COIN) {
-        v &= ~IN0_COIN1;
-      }
-      if (keys & BUTTON_START) {
-        v &= ~IN0_START1;
-      }
-      if (sound_status & SND_BUSY) {
-        v |= IN0_BUSY;
-      }
-      return v;
-    }
+    case 0xc000:
+      return readIn0();
     case 0xc100:
       return readIn1(input->buttons_get());
     case 0xc200:
       return IN1_IDLE;
-    case 0xc300: {
-      const unsigned int keys = input->buttons_get();
-      uint8_t v = IN_IDLE;
-      if (keys & (BUTTON_FIRE | BUTTON_L1)) {
-        v &= ~IN3_FIRE;
-      }
-      if (keys & (ACTION_KEY | BUTTON_B | BUTTON_R1)) {
-        v &= ~IN3_GRENADE;
-      }
-      return v;
-    }
+    case 0xc300:
+      return readIn3();
     case 0xc500:
       return IKARI_DIP_1;
     case 0xc600:
@@ -385,12 +275,10 @@ void ikari::wrA(uint16_t Addr, uint8_t Value) {
         led_boom = LED_BOOM_FRAMES;
       }
 #endif
-      sound_latch = Value;
-      sound_status |= SND_CMD | SND_BUSY;
-      game_started = 1; // first command comes after the boot test
+      soundCommand(Value);
       return;
     case 0xc700:
-      nmi_line[CPU_A] = false;
+      ackNmi(CPU_A);
       return;
     case 0xc800:
       bg_y = (bg_y & 0x100) | Value;
@@ -426,66 +314,10 @@ void ikari::wrA(uint16_t Addr, uint8_t Value) {
 
 void ikari::wrB(uint16_t Addr, uint8_t Value) {
   if (Addr == 0xc000) {
-    nmi_line[CPU_B] = false;
+    ackNmi(CPU_B);
     return;
   }
   wrCommon(Addr, Value);
-}
-
-// rising edge of the NMI line: taken once until the owner acks
-void ikari::assertNmi(uint8_t c) {
-  if (!nmi_line[c]) {
-    nmi_line[c] = true;
-    nmi_pending[c] = true;
-  }
-}
-
-// One instruction; returns its cycles. ICount starts at the cycles left
-// (limit) minus the opcode's: StepZ80 subtracts the prefixed opcode's and
-// repeats a block opcode (LDIR) while ICount stays positive, so a copy
-// costs one step, not one per byte. Nothing can interrupt within a slice
-// (the other CPU raises the NMI, the frame the IRQ).
-__attribute__((always_inline)) inline int ikari::stepZ80(Z80 &z, int32_t limit) {
-  const uint8_t op = ikari::opZ80(z.PC.W);
-  z.ICount = limit - Cycles[op];
-  StepZ80(&z);
-  if (op == OP_EI) {
-    return Cycles[op]; // EI parks ICount at 1 for RunZ80
-  }
-  const int used = limit - z.ICount;
-  return used > MIN_STEP_CYCLES ? used : MIN_STEP_CYCLES;
-}
-
-// The overshoot is carried to the next slice. A wait loop for the vblank
-// IRQ handler (no IRQ or NMI pending) ends the slice: the rest is dropped.
-void GAME_IRAM HAL_HOT_CODE ikari::runCpu(uint8_t c, int32_t cycles) {
-  current_cpu = c;
-  cur_rom = c == CPU_A ? rom_a : rom_b;
-  Z80 &z = cpu[c];
-  int32_t left = budget[c] + cycles;
-  const uint16_t idle_pc = c == CPU_A ? A_IDLE_PC : B_IDLE_PC;
-  const uint8_t idle_busy = c == CPU_A ? A_IDLE_BUSY : B_IDLE_BUSY;
-  const uint8_t *idle_flag = memory + RAM_E000 + (c == CPU_A ? A_IDLE_FLAG : B_IDLE_FLAG) - RAM_START;
-
-  // the other CPU raised it before this slice
-  if (nmi_pending[c] && left > 0) {
-    nmi_pending[c] = false;
-    IntZ80(&z, INT_NMI);
-  }
-  while (left > 0) {
-    if (z.IFF & IFF_1) {
-      // irq0_line_hold: held until the CPU enables interrupts
-      if (irq_pending[c]) {
-        irq_pending[c] = false;
-        IntZ80(&z, INT_RST38);
-      } else if (z.PC.W == idle_pc && (*idle_flag & idle_busy)) {
-        budget[c] = 0;
-        return;
-      }
-    }
-    left -= stepZ80(z, left);
-  }
-  budget[c] = left;
 }
 
 uint8_t GAME_IRAM ikari::rdSound(uint16_t Addr) {
@@ -499,9 +331,9 @@ uint8_t GAME_IRAM ikari::rdSound(uint16_t Addr) {
     case 0xe000:
       return sound_latch;
     case 0xe800:
-      return ym[0].readStatus();
+      return ymStatus(0);
     case 0xf000:
-      return ym[1].readStatus();
+      return ymStatus(1);
     case 0xf800:
       return sound_status;
   }
@@ -516,120 +348,25 @@ void GAME_IRAM ikari::wrSound(uint16_t Addr, uint8_t Value) {
   }
   switch (Addr) {
     case 0xe800:
-      ym[0].writeAddress(Value);
-      ym_addr[0] = Value;
+      ymAddress(0, Value);
       return;
     case 0xec00:
       ymData(0, Value);
       return;
     case 0xf000:
-      ym[1].writeAddress(Value);
-      ym_addr[1] = Value;
+      ymAddress(1, Value);
       return;
     case 0xf400:
       ymData(1, Value);
       return;
     case 0xf800:
-      sound_status &= (Value >> 4) | 0xf0;
+      soundClear(~(Value >> SND_ACK_SHIFT) & SND_BITS);
       return;
   }
 }
 
-// a timer control write (start, mask) moves the next IRQ: runSound()
-// recomputes its chunk end
-void ikari::ymData(uint8_t chip, uint8_t value) {
-  ym[chip].writeData(value);
-  ymEdges();
-  if (ym_addr[chip] == YM_TIMER_CTRL) {
-    ym_rechunk = true;
-  }
-}
-
-bool GAME_IRAM ikari::soundIrq() const {
-  return sound_status & SND_IRQS;
-}
-
-// a rising YM IRQ line sets its status bit, which stays until acked
-void ikari::ymEdges() {
-  for (uint8_t i = 0; i < CHIPS; i++) {
-    const bool irq = ym[i].irq();
-    if (irq && !ym_irq[i]) {
-      sound_status |= SND_YM1 << i;
-    }
-    ym_irq[i] = irq;
-  }
-}
-
-void GAME_IRAM ikari::tickYm(uint32_t cycles) {
-  ym[0].tick(cycles);
-  ym[1].tick(cycles);
-  ymEdges();
-}
-
-// steps the sound CPU in chunks that end at the next timer overflow, so a
-// timer IRQ lands within one instruction; the overshoot is carried
-void GAME_IRAM ikari::runSound(int32_t cycles) {
-  current_cpu = CPU_SOUND;
-  cur_rom = rom_snd;
-  Z80 &z = cpu[CPU_SOUND];
-  sound_budget += cycles;
-  while (sound_budget > 0) {
-    uint32_t chunk = sound_budget;
-    for (uint8_t i = 0; i < CHIPS; i++) {
-      const uint32_t next = ym[i].cyclesToIrq();
-      chunk = next < chunk ? next : chunk;
-    }
-    chunk = chunk ? chunk : 1;
-
-    uint32_t used = 0;
-    while (used < chunk) {
-      if (soundIrq() && (z.IFF & IFF_1)) {
-        IntZ80(&z, INT_RST38);
-      }
-      // whole idle passes to the chunk end: the IRQ comes at its end
-      if (z.PC.W == SOUND_IDLE_PC && (z.IFF & IFF_1) &&
-          !memory[SOUND_RAM + SOUND_IDLE_FLAG - SOUND_RAM_START]) {
-        used += (chunk - used + SOUND_IDLE_PASS - 1) / SOUND_IDLE_PASS * SOUND_IDLE_PASS;
-        break;
-      }
-      used += stepZ80(z, chunk - used);
-      if (ym_rechunk) {
-        ym_rechunk = false;
-        break;
-      }
-    }
-    tickYm(used);
-    sound_budget -= used;
-  }
-}
-
-// both YM3526 into one stream; render() takes the writes up to the next
-// mark, run_frame() marks as often as render() runs
-void HAL_HOT_CODE ikari::renderAudio(int16_t *out, int n) {
-  int32_t acc[AUDIO_CHUNK] = {};
-  fm[0].render(acc, n, OUT_RATE);
-  fm[1].render(acc, n, OUT_RATE);
-  for (int i = 0; i < n; i++) {
-    out[i] = audioClamp(acc[i] >> FM_SHIFT, AUDIO_MAX);
-  }
-}
-
 void ikari::run_frame() {
-  for (uint8_t s = 0; s < SLICES; s++) {
-    runCpu(CPU_A, MAIN_CYCLES / SLICES);
-    runCpu(CPU_B, MAIN_CYCLES / SLICES);
-    runSound(SOUND_CYCLES / SLICES);
-    if (AUDIO_MARKS * (s + 1) / SLICES != AUDIO_MARKS * s / SLICES) {
-      fm[0].writeMark();
-      fm[1].writeMark();
-    }
-  }
-  current_cpu = CPU_A;
-  cur_rom = rom_a;
-
-  latchVideo();
-  irq_pending[CPU_A] = true;
-  irq_pending[CPU_B] = true;
+  runSlices(MAIN_CYCLES, SOUND_CYCLES);
 }
 
 // the render input as the vblank IRQ sees it
@@ -676,9 +413,10 @@ void ikari::addSprites(const uint8_t (*e)[4], uint8_t first, uint8_t last, uint1
     SpriteDraw &d = spr_list[spr_count++];
     d.sx = sx;
     d.sy = sy;
-    d.code = big ? s[1] | ((s[3] & 0x40) << 2) : s[1] | ((s[3] & 0x60) << 3);
+    d.gfx = big ? sp32_gfx[s[1] | ((s[3] & 0x40) << 2)] : sp16_gfx[s[1] | ((s[3] & 0x60) << 3)];
     d.color = (big ? SP32_BASE : SP16_BASE) + 8 * (s[3] & 0x0f);
     d.size = size;
+    d.flip_y = false;
   }
 }
 
@@ -737,83 +475,6 @@ __attribute__((optimize("O2"))) void HAL_HOT_CODE ikari::blitBgLine(uint16_t *ds
   }
 }
 
-// pen 7 transparent, pen 6 darkens: the bg color's shadow, black on sprites
-// (covered: a bit per pixel drawn by a sprite)
-__attribute__((optimize("O2"))) void HAL_HOT_CODE ikari::blitSprites(int x_top) {
-  uint32_t covered[8][COVER_WORDS] = {};
-  for (uint8_t n = 0; n < spr_count; n++) {
-    const SpriteDraw &s = spr_list[n];
-    if (s.sx > x_top || s.sx + s.size <= x_top - 7) {
-      continue;
-    }
-    const unsigned short *colors = palette + s.color;
-    const int words = s.size / 8;
-    const uint32_t *gfx = s.size == 32 ? sp32_gfx[s.code] : sp16_gfx[s.code];
-    const int u0 = s.sy - VISIBLE_Y0;
-    const int i0 = u0 < 0 ? -u0 : 0;
-    const int i1 = u0 + s.size > WIDTH ? WIDTH - u0 : s.size;
-
-    for (int l = 0; l < 8; l++) {
-      const int x = x_top - l;
-      const int sl = x - s.sx; // sprite line = native x inside
-      if (sl < 0 || sl >= s.size) {
-        continue;
-      }
-      const uint32_t *line = gfx + words * sl;
-      uint16_t *dst = stripLine(l);
-      uint32_t *cov = covered[l];
-      int i = i0;
-      while (i < i1) {
-        const int end = (i | 7) + 1 < i1 ? (i | 7) + 1 : i1;
-        uint32_t p = line[i >> 3] >> ((i & 7) << 2);
-        if (p == SPR_CLEAR_WORD >> ((i & 7) << 2) && end == (i | 7) + 1) {
-          i = end;
-          continue;
-        }
-        for (; i < end; i++, p >>= 4) {
-          const uint8_t pen = p & 15;
-          if (pen == SPR_CLEAR) {
-            continue;
-          }
-          const int u = u0 + i;
-          if (pen == SPR_SHADOW) {
-            dst[u] = (cov[u >> 5] >> (u & 31)) & 1 ? 0 : bg_shadow[bgIndex(x, u)];
-            continue;
-          }
-          dst[u] = colors[pen];
-          cov[u >> 5] |= 1u << (u & 31);
-        }
-      }
-    }
-  }
-}
-
-// text, not scrolled: a strip is one char column (x_top & 7 == 7), char
-// rows along the panel; columns 0, 1, 34, 35 are opaque (TILE_FORCE_LAYER0)
-void HAL_HOT_CODE ikari::blitText(int x_top) {
-  const int col = x_top >> 3;
-  const bool edge = col < 2 || col >= 34;
-  const uint8_t *codes = edge ? video.tx_edge[col < 2 ? col : col - 32] : video.tx + (col - 2) * TX_ROWS;
-  const unsigned short *colors = palette + TX_PALETTE + ((video.tx_bank & TX_BANK_PALETTE) << 4);
-  const uint16_t bank = (video.tx_bank & TX_BANK_CHARS) ? TX_BANK_SIZE : 0;
-
-  for (int trow = 0; trow < TX_ROWS_SHOWN; trow++) {
-    const uint16_t code = bank + codes[trow];
-    if (!edge && (blank_chars[code >> 5] & (1u << (code & 31)))) {
-      continue;
-    }
-    for (int l = 0; l < 8; l++) {
-      uint32_t pens = chars[code][(x_top - l) & 7];
-      uint16_t *dst = stripLine(l) + 8 * trow;
-      for (int i = 0; i < 8; i++, pens >>= 4) {
-        if (edge || (pens & 15) != TX_CLEAR) {
-          dst[i] = colors[pens & 15];
-        }
-      }
-    }
-  }
-}
-
 // layers bottom to top: bg, sprites, text; main.cpp zeroes the margins
 void HAL_HOT_CODE ikari::render_row(short row) {
   const int x_top = NATIVE_W - 1 - 8 * row; // native x of strip line 0
@@ -822,7 +483,8 @@ void HAL_HOT_CODE ikari::render_row(short row) {
     blitBgLine(dst, x_top - l);
   }
   blitSprites(x_top);
-  blitText(x_top);
+  blitText(x_top, video.tx, video.tx_edge, (video.tx_bank & TX_BANK_CHARS) ? TX_BANK_SIZE : 0,
+           TX_PALETTE + ((video.tx_bank & TX_BANK_PALETTE) << 4), TX_COLOR_FIXED);
 }
 
 #ifdef LED_PIN

@@ -1,0 +1,155 @@
+#ifndef SNK_BOARD_H
+#define SNK_BOARD_H
+
+#include "../machineBase.h"
+#include "../../emulation/ym3526.h"
+#include "../../emulation/ym3526fm.h"
+
+// SNK triple Z80 board (MAME snk/snk.cpp; Ikari Warriors, T.N.K III).
+// CPU A and B (3.35 MHz) share video RAM and start each other's NMI by a
+// read; both take IRQ0 at vblank. A sound Z80 (4 MHz) drives YM3526s
+// through the sound_status register. The game supplies the memory maps,
+// the bg layer and the sprite list; the board runs the CPUs, the sound
+// chips, the inputs, the 36 x 28 text layer and the 3bpp sprite blit.
+//
+// ROT270 onto the panel, 216 columns centered in a 224 column viewport:
+//   native x' (0..287) -> panel row 287 - x'
+//   native y' (8..223) -> panel column y' - 8
+class snkBoard : public machineBase {
+public:
+  const int renderWidth() override { return OUT_W; }
+  const int renderBuffer() override { return OUT_W * 2 * 8; }
+  void renderAudio(int16_t *out, int n) override;
+
+protected:
+  static const uint8_t CPU_A = 0;
+  static const uint8_t CPU_B = 1;
+  static const uint8_t MAIN_CPUS = 2;
+  static const uint8_t CPU_SOUND = 2;
+  static const uint8_t MAX_CHIPS = 2;
+
+  static const uint16_t ROM_END = 0xc000; // CPU A and B: ROM at 0000-bfff
+  static const uint8_t IN_IDLE = 0xff;    // ports idle, unmapped reads
+  static const uint8_t IN1_IDLE = 0x0f;   // stick ports (IN1, IN2) idle
+
+  static const int WIDTH = 216;  // game columns
+  static const int OUT_W = 224;  // panel viewport (224 or 240): game centered
+  static const int MARGIN = (OUT_W - WIDTH) / 2;
+  static const int NATIVE_W = 288; // native visible x, panel rows
+  static const int VISIBLE_Y0 = 8; // first visible native y
+
+  static const uint8_t TX_ROWS = 32;       // text RAM: 32 rows per column
+  static const uint8_t TX_EDGE_COLS = 4;   // columns 0, 1, 34, 35 from page 2
+  static const uint16_t TX_PAGE = 0x400;   // columns 2..33
+  static const uint8_t MAX_SPRITES = 75;
+
+  // wait loop for the vblank IRQ: PC, flag (memory[] offset), the flag bits
+  // that keep the CPU waiting; pc NO_IDLE = none
+  struct IdleLoop {
+    uint16_t pc;
+    uint16_t flag;
+    uint8_t busy;
+  };
+  // sound CPU wait loop, skipped while memory[flag] is 0, charged in passes
+  // of `pass` cycles (the YM timers run on them)
+  struct SoundIdle {
+    uint16_t pc;
+    uint16_t flag;
+    uint32_t pass;
+  };
+  static const uint16_t NO_IDLE = 0xffff;
+
+  // visible sprite in draw order (later on top)
+  struct SpriteDraw {
+    int16_t sx, sy;     // native screen position of pixel (0, 0)
+    const uint32_t *gfx; // first line (native x), 4 bits per pen along native y
+    uint8_t color;      // palette base of its 8 pens
+    uint8_t size;       // 16 or 32
+    bool flip_y;        // pens along native y reversed
+  };
+
+  // ym/fm: the game's chips (members of the derived class)
+  snkBoard(Ym3526 *ym, Ym3526Fm *fm, uint8_t chips, IdleLoop idle_a, IdleLoop idle_b,
+           SoundIdle idle_snd, uint16_t snd_rom_end);
+
+  // per frame: CPUs in slices, then latchVideo() and the vblank IRQs
+  void runSlices(int32_t main_cycles, int32_t sound_cycles);
+  virtual void latchVideo() = 0;
+  void resetBoard();
+
+  void assertNmi(uint8_t c);
+  void ackNmi(uint8_t c) { nmi_line[c] = false; }
+
+  // sound board
+  void soundCommand(uint8_t value);
+  void soundClear(uint8_t bits) { sound_status &= ~bits; }
+  uint8_t ymStatus(uint8_t chip) { return ports[chip].readStatus(); }
+  void ymAddress(uint8_t chip, uint8_t value);
+  void ymData(uint8_t chip, uint8_t value);
+
+  // ports: IN0 coin/start/busy, IN1 stick (joystick bootlegs), IN3 buttons
+  uint8_t readIn0() const;
+  static uint8_t readIn1(unsigned keys);
+  uint8_t readIn3() const;
+
+  // render
+  uint16_t *stripLine(int l) const { return frame_buffer + OUT_W * l + MARGIN; }
+  // text colors: one set for all chars (Ikari) or code >> 5 (T.N.K III)
+  enum TextColor : uint8_t { TX_COLOR_FIXED, TX_COLOR_FROM_CODE };
+
+  void markBlankChars(uint16_t count);
+  void blitText(int x_top, const uint8_t *tx, const uint8_t (*edge)[TX_ROWS], uint16_t bank,
+                uint16_t color_base, TextColor color);
+  void blitSprites(int x_top);
+  // bg color index (color + pen) under panel column u of native column x
+  virtual uint8_t bgIndex(int x, int u) const = 0;
+
+  // ROMs and gfx (cached Asset::data() of the game)
+  const uint8_t *rom_a = nullptr;
+  const uint8_t *rom_b = nullptr;
+  const uint8_t *rom_snd = nullptr;
+  const uint8_t *cur_rom = nullptr; // ROM of current_cpu
+  const uint32_t (*chars)[8] = nullptr;
+  const unsigned short *palette = nullptr;
+  const unsigned short *bg_shadow = nullptr;
+  uint32_t blank_chars[512 / 32] = {}; // bit set: every pen transparent
+
+  SpriteDraw spr_list[MAX_SPRITES];
+  uint8_t spr_count = 0;
+
+  // sound board (emulation core): latch, status bits (MAME sound_status)
+  uint8_t sound_latch = 0;
+  uint8_t sound_status = 0;
+
+private:
+  static const int COVER_WORDS = (WIDTH + 31) / 32; // blitSprites() pixel bits
+
+  int stepZ80(Z80 &z, int32_t limit);
+  void runCpu(uint8_t c, int32_t cycles);
+  void runSound(int32_t cycles);
+  bool soundIrq() const;
+  void ymEdges();
+  void tickYm(uint32_t cycles);
+
+  Ym3526 *ports;
+  Ym3526Fm *synths;
+  const uint8_t chips;
+  const IdleLoop idle[MAIN_CPUS];
+  const SoundIdle idle_snd;
+  const uint16_t snd_rom_end;
+  uint16_t cur_rom_end = ROM_END;
+
+  // NMI lines: a read by the other CPU asserts, a write by the owner acks;
+  // the Z80 takes NMI on the rising edge
+  bool nmi_line[MAIN_CPUS] = {};
+  bool nmi_pending[MAIN_CPUS] = {};
+  bool irq_pending[MAIN_CPUS] = {}; // irq0_line_hold at vblank
+  int32_t budget[MAIN_CPUS] = {};     // cycles owed to CPU A, B
+
+  bool ym_irq[MAX_CHIPS] = {};
+  uint8_t ym_addr[MAX_CHIPS] = {}; // latched register of each chip
+  bool ym_rechunk = false;         // timer control written: end the runSound() chunk
+  int32_t sound_budget = 0;
+};
+
+#endif
