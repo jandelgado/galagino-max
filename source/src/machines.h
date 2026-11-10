@@ -836,6 +836,12 @@
     #include "machines/tnk3/tnk3_bundle.h"
   #endif
 #endif
+#ifdef GAME_HAL21
+  #include "machines/hal21/hal21.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/hal21/hal21_bundle.h"
+  #endif
+#endif
 #ifdef GAME_CBDASH
   #include "machines/cbdash/cbdash.h"
   #ifdef ASSETS_REMOTE
@@ -1549,6 +1555,13 @@ constexpr machineInfo machines[] = {
     tnk3::menuLeds,
 #endif
     MCH_TNK3, &tnk3_arena_plan BUNDLE_REF(tnk3_bundle_ref) },
+#endif
+#ifdef GAME_HAL21
+  { createMachine<hal21>, hal21::logo,
+#ifdef LED_PIN
+    hal21::menuLeds,
+#endif
+    MCH_HAL21, &hal21_arena_plan BUNDLE_REF(hal21_bundle_ref) },
 #endif
 #ifdef GAME_CBDASH
   { createMachine<cbdash>, cbdash::logo,

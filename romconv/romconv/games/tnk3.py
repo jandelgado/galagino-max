@@ -39,17 +39,7 @@ _SP16 = (("p7.7h", "b39c2cc4a58937d89f9b0c9093b9742509db64a3"),
 
 _CPU_BYTES = 0xc000    # CPU A, B: 3 x 16 KB at 0000-bfff
 _SOUND_BYTES = 0x8000  # sound: 2 x 16 KB at 0000-7fff
-_COLORS = 0x400        # palette entries; 0x200-0x3ff are the shadows
 _DRAWN = 0x200         # sprites 0x000, bg 0x080, tx 0x180
-_SHADOW = 0x200        # shadow_table[i] = i | 0x200
-_SPRITE_COLORS = 0x80
-_BG_BASE = 0x080
-_BG_COLORS = 0x100
-_WEIGHTS = (0x0e, 0x1f, 0x43, 0x8f)
-# (PROM, bit) per channel bit 0..3, snk_v.cpp tnk3_palette
-_RED = ((2, 3), (0, 1), (0, 2), (0, 3))
-_GREEN = ((2, 2), (1, 2), (1, 3), (0, 0))
-_BLUE = ((2, 0), (2, 1), (1, 0), (1, 1))
 
 
 def _decode_tx(data: bytes) -> list[list[list[int]]]:
@@ -62,25 +52,6 @@ def _decode_bg(data: bytes) -> list[list[list[int]]]:
 
 def _decode_sp16(data: bytes) -> list[list[list[int]]]:
     return snk.sprites_3bpp(data, 16)
-
-
-def _channel(proms: tuple[bytes, bytes, bytes], i: int, bits) -> int:
-    return sum(w for w, (p, b) in zip(_WEIGHTS, bits) if (proms[p][i] >> b) & 1)
-
-
-def _palette_rgb(p0: bytes, p1: bytes, p2: bytes) -> list[tuple[int, int, int]]:
-    """MAME tnk3_palette: 0..255 channels of all 0x400 entries."""
-    proms = (p0, p1, p2)
-    return [(_channel(proms, i, _RED), _channel(proms, i, _GREEN), _channel(proms, i, _BLUE))
-            for i in range(_COLORS)]
-
-
-def _shadows(pal: list[int]) -> tuple[list[int], list[int]]:
-    """Shadow colors (shadow_table[i] = i | 0x200) of the sprite and bg
-    colors: what pen 6 turns a sprite or bg pixel into."""
-    sprite = pal[_SHADOW:_SHADOW + _SPRITE_COLORS]
-    bg = pal[_SHADOW | _BG_BASE:(_SHADOW | _BG_BASE) + _BG_COLORS]
-    return sprite, bg
 
 
 def _emit_rom(ctx: Context, header: str, name: str, entries, size: int) -> None:
@@ -108,13 +79,13 @@ def _convert(ctx: Context) -> None:
     _emit_tiles(ctx, "tnk3_bg.h", "tnk3_bg", 8, _decode_bg(rom_bytes_all(ctx, _BG)))
     _emit_tiles(ctx, "tnk3_sp16.h", "tnk3_sp16", 32, _decode_sp16(rom_bytes_all(ctx, _SP16)))
 
-    pal = [rgb565_swapped(*c) for c in _palette_rgb(*(ctx.rom(*p) for p in _PROMS))]
-    sprite_shadow, bg_shadow = _shadows(pal)
+    pal = [rgb565_swapped(*c) for c in snk.palette_rgb(*(ctx.rom(*p) for p in _PROMS))]
+    sprite_shadow, bg_shadow = snk.shadows(pal)
     with ctx.header("tnk3_cmap.h") as f:
         f.write(banner(__file__))
         emit_compressed(f, "tnk3_palette", "unsigned short", "", _DRAWN, pal[:_DRAWN])
-        emit_compressed(f, "tnk3_sprite_shadow", "unsigned short", "", _SPRITE_COLORS, sprite_shadow)
-        emit_compressed(f, "tnk3_bg_shadow", "unsigned short", "", _BG_COLORS, bg_shadow)
+        emit_compressed(f, "tnk3_sprite_shadow", "unsigned short", "", snk.SPRITE_COLORS, sprite_shadow)
+        emit_compressed(f, "tnk3_bg_shadow", "unsigned short", "", snk.BG_COLORS, bg_shadow)
 
 
 JOB = Job(name="tnk3", convert=_convert, machine="tnk3", zips=("tnk3.zip",), plan=True)

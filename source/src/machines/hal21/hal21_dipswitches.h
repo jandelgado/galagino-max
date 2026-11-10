@@ -1,0 +1,29 @@
+#ifndef HAL21_DIPSWITCHES_H
+#define HAL21_DIPSWITCHES_H
+
+// Raw port values as read by the CPU (MAME snk/snk.cpp INPUT_PORTS hal21).
+// Bonus life "20k 60k 60k+" is DSW1 b7-6 plus DSW2 b0.
+
+// DSW1
+#define HAL21_DIP_UNUSED_1       0b00000001
+#define HAL21_DIP_UPRIGHT        0b00000010
+#define HAL21_DIP_LIVES_3        0b00000100
+#define HAL21_DIP_COIN_1C1C      0b00111000
+#define HAL21_DIP_BONUS_A        0b11000000
+
+#define HAL21_DIP_1 (HAL21_DIP_UNUSED_1 | HAL21_DIP_UPRIGHT | HAL21_DIP_LIVES_3 | \
+                     HAL21_DIP_COIN_1C1C | HAL21_DIP_BONUS_A)
+
+// DSW2
+#define HAL21_DIP_BONUS_B         0b00000001
+#define HAL21_DIP_NORMAL          0b00000100 // difficulty
+#define HAL21_DIP_DEMO_SOUNDS_ON  0b00010000 // game mode
+#define HAL21_DIP_DEMO_SOUNDS_OFF 0b00011000
+#define HAL21_DIP_NO_FLIP         0b00100000
+#define HAL21_DIP_UNUSED_2        0b01000000
+#define HAL21_DIP_CONTINUE        0b00000000 // allowed
+
+#define HAL21_DIP_2 (HAL21_DIP_BONUS_B | HAL21_DIP_NORMAL | HAL21_DIP_NO_FLIP | HAL21_DIP_UNUSED_2 | \
+                     HAL21_DIP_CONTINUE)
+
+#endif

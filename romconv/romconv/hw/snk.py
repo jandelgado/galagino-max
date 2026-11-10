@@ -1,5 +1,5 @@
 """Gfx helpers of the SNK triple Z80 board (MAME snk/snk.cpp; Ikari Warriors,
-T.N.K III).
+T.N.K III, HAL21).
 
 Gfx are stored for galagino's ROT270 strips: one "line" per native x
 column, its pixels along native y, 4 bits per pixel, pixel y at nibble
@@ -33,3 +33,37 @@ def lines(tile: list[list[int]], bpp: int) -> list[int]:
         for w in range(0, size, per_word):
             words.append(sum(tile[w + i][x] << (bpp * i) for i in range(per_word)))
     return words
+
+
+# tnk3_palette (snk_v.cpp, T.N.K III, HAL21): 0x400 entries from 3 PROMs,
+# 0x200-0x3ff the shadows (shadow_table[i] = i | 0x200)
+_COLORS = 0x400
+_SHADOW = 0x200
+SPRITE_COLORS = 0x80  # sprite colors 0x000-0x07f
+_BG_BASE = 0x080
+BG_COLORS = 0x100     # bg colors 0x080-0x17f
+_WEIGHTS = (0x0e, 0x1f, 0x43, 0x8f)
+# (PROM, bit) per channel bit 0..3
+_RED = ((2, 3), (0, 1), (0, 2), (0, 3))
+_GREEN = ((2, 2), (1, 2), (1, 3), (0, 0))
+_BLUE = ((2, 0), (2, 1), (1, 0), (1, 1))
+
+
+def _channel(proms: tuple[bytes, bytes, bytes], i: int, bits) -> int:
+    return sum(w for w, (p, b) in zip(_WEIGHTS, bits) if (proms[p][i] >> b) & 1)
+
+
+def palette_rgb(p0: bytes, p1: bytes, p2: bytes) -> list[tuple[int, int, int]]:
+    """MAME tnk3_palette: 0..255 channels of all 0x400 entries; p0..p2 are
+    color_prom[i], [i + 0x400], [i + 0x800]."""
+    proms = (p0, p1, p2)
+    return [(_channel(proms, i, _RED), _channel(proms, i, _GREEN), _channel(proms, i, _BLUE))
+            for i in range(_COLORS)]
+
+
+def shadows(pal: list[int]) -> tuple[list[int], list[int]]:
+    """Shadow colors of the sprite and bg colors: what pen 6 turns a
+    sprite or bg pixel into."""
+    sprite = pal[_SHADOW:_SHADOW + SPRITE_COLORS]
+    bg = pal[_SHADOW | _BG_BASE:(_SHADOW | _BG_BASE) + BG_COLORS]
+    return sprite, bg

@@ -21,15 +21,15 @@ def _proms(entry: int, r: int, g: int, b: int) -> tuple[bytes, bytes, bytes]:
 
 def test_palette_all_bits_white():
     # snk_v.cpp tnk3_palette: the 4 bits of each channel sum to 0xff
-    rgb = tnk3._palette_rgb(*_proms(0, 0x0f, 0x0f, 0x0f))
+    rgb = snk.palette_rgb(*_proms(0, 0x0f, 0x0f, 0x0f))
     assert rgb[0] == (0xff, 0xff, 0xff)
 
 
 def test_palette_bit_weights():
     # prom0 bit1 = red 0x1f; prom0 bit0 = green 0x8f; prom2 bit0 = blue 0x0e
-    assert tnk3._palette_rgb(*_proms(1, 0x02, 0, 0))[1] == (0x1f, 0, 0)
-    assert tnk3._palette_rgb(*_proms(2, 0x01, 0, 0))[2] == (0, 0x8f, 0)
-    assert tnk3._palette_rgb(*_proms(3, 0, 0, 0x01))[3] == (0, 0, 0x0e)
+    assert snk.palette_rgb(*_proms(1, 0x02, 0, 0))[1] == (0x1f, 0, 0)
+    assert snk.palette_rgb(*_proms(2, 0x01, 0, 0))[2] == (0, 0x8f, 0)
+    assert snk.palette_rgb(*_proms(3, 0, 0, 0x01))[3] == (0, 0, 0x0e)
 
 
 def test_bg_tile_count_and_lines():
@@ -55,6 +55,6 @@ def test_sp16_top_plane_is_pen_4():
 def test_shadow_tables():
     # shadow_table[i] = i | 0x200: sprite colors 0x000-0x07f, bg 0x080-0x17f
     pal = list(range(_COLORS))
-    sprite, bg = tnk3._shadows(pal)
+    sprite, bg = snk.shadows(pal)
     assert sprite == list(range(0x200, 0x280))
     assert bg == list(range(0x280, 0x380))

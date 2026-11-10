@@ -185,6 +185,7 @@ enum {
   MCH_TYLZ,
   MCH_IKARI,
   MCH_TNK3,
+  MCH_HAL21,
   MCH_SELFTEST
 };
 
