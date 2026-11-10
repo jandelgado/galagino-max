@@ -413,7 +413,7 @@ __attribute__((always_inline)) inline const uint8_t *tnk3::bgCell(int x, int ty)
 }
 
 // bg color index (color + pen, 0..255) under panel column u of native column x
-uint8_t HAL_HOT_CODE tnk3::bgIndex(int x, int u) const {
+uint8_t SNK_RENDER_HOT tnk3::bgIndex(int x, int u) const {
   const int ty = video.bg_y + u;
   const uint8_t *cell = bgCell(x, ty);
   const uint16_t code = cell[0] | ((cell[1] & 0x30) << 4);
@@ -423,7 +423,7 @@ uint8_t HAL_HOT_CODE tnk3::bgIndex(int x, int u) const {
 
 // One panel line = native column x of the 512 x 512 bg plane, walked along
 // native y a tile (one word of 8 pens) at a time
-__attribute__((optimize("O2"))) void HAL_HOT_CODE tnk3::blitBgLine(uint16_t *dst, int x) {
+__attribute__((optimize("O2"))) void SNK_RENDER_HOT tnk3::blitBgLine(uint16_t *dst, int x) {
   const int px = (x + video.bg_x - BG_DX) & 7;
   int ty = video.bg_y;
   for (int u = 0; u < WIDTH;) {
@@ -443,7 +443,7 @@ __attribute__((optimize("O2"))) void HAL_HOT_CODE tnk3::blitBgLine(uint16_t *dst
 }
 
 // layers bottom to top: bg, sprites, text; main.cpp zeroes the margins
-void HAL_HOT_CODE tnk3::render_row(short row) {
+void SNK_RENDER_HOT tnk3::render_row(short row) {
   const int x_top = NATIVE_W - 1 - 8 * row; // native x of strip line 0
   for (int l = 0; l < 8; l++) {
     blitBgLine(stripLine(l), x_top - l);

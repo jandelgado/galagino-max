@@ -393,7 +393,7 @@ inline uint16_t snkBoard::shadeSprite(uint8_t n, int x, int u) const {
   return sprite_shadow ? sprite_shadow[spriteUnder(n, x, u)] : 0;
 }
 
-__attribute__((optimize("O2"))) void HAL_HOT_CODE snkBoard::blitSprites(int x_top) {
+__attribute__((optimize("O2"))) void SNK_RENDER_HOT snkBoard::blitSprites(int x_top) {
   uint32_t covered[8][COVER_WORDS] = {};
   for (uint8_t n = 0; n < spr_count; n++) {
     const SpriteDraw &s = spr_list[n];

@@ -5,6 +5,15 @@
 #include "../../emulation/ym3526.h"
 #include "../../emulation/ym3526fm.h"
 
+// Render code of T.N.K III, HAL21 and the shared sprite blit.
+// GAME_NO_IRAM (remote builds) keeps it in flash: the Pico 2 W remote
+// build needs the RAM for its Arena.
+#ifdef GAME_NO_IRAM
+#define SNK_RENDER_HOT
+#else
+#define SNK_RENDER_HOT HAL_HOT_CODE
+#endif
+
 // SNK triple Z80 board (MAME snk/snk.cpp; Ikari Warriors, T.N.K III).
 // CPU A and B (3.35 MHz) share video RAM and start each other's NMI by a
 // read; both take IRQ0 at vblank. A sound Z80 (4 MHz) drives YM3526s

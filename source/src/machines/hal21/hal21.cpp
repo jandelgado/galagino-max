@@ -550,7 +550,7 @@ void hal21::run_frame() {
   runSlices(MAIN_CYCLES, SOUND_CYCLES);
 }
 
-void HAL_HOT_CODE hal21::renderAudio(int16_t *out, int n) {
+void SNK_RENDER_HOT hal21::renderAudio(int16_t *out, int n) {
   Ay8910::renderBank(ay, soundregs, out, n);
 }
 
@@ -622,7 +622,7 @@ __attribute__((always_inline)) inline const uint8_t *hal21::bgCell(int x, int ty
 }
 
 // bg color index (color + pen, 0..255) under panel column u of native column x
-uint8_t HAL_HOT_CODE hal21::bgIndex(int x, int u) const {
+uint8_t SNK_RENDER_HOT hal21::bgIndex(int x, int u) const {
   const int ty = video.bg_y + u;
   const uint16_t code = video.bg_bank + *bgCell(x, ty);
   const uint32_t line = bg_tiles[code][(x + video.bg_x - BG_DX) & 7];
@@ -631,7 +631,7 @@ uint8_t HAL_HOT_CODE hal21::bgIndex(int x, int u) const {
 
 // One panel line = native column x of the 512 x 512 bg plane, walked along
 // native y a tile (one word of 8 pens) at a time
-__attribute__((optimize("O2"))) void HAL_HOT_CODE hal21::blitBgLine(uint16_t *dst, int x) {
+__attribute__((optimize("O2"))) void SNK_RENDER_HOT hal21::blitBgLine(uint16_t *dst, int x) {
   const int px = (x + video.bg_x - BG_DX) & 7;
   const unsigned short *colors = palette + BG_PALETTE + (video.bg_color << 4);
   int ty = video.bg_y;
@@ -649,7 +649,7 @@ __attribute__((optimize("O2"))) void HAL_HOT_CODE hal21::blitBgLine(uint16_t *ds
 }
 
 // layers bottom to top: bg, sprites, text; main.cpp zeroes the margins
-void HAL_HOT_CODE hal21::render_row(short row) {
+void SNK_RENDER_HOT hal21::render_row(short row) {
   const int x_top = NATIVE_W - 1 - 8 * row; // native x of strip line 0
   for (int l = 0; l < 8; l++) {
     blitBgLine(stripLine(l), x_top - l);
