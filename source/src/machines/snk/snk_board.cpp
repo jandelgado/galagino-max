@@ -1,5 +1,5 @@
 #include "../../catalog.h"
-#if defined(GAME_IKARI) || defined(GAME_TNK3)
+#if defined(GAME_IKARI) || defined(GAME_TNK3) || defined(GAME_HAL21)
 
 #include "snk_board.h"
 
@@ -7,14 +7,6 @@
 // Z80.c already has it.
 #ifndef SNK_Z80_TABLES_INCLUDED
 #include "../../cpus/z80/Tables.h"
-#endif
-
-// action key: START with a COIN pin or the galagino controller, else EXTRA
-// (without a COIN pin BUTTON_START only follows a virtual coin, 600 ms late)
-#ifdef INPUT_START_BUTTON
-static const unsigned int ACTION_KEY = BUTTON_START;
-#else
-static const unsigned int ACTION_KEY = BUTTON_EXTRA;
 #endif
 
 // CPU A and B interleaved in slices (MAME runs them in 1/6000 s quanta,
@@ -56,9 +48,9 @@ static const uint8_t SPR_CLEAR = 7;
 static const uint8_t SPR_SHADOW = 6;
 static const uint32_t SPR_CLEAR_WORD = 0x77777777;
 
-snkBoard::snkBoard(Ym3526 *ym, Ym3526Fm *fm, uint8_t chips, IdleLoop idle_a, IdleLoop idle_b,
-                   SoundIdle idle_snd, uint16_t snd_rom_end)
-  : ports(ym), synths(fm), chips(chips), idle{idle_a, idle_b}, idle_snd(idle_snd),
+snkBoard::snkBoard(Ym3526 *ym, Ym3526Fm *fm, uint8_t chips, uint16_t rom_end_a, uint16_t rom_end_b,
+                   IdleLoop idle_a, IdleLoop idle_b, SoundIdle idle_snd, uint16_t snd_rom_end)
+  : ports(ym), synths(fm), chips(chips), rom_end{rom_end_a, rom_end_b}, idle{idle_a, idle_b}, idle_snd(idle_snd),
     snd_rom_end(snd_rom_end) {}
 
 void snkBoard::resetBoard() {
@@ -163,11 +155,16 @@ __attribute__((always_inline)) inline int snkBoard::stepZ80(Z80 &z, int32_t limi
   return used > MIN_STEP_CYCLES ? used : MIN_STEP_CYCLES;
 }
 
+int GAME_IRAM snkBoard::stepCpu(Z80 &z, int32_t limit, const uint8_t *rom, uint16_t rom_end) {
+  return stepZ80(z, limit, rom, rom_end);
+}
+
 // The overshoot is carried to the next slice. A wait loop for the vblank
 // IRQ handler (no IRQ or NMI pending) ends the slice: the rest is dropped.
 void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
   current_cpu = c;
   const uint8_t *rom = c == CPU_A ? rom_a : rom_b;
+  const uint16_t end = rom_end[c];
   cur_rom = rom;
   Z80 &z = cpu[c];
   int32_t left = budget[c] + cycles;
@@ -186,12 +183,12 @@ void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
       if (irq_pending[c]) {
         irq_pending[c] = false;
         IntZ80(&z, INT_RST38);
-      } else if (z.PC.W == idle_pc && (*idle_flag & idle_busy)) {
+      } else if (z.PC.W == idle_pc && (idle_busy == IDLE_ALWAYS || (*idle_flag & idle_busy))) {
         budget[c] = 0;
         return;
       }
     }
-    left -= stepZ80(z, left, rom, ROM_END);
+    left -= stepZ80(z, left, rom, end);
   }
   budget[c] = left;
 }

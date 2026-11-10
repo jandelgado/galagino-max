@@ -12,6 +12,7 @@
 #include "ikari_cmap.h"
 #include "ikari_dipswitches.h"
 
+static const uint16_t ROM_END = 0xc000; // CPU A, B and sound: ROM at 0000-bfff
 static const uint16_t BG_START = 0xd000;
 static const uint16_t BG_MASK = 0x07ff; // $D000-$D7FF, mirror $D800
 static const uint16_t RAM_START = 0xe000;
@@ -86,7 +87,7 @@ static const uint8_t LED_DEATH_FADE = 48; // last frames fade, before blink
 #endif
 
 ikari::ikari()
-  : snkBoard(ym, fm, CHIPS, {A_IDLE_PC, RAM_E000 + A_IDLE_FLAG - RAM_START, A_IDLE_BUSY},
+  : snkBoard(ym, fm, CHIPS, ROM_END, ROM_END, {A_IDLE_PC, RAM_E000 + A_IDLE_FLAG - RAM_START, A_IDLE_BUSY},
              {B_IDLE_PC, RAM_E000 + B_IDLE_FLAG - RAM_START, B_IDLE_BUSY},
              {SOUND_IDLE_PC, SOUND_RAM + SOUND_IDLE_FLAG - SOUND_RAM_START, SOUND_IDLE_BUSY, SOUND_IDLE_PASS,
               {NO_IDLE, NO_IDLE}},

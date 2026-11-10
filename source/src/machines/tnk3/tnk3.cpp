@@ -15,6 +15,8 @@
 static const int32_t MAIN_CYCLES = 3350000 / 60;
 static const int32_t SOUND_CYCLES = 4000000 / 60;
 
+// CPU A and B: ROM at 0000-bfff
+static const uint16_t ROM_END = 0xc000;
 // CPU A: $D000-$FFFF is memory[] 0..$2FFF (sprites, bg, text)
 static const uint16_t A_RAM_START = 0xd000;
 // CPU B: $C800-$EFFF is memory[] 0..$27FF (sprites, bg), own RAM at $F000
@@ -90,7 +92,7 @@ static const uint8_t FX_EXTRA = 72;
 static const uint8_t SEQ_STRIDE = 8; // bytes per channel
 
 tnk3::tnk3()
-  : snkBoard(ym, fm, CHIPS, {A_IDLE_PC, uint16_t(A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY},
+  : snkBoard(ym, fm, CHIPS, ROM_END, ROM_END, {A_IDLE_PC, uint16_t(A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY},
              {B_IDLE_PC, uint16_t(TX_RAM + B_IDLE_FLAG - TX_START), B_IDLE_BUSY},
              {SOUND_IDLE_PC, uint16_t(SOUND_RAM + SOUND_FLAGS - SOUND_RAM_START), SOUND_CMD_NEW,
               SOUND_IDLE_PASS, {MUSIC_LOOP_PC, FX_LOOP_PC}},

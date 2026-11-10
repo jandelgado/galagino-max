@@ -28,7 +28,13 @@ protected:
   static const uint8_t CPU_SOUND = 2;
   static const uint8_t MAX_CHIPS = 2;
 
-  static const uint16_t ROM_END = 0xc000; // CPU A and B: ROM at 0000-bfff
+  // action key: START with a COIN pin or the galagino controller, else EXTRA
+  // (without a COIN pin BUTTON_START only follows a virtual coin, 600 ms late)
+#ifdef INPUT_START_BUTTON
+  static const unsigned int ACTION_KEY = BUTTON_START;
+#else
+  static const unsigned int ACTION_KEY = BUTTON_EXTRA;
+#endif
   static const uint8_t IN_IDLE = 0xff;    // ports idle, unmapped reads
   static const uint8_t IN1_IDLE = 0x0f;   // stick ports (IN1, IN2) idle
 
@@ -44,7 +50,7 @@ protected:
   static const uint8_t MAX_SPRITES = 75;
 
   // wait loop for the vblank IRQ: PC, flag (memory[] offset), the flag bits
-  // that keep the CPU waiting; pc NO_IDLE = none
+  // that keep the CPU waiting (IDLE_ALWAYS: EI / JR $, no flag); pc NO_IDLE = none
   struct IdleLoop {
     uint16_t pc;
     uint16_t flag;
@@ -64,6 +70,7 @@ protected:
     uint16_t loop_pc[SOUND_LOOPS];
   };
   static const uint16_t NO_IDLE = 0xffff;
+  static const uint8_t IDLE_ALWAYS = 0;
 
   // sound_status bits (MAME snk.cpp sndirq_update_callback): YM1 IRQ edge
   // (YM2 the next bit), busy (IN0), command pending
@@ -81,12 +88,17 @@ protected:
   };
 
   // ym/fm: the game's chips (members of the derived class)
-  snkBoard(Ym3526 *ym, Ym3526Fm *fm, uint8_t chips, IdleLoop idle_a, IdleLoop idle_b,
-           SoundIdle idle_snd, uint16_t snd_rom_end);
+  // rom_end_a, rom_end_b: end of the ROM of CPU A and B (T.N.K III, Ikari 0xc000)
+  snkBoard(Ym3526 *ym, Ym3526Fm *fm, uint8_t chips, uint16_t rom_end_a, uint16_t rom_end_b,
+           IdleLoop idle_a, IdleLoop idle_b, SoundIdle idle_snd, uint16_t snd_rom_end);
 
   // per frame: CPUs in slices, then latchVideo() and the vblank IRQs
   void runSlices(int32_t main_cycles, int32_t sound_cycles);
   virtual void latchVideo() = 0;
+  // sound CPU and chips for one slice; default: the YM3526 sound board
+  virtual void runSound(int32_t cycles);
+  // one instruction of a CPU outside snkBoard (a game's sound CPU); returns its cycles
+  int stepCpu(Z80 &z, int32_t limit, const uint8_t *rom, uint16_t rom_end);
   void resetBoard();
 
   void assertNmi(uint8_t c);
@@ -144,7 +156,6 @@ private:
   uint16_t shadeSprite(uint8_t n, int x, int u) const;
   int stepZ80(Z80 &z, int32_t limit, const uint8_t *rom, uint16_t rom_end);
   void runCpu(uint8_t c, int32_t cycles);
-  void runSound(int32_t cycles);
   uint32_t skipLoop(uint16_t pc, uint32_t chunk, uint32_t to_irq, uint32_t now);
   bool soundIrq() const;
   void ymEdges();
@@ -153,6 +164,7 @@ private:
   Ym3526 *ports;
   Ym3526Fm *synths;
   const uint8_t chips;
+  const uint16_t rom_end[MAIN_CPUS];
   const IdleLoop idle[MAIN_CPUS];
   const SoundIdle idle_snd;
   const uint16_t snd_rom_end;
