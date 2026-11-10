@@ -50,12 +50,18 @@ protected:
     uint16_t flag;
     uint8_t busy;
   };
-  // sound CPU wait loop, skipped while memory[flag] is 0, charged in passes
-  // of `pass` cycles (the YM timers run on them)
+  // sound CPU idle (pc NO_IDLE = none):
+  // - wait loop at pc, skipped while memory[flag] & mask is 0, charged in
+  //   passes of `pass` cycles (the YM timers run on them)
+  // - loops at loop_pc whose pass changes nothing while soundLoopIdle(pc)
+  //   holds: whole passes skipped up to the chunk end
+  static const uint8_t SOUND_LOOPS = 2;
   struct SoundIdle {
     uint16_t pc;
     uint16_t flag;
+    uint8_t mask;
     uint32_t pass;
+    uint16_t loop_pc[SOUND_LOOPS];
   };
   static const uint16_t NO_IDLE = 0xffff;
 
@@ -109,6 +115,8 @@ protected:
   void blitSprites(int x_top);
   // bg color index (color + pen) under panel column u of native column x
   virtual uint8_t bgIndex(int x, int u) const = 0;
+  // a pass of the sound loop at pc (SoundIdle::loop_pc) would change nothing
+  virtual bool soundLoopIdle(uint16_t pc) const { return false; }
 
   // ROMs and gfx (cached Asset::data() of the game)
   const uint8_t *rom_a = nullptr;
@@ -137,6 +145,7 @@ private:
   int stepZ80(Z80 &z, int32_t limit, const uint8_t *rom, uint16_t rom_end);
   void runCpu(uint8_t c, int32_t cycles);
   void runSound(int32_t cycles);
+  uint32_t skipLoop(uint16_t pc, uint32_t chunk, uint32_t to_irq, uint32_t now);
   bool soundIrq() const;
   void ymEdges();
   void tickYm(uint32_t cycles);
@@ -159,6 +168,17 @@ private:
   uint8_t ym_addr[MAX_CHIPS] = {}; // latched register of each chip
   bool ym_rechunk = false;         // timer control written: end the runSound() chunk
   int32_t sound_budget = 0;
+  // the sound CPU just ran EI: a Z80 takes no IRQ before the next
+  // instruction (the handler's RETI), StepZ80 sets IFF1 at once
+  bool sound_ei = false;
+
+  // sound loop skip: cycles stepped so far, the loop measured, length of
+  // its idle pass (0: not known), clock at the last idle pass start
+  static const uint32_t NO_MARK = 0xffffffffu;
+  uint32_t sound_clock = 0;
+  uint16_t loop_at = NO_IDLE;
+  uint32_t loop_pass = 0;
+  uint32_t loop_mark = NO_MARK;
 };
 
 #endif

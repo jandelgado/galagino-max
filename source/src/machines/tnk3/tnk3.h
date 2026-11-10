@@ -23,8 +23,8 @@ protected:
   tnk3_sprite_shadow_asset tnk3_sprite_shadow;
   tnk3_bg_shadow_asset tnk3_bg_shadow;
   // CPU A and B run most instructions; blitBgLine() reads the bg tiles for
-  // every pixel row: in flash goes the sound ROM (its CPU runs ~5 % of the
-  // emulated cycles)
+  // every pixel row: in flash goes the sound ROM (its CPU idles most of the
+  // time, the idle passes are skipped)
   static constexpr const char *ARENA_RAM[] = { "tnk3_rom_a", "tnk3_rom_b", "tnk3_bg" };
   static constexpr const char *ARENA_FLASH[] = { "tnk3_rom_snd" };
 
@@ -94,6 +94,9 @@ private:
   void latchVideo() override;
   const uint8_t *bgCell(int x, int ty) const;
   uint8_t bgIndex(int x, int u) const override;
+  bool soundLoopIdle(uint16_t pc) const override;
+  uint8_t soundRam(uint16_t Addr) const;
+  bool channelsWait(uint16_t enabled, uint16_t timer, uint8_t channels) const;
   void blitBgLine(uint16_t *dst, int x);
   uint8_t rdA(uint16_t Addr);
   void wrA(uint16_t Addr, uint8_t Value);

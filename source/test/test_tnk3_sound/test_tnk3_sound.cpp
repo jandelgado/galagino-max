@@ -43,9 +43,23 @@ static uint32_t write_frame[LOG];
 static uint32_t frame;
 static uint8_t ym_addr;
 static uint32_t key_ons;
+// sound CPU opcode fetches: all, at the command poll and at the channel
+// check of the music and the effects sequencer
+static const uint16_t SND_POLL_PC = 0x008b;
+static const uint16_t SND_CHANNEL_PC = 0x0167;
+static const uint16_t SND_FX_CHANNEL_PC = 0x0913;
+static uint32_t snd_fetches, poll_fetches, channel_fetches, fx_fetches;
 
 extern "C" {
-unsigned char OpZ80_INL(unsigned short a) { return machine->opZ80(a); }
+unsigned char OpZ80_INL(unsigned short a) {
+  if (machine->current_cpu == tnk3::CPU_SOUND) {
+    snd_fetches++;
+    poll_fetches += a == SND_POLL_PC;
+    channel_fetches += a == SND_CHANNEL_PC;
+    fx_fetches += a == SND_FX_CHANNEL_PC;
+  }
+  return machine->opZ80(a);
+}
 unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opPrefixZ80(a); }
 unsigned char RdZ80(unsigned short a) {
   const unsigned char v = machine->rdZ80(a);
@@ -102,6 +116,8 @@ static void boot(void) {
 }
 
 // one 60 Hz frame as main.cpp drives it: emulation, then the audio core
+static bool attract_only; // no coin, start or fire
+
 static void runFrame(void) {
   keys = 0;
   if (frame >= COIN_FRAME && frame < COIN_FRAME + PRESS_FRAMES) {
@@ -112,6 +128,9 @@ static void runFrame(void) {
   }
   if (frame >= FIRE_FRAME && (frame / 8) % 2) {
     keys = BUTTON_FIRE;
+  }
+  if (attract_only) {
+    keys = 0;
   }
   machine->run_frame();
   frame++;
@@ -206,6 +225,57 @@ static void test_sound_command_order(void) {
     r++;
   }
 }
+
+// the idle passes of the command poll and the sequencer loop are skipped:
+// a few fetches per slice, not one per 32 cycles or per channel check
+static void test_sound_idle_skipped(void) {
+  boot();
+  runTo(PLAY_FRAMES);
+  char msg[96];
+  snprintf(msg, sizeof(msg), "per frame: %u fetches, poll %u, channel %u, effects %u", (unsigned)(snd_fetches / frame),
+           (unsigned)(poll_fetches / frame), (unsigned)(channel_fetches / frame), (unsigned)(fx_fetches / frame));
+  TEST_MESSAGE(msg);
+  TEST_ASSERT_LESS_THAN_UINT32(20 * frame, poll_fetches);
+  TEST_ASSERT_LESS_THAN_UINT32(20 * frame, channel_fetches);
+  TEST_ASSERT_LESS_THAN_UINT32(20 * frame, fx_fetches);
+}
+
+// command 0 leaves the command IRQ asserted (only $0532 acks it, which the
+// handler skips for 0): the handler runs again after its RETI, as on a Z80
+// that takes no IRQ right after EI, and the stack stays in sound RAM
+static void test_zero_command_keeps_stack(void) {
+  static const uint16_t SOUND_RAM_START = 0x8000, SOUND_RAM_END = 0x8800;
+  static const uint32_t STORM_FRAMES = 30;
+  boot();
+  runTo(PLAY_FRAMES);
+  machine->current_cpu = tnk3::CPU_A;
+  machine->wrZ80(0xc400, 0x00);
+  runTo(frame + STORM_FRAMES);
+  const uint16_t sp = machine->cpu[tnk3::CPU_SOUND].SP.W;
+  TEST_ASSERT_GREATER_OR_EQUAL_HEX16(SOUND_RAM_START, sp);
+  TEST_ASSERT_LESS_OR_EQUAL_HEX16(SOUND_RAM_END, sp);
+}
+
+// the attract demo plays effects from about 50 s on: their sequencer
+// idles as well. After each IRQ one pass runs to measure its length
+// (2 blocks of 8 channels); was 30 passes a frame
+static void test_attract_effects_skipped(void) {
+  static const uint32_t DEMO_FROM = 3000, DEMO_TO = 4500;
+  static const uint32_t FX_CHECKS = 16; // per pass
+  static const uint32_t MAX_PASSES = 3; // per frame
+  boot();
+  machine->reset();
+  attract_only = true;
+  const uint32_t start = frame;
+  runTo(start + DEMO_FROM);
+  const uint32_t fx = fx_fetches, all = snd_fetches;
+  runTo(start + DEMO_TO);
+  char msg[64];
+  snprintf(msg, sizeof(msg), "demo per frame: %u fetches, effects %u", (unsigned)((snd_fetches - all) / (DEMO_TO - DEMO_FROM)),
+           (unsigned)((fx_fetches - fx) / (DEMO_TO - DEMO_FROM)));
+  TEST_MESSAGE(msg);
+  TEST_ASSERT_LESS_THAN_UINT32(MAX_PASSES * FX_CHECKS * (DEMO_TO - DEMO_FROM), fx_fetches - fx);
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -215,6 +285,9 @@ int main(int argc, char **argv) {
   RUN_TEST(test_busy_clear_clears_latch);
   RUN_TEST(test_attract_makes_sound);
   RUN_TEST(test_sound_command_order);
+  RUN_TEST(test_sound_idle_skipped);
+  RUN_TEST(test_zero_command_keeps_stack);
+  RUN_TEST(test_attract_effects_skipped);
 #endif
   return UNITY_END();
 }

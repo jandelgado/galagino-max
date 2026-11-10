@@ -34,6 +34,7 @@ static const uint16_t B_IDLE_FLAG = 0xfec0;
 static const uint8_t B_IDLE_BUSY = 0x01;
 static const uint16_t SOUND_IDLE_PC = 0x00a0;
 static const uint16_t SOUND_IDLE_FLAG = 0xc0a9;
+static const uint8_t SOUND_IDLE_BUSY = 0xff;
 static const uint32_t SOUND_IDLE_PASS = 21;
 
 // hardflags: sprites 0..49 of the sp16 block at $E800, 4 bytes each
@@ -87,7 +88,8 @@ static const uint8_t LED_DEATH_FADE = 48; // last frames fade, before blink
 ikari::ikari()
   : snkBoard(ym, fm, CHIPS, {A_IDLE_PC, RAM_E000 + A_IDLE_FLAG - RAM_START, A_IDLE_BUSY},
              {B_IDLE_PC, RAM_E000 + B_IDLE_FLAG - RAM_START, B_IDLE_BUSY},
-             {SOUND_IDLE_PC, SOUND_RAM + SOUND_IDLE_FLAG - SOUND_RAM_START, SOUND_IDLE_PASS},
+             {SOUND_IDLE_PC, SOUND_RAM + SOUND_IDLE_FLAG - SOUND_RAM_START, SOUND_IDLE_BUSY, SOUND_IDLE_PASS,
+              {NO_IDLE, NO_IDLE}},
              ROM_END),
     ikari_rom_a(ikari_rom_a_blob),
     ikari_rom_b(ikari_rom_b_blob),

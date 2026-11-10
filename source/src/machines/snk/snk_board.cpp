@@ -72,6 +72,11 @@ void snkBoard::resetBoard() {
   sound_status = 0;
   sound_budget = 0;
   ym_rechunk = false;
+  sound_ei = false;
+  sound_clock = 0;
+  loop_at = NO_IDLE;
+  loop_pass = 0;
+  loop_mark = NO_MARK;
   for (uint8_t i = 0; i < chips; i++) {
     ym_irq[i] = false;
     ym_addr[i] = 0;
@@ -237,28 +242,43 @@ void GAME_IRAM snkBoard::runSound(int32_t cycles) {
   const uint16_t idle_pc = idle_snd.pc;
   const uint32_t idle_pass = idle_snd.pass;
   const uint8_t *idle_flag = memory + idle_snd.flag;
+  const uint8_t idle_mask = idle_snd.mask;
+  const uint16_t loop_pc0 = idle_snd.loop_pc[0];
+  const uint16_t loop_pc1 = idle_snd.loop_pc[1];
   cur_rom = rom;
   Z80 &z = cpu[CPU_SOUND];
   sound_budget += cycles;
   while (sound_budget > 0) {
-    uint32_t chunk = sound_budget;
+    uint32_t to_irq = UINT32_MAX;
     for (uint8_t i = 0; i < chips; i++) {
       const uint32_t next = ports[i].cyclesToIrq();
-      chunk = next < chunk ? next : chunk;
+      to_irq = next < to_irq ? next : to_irq;
     }
+    uint32_t chunk = (uint32_t)sound_budget < to_irq ? sound_budget : to_irq;
     chunk = chunk ? chunk : 1;
 
     uint32_t used = 0;
     while (used < chunk) {
-      if (soundIrq() && (z.IFF & IFF_1)) {
+      if (soundIrq() && (z.IFF & IFF_1) && !sound_ei) {
         IntZ80(&z, INT_RST38);
+        loop_pass = 0; // the handler may change what a pass does
+        loop_mark = NO_MARK;
       }
+      sound_ei = false; // a step or a skipped pass runs the next instruction
       // whole idle passes to the chunk end: the IRQ comes at its end
-      if (z.PC.W == idle_pc && (z.IFF & IFF_1) && !*idle_flag) {
+      if (z.PC.W == idle_pc && (z.IFF & IFF_1) && !(*idle_flag & idle_mask)) {
         used += (chunk - used + idle_pass - 1) / idle_pass * idle_pass;
         break;
       }
+      if (z.PC.W == loop_pc0 || z.PC.W == loop_pc1) {
+        used += skipLoop(z.PC.W, chunk, to_irq, used);
+        if (used >= chunk) {
+          break;
+        }
+      }
+      const uint8_t iff = z.IFF;
       used += stepZ80(z, chunk - used, rom, rom_end);
+      sound_ei = !(iff & IFF_1) && (z.IFF & IFF_1);
       if (ym_rechunk) {
         ym_rechunk = false;
         break;
@@ -266,7 +286,38 @@ void GAME_IRAM snkBoard::runSound(int32_t cycles) {
     }
     tickYm(used);
     sound_budget -= used;
+    sound_clock += used;
   }
+}
+
+// Cycles of the idle loop passes skipped at loop pc (now: cycles since
+// the chunk start). An idle pass repeats unchanged until an IRQ: the
+// first one runs and gives the length, then the whole passes up to the
+// chunk end are charged at once (at most one pass past it, carried like
+// the overshoot). A pass may not cross the next YM timer IRQ, so that one
+// lands on the same instruction; the command IRQ of the main CPUs lands up
+// to one pass late (a pass is shorter than a slice).
+uint32_t snkBoard::skipLoop(uint16_t pc, uint32_t chunk, uint32_t to_irq, uint32_t now) {
+  const uint32_t clock = sound_clock + now;
+  if (pc != loop_at || !soundLoopIdle(pc)) {
+    loop_at = pc;
+    loop_pass = 0;
+    loop_mark = NO_MARK;
+    return 0;
+  }
+  if (!loop_pass) {
+    if (loop_mark != NO_MARK) {
+      loop_pass = clock - loop_mark;
+    }
+    loop_mark = clock;
+    if (!loop_pass) {
+      return 0;
+    }
+  }
+
+  const uint32_t passes = (chunk - now + loop_pass - 1) / loop_pass;
+  const uint32_t fit = (to_irq - now) / loop_pass;
+  return (passes < fit ? passes : fit) * loop_pass;
 }
 
 // all chips into one stream; render() takes the writes up to the next

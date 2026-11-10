@@ -60,18 +60,41 @@ static const uint8_t LED_CANNON_FRAMES = 12;
 // in attract); no cycle timers on A and B: their slice ends.
 //   A $0097: bit 7,(hl) / jr nz,$0097              hl = $FC58
 //   B $0098: ei / ld hl,$FE40 / bit 0,(hl) / jr nz,$0098
-// The sound CPU has no wait loop: it runs its multiply routine at $01FA.
+// The sound CPU idles in three loops (without the skips it runs every
+// cycle, more than A and B together):
+//   $008B: ld hl,$8108 / bit 5,(hl) / jp z,$008B   waits for a command,
+//          10 + 12 + 10 cycles
+//   $015E, $0871: music and effects sequencer, see soundLoopIdle()
 static const uint16_t A_IDLE_PC = 0x0097;
 static const uint16_t A_IDLE_FLAG = 0xfc58;
 static const uint8_t A_IDLE_BUSY = 0x80;
 static const uint16_t B_IDLE_PC = 0x0098;
 static const uint16_t B_IDLE_FLAG = 0xfe40; // text RAM
 static const uint8_t B_IDLE_BUSY = 0x01;
+static const uint16_t SOUND_IDLE_PC = 0x008b;
+static const uint16_t SOUND_FLAGS = 0x8108;
+static const uint8_t SOUND_CMD_NEW = 0x20; // set by the IRQ handler
+static const uint32_t SOUND_IDLE_PASS = 32;
+static const uint16_t MUSIC_LOOP_PC = 0x015e;
+static const uint16_t MUSIC_ENABLED = 0x8003;
+static const uint16_t MUSIC_TIMER = 0x800c;
+static const uint8_t MUSIC_CHANNELS = 11;
+static const uint16_t MUSIC_EXTRA = 0x8060;
+static const uint16_t FX_LOOP_PC = 0x0871;
+static const uint16_t FX_BLOCKS[] = {0x8068, 0x80b8};
+static const uint8_t FX_ACTIVE = 2; // offsets in a block
+static const uint8_t FX_ENABLED = 3;
+static const uint8_t FX_TIMER = 12;
+static const uint8_t FX_CHANNELS = 8;
+static const uint8_t FX_EXTRA = 72;
+static const uint8_t SEQ_STRIDE = 8; // bytes per channel
 
 tnk3::tnk3()
   : snkBoard(ym, fm, CHIPS, {A_IDLE_PC, uint16_t(A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY},
              {B_IDLE_PC, uint16_t(TX_RAM + B_IDLE_FLAG - TX_START), B_IDLE_BUSY},
-             {NO_IDLE, 0, 1}, SOUND_ROM_END),
+             {SOUND_IDLE_PC, uint16_t(SOUND_RAM + SOUND_FLAGS - SOUND_RAM_START), SOUND_CMD_NEW,
+              SOUND_IDLE_PASS, {MUSIC_LOOP_PC, FX_LOOP_PC}},
+             SOUND_ROM_END),
     tnk3_rom_a(tnk3_rom_a_blob),
     tnk3_rom_b(tnk3_rom_b_blob),
     tnk3_rom_snd(tnk3_rom_snd_blob),
@@ -271,6 +294,51 @@ void GAME_IRAM tnk3::wrSound(uint16_t Addr, uint8_t Value) {
       ymData(0, Value);
       return;
   }
+}
+
+uint8_t tnk3::soundRam(uint16_t Addr) const {
+  return memory[SOUND_RAM + Addr - SOUND_RAM_START];
+}
+
+// A sequencer pass handles each enabled channel whose timer ran out (the
+// IRQ counts the timers down), then an extra channel. Without any it
+// changes nothing: it rotates the enable bits back to where they were,
+// stack writes put back the same bytes.
+//   $015E music: 11 channels, enable word $8003, timers $800C + 8 i,
+//         extra $8060; a new command ($8108 bit 5) ends the pass
+//   $0871 effects: blocks at $8068 and $80B8, each active while base + 2
+//         is set: 8 channels, enable byte base + 3, timers base + 12 + 8 i,
+//         extra base + 72; the loop ends when both are off
+bool tnk3::soundLoopIdle(uint16_t pc) const {
+  if (pc == MUSIC_LOOP_PC) {
+    if ((soundRam(SOUND_FLAGS) & SOUND_CMD_NEW) || soundRam(MUSIC_EXTRA)) {
+      return false;
+    }
+    const uint16_t enabled = soundRam(MUSIC_ENABLED) | soundRam(MUSIC_ENABLED + 1) << 8;
+    return channelsWait(enabled, MUSIC_TIMER, MUSIC_CHANNELS);
+  }
+
+  bool active = false;
+  for (const uint16_t base : FX_BLOCKS) {
+    if (!soundRam(base + FX_ACTIVE)) {
+      continue;
+    }
+    active = true;
+    if (soundRam(base + FX_EXTRA) || !channelsWait(soundRam(base + FX_ENABLED), base + FX_TIMER, FX_CHANNELS)) {
+      return false;
+    }
+  }
+  return active;
+}
+
+// every channel enabled in `enabled` (bit i: channel i) still waits
+bool tnk3::channelsWait(uint16_t enabled, uint16_t timer, uint8_t channels) const {
+  for (uint8_t i = 0; i < channels; i++) {
+    if ((enabled >> i & 1) && !soundRam(timer + SEQ_STRIDE * i)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 void tnk3::run_frame() {
