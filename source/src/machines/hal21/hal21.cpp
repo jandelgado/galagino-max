@@ -111,7 +111,6 @@ void hal21::reset() {
   sp_x = sp_y = 0;
   bg_bank = 0;
   bg_color = 0;
-  memset(soundregs, 0, sizeof(soundregs));
   memset(ay_addr, 0, sizeof(ay_addr));
   snd_nmi_line = false;
   snd_irq = false;
