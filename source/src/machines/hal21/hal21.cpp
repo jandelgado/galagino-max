@@ -11,6 +11,13 @@
 #include "hal21_cmap.h"
 #include "hal21_dipswitches.h"
 
+#ifdef LED_PIN
+// sound command of CPU A, sent when button 2 is pressed (host play test;
+// button 1 sends 0x2e)
+static const uint8_t SFX_BOMB = 0x30;
+static const uint8_t LED_BOMB_FRAMES = 12;
+#endif
+
 // CPU A and B 3.35 MHz, sound Z80 4 MHz per 60 Hz frame
 static const int32_t MAIN_CYCLES = 3350000 / 60;
 static const uint32_t SOUND_CLOCK = 4000000;
@@ -235,6 +242,11 @@ uint8_t hal21::rdA(uint16_t Addr) {
 void hal21::wrA(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xc300:
+#ifdef LED_PIN
+      if (Value == SFX_BOMB) {
+        led_bomb = LED_BOMB_FRAMES;
+      }
+#endif
       soundCommand(Value);
       return;
     case 0xc600:
@@ -454,12 +466,32 @@ void HAL_HOT_CODE hal21::render_row(short row) {
 }
 
 #ifdef LED_PIN
+// logo color: red letters; darker shades of it towards the ends
+static const CRGB HAL21_LED_FACE = CRGB(0xff0000);
+static const CRGB HAL21_LED_SHADE = CRGB(0x800000);
+static const CRGB HAL21_LED_DARK = CRGB(0x300000);
+static const CRGB HAL21_LED_FLASH = CRGB(0xffffff);
+static const int LED_CENTER = NUM_LEDS / 2;
+
 void hal21::menuLeds(CRGB *leds) {
-  fill_solid(leds, NUM_LEDS, CRGB::Black);
+  static const CRGB menu_leds[NUM_LEDS] = {HAL21_LED_DARK, HAL21_LED_SHADE, HAL21_LED_FACE, HAL21_LED_FACE,
+                                           HAL21_LED_FACE, HAL21_LED_SHADE, HAL21_LED_DARK};
+  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
 }
 
+// menu colors; a bomb flashes white out from the center
 void hal21::gameLeds(CRGB *leds) {
   menuLeds(leds);
+  if (!led_bomb) {
+    return;
+  }
+  const uint8_t left = --led_bomb;
+  const int radius = (LED_BOMB_FRAMES - left) / 3;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    if (abs(i - LED_CENTER) <= radius) {
+      nblend(leds[i], HAL21_LED_FLASH, left * 20);
+    }
+  }
 }
 #endif
 

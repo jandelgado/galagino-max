@@ -80,7 +80,7 @@ private:
   uint16_t bg_bank = 0;  // tile code offset, 0 or 0x100
   uint8_t bg_color = 0;  // palette set of the whole bg layer
 #ifdef LED_PIN
-  volatile uint8_t led_flash = 0; // frames left, set by the emulation core
+  volatile uint8_t led_bomb = 0; // frames left, set by the emulation core
 #endif
 
   // sound board (emulation core): AY registers in machineBase::soundregs,
