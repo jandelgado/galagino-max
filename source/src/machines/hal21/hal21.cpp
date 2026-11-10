@@ -79,12 +79,59 @@ static const uint8_t SPR_BANK = 0x40;  // code bit 8
 // in attract); no cycle timers on A and B: their slice ends.
 //   A $0090: bit 7,(hl) / jr nz,$0090              hl = $FCE0
 //   B $0132: ei / jr $0132                         (skipped at the jr)
-// The sound CPU has no wait loop: a sequencer task switch at $0138 runs
-// all the time; its runSound() steps every cycle.
+// The sound CPU has no wait loop: its tasks yield to a round robin
+// scheduler (CALL $0138) all the time, 3/4 of its instructions. runSound()
+// runs the scheduler natively (soundSchedule()).
 static const uint16_t A_IDLE_PC = 0x0090;
 static const uint16_t A_IDLE_FLAG = 0xfce0;
 static const uint8_t A_IDLE_BUSY = 0x80;
 static const uint16_t B_IDLE_PC = 0x0133;
+
+// sound task scheduler: entry, current task, yield type and argument
+// pointer, task table of 12 entries (status, -, -, -, start, saved SP),
+// status values, the idle task set up when no task is ready
+static const uint16_t SCHED_PC = 0x0138;
+static const uint16_t SCHED_TASK = 0x8000;
+static const uint16_t SCHED_TYPE = 0x8003;
+static const uint16_t SCHED_ARG = 0x8004;
+static const uint16_t TASK_FIRST = 0x8008;
+static const uint16_t TASK_LAST = 0x8060;
+static const uint8_t TASK_SIZE = 8;
+static const uint8_t TASKS = 12;
+static const uint8_t TASK_START = 4;
+static const uint8_t TASK_SP = 6;
+static const uint8_t TASK_RUNNING = 0x00;
+static const uint8_t TASK_WAITING = 0x40;
+static const uint8_t TASK_READY = 0x80;
+static const uint16_t IDLE_TASK_PC = 0x0111;
+static const uint16_t IDLE_TASK_SP = 0x8372;
+// saved registers IY IX HL DE BC AF below the task's return address
+static const uint8_t SAVED_REGS = 12;
+// a yield is CALL $0138 / db type / dw arg: resumed 3 bytes on
+static const uint8_t YIELD_ARGS = 3;
+// type 1: start task (descriptor: dw entry, db status, db -, dw start,
+// dw stack top; the entry's SP 14 below the top)
+static const uint8_t SPAWN_SP = 14;
+// cycles of the ROM code paths (MAME Z80 timings, checked by
+// test_scheduler_matches_rom)
+static const int32_t CYC_ENTRY = 332;     // $0138-$0170: save, decode type
+static const int32_t CYC_ADVANCE = 186;   // CALL $039D: return address + 3
+static const int32_t CYC_WAKE = 77;       // $01D4: wake the argument task
+static const int32_t CYC_READY = 79;      // $01D4: argument 0, stay ready
+static const int32_t CYC_JP = 10;         // type 6 $01D1, types 1 2 JP $0233
+static const int32_t CYC_WAIT = 29;       // type 3 $01CA
+static const int32_t CYC_SPAWN = 207;     // type 1 $0181
+static const int32_t CYC_RESTART = 184;   // type 2 $01A7
+static const int32_t CYC_SCAN = 24;       // $01EA
+static const int32_t CYC_STEP = 80 + 29;  // $01F1-$0204 without the branches
+static const int32_t CYC_NO_WRAP = 12;    // JR NC taken
+static const int32_t CYC_WRAP = 7 + 14;   // LD IX,$8008
+static const int32_t CYC_FOUND = 12 + 20; // JR Z taken, LD ($8000),IX
+static const int32_t CYC_NEXT = 7 + 13;   // JR Z, DJNZ taken
+static const int32_t CYC_LAST = 7 + 8;    // JR Z, DJNZ not taken
+static const int32_t CYC_IDLE = 200;      // $020B: set up the idle task
+static const int32_t CYC_RUN = 39;        // $0233: LD IX / status running
+static const int32_t CYC_RESUME = 130;    // $023B: restore, RETI
 
 hal21::hal21()
   : snkBoard(nullptr, nullptr, 0, A_ROM_END, B_ROM_END,
@@ -322,6 +369,146 @@ void GAME_IRAM hal21::wrSound(uint16_t Addr, uint8_t Value) {
   soundregs[chip * Ay8910::REG_COUNT + ay_addr[chip]] = Value;
 }
 
+uint16_t GAME_IRAM hal21::soundRd16(uint16_t addr) {
+  return rdSound(addr) | rdSound(addr + 1) << 8;
+}
+
+void GAME_IRAM hal21::soundWr16(uint16_t addr, uint16_t value) {
+  wrSound(addr, value);
+  wrSound(addr + 1, value >> 8);
+}
+
+uint16_t GAME_IRAM hal21::soundPop(Z80 &z) {
+  const uint16_t v = soundRd16(z.SP.W);
+  z.SP.W += 2;
+  return v;
+}
+
+void GAME_IRAM hal21::soundPush(Z80 &z, uint16_t value) {
+  z.SP.W -= 2;
+  soundWr16(z.SP.W, value);
+}
+
+// $039D: the task resumes past its yield arguments
+void GAME_IRAM hal21::soundAdvance(uint16_t task) {
+  const uint16_t ret = soundRd16(task + TASK_SP) + SAVED_REGS;
+  soundWr16(ret, soundRd16(ret) + YIELD_ARGS);
+}
+
+// The task scheduler at $0138 natively, from the CALL to the RETI into the
+// next task; returns the cycles of the ROM code. Atomic: an interrupt
+// lands after it (the ROM code runs with interrupts on), up to ~1000
+// cycles late. Its own stack writes below $87F0 are left out (no live
+// data). Yield types: 1 start a task, 2 restart a task, 3 wait, else
+// wake the argument task (0: stay ready); 1 and 2 resume the caller.
+int32_t GAME_IRAM hal21::soundSchedule(Z80 &z) {
+  soundPush(z, z.AF.W);
+  soundPush(z, z.BC.W);
+  soundPush(z, z.DE.W);
+  soundPush(z, z.HL.W);
+  soundPush(z, z.IX.W);
+  soundPush(z, z.IY.W);
+  uint16_t task = soundRd16(SCHED_TASK);
+  soundWr16(task + TASK_SP, z.SP.W);
+  const uint16_t at = soundRd16(z.SP.W + SAVED_REGS);
+  const uint8_t type = rdSound(at);
+  wrSound(SCHED_TYPE, type);
+  soundWr16(SCHED_ARG, at + 1);
+  const uint16_t arg = soundRd16(at + 1);
+  int32_t cycles = CYC_ENTRY;
+
+  bool scan = true;
+  switch (type & 7) {
+    case 1: {
+      const uint16_t entry = soundRd16(arg);
+      wrSound(entry, rdSound(arg + 2));
+      wrSound(entry + 1, rdSound(arg + 3));
+      wrSound(entry + TASK_START, rdSound(arg + TASK_START));
+      wrSound(entry + TASK_START + 1, rdSound(arg + TASK_START + 1));
+      soundWr16(entry + TASK_SP, soundRd16(arg + TASK_SP) - SPAWN_SP);
+      cycles += CYC_SPAWN;
+      scan = false;
+      break;
+    }
+    case 2: {
+      wrSound(arg, TASK_READY);
+      const uint16_t ret = soundRd16(arg + TASK_SP) + SAVED_REGS;
+      wrSound(ret, rdSound(arg + TASK_START));
+      wrSound(ret + 1, rdSound(arg + TASK_START + 1));
+      cycles += CYC_RESTART;
+      scan = false;
+      break;
+    }
+    case 3:
+      wrSound(task, TASK_WAITING);
+      cycles += CYC_WAIT;
+      break;
+    case 6:
+      cycles += CYC_JP;
+      // fall through
+    default:
+      if (arg) {
+        wrSound(arg, TASK_READY);
+        cycles += CYC_WAKE;
+      } else {
+        wrSound(task, TASK_READY);
+        cycles += CYC_READY;
+      }
+      break;
+  }
+  if ((type & 7) != 3) {
+    soundAdvance(task);
+    cycles += CYC_ADVANCE;
+  }
+
+  bool run = true;
+  if (!scan) {
+    cycles += CYC_JP;
+  } else {
+    cycles += CYC_SCAN;
+    bool found = false;
+    for (uint8_t i = 0; i < TASKS && !found; i++) {
+      task += TASK_SIZE;
+      cycles += CYC_STEP;
+      if (task > TASK_LAST) {
+        task = TASK_FIRST;
+        cycles += CYC_WRAP;
+      } else {
+        cycles += CYC_NO_WRAP;
+      }
+      found = rdSound(task) == TASK_READY;
+      cycles += found ? CYC_FOUND : i + 1 < TASKS ? CYC_NEXT : CYC_LAST;
+    }
+    if (found) {
+      soundWr16(SCHED_TASK, task);
+    } else {
+      task = TASK_FIRST;
+      soundWr16(SCHED_TASK, task);
+      soundWr16(task + TASK_START, IDLE_TASK_PC);
+      soundWr16(task + TASK_SP, IDLE_TASK_SP);
+      soundWr16(IDLE_TASK_SP + SAVED_REGS, IDLE_TASK_PC);
+      cycles += CYC_IDLE;
+      run = false;
+    }
+  }
+  if (run) {
+    wrSound(task, TASK_RUNNING);
+    cycles += CYC_RUN;
+  }
+
+  z.SP.W = soundRd16(task + TASK_SP);
+  z.IY.W = soundPop(z);
+  z.IX.W = soundPop(z);
+  z.HL.W = soundPop(z);
+  z.DE.W = soundPop(z);
+  z.BC.W = soundPop(z);
+  z.AF.W = soundPop(z);
+  // RETI
+  z.IFF = (z.IFF & IFF_2) ? z.IFF | IFF_1 : z.IFF & ~IFF_1;
+  z.PC.W = soundPop(z);
+  return cycles + CYC_RESUME;
+}
+
 // One slice of the sound CPU: NMI on the rising edge of the command bit,
 // IRQ0 every 1/220 s held until the CPU takes it (irq0_line_hold)
 void GAME_IRAM hal21::runSound(int32_t cycles) {
@@ -341,9 +528,15 @@ void GAME_IRAM hal21::runSound(int32_t cycles) {
       IntZ80(&z, INT_RST38);
     }
 
-    const uint8_t iff = z.IFF;
-    const int used = stepCpu(z, snd_budget, rom_snd, SOUND_ROM_END);
-    snd_ei = !(iff & IFF_1) && (z.IFF & IFF_1);
+    int32_t used;
+    if (z.PC.W == SCHED_PC) {
+      used = soundSchedule(z);
+      snd_ei = false;
+    } else {
+      const uint8_t iff = z.IFF;
+      used = stepCpu(z, snd_budget, rom_snd, SOUND_ROM_END);
+      snd_ei = !(iff & IFF_1) && (z.IFF & IFF_1);
+    }
     snd_budget -= used;
     snd_tick += used * SOUND_IRQ_HZ;
     if (snd_tick >= SOUND_CLOCK) {

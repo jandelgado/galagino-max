@@ -46,12 +46,15 @@ static const uint16_t NMI_PC = 0x0066;
 static const uint16_t IRQ_PC = 0x0038;
 static uint32_t nmis, irqs;
 static uint32_t frame;
+// sound CPU opcode fetches
+static uint32_t snd_fetches;
 
 extern "C" {
 unsigned char OpZ80_INL(unsigned short a) {
   if (machine->current_cpu == hal21::CPU_SOUND) {
     nmis += a == NMI_PC;
     irqs += a == IRQ_PC;
+    snd_fetches++;
   }
   return machine->opZ80(a);
 }
@@ -140,6 +143,126 @@ static void test_attract_makes_sound(void) {
   TEST_ASSERT_LESS_THAN_INT32(AUDIO_MAX, peak);
 }
 
+// the task scheduler (CALL $0138 .. RETI $024B, helper $039D) runs
+// natively: RAM, registers and cycles as the ROM code leaves them, from
+// reset (types 1 and 2 start the tasks, type 3 is the idle task) through
+// every sound command; at type 3 also with all tasks waiting (never seen
+// in play: sets up the idle task). Its own stack below $87F0 holds no live data and
+// is not compared. Runs after the attract tests: it resets the machine.
+static const uint16_t ROM_SCHED_PC = 0x0138;
+static const uint16_t ROM_SCHED_RETI = 0x024b;
+static const uint16_t ROM_STACK_LOW = 0x07a0;  // sound RAM offset
+static const uint16_t ROM_STACK_TOP = 0x07f0;
+static const uint16_t SOUND_RAM_SIZE = 0x0800;
+static const uint8_t TYPES = 8;
+static const uint8_t ROM_TYPE = 0x03;  // sound RAM offset of the yield type
+static const uint16_t ROM_RAM_START = 0x8000;
+static const uint16_t ROM_TASK_FIRST = 0x0008; // task table, sound RAM offset
+static const uint8_t ROM_TASK_SIZE = 8;
+static const uint8_t ROM_TASKS = 12;
+static const uint8_t ROM_WAIT = 3; // yield type of the idle task ($0111)
+static const uint16_t SOUND_CMD = 0xc300;
+static const uint32_t CMD_COUNT = 256;
+static const uint32_t CMD_FRAMES = 6;
+static const int CHECKS_PER_FRAME = 64;
+
+static void stepSoundTo(uint16_t pc) {
+  Z80 &z = machine->cpu[hal21::CPU_SOUND];
+  for (int i = 0; i < 100000 && z.PC.W != pc; i++) {
+    machine->stepCpu(z, 1, machine->rom_snd, SOUND_ROM_END);
+  }
+}
+
+static bool ramEqual(const uint8_t *a, const uint8_t *b) {
+  return !memcmp(a, b, ROM_STACK_LOW) &&
+         !memcmp(a + ROM_STACK_TOP, b + ROM_STACK_TOP, SOUND_RAM_SIZE - ROM_STACK_TOP);
+}
+
+// one scheduler call at $0138, ROM code against native; blocked: every
+// task waits (no task ready: the scan sets up the idle task). Returns the
+// yield type.
+static uint8_t checkSchedule(bool blocked) {
+  static uint8_t ram0[SOUND_RAM_SIZE], ram_rom[SOUND_RAM_SIZE];
+  Z80 &z = machine->cpu[hal21::CPU_SOUND];
+  uint8_t *ram = memory + hal21::SOUND_RAM;
+  const Z80 z0 = z;
+  memcpy(ram0, ram, SOUND_RAM_SIZE);
+  for (uint8_t t = 0; blocked && t < ROM_TASKS; t++) {
+    ram[ROM_TASK_FIRST + ROM_TASK_SIZE * t] = 0;
+  }
+  const Z80 z_in = z;
+  static uint8_t ram_in[SOUND_RAM_SIZE];
+  memcpy(ram_in, ram, SOUND_RAM_SIZE);
+
+  // the ROM code, no interrupts
+  int32_t rom_cycles = 0;
+  uint16_t pc;
+  do {
+    pc = z.PC.W;
+    rom_cycles += machine->stepCpu(z, 1, machine->rom_snd, SOUND_ROM_END);
+  } while (pc != ROM_SCHED_RETI);
+  const Z80 z_rom = z;
+  memcpy(ram_rom, ram, SOUND_RAM_SIZE);
+  const uint8_t type = ram[ROM_TYPE] & (TYPES - 1);
+
+  z = z_in;
+  memcpy(ram, ram_in, SOUND_RAM_SIZE);
+  const int32_t cycles = machine->soundSchedule(z);
+  TEST_ASSERT_TRUE(ramEqual(ram_rom, ram));
+  TEST_ASSERT_EQUAL_MEMORY(&z_rom, &z, offsetof(Z80, R));
+  TEST_ASSERT_EQUAL_INT32(rom_cycles, cycles);
+  if (blocked) {
+    z = z0;
+    memcpy(ram, ram0, SOUND_RAM_SIZE);
+  }
+  return type;
+}
+
+static void test_scheduler_matches_rom(void) {
+  boot();
+  machine->reset();
+  Z80 &z = machine->cpu[hal21::CPU_SOUND];
+  uint32_t types[TYPES] = {};
+  for (uint32_t f = 0; f < CMD_COUNT * CMD_FRAMES; f++) {
+    machine->current_cpu = hal21::CPU_SOUND;
+    machine->cur_rom = machine->rom_snd;
+    for (int k = 0; k < CHECKS_PER_FRAME; k++) {
+      stepSoundTo(ROM_SCHED_PC);
+      TEST_ASSERT_EQUAL_HEX16(ROM_SCHED_PC, z.PC.W);
+      const uint16_t ret = memory[hal21::SOUND_RAM + z.SP.W - ROM_RAM_START] |
+                           memory[hal21::SOUND_RAM + z.SP.W + 1 - ROM_RAM_START] << 8;
+      if ((machine->rom_snd[ret] & (TYPES - 1)) == ROM_WAIT) {
+        checkSchedule(true);
+        types[0]++; // the idle task set up
+      }
+      types[checkSchedule(false)]++;
+    }
+    // every sound command once, as CPU A sends it
+    if (f % CMD_FRAMES == 0) {
+      machine->current_cpu = hal21::CPU_A;
+      machine->wrZ80(SOUND_CMD, f / CMD_FRAMES);
+    }
+    runFrame();
+  }
+  TEST_ASSERT_GREATER_THAN_UINT32(0, types[0]);
+  TEST_ASSERT_GREATER_THAN_UINT32(0, types[1]);
+  TEST_ASSERT_GREATER_THAN_UINT32(0, types[2]);
+  TEST_ASSERT_GREATER_THAN_UINT32(0, types[ROM_WAIT]);
+  TEST_ASSERT_GREATER_THAN_UINT32(0, types[7]);
+}
+
+// with the scheduler native the sound CPU steps about a quarter of its
+// instructions (6500 a frame on the ROM code)
+static void test_sound_steps(void) {
+  boot();
+  const uint32_t frames = 300;
+  snd_fetches = 0;
+  for (uint32_t f = 0; f < frames; f++) {
+    runFrame();
+  }
+  TEST_ASSERT_LESS_THAN_UINT32(2500 * frames, snd_fetches);
+}
+
 // every command of CPU A reaches the sound CPU, in order
 static void test_sound_command_order(void) {
   boot();
@@ -189,6 +312,8 @@ int main(int argc, char **argv) {
   RUN_TEST(test_timer_irq_rate);
   RUN_TEST(test_attract_makes_sound);
   RUN_TEST(test_sound_command_order);
+  RUN_TEST(test_scheduler_matches_rom);
+  RUN_TEST(test_sound_steps);
   RUN_TEST(test_command_nmi);
 #endif
   return UNITY_END();

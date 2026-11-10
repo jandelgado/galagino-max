@@ -111,6 +111,12 @@ private:
 
   void latchVideo() override;
   void runSound(int32_t cycles) override;
+  int32_t soundSchedule(Z80 &z);
+  uint16_t soundRd16(uint16_t addr);
+  void soundWr16(uint16_t addr, uint16_t value);
+  uint16_t soundPop(Z80 &z);
+  void soundPush(Z80 &z, uint16_t value);
+  void soundAdvance(uint16_t task);
   uint8_t bgIndex(int x, int u) const override;
   const uint8_t *bgCell(int x, int ty) const;
   void blitBgLine(uint16_t *dst, int x);
