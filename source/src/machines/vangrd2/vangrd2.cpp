@@ -12,6 +12,12 @@
 #include "vangrd2_cmap.h"
 #include "vangrd2_dipswitches.h"
 
+#ifdef LED_PIN
+// sound command of CPU A for an explosion (attract: bursts right after it)
+static const uint8_t SFX_BOOM = 0x38;
+static const uint8_t LED_BOOM_FRAMES = 16;
+#endif
+
 // CPU A and B 3.36 MHz, sound Z80 4 MHz per 60 Hz frame
 static const int32_t MAIN_CYCLES = 3360000 / 60;
 static const uint32_t SOUND_CLOCK = 4000000;
@@ -268,6 +274,11 @@ void vangrd2::wrA(uint16_t Addr, uint8_t Value) {
   }
   switch (Addr) {
     case 0x8300:
+#ifdef LED_PIN
+      if (Value == SFX_BOOM) {
+        led_boom = LED_BOOM_FRAMES;
+      }
+#endif
       soundCommand(Value);
       return;
     case 0x8700:
@@ -560,10 +571,25 @@ void SNK_RENDER_HOT vangrd2::render_row(short row) {
 }
 
 #ifdef LED_PIN
-const CRGB vangrd2::MENU_LEDS[NUM_LEDS] = {};
+// logo colors: red letters, darker to the ends
+static constexpr CRGB VANGRD2_LED_RED = CRGB(0x802000);
+static constexpr CRGB VANGRD2_LED_SHADE = CRGB(0x601800);
+static constexpr CRGB VANGRD2_LED_DARK = CRGB(0x401000);
+static constexpr CRGB VANGRD2_LED_BOOM = CRGB(0xa56b13); // the letters' outline
 
+const CRGB vangrd2::MENU_LEDS[NUM_LEDS] = {VANGRD2_LED_DARK, VANGRD2_LED_SHADE, VANGRD2_LED_RED, VANGRD2_LED_RED,
+                                          VANGRD2_LED_RED, VANGRD2_LED_SHADE, VANGRD2_LED_DARK};
+
+// menu colors; an explosion flashes orange and fades
 void vangrd2::gameLeds(CRGB *leds) {
   ledShow(leds, MENU_LEDS);
+  if (!led_boom) {
+    return;
+  }
+  const uint8_t left = --led_boom;
+  for (int i = 0; i < NUM_LEDS; i++) {
+    nblend(leds[i], VANGRD2_LED_BOOM, left * 16);
+  }
 }
 #endif
 
