@@ -17,7 +17,7 @@ public:
   static const uint8_t REGS = 6;
 
   // peak: output at full scale, e.g. 154 for +-154
-  explicit SnkWave(int16_t peak) : peak(peak) {}
+  explicit SnkWave(int16_t peak) : peak(peak) { reset(); }
   void reset();
   void write(uint8_t reg, uint8_t value);
   // adds n samples at 24 kHz to out
@@ -29,7 +29,7 @@ private:
 
   const int16_t peak;
   volatile uint16_t frequency = SILENT;
-  volatile int8_t wave[STEPS] = {}; // DAC level - 7.5, doubled: -15..15
+  volatile int8_t wave[STEPS]; // DAC level - 7.5, doubled: -15..15
   // video core: counter towards 0x1000, current step, fraction of a clock
   uint16_t counter = 0;
   uint8_t pos = 0;

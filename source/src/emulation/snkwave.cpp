@@ -12,8 +12,8 @@ static const uint8_t STEP_MAX = 16; // |wave[]| < 16
 
 void SnkWave::reset() {
   frequency = SILENT;
-  for (uint8_t i = 0; i < STEPS; i++) {
-    wave[i] = 0;
+  for (uint8_t reg = 2; reg < REGS; reg++) {
+    write(reg, 0);
   }
   counter = 0;
   pos = 0;
