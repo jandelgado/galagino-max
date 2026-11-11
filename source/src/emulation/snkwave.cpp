@@ -1,6 +1,14 @@
 #include "snkwave.h"
 #include "../hal/hal_attr.h"
 
+// GAME_NO_IRAM (remote builds): in flash, the Pico 2 W remote image needs
+// the RAM for its Arena
+#ifdef GAME_NO_IRAM
+#define SNKWAVE_HOT
+#else
+#define SNKWAVE_HOT HAL_HOT_CODE
+#endif
+
 // 8 MHz clocks per 24 kHz sample: 333 1/3
 static const uint32_t CLOCK = 8000000;
 static const uint32_t RATE = 24000;
@@ -49,7 +57,7 @@ void SnkWave::write(uint8_t reg, uint8_t value) {
 // mean step value over each sample's clocks, as MAME integrates over its
 // 256 clock output samples. High pitches pass the waveform several times a
 // sample: whole passes sum to 0, skipped.
-void HAL_HOT_CODE SnkWave::render(int16_t *out, int n) {
+void SNKWAVE_HOT SnkWave::render(int16_t *out, int n) {
   const uint16_t freq = frequency;
   if (freq == SILENT) {
     return;
