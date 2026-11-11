@@ -866,6 +866,12 @@
     #include "machines/gunsmoke/gunsmoke_bundle.h"
   #endif
 #endif
+#ifdef GAME_VANGRD2
+  #include "machines/vangrd2/vangrd2.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/vangrd2/vangrd2_bundle.h"
+  #endif
+#endif
 #ifdef GAME_CBDASH
   #include "machines/cbdash/cbdash.h"
   #ifdef ASSETS_REMOTE
@@ -1593,6 +1599,13 @@ constexpr machineInfo machines[] = {
     gunsmoke::MENU_LEDS,
 #endif
     MCH_GUNSMOKE, &gunsmoke_arena_plan BUNDLE_REF(gunsmoke_bundle_ref) },
+#endif
+#ifdef GAME_VANGRD2
+  { createMachine<vangrd2>, vangrd2::logo,
+#ifdef LED_PIN
+    vangrd2::MENU_LEDS,
+#endif
+    MCH_VANGRD2, &vangrd2_arena_plan BUNDLE_REF(vangrd2_bundle_ref) },
 #endif
 #ifdef GAME_CBDASH
   { createMachine<cbdash>, cbdash::logo,

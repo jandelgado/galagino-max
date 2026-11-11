@@ -143,6 +143,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * T.N.K III: tnk3.zip (4f818b774645a139a4173c15721e48a83a237168) - Korean joystick bootleg tnk3b from the merged zip
 * HAL21: hal21.zip (3ce0ccdbc8077dca84e3180b9eb74945aa3dc606)
 * Gun.Smoke: gunsmoke.zip (147056e059ab9bc873fbbc56fb31d0cdf5a3b0d8)
+* Vanguard II: vangrd2.zip (1d02261ea75d21e535837af6d83d826770419110)
 
 ## CPU cores and tools
 

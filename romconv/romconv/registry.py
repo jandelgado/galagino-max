@@ -11,7 +11,7 @@ from romconv.games import (alibaba, anteater, arkanoid, asteroids, atetris, bagm
                            megazone, mhavoc, mikie, millipede, missile, motorace, mpatrol, mrdo, mrgoemon, mrtnt, mspacman,
                            nibbler, pacman, pbaction, pengo, phoenix, pleiads, polepos, polepos2, pooyan, qbert, roadfighter, rocnrope,
                            scotrsht, scregg, solomon, spacduel, starforce, starwars, tempest, theglob, thepit, timeplt,
-                           tnk3, tp84, trackfld, tutankhm, tylz, vanguard, vanvan, vulgus, williams, yiear, zaxxon)
+                           tnk3, tp84, trackfld, tutankhm, tylz, vangrd2, vanguard, vanvan, vulgus, williams, yiear, zaxxon)
 from romconv.games.namco import digdug2, gaplus, mappy, phozon, todruaga, xevious
 from romconv.games.system1 import jobs as system1
 from romconv.gfx import logo
@@ -65,6 +65,7 @@ ALL: tuple[Job, ...] = (
     tnk3.JOB,
     gunsmoke.JOB,
     hal21.JOB,
+    vangrd2.JOB,
     alibaba.JOB,
     arkanoid.JOB,
     asteroids.JOB,
