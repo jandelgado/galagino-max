@@ -470,7 +470,7 @@ void GAME_IRAM HAL_HOT_CODE ikari::render_row(short row) {
     uint16_t *dst = stripLine(l);
     blitBgLine(dst, x_top - l);
   }
-  blitSprites(x_top);
+  blitSprites(x_top, 0, spr_count);
   blitText(x_top, video.tx, video.tx_edge, (video.tx_bank & TX_BANK_CHARS) ? TX_BANK_SIZE : 0,
            TX_PALETTE + ((video.tx_bank & TX_BANK_PALETTE) << 4), TX_COLOR_FIXED);
 }

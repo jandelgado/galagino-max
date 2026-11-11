@@ -625,7 +625,7 @@ void SNK_RENDER_HOT hal21::render_row(short row) {
   for (int l = 0; l < 8; l++) {
     blitBgLine(stripLine(l), x_top - l);
   }
-  blitSprites(x_top);
+  blitSprites(x_top, 0, spr_count);
   blitText(x_top, video.tx, video.tx_edge, 0, TX_PALETTE, TX_COLOR_FROM_CODE);
 }
 

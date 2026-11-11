@@ -130,7 +130,12 @@ protected:
   void markBlankChars(uint16_t count);
   void blitText(int x_top, const uint8_t *tx, const uint8_t (*edge)[TX_ROWS], uint16_t bank,
                 uint16_t color_base, TextColor color);
-  void blitSprites(int x_top);
+  // spr_list[from, to) over the strip; from 0 starts a strip (no sprite
+  // pixel covered yet). Two calls draw two groups around a layer.
+  void blitSprites(int x_top, uint8_t from, uint8_t to);
+  // a layer drawn over strip line l, panel columns [u, u + count): a shadow
+  // there darkens the layer (bgIndex()), not a sprite under it
+  void uncover(int l, int u, int count);
   // bg color index (color + pen) under panel column u of native column x
   virtual uint8_t bgIndex(int x, int u) const = 0;
   // a pass of the sound loop at pc (SoundIdle::loop_pc) would change nothing
@@ -165,6 +170,7 @@ private:
   void runCpu(uint8_t c, int32_t cycles);
   uint32_t skipLoop(uint16_t pc, uint32_t chunk, uint32_t to_irq, uint32_t now);
   bool soundIrq() const;
+  uint32_t covered[8][COVER_WORDS] = {}; // blitSprites(): pixels drawn by a sprite
   void ymEdges();
   void tickYm(uint32_t cycles);
 

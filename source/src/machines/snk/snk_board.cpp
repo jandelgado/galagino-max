@@ -1,5 +1,5 @@
 #include "../../catalog.h"
-#if defined(GAME_IKARI) || defined(GAME_TNK3) || defined(GAME_HAL21)
+#if defined(GAME_IKARI) || defined(GAME_TNK3) || defined(GAME_HAL21) || defined(GAME_VANGRD2)
 
 #include "snk_board.h"
 
@@ -390,9 +390,11 @@ inline uint16_t snkBoard::shadeSprite(uint8_t n, int x, int u) const {
   return sprite_shadow ? sprite_shadow[spriteUnder(n, x, u)] : 0;
 }
 
-__attribute__((optimize("O2"))) void SNK_RENDER_HOT snkBoard::blitSprites(int x_top) {
-  uint32_t covered[8][COVER_WORDS] = {};
-  for (uint8_t n = 0; n < spr_count; n++) {
+__attribute__((optimize("O2"))) void SNK_RENDER_HOT snkBoard::blitSprites(int x_top, uint8_t from, uint8_t to) {
+  if (from == 0) {
+    memset(covered, 0, sizeof(covered));
+  }
+  for (uint8_t n = from; n < to; n++) {
     const SpriteDraw &s = spr_list[n];
     if (s.sx > x_top || s.sx + s.size <= x_top - 7) {
       continue;
@@ -451,6 +453,13 @@ __attribute__((optimize("O2"))) void SNK_RENDER_HOT snkBoard::blitSprites(int x_
         }
       }
     }
+  }
+}
+
+void SNK_RENDER_HOT snkBoard::uncover(int l, int u, int count) {
+  uint32_t *cov = covered[l];
+  for (int end = u + count; u < end; u++) {
+    cov[u >> 5] &= ~(1u << (u & 31));
   }
 }
 
