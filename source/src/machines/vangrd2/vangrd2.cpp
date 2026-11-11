@@ -54,6 +54,26 @@ static const uint16_t AY1 = 0x8000;
 static const uint16_t WAVE_START = 0x8002;
 static const uint16_t AY2 = 0x8008;
 
+// Sound routine $09AB, 2/5 of the sound CPU's instructions: the first
+// set bit of C request bytes at DE (bit 0 first), each bit owning a word
+// of the table at HL; C, DE, HL from (IX+0..4). Found: carry, HL = DE =
+// the word. Run natively (soundScan()), cycles of the ROM code:
+//   ld c,(ix+0) .. ld h,(ix+4) / L1: ld a,(de) / ld b,8 / L2: rrca /
+//   jr c,F / inc hl / inc hl / djnz L2 / inc de / dec c / jr nz,L1 /
+//   or a / jr R / F: ld e,(hl) / inc hl / ld d,(hl) / ld l,e / ld h,d /
+//   scf / R: ret
+static const uint16_t SCAN_PC = 0x09ab;
+static const int32_t CYC_SCAN_ARGS = 5 * 19; // ld r,(ix+d)
+static const int32_t CYC_SCAN_BYTE = 7 + 7;  // ld a,(de) / ld b,8
+static const int32_t CYC_SCAN_BIT = 4 + 7;   // rrca / jr c not taken
+static const int32_t CYC_SCAN_NEXT = 6 + 6;  // inc hl / inc hl
+static const int32_t CYC_SCAN_DJNZ = 13;     // taken
+static const int32_t CYC_SCAN_END = 8 + 6 + 4; // djnz not taken / inc de / dec c
+static const int32_t CYC_SCAN_JR = 12;       // jr nz taken (next byte)
+static const int32_t CYC_SCAN_NONE = 7 + 4 + 12; // jr nz not taken / or a / jr
+static const int32_t CYC_SCAN_FOUND = 4 + 12 + 7 + 6 + 7 + 4 + 4 + 4; // rrca / jr c .. scf
+static const int32_t CYC_RET = 10;
+
 // video registers by address bits 10..8 (MAME snk_*_scroll*_w)
 enum VideoReg : uint8_t { BG_Y, BG_X, SPLIT, SCROLL_MSB, SP_Y, SP_X, FG_Y, FG_X };
 // SCROLL_MSB (marvins_scroll_msb_w): x bit 8 of bg, fg, sprites
@@ -357,6 +377,77 @@ void vangrd2::wrSound(uint16_t Addr, uint8_t Value) {
   soundregs[chip * Ay8910::REG_COUNT + ay_addr[chip]] = Value;
 }
 
+// $09AB natively from the entry to its RET; flags as the ROM code leaves
+// them (scf / or a, rrca, dec c). Atomic: an interrupt lands after it,
+// up to ~1000 cycles late (the ROM code runs with interrupts on).
+int32_t GAME_IRAM vangrd2::soundScan(Z80 &z) {
+  const uint16_t ix = z.IX.W;
+  uint8_t c = rdZ80(ix);
+  uint16_t de = rdZ80(ix + 1) | rdZ80(ix + 2) << 8;
+  uint16_t hl = rdZ80(ix + 3) | rdZ80(ix + 4) << 8;
+  uint8_t a = z.AF.B.h, b = z.BC.B.h, f = z.AF.B.l;
+  int32_t cycles = CYC_SCAN_ARGS;
+  bool found = false;
+
+  for (;;) {
+    a = rdZ80(de);
+    b = 8;
+    cycles += CYC_SCAN_BYTE;
+    for (;;) {
+      const uint8_t carry = a & 1;
+      a = (a >> 1) | (carry << 7);
+      f = (f & ~(C_FLAG | N_FLAG | H_FLAG)) | carry;
+      if (carry) {
+        found = true;
+        break;
+      }
+      hl += 2;
+      cycles += CYC_SCAN_BIT + CYC_SCAN_NEXT;
+      if (--b) {
+        cycles += CYC_SCAN_DJNZ;
+        continue;
+      }
+      break;
+    }
+    if (found) {
+      break;
+    }
+
+    de++;
+    c--;
+    f = N_FLAG | (f & C_FLAG) | (c ? (c & 0x80 ? S_FLAG : 0) : Z_FLAG) | (c == 0x7f ? V_FLAG : 0) |
+        ((c & 0x0f) == 0x0f ? H_FLAG : 0);
+    cycles += CYC_SCAN_END;
+    if (!c) {
+      break;
+    }
+    cycles += CYC_SCAN_JR;
+  }
+
+  if (found) {
+    const uint16_t handler = rdZ80(hl) | rdZ80(hl + 1) << 8;
+    de = hl = handler;
+    f = (f | C_FLAG) & ~(N_FLAG | H_FLAG);
+    cycles += CYC_SCAN_FOUND;
+  } else {
+    uint8_t parity = a ^ (a >> 4);
+    parity ^= parity >> 2;
+    parity ^= parity >> 1;
+    f = (a ? (a & 0x80 ? S_FLAG : 0) : Z_FLAG) | (parity & 1 ? 0 : P_FLAG);
+    cycles += CYC_SCAN_NONE;
+  }
+
+  z.AF.B.h = a;
+  z.AF.B.l = f;
+  z.BC.B.h = b;
+  z.BC.B.l = c;
+  z.DE.W = de;
+  z.HL.W = hl;
+  z.PC.W = rdZ80(z.SP.W) | rdZ80(z.SP.W + 1) << 8;
+  z.SP.W += 2;
+  return cycles + CYC_RET;
+}
+
 // One slice of the sound CPU: IRQ0 per command held until taken
 // (HOLD_LINE) or the latch read; NMI on each tick of the 244 Hz timer
 // while its line is low (acked by a read)
@@ -371,9 +462,15 @@ void GAME_IRAM vangrd2::runSound(int32_t cycles) {
       IntZ80(&z, INT_RST38);
     }
 
-    const uint8_t iff = z.IFF;
-    const int32_t used = stepCpu(z, snd_budget, rom_snd, SOUND_ROM_END);
-    snd_ei = !(iff & IFF_1) && (z.IFF & IFF_1);
+    int32_t used;
+    if (z.PC.W == SCAN_PC) {
+      used = soundScan(z);
+      snd_ei = false;
+    } else {
+      const uint8_t iff = z.IFF;
+      used = stepCpu(z, snd_budget, rom_snd, SOUND_ROM_END);
+      snd_ei = !(iff & IFF_1) && (z.IFF & IFF_1);
+    }
     snd_budget -= used;
 
     snd_tick += used * SOUND_NMI_HZ;

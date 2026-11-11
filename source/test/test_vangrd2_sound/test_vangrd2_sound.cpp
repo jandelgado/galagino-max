@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -261,6 +262,57 @@ static void test_sound_command_order(void) {
     TEST_FAIL_MESSAGE("sound command lost or out of order");
   }
 }
+
+// the request scan ($09AB .. RET) runs natively: registers, flags and
+// cycles as the ROM code leaves them, at 16 calls per frame in 600
+// frames of attract; every other call with one request bit set (bit and
+// byte from the frame number, restored after) to cover "found"
+static const uint16_t ROM_SCAN_PC = 0x09ab;
+
+static void stepSoundTo(uint16_t pc) {
+  Z80 &z = machine->cpu[vangrd2::CPU_SOUND];
+  for (int i = 0; i < 100000 && z.PC.W != pc; i++) {
+    machine->stepCpu(z, 1, machine->rom_snd, 0x4000);
+  }
+}
+
+static void test_scan_matches_rom(void) {
+  boot();
+  Z80 &z = machine->cpu[vangrd2::CPU_SOUND];
+  uint32_t found = 0, none = 0;
+  for (uint32_t f = 0; f < 600; f++) {
+    machine->selectCpu(vangrd2::CPU_SOUND, machine->maps[vangrd2::CPU_SOUND]);
+    for (int k = 0; k < 16; k++) {
+      stepSoundTo(ROM_SCAN_PC);
+      TEST_ASSERT_EQUAL_HEX16(ROM_SCAN_PC, z.PC.W);
+      const uint16_t ix = z.IX.W;
+      const uint8_t bytes = machine->rdZ80(ix);
+      const uint16_t at = (machine->rdZ80(ix + 1) | machine->rdZ80(ix + 2) << 8) + (bytes ? f % bytes : 0);
+      const uint8_t saved = machine->rdZ80(at);
+      if (k & 1) {
+        machine->wrZ80(at, saved | 1 << (f & 7));
+      }
+      const Z80 z_in = z;
+      const uint16_t sp_out = z.SP.W + 2;
+      int32_t rom_cycles = 0;
+      while (!(z.SP.W == sp_out && z.PC.W != ROM_SCAN_PC && rom_cycles > 0 &&
+               machine->rom_snd[(uint16_t)(z.PC.W - 3)] == 0xcd)) {
+        rom_cycles += machine->stepCpu(z, 1, machine->rom_snd, 0x4000);
+      }
+      const Z80 z_rom = z;
+      z = z_in;
+      const int32_t cycles = machine->soundScan(z);
+      TEST_ASSERT_EQUAL_MEMORY(&z_rom, &z, offsetof(Z80, R));
+      TEST_ASSERT_EQUAL_INT32(rom_cycles, cycles);
+      (z.AF.B.l & C_FLAG) ? found++ : none++;
+      machine->wrZ80(at, saved);
+    }
+    runFrame();
+  }
+  printf("scan: %u found, %u not found\n", found, none);
+  TEST_ASSERT_GREATER_THAN_UINT32(0, found);
+  TEST_ASSERT_GREATER_THAN_UINT32(0, none);
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -275,6 +327,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_latch_irq);
   RUN_TEST(test_attract_makes_sound);
   RUN_TEST(test_sound_command_order);
+  RUN_TEST(test_scan_matches_rom);
 #endif
   return UNITY_END();
 }

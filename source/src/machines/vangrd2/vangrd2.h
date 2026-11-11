@@ -135,6 +135,7 @@ private:
 
   void latchVideo() override;
   void runSound(int32_t cycles) override;
+  int32_t soundScan(Z80 &z);
   uint8_t bgIndex(int x, int u) const override;
   void latchLayer(Layer &l, uint16_t ram, uint16_t x, uint8_t y, uint8_t pal) const;
   void blitBgLine(uint16_t *dst, int x);
