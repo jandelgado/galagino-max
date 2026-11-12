@@ -73,14 +73,14 @@ void berzerk::reset() {
   audio.reset(berzerk_speech.data());
 }
 
-unsigned char berzerk::opZ80(unsigned short Addr) {
+unsigned char GAME_IRAM berzerk::opZ80(unsigned short Addr) {
   if (Addr < NVRAM_BASE || (Addr >= ROM_HIGH && Addr < VRAM_BASE)) {
     return rom[Addr];
   }
   return rdZ80(Addr);
 }
 
-unsigned char berzerk::rdZ80(unsigned short Addr) {
+unsigned char GAME_IRAM berzerk::rdZ80(unsigned short Addr) {
   if (Addr < NVRAM_BASE || (Addr >= ROM_HIGH && Addr < VRAM_BASE)) {
     return rom[Addr];
   }
@@ -106,7 +106,7 @@ uint8_t berzerk::magicWrite(uint8_t cur, uint8_t data) {
   return alu(s, cur, magic_ctrl >> 4);
 }
 
-void berzerk::wrZ80(unsigned short Addr, unsigned char Value) {
+void GAME_IRAM berzerk::wrZ80(unsigned short Addr, unsigned char Value) {
   if (Addr >= NVRAM_BASE && Addr < ROM_HIGH) {
     memory[NVRAM + (Addr & NVRAM_MASK)] = Value;
     return;
@@ -198,7 +198,7 @@ void berzerk::outZ80(unsigned short Port, unsigned char Value) {
 
 // one raster frame, line by line: NMIs every 32 lines, two IRQs, sound
 // stepped per line, video latched at vblank start
-void berzerk::run_frame(void) {
+void GAME_IRAM berzerk::run_frame(void) {
   for (vpos = 0; vpos < LINES; vpos++) {
     if (vpos == VBLANK_START) {
       vblank->publish([this](VideoState &v) {
