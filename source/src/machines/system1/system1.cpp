@@ -132,6 +132,8 @@ void system1::reset() {
   pio.reset();
   mainIrq = false;
   soundIrq = false;
+  memset(idle, 0, sizeof(idle));
+  idle[MAIN_CPU].touched = idle[SOUND_CPU].touched = true;  // no pass recorded yet
   selectBank();
 
   memset(palette, 0, sizeof(palette));
@@ -145,7 +147,7 @@ void system1::reset() {
   follow = WindowFollow{};
 }
 
-unsigned char system1::opZ80(unsigned short Addr) {
+unsigned char GAME_IRAM system1::opZ80(unsigned short Addr) {
   if (current_cpu == MAIN_CPU) {
     if (opcodes && Addr < OPCODES_END) {
       return opcodes[Addr];
@@ -158,11 +160,12 @@ unsigned char system1::opZ80(unsigned short Addr) {
   return Addr < soundRomSize ? soundRom[Addr] : soundRead(Addr);
 }
 
-unsigned char system1::rdZ80(unsigned short Addr) {
+unsigned char GAME_IRAM system1::rdZ80(unsigned short Addr) {
   return current_cpu == MAIN_CPU ? mainRead(Addr) : soundRead(Addr);
 }
 
-void system1::wrZ80(unsigned short Addr, unsigned char Value) {
+void GAME_IRAM system1::wrZ80(unsigned short Addr, unsigned char Value) {
+  idle[current_cpu].touched = true;
   if (current_cpu == MAIN_CPU) {
     mainWrite(Addr, Value);
     return;
@@ -170,7 +173,7 @@ void system1::wrZ80(unsigned short Addr, unsigned char Value) {
   soundWrite(Addr, Value);
 }
 
-uint8_t system1::mainRead(uint16_t a) {
+uint8_t GAME_IRAM system1::mainRead(uint16_t a) {
   if (a < ROM_END) {
     if (a < mainRomSize) {
       return mainRom[a];
@@ -183,6 +186,7 @@ uint8_t system1::mainRead(uint16_t a) {
   if (a < COLLISION_BASE) {
     return memory[a - RAM_BASE];
   }
+  idle[MAIN_CPU].touched = true;  // collision latches: set by the video scan
   if (a < MIX_RESET_BASE) {
     return collision.mixRead(a);
   }
@@ -192,7 +196,7 @@ uint8_t system1::mainRead(uint16_t a) {
   return 0xff;
 }
 
-void system1::mainWrite(uint16_t a, uint8_t v) {
+void GAME_IRAM system1::mainWrite(uint16_t a, uint8_t v) {
   if (a < ROM_END) {
     return;
   }
@@ -221,7 +225,7 @@ void system1::mainWrite(uint16_t a, uint8_t v) {
   }
 }
 
-uint8_t system1::soundRead(uint16_t a) {
+uint8_t GAME_IRAM system1::soundRead(uint16_t a) {
   if (a < SOUND_ROM_END) {
     return a < soundRomSize ? soundRom[a] : 0xff;
   }
@@ -229,12 +233,13 @@ uint8_t system1::soundRead(uint16_t a) {
     return memory[SOUND_RAM + (a & SOUND_RAM_MASK)];
   }
   if (a >= SOUND_LATCH_BASE) {
+    idle[SOUND_CPU].touched = true;
     return ackSoundLatch();
   }
   return 0xff;
 }
 
-void system1::soundWrite(uint16_t a, uint8_t v) {
+void GAME_IRAM system1::soundWrite(uint16_t a, uint8_t v) {
   if (a < SOUND_ROM_END) {
     return;
   }
@@ -249,6 +254,7 @@ void system1::soundWrite(uint16_t a, uint8_t v) {
 }
 
 unsigned char system1::inZ80(unsigned short Port) {
+  idle[current_cpu].touched = true;
   if (current_cpu != MAIN_CPU) {
     return 0xff;
   }
@@ -277,6 +283,7 @@ unsigned char system1::inZ80(unsigned short Port) {
 }
 
 void system1::outZ80(unsigned short Port, unsigned char Value) {
+  idle[current_cpu].touched = true;
   const uint8_t p = Port & PORT_MASK;
   if (current_cpu != MAIN_CPU || p < PORT_PPI || p >= PORT_END) {
     return;
@@ -408,19 +415,82 @@ void system1::run_frame(void) {
     if (takeSoundNmi()) {
       IntZ80(&cpu[SOUND_CPU], INT_NMI);
     }
-    for (int i = 0; i < SOUND_STEPS_PER_LINE; i++) {
-      StepZ80(&cpu[SOUND_CPU]);
-    }
-
-    current_cpu = MAIN_CPU;
-    for (int i = 0; i < MAIN_STEPS_PER_LINE; i++) {
-      StepZ80(&cpu[MAIN_CPU]);
-    }
+    runSlice(SOUND_CPU, SOUND_STEPS_PER_LINE);
+    runSlice(MAIN_CPU, MAIN_STEPS_PER_LINE);
 
     if (line == VBLANK_LINE) {
       startVblank();
     }
   }
+}
+
+// `steps` instructions of one CPU. Both CPUs spend most of a frame waiting
+// (Star Jacker main: 83 % in a 3 instruction flag poll, SWAT sound: 85 %),
+// and stepping a wait loop is pure host time.
+void GAME_IRAM system1::runSlice(uint8_t cpuIndex, int steps) {
+  Z80 &z = cpu[cpuIndex];
+  IdleLoop &loop = idle[cpuIndex];
+  current_cpu = cpuIndex;
+
+  while (steps > 0) {
+    const uint16_t pc = z.PC.W;
+    StepZ80(&z);
+    steps--;
+    loop.steps++;
+
+    // backward jump: a loop pass ended
+    if (z.PC.W <= pc) {
+      steps -= skipIdle(z, loop, steps);
+    }
+
+    // an instruction that repeats itself
+    if (z.PC.W == pc && steps > 0 && opZ80(pc) == OP_PREFIX_ED && opZ80(pc + 1) == OP_LDIR) {
+      steps -= blockCopy(z, loop, steps);
+    }
+  }
+}
+
+// LDIR copies one byte per step here (ICount is never refilled), so the
+// sound program's RAM clears are most of its instructions (SWAT: 85 %).
+// The bytes that fit `stepsLeft` are copied by one LDIR: the core repeats
+// while ICount lasts. Returns the steps used; ICount ends as stepped.
+int GAME_IRAM system1::blockCopy(Z80 &z, IdleLoop &loop, int stepsLeft) {
+  const int bytes = z.BC.W < stepsLeft ? z.BC.W : stepsLeft;
+  const int icount = z.ICount;
+  z.ICount = bytes * LDIR_CYCLES;
+  StepZ80(&z);
+  z.ICount += icount - bytes * LDIR_CYCLES;
+
+  // as after the last stepped byte: no pass to compare with
+  loop.steps = bytes;
+  skipIdle(z, loop, 0);
+  return bytes;
+}
+
+// A pass that came back to the same PC with the same registers, without a
+// write or I/O, repeats unchanged for the rest of the slice: interrupts
+// arrive between slices only, and the other CPU shares no RAM. Returns the
+// instructions of the whole passes that fit `stepsLeft`; the cut pass is
+// stepped.
+//
+//   pass:  LD A,(flag) / OR A / JR Z,pass      3 instructions, 22 left
+//   skip:  7 passes = 21, step 1
+int GAME_IRAM system1::skipIdle(Z80 &z, IdleLoop &loop, int stepsLeft) {
+  const bool same = !loop.touched && memcmp(loop.regs, &z, sizeof(loop.regs)) == 0;
+  const int pass = loop.steps;
+  const int cycles = loop.icount - z.ICount;  // StepZ80 counts prefixed opcodes
+  memcpy(loop.regs, &z, sizeof(loop.regs));
+  loop.icount = z.ICount;
+  loop.steps = 0;
+  loop.touched = false;
+  if (!same) {
+    return 0;
+  }
+
+  const int passes = stepsLeft / pass;
+  z.ICount -= passes * cycles;
+  loop.icount = z.ICount;
+  return passes * pass;
 }
 
 // Collision of the frame just shown, latch the video state, main IRQ.

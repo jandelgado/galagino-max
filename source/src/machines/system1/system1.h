@@ -1,6 +1,7 @@
 #ifndef SYSTEM1_H
 #define SYSTEM1_H
 
+#include <stddef.h>
 #include <cstddef>
 #include "../machineBase.h"
 #include "../../emulation/any_asset.h"
@@ -137,6 +138,10 @@ private:
   static constexpr int SOUND_IRQ_FIRST = 32;       // lines 32, 96, 160, 224
   static constexpr int SOUND_IRQ_PERIOD = 64;
 
+  // Z80 block copy as the core runs it (CodesED.h)
+  static constexpr uint8_t OP_PREFIX_ED = 0xed, OP_LDIR = 0xb0;
+  static constexpr int LDIR_CYCLES = 21;
+
   // bg_page: the window page that is not fg (System 1 page 0, System 2
   // page 1, all Choplifter bg pages); the fg page is read live
   struct VideoState {
@@ -164,6 +169,17 @@ private:
     int16_t width;  // widest row in pixels
   };
 
+  // Wait loop of one CPU (runSlice): state after the last backward jump
+  struct IdleLoop {
+    uint8_t regs[offsetof(Z80, R) + 1];  // all registers, IFF, I, R
+    int icount;        // LD A,R reads it
+    int steps;         // instructions since that jump
+    bool touched;      // write or I/O since then
+  };
+
+  void runSlice(uint8_t cpuIndex, int steps);
+  int skipIdle(Z80 &z, IdleLoop &loop, int stepsLeft);
+  int blockCopy(Z80 &z, IdleLoop &loop, int stepsLeft);
   uint8_t mainRead(uint16_t addr);
   void mainWrite(uint16_t addr, uint8_t value);
   uint8_t soundRead(uint16_t addr);
@@ -215,6 +231,7 @@ private:
 
   Ppi8255 ppi;
   Z80Pio pio;
+  IdleLoop idle[2];
   bool mainIrq;              // HOLD_LINE: pending until the CPU enables interrupts
   bool soundIrq;
   uint16_t palette[PALETTE_USED];
