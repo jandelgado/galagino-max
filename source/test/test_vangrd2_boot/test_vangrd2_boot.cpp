@@ -42,8 +42,11 @@ static vangrd2 *machine;
 static bool watch_fetches;
 static uint16_t pc_min[2] = {0xffff, 0xffff}, pc_max[2] = {0, 0};
 
-// fetches at the wait loop heads (vangrd2.cpp idle skips)
+// fetches at the wait loop heads (vangrd2.cpp idle skips); CPU A's main
+// loop waits at $009B (inc de / bit 0,(hl) / jr nz) for the vblank IRQ
 static uint32_t idle_fetches[2];
+static const uint16_t A_MAIN_WAIT = 0x009b;
+static uint32_t main_wait_fetches;
 
 static void notePc(uint16_t a) {
   const uint8_t c = machine->current_cpu;
@@ -52,6 +55,9 @@ static void notePc(uint16_t a) {
   }
   if (a == machine->idle[c].pc) {
     idle_fetches[c]++;
+  }
+  if (c == vangrd2::CPU_A && a == A_MAIN_WAIT) {
+    main_wait_fetches++;
   }
   if (!watch_fetches) {
     return;
@@ -183,12 +189,14 @@ static void test_idle_loops_skipped(void) {
   TEST_ASSERT_NOT_EQUAL(vangrd2::NO_IDLE, machine->idle[0].pc);
   TEST_ASSERT_NOT_EQUAL(vangrd2::NO_IDLE, machine->idle[1].pc);
   idle_fetches[0] = idle_fetches[1] = 0;
+  main_wait_fetches = 0;
   const uint32_t frames = 300;
   for (uint32_t f = 0; f < frames; f++) {
     machine->run_frame();
   }
   TEST_ASSERT_LESS_THAN_UINT32(5 * frames, idle_fetches[0]);
   TEST_ASSERT_LESS_THAN_UINT32(5 * frames, idle_fetches[1]);
+  TEST_ASSERT_LESS_THAN_UINT32(5 * frames, main_wait_fetches);
 }
 #endif
 

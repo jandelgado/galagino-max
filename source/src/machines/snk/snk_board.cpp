@@ -49,9 +49,10 @@ static const uint8_t SPR_SHADOW = 6;
 static const uint32_t SPR_CLEAR_WORD = 0x77777777;
 
 snkBoard::snkBoard(Ym3526 *ym, Ym3526Fm *fm, uint8_t chips, uint16_t rom_end_a, uint16_t rom_end_b,
-                   IdleLoop idle_a, IdleLoop idle_b, SoundIdle idle_snd, uint16_t snd_rom_end)
-  : ports(ym), synths(fm), chips(chips), rom_end{rom_end_a, rom_end_b}, idle{idle_a, idle_b}, idle_snd(idle_snd),
-    snd_rom_end(snd_rom_end) {}
+                   IdleLoop idle_a, IdleLoop idle_b, SoundIdle idle_snd, uint16_t snd_rom_end,
+                   IdleLoop idle_a2, IdleLoop idle_b2)
+  : ports(ym), synths(fm), chips(chips), rom_end{rom_end_a, rom_end_b}, idle{idle_a, idle_b},
+    idle2{idle_a2, idle_b2}, idle_snd(idle_snd), snd_rom_end(snd_rom_end) {}
 
 void snkBoard::resetBoard() {
   for (uint8_t c = 0; c < MAIN_CPUS; c++) {
@@ -170,6 +171,9 @@ void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
   const uint16_t idle_pc = idle[c].pc;
   const uint8_t idle_busy = idle[c].busy;
   const uint8_t *idle_flag = memory + idle[c].flag;
+  const uint16_t idle_pc2 = idle2[c].pc;
+  const uint8_t idle_busy2 = idle2[c].busy;
+  const uint8_t *idle_flag2 = memory + idle2[c].flag;
 
   // the other CPU raised it before this slice
   if (nmi_pending[c] && left > 0) {
@@ -182,7 +186,8 @@ void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
       if (irq_pending[c]) {
         irq_pending[c] = false;
         IntZ80(&z, INT_RST38);
-      } else if (z.PC.W == idle_pc && (idle_busy == IDLE_ALWAYS || (*idle_flag & idle_busy))) {
+      } else if ((z.PC.W == idle_pc && (idle_busy == IDLE_ALWAYS || (*idle_flag & idle_busy))) ||
+                 (z.PC.W == idle_pc2 && (idle_busy2 == IDLE_ALWAYS || (*idle_flag2 & idle_busy2)))) {
         budget[c] = 0;
         return;
       }

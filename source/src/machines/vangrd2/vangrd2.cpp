@@ -110,15 +110,21 @@ static const uint8_t SPR_X8 = 0x80;    // attr: x bit 8
 static const uint8_t SPR_FLIP_Y = 0x20;
 static const uint8_t SPR_COLOR = 0x0f;
 
-// Wait loops for the vblank IRQ (attract: A 27 %, B 98 % of their
+// Wait loops for the vblank IRQ (attract: A 45 % + 27 %, B 98 % of their
 // fetches); no cycle timers on A and B: their slice ends.
+//   A $009B: inc de / bit 0,($F461) / jr nz,$009B
+//            (main loop: set bit 0, the IRQ handler clears it; DE counts
+//            passes for the minimum at $F5C0, which nothing reads)
 //   A $0E7B: ld de,($F465) / ld a,e / or d / jr nz,$0E7B
 //            ($F465: frames to wait, counted down by the IRQ handler;
 //            skipped while its low byte is not 0)
 //   B $00E2: ei / jr $00E2
 // Not skipped: A $442C (delay loop dec bc / ld a,b / or c / jr nz, title
-// and demo pauses), A $009B (boot: counts passes until the IRQ), the sound
-// CPU (no wait loop: it scans its channel flags every pass).
+// and demo pauses), the sound CPU (no wait loop: it scans its request
+// bits every pass, soundScan()).
+static const uint16_t A_MAIN_PC = 0x009b;
+static const uint16_t A_MAIN_FLAG = 0xf461;
+static const uint8_t A_MAIN_BUSY = 0x01;
 static const uint16_t A_IDLE_PC = 0x0e7b;
 static const uint16_t A_IDLE_FLAG = 0xf465;
 static const uint8_t A_IDLE_BUSY = 0xff;
@@ -128,7 +134,8 @@ vangrd2::vangrd2()
   : snkBoard(nullptr, nullptr, 0, A_ROM_END, B_ROM_END,
              {A_IDLE_PC, uint16_t(BG_RAM + A_IDLE_FLAG - A_RAM_START), A_IDLE_BUSY},
              {B_IDLE_PC, 0, IDLE_ALWAYS},
-             {NO_IDLE, 0, 0, 1, {NO_IDLE, NO_IDLE}}, SOUND_ROM_END),
+             {NO_IDLE, 0, 0, 1, {NO_IDLE, NO_IDLE}}, SOUND_ROM_END,
+             {A_MAIN_PC, uint16_t(BG_RAM + A_MAIN_FLAG - A_RAM_START), A_MAIN_BUSY}),
     vangrd2_rom_a(vangrd2_rom_a_blob),
     vangrd2_rom_b(vangrd2_rom_b_blob),
     vangrd2_rom_snd(vangrd2_rom_snd_blob),

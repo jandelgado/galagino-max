@@ -95,8 +95,10 @@ protected:
 
   // ym/fm: the game's chips (members of the derived class)
   // rom_end_a, rom_end_b: end of the ROM of CPU A and B (T.N.K III, Ikari 0xc000)
+  // idle_a2, idle_b2: a second wait loop of CPU A, B (Vanguard II)
   snkBoard(Ym3526 *ym, Ym3526Fm *fm, uint8_t chips, uint16_t rom_end_a, uint16_t rom_end_b,
-           IdleLoop idle_a, IdleLoop idle_b, SoundIdle idle_snd, uint16_t snd_rom_end);
+           IdleLoop idle_a, IdleLoop idle_b, SoundIdle idle_snd, uint16_t snd_rom_end,
+           IdleLoop idle_a2 = {NO_IDLE, 0, 0}, IdleLoop idle_b2 = {NO_IDLE, 0, 0});
 
   // per frame: CPUs in slices, then latchVideo() and the vblank IRQs
   void runSlices(int32_t main_cycles, int32_t sound_cycles);
@@ -179,6 +181,7 @@ private:
   const uint8_t chips;
   const uint16_t rom_end[MAIN_CPUS];
   const IdleLoop idle[MAIN_CPUS];
+  const IdleLoop idle2[MAIN_CPUS];
   const SoundIdle idle_snd;
   const uint16_t snd_rom_end;
 
