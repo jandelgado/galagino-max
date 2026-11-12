@@ -48,6 +48,8 @@ protected:
   void blit_sprite(short row, unsigned char s_idx) override;
 
 private:
+  bool irqPending = false;  // vblank IRQ not yet taken (HOLD_LINE)
+  bool eiShadow = false;    // EI just ran: IRQs wait one instruction
   unsigned char protection_r();
   void render_background_strip(short screen_strip_row);
 

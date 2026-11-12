@@ -16,6 +16,7 @@
 #include "../../src/machines/tileaddr.cpp"
 #define private public
 #define protected public
+#define MRDO_Z80_TABLES_INCLUDED
 #include "../../src/machines/mrdo/mrdo.cpp"
 #undef private
 #undef protected

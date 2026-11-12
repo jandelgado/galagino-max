@@ -9,6 +9,19 @@
 #include "mrdo_sprite_colormap.h"
 #include "mrdo_palette.h"
 
+// Z80 opcode cycle table (static in Tables.h). The host test includes
+// Z80.c, and with it Tables.h, into the same translation unit.
+#ifndef MRDO_Z80_TABLES_INCLUDED
+#include "../../cpus/z80/Tables.h"
+#endif
+
+// Z80 at 8.2 MHz / 2, 59.94 Hz (MAME mrdo.cpp)
+static const int32_t CYCLES_PER_FRAME = 68402;
+static const int32_t IRQ_ACK_CYCLES = 13;  // IM1 acknowledge
+static const uint8_t OP_EI = 0xfb;
+// 0150: EI / CALL 5647 / 0154: JR $
+static const uint16_t IDLE_PC = 0x0154;
+
 mrdo::mrdo()
   : mrdo_bg_tiles(mrdo_bg_tiles_blob),
     mrdo_fg_tiles(mrdo_fg_tiles_blob),
@@ -17,6 +30,8 @@ mrdo::mrdo()
 
 void mrdo::reset() {
   machineBase::reset();
+  cpu[0].ICount = 0;
+  irqPending = eiShadow = false;
   ignoreFireButton = 1;
 }
 
@@ -177,17 +192,42 @@ unsigned char mrdo::protection_r() {
   return (hl < 0x8000) ? mrdo_rom1[hl] : 0xFF;
 }
 
+// One frame of CPU time. The game runs in the vblank handler (and in tasks
+// it starts with interrupts enabled), then waits in JR $. A new screen is
+// drawn by one handler of up to 39000 instructions: it spans several
+// frames, as on the board, and the vblanks in between stay pending.
+// StepZ80 only counts prefixed opcodes, so the main opcode's cycles are
+// charged here (Tables.h Cycles[]).
 void mrdo::run_frame(void) {
-  for (int i = 0; i < INST_PER_FRAME; i++) {
-    StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-  }
-  
-  // GENERA IRQ al termine del frame
-  IntZ80(&cpu[0], INT_IRQ); // INT_IRQ = 0x00FF
+  Z80 &z = cpu[0];
+  irqPending = true;  // HOLD_LINE
+  z.ICount += CYCLES_PER_FRAME;
 
-  // hold interrupt line until acknowledged
-  while (cpu[0].IFF == IFF_IM1)
-    StepZ80(&cpu[0]);
+  while (z.ICount > 0) {
+    const bool enabled = (z.IFF & IFF_1) && !eiShadow;
+    if (irqPending && enabled) {
+      irqPending = false;
+      IntZ80(&z, INT_IRQ);
+      z.ICount -= IRQ_ACK_CYCLES;
+    }
+
+    // nothing left to do until the next vblank
+    if (z.PC.W == IDLE_PC && enabled) {
+      z.ICount = 0;
+      break;
+    }
+
+    const uint8_t op = rom_ptr[z.PC.W];
+    const int32_t left = z.ICount - Cycles[op];
+    z.ICount = left;
+    StepZ80(&z);
+
+    // EI parks ICount for RunZ80; IRQs wait one more instruction
+    eiShadow = op == OP_EI;
+    if (eiShadow) {
+      z.ICount = left;
+    }
+  }
 
   if (!game_started)
     game_started = 1;
