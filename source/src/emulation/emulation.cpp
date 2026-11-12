@@ -91,7 +91,10 @@ HAL_FAST_CODE void emulation_task(void *p) {
 
     const uint32_t frameStart = hal::micros();
     currentMachine->run_frame();
-    frameStats.add(hal::micros() - frameStart);
+    // boot runs unpaced (see below): its frames have no deadline
+    if (currentMachine->game_started) {
+      frameStats.add(hal::micros() - frameStart);
+    }
     hal::watchdogFeed();
 
     if (doDeleteEmulationTask) {
