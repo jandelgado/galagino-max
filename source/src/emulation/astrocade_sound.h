@@ -36,10 +36,12 @@ private:
   static const int TONES = 3;
 
   // square tone: flips after `left` more master overflows, then every
-  // reg + 1 overflows (MAME counter reloaded with ~reg)
+  // reg + 1 overflows (MAME counter reloaded with ~reg). At volume 0 the
+  // overflows are only counted (`owed`) and applied in one step later.
   struct Tone {
     uint16_t left = 256;
     bool on = false;
+    uint32_t owed = 0;
   };
 
   // master overflows inside a span: first at clock `first`, then every
@@ -50,6 +52,10 @@ private:
 
   static int32_t toneSpan(Tone &t, uint16_t every, const Overflows &o, int32_t len);
   static void toneStep(Tone &t, uint16_t every);
+  static void toneSettle(Tone &t, uint16_t every);
+  void settleTones();
+  bool skip(int n);
+  uint8_t volume(int t) const;
   uint8_t reload() const;
   int32_t span(int32_t len, bool &overflowAtEnd);
 

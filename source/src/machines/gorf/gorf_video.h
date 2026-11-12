@@ -61,35 +61,99 @@ inline uint16_t sparkleColor(const uint16_t *pal, uint8_t colorByte, int col, in
   return pal[((colorByte << 1) & 0x1f0) | (h >> 28)];
 }
 
+// Per pixel code of renderRow(): -Os keeps a plain inline function (or a
+// lambda) as a call per pixel, in flash.
+#define GORF_INLINE static inline __attribute__((always_inline))
+
+// One game row as renderRow() reads it: byte and bit position inside a
+// bitmap line, panel color per pixel value (left or right of the split).
+struct RowSource {
+  int byte, shift;
+  const uint8_t *colors;
+  uint16_t lut[4];
+};
+
+GORF_INLINE RowSource rowSource(const Regs &r, const uint16_t *pal, int gameRow) {
+  const int p = GAME_ROWS - 1 - gameRow;
+  RowSource s;
+  s.byte = p >> 2;
+  s.shift = 6 - 2 * (p & 3);
+  s.colors = &r.colors[s.byte < r.split ? 4 : 0];
+
+  // sparkle on pixel 0 is black (stars come later)
+  s.lut[0] = r.sparkle[0] ? pal[s.colors[0] << 1] : pal[0];
+  for (int i = 1; i < 4; i++) {
+    s.lut[i] = pal[s.colors[i] << 1];
+  }
+  return s;
+}
+
+// Row state of renderRow(). b: second game row of a merged pair, else null.
+// twinkle bit n: pixel value n (1..3) sparkles, no fixed color.
+struct RowPair {
+  RowSource a;
+  const RowSource *b;
+  uint8_t twinkle;
+  int gameRow;
+};
+
+// Color of column c; da, db: bitmap bytes holding the pixel of a, b.
+GORF_INLINE uint16_t rowPixel(const RowPair &row, const RowSource *b, uint8_t da, uint8_t db,
+                              const uint16_t *pal, uint32_t frame, int c) {
+  const RowSource *s = &row.a;
+  int pix = (da >> s->shift) & 3;
+  if (pix == 0 && b) {
+    pix = (db >> b->shift) & 3;
+    s = pix ? b : s;
+  }
+
+  if ((row.twinkle >> pix) & 1) {
+    return sparkleColor(pal, s->colors[pix], c, row.gameRow, frame);
+  }
+  return s->lut[pix];
+}
+
 // One output row, columns 0..239. gameRow2 >= 0 (merged pair): where gameRow
 // has pixel value 0, gameRow2's pixel and colors are taken. Sparkle pixels with
 // value 0 are black; stars are drawn on top by the machine (see buildStars,
 // sparkleColor).
-inline void renderRow(const uint8_t *vram, const Regs &r, int gameRow, int gameRow2,
-                      const uint16_t *pal, uint32_t frame, uint16_t *dst) {
+//
+//   column 0 .. TOP-1 | TOP .. TOP+lines-1 | .. 239
+//   bgdata            | bitmap line c-TOP  | bgdata
+GORF_INLINE void renderRow(const uint8_t *vram, const Regs &r, int gameRow, int gameRow2,
+                           const uint16_t *pal, uint32_t frame, uint16_t *dst) {
   const int lines = r.vblank < LINES ? r.vblank : LINES;
-  const int pa = 319 - gameRow, pb = gameRow2 >= 0 ? 319 - gameRow2 : 0;
-  const int ba = pa >> 2, bb = pb >> 2;
-  const int sa = 6 - 2 * (pa & 3), sb = 6 - 2 * (pb & 3);
-  const uint8_t *ca = &r.colors[ba < r.split ? 4 : 0];
-  const uint8_t *cb = &r.colors[bb < r.split ? 4 : 0];
-  for (int c = 0; c < OUT_W; c++) {
-    const int effy = c - TOP;
-    const bool active = effy >= 0 && effy < lines;
-    const uint8_t *row = active ? vram + effy * BYTES : vram;
-    int pix = active ? (row[ba] >> sa) & 3 : (r.bg >> sa) & 3;
-    uint8_t color = ca[pix];
-    if (pix == 0 && gameRow2 >= 0) {
-      const int p2 = active ? (row[bb] >> sb) & 3 : (r.bg >> sb) & 3;
-      if (p2) {
-        pix = p2;
-        color = cb[p2];
-      }
+  const int end = TOP + lines;
+  RowSource second;
+  RowPair row = {rowSource(r, pal, gameRow), nullptr, 0, gameRow};
+  if (gameRow2 >= 0) {
+    second = rowSource(r, pal, gameRow2);
+    row.b = &second;
+  }
+  for (int i = 1; i < 4; i++) {
+    row.twinkle |= (r.sparkle[i] == 0) << i;
+  }
+
+  int c = 0;
+  for (; c < TOP; c++) {
+    dst[c] = rowPixel(row, row.b, r.bg, r.bg, pal, frame, c);
+  }
+
+  // 8 of 9 rows are single: their loop has no second row to test
+  const uint8_t *line = vram + row.a.byte;
+  if (row.b) {
+    const int toB = second.byte - row.a.byte;
+    for (; c < end; c++, line += BYTES) {
+      dst[c] = rowPixel(row, row.b, line[0], line[toB], pal, frame, c);
     }
-    if (r.sparkle[pix] == 0)
-      dst[c] = pix ? sparkleColor(pal, color, c, gameRow, frame) : pal[0];
-    else
-      dst[c] = pal[color << 1];
+  } else {
+    for (; c < end; c++, line += BYTES) {
+      dst[c] = rowPixel(row, nullptr, line[0], 0, pal, frame, c);
+    }
+  }
+
+  for (; c < OUT_W; c++) {
+    dst[c] = rowPixel(row, row.b, r.bg, r.bg, pal, frame, c);
   }
 }
 

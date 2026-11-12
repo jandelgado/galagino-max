@@ -69,6 +69,74 @@ static void test_render_row_sanity(void) {
   TEST_ASSERT_EQUAL_HEX16(pal[0], row[TOP + 1]);
 }
 
+// renderRow before the per-row lookup rewrite: one decision chain per pixel
+static void refRow(const uint8_t *vram, const Regs &r, int gameRow, int gameRow2,
+                   const uint16_t *pal, uint32_t frame, uint16_t *dst) {
+  const int lines = r.vblank < LINES ? r.vblank : LINES;
+  const int pa = 319 - gameRow, pb = gameRow2 >= 0 ? 319 - gameRow2 : 0;
+  const int ba = pa >> 2, bb = pb >> 2;
+  const int sa = 6 - 2 * (pa & 3), sb = 6 - 2 * (pb & 3);
+  const uint8_t *ca = &r.colors[ba < r.split ? 4 : 0];
+  const uint8_t *cb = &r.colors[bb < r.split ? 4 : 0];
+  for (int c = 0; c < OUT_W; c++) {
+    const int effy = c - TOP;
+    const bool active = effy >= 0 && effy < lines;
+    const uint8_t *row = active ? vram + effy * BYTES : vram;
+    int pix = active ? (row[ba] >> sa) & 3 : (r.bg >> sa) & 3;
+    uint8_t color = ca[pix];
+    if (pix == 0 && gameRow2 >= 0) {
+      const int p2 = active ? (row[bb] >> sb) & 3 : (r.bg >> sb) & 3;
+      if (p2) {
+        pix = p2;
+        color = cb[p2];
+      }
+    }
+    if (r.sparkle[pix] == 0) {
+      dst[c] = pix ? sparkleColor(pal, color, c, gameRow, frame) : pal[0];
+    } else {
+      dst[c] = pal[color << 1];
+    }
+  }
+}
+
+static uint32_t rnd(void) {
+  static uint32_t s = 12345;
+  s = s * 1664525u + 1013904223u;
+  return s >> 8;
+}
+
+// random bitmap and registers: every output row equals the per-pixel model
+static void test_render_row_reference(void) {
+  static uint8_t vram[LINES * BYTES];
+  uint16_t pal[512], src[OUT_H], want[OUT_W], got[OUT_W];
+  uint8_t merge[OUT_H];
+  buildPalette(pal);
+  buildRowMap(src, merge);
+
+  for (int pass = 0; pass < 40; pass++) {
+    for (unsigned i = 0; i < sizeof(vram); i++) {
+      vram[i] = (pass & 1) ? rnd() : (rnd() & rnd() & rnd());  // dense, sparse
+    }
+    Regs r;
+    for (int i = 0; i < 8; i++) {
+      r.colors[i] = rnd();
+    }
+    for (int i = 0; i < 4; i++) {
+      r.sparkle[i] = (rnd() & 3) != 0;
+    }
+    r.split = 2 * (rnd() & 0x3f);
+    r.bg = (rnd() & 3) * 0x55;
+    r.vblank = (pass % 4 == 3) ? rnd() % 256 : LINES;
+
+    for (int y = 0; y < OUT_H; y++) {
+      const int g2 = merge[y] ? src[y] + 1 : -1;
+      refRow(vram, r, src[y], g2, pal, pass, want);
+      renderRow(vram, r, src[y], g2, pal, pass, got);
+      TEST_ASSERT_EQUAL_HEX16_ARRAY(want, got, OUT_W);
+    }
+  }
+}
+
 static void test_stars(void) {
   const uint16_t n = starCount();
   TEST_ASSERT_TRUE(n > 200 && n < 600);
@@ -82,6 +150,7 @@ int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_row_map);
   RUN_TEST(test_render_row_sanity);
+  RUN_TEST(test_render_row_reference);
   RUN_TEST(test_stars);
   return UNITY_END();
 }
