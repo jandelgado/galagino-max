@@ -41,6 +41,11 @@ static void test_commands(void) {
   cmd = type("@sound 1\n");
   TEST_ASSERT_EQUAL(DebugLink::SOUND, cmd.kind);
   TEST_ASSERT_EQUAL(1, cmd.arg);
+
+  cmd = type("@prof 1\n");
+  TEST_ASSERT_EQUAL(DebugLink::PROF, cmd.kind);
+  TEST_ASSERT_EQUAL(1, cmd.arg);
+  TEST_ASSERT_EQUAL(0, type("@prof 0\n").arg);
 }
 
 // a line may arrive in pieces over several frames
@@ -59,6 +64,8 @@ static void test_rejects(void) {
   TEST_ASSERT_EQUAL(DebugLink::NONE, type("@game 3x\n").kind);
   TEST_ASSERT_EQUAL(DebugLink::NONE, type("@sound 2\n").kind);
   TEST_ASSERT_EQUAL(DebugLink::NONE, type("@perf now\n").kind);
+  TEST_ASSERT_EQUAL(DebugLink::NONE, type("@prof\n").kind);
+  TEST_ASSERT_EQUAL(DebugLink::NONE, type("@prof 2\n").kind);
 }
 
 // an overlong line is dropped whole, the next line works

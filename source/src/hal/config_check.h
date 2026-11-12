@@ -32,6 +32,10 @@
 #error "config: ESP32 board profiles need HAL_ESP"
 #endif
 
+#if defined(DEBUG_PROFILE) && !defined(HAL_ESP)
+#error "config: DEBUG_PROFILE (PC sampling) has an ESP backend only"
+#endif
+
 #if defined(HAL_VIDEO_SPI_TFT) + defined(HAL_VIDEO_NULL) + defined(HAL_VIDEO_DVI_HSTX) > 1
 #error "config: define only one HAL_VIDEO_* backend (the board profile sets it)"
 #endif

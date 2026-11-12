@@ -39,4 +39,8 @@
 #error "define one of HAL_ESP, HAL_RP2350, HAL_HOST"
 #endif
 
+#ifdef DEBUG_PROFILE
+#include "profile.h"
+#endif
+
 #endif // HAL_H

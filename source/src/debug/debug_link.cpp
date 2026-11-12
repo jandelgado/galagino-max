@@ -62,8 +62,12 @@ DebugLink::Command DebugLink::parse() {
       return Command{GAME, (int16_t)index};
     }
   }
-  if (!strcmp(name, "sound") && arg && (arg[0] == '0' || arg[0] == '1') && !arg[1]) {
+  const bool flag = arg && (arg[0] == '0' || arg[0] == '1') && !arg[1];
+  if (!strcmp(name, "sound") && flag) {
     return Command{SOUND, (int16_t)(arg[0] - '0')};
+  }
+  if (!strcmp(name, "prof") && flag) {
+    return Command{PROF, (int16_t)(arg[0] - '0')};
   }
 
   printf("@error %s\n", name);
@@ -80,5 +84,20 @@ void DebugLink::printStats(const char *name, const FrameStats &stats) {
       sep = ",";
     }
   }
+  printf("\n");
+}
+
+void DebugLink::printProfile(const char *name, const PcProfile &profile) {
+  static const uint8_t PER_LINE = 8;
+  printf("@prof %s samples=%u idle=%u outside=%u dropped=%u", name, (unsigned)profile.samples(),
+         (unsigned)profile.idle(), (unsigned)profile.outside(), (unsigned)profile.dropped());
+
+  uint32_t n = 0;
+  profile.each([&](uint32_t address, uint16_t hits) {
+    if (n++ % PER_LINE == 0) {
+      printf("\n@prof %s", name);
+    }
+    printf(" %x:%u", (unsigned)address, hits);
+  });
   printf("\n");
 }

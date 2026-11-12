@@ -69,6 +69,9 @@ class Rules(unittest.TestCase):
     def test_esp_board_needs_esp(self):
         self._rejects(["HAL_RP2350", "BOARD_FNK0104"], "ESP32 board profiles need HAL_ESP")
 
+    def test_profile_needs_esp(self):
+        self._rejects(["HAL_RP2350", "DEBUG_PROFILE"], "DEBUG_PROFILE (PC sampling) has an ESP backend only")
+
     def test_one_video(self):
         self._rejects(["HAL_ESP", "HAL_VIDEO_NULL", "HAL_VIDEO_SPI_TFT", "TFT_CS=1", "TFT_DC=2"],
                       "only one HAL_VIDEO_")

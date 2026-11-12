@@ -11,7 +11,7 @@ idf_component_register(
     SRCS ${app_sources}
     INCLUDE_DIRS "."
     PRIV_REQUIRES
-        app_update bootloader_support esp_app_format esp_driver_dac esp_driver_gpio
+        app_update bootloader_support esp_app_format esp_driver_dac esp_driver_gpio esp_driver_gptimer
         esp_driver_i2c esp_driver_rmt esp_driver_spi esp_event esp_hw_support esp_netif
         esp_partition esp_rom esp_system esp_timer esp_wifi heap lwip spi_flash)
 
