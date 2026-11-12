@@ -19,6 +19,7 @@ using fm::roundtripFp;
 static const uint16_t EG_QUIET = 0x380;
 static const uint16_t EG_MAX = 0x3ff;
 static const uint16_t PREPARE_PERIOD = 4096; // re-prepare to catch ending notes
+static const uint16_t EG_MASK_NONE = 0x7ff;  // eg_any with no sounding operator
 static const int32_t CLIP_MAX = 32767;
 static const int32_t CLIP_MIN = -CLIP_MAX - 1;
 static const uint16_t MARK = 0x0000;  // ring entry of writeMark()
@@ -39,6 +40,7 @@ static const uint8_t KEYON_RHYTHM = 1;
 // LFOs: AM triangle of 210 * 64 steps, PM in 8 chunks of 1024 steps
 static const uint16_t AM_PERIOD = 210 * 64;
 static const uint16_t AM_HALF = 105 * 64;
+static const uint16_t PM_CHUNK = 1024;
 static const int8_t HAL_HOT_DATA PM_SCALE[8] = {8, 4, 0, -4, -8, -4, 0, 4};
 static const uint8_t LFO_AM = 0x80; // reg $20 bits
 static const uint8_t LFO_PM = 0x40;
@@ -88,6 +90,7 @@ void Ym3526Fm::reset() {
   lfo_pm = 0;
   active = (1 << CHANNELS) - 1;
   eg_any = 0;
+  resting = false;
   modified = true;
   prepare_count = 0;
 
@@ -165,6 +168,18 @@ void YM3526_HOT Ym3526Fm::drain() {
 void YM3526_HOT Ym3526Fm::render(int32_t *out, int n, uint32_t out_rate) {
   drain();
   const uint32_t step = (uint32_t)(((uint64_t)fmRate() << 16) / out_rate);
+
+  // silent chip (most of an attract mode): all ticks of the call at once
+  if (resting && !active && !modified) {
+    const uint64_t total = tick_frac + (uint64_t)step * n;
+    tick_frac = total & 0xffff;
+    skip((uint32_t)(total >> 16));
+    for (int i = 0; i < n; i++) {
+      out[i] += last;
+    }
+    return;
+  }
+
   for (int i = 0; i < n; i++) {
     tick_frac += step;
     const uint32_t ticks = tick_frac >> 16;
@@ -288,7 +303,8 @@ void YM3526_HOT Ym3526Fm::keystate(Op &o, uint8_t on) {
 // fm_channel::prepare for all channels: cache registers, apply key changes
 void YM3526_HOT Ym3526Fm::prepare() {
   active = 0;
-  eg_any = 0x7ff;
+  eg_any = EG_MASK_NONE;
+  resting = true;
   for (uint8_t c = 0; c < CHANNELS; c++) {
     for (uint8_t n = 0; n < 2; n++) {
       Op &o = op[opIndex(c, n)];
@@ -297,6 +313,7 @@ void YM3526_HOT Ym3526Fm::prepare() {
       settle(o);
       if (o.state != EG_RELEASE || o.env != EG_MAX) {
         eg_any &= o.eg_mask;
+        resting = false;
       }
       if (o.state != EG_RELEASE || o.env < EG_QUIET) {
         active |= 1 << c;
@@ -493,7 +510,8 @@ void YM3526_HOT Ym3526Fm::tick() {
 
 // envelope step of every sounding operator, eg_any of the new rates
 void YM3526_HOT Ym3526Fm::envelopes() {
-  uint16_t any = 0x7ff;
+  uint16_t any = EG_MASK_NONE;
+  bool rest = true;
   for (uint8_t i = 0; i < OPS; i++) {
     Op &o = op[i];
     if (o.state == EG_RELEASE && o.env == EG_MAX) {
@@ -501,8 +519,62 @@ void YM3526_HOT Ym3526Fm::envelopes() {
     }
     envelope(o, env_counter);
     any &= o.eg_mask;
+    rest = false;
   }
   eg_any = any;
+  resting = rest;
+}
+
+// `ticks` tick() calls of a resting chip without pending writes, same state
+// after: no envelope steps and prepare() changes nothing, so only the
+// counters, the noise, the LFOs and the phases move. Silent phases count:
+// a key on resets its own operators only, and rhythm mode reads the HH and
+// TC phases.
+void YM3526_HOT Ym3526Fm::skip(uint32_t ticks) {
+  if (!ticks) {
+    return;
+  }
+  env_counter += ticks;
+  eg_any = EG_MASK_NONE; // what the next envelopes() call would set
+  prepare_count = (prepare_count + ticks) % (PREPARE_PERIOD + 1);
+
+  for (uint32_t t = 0; t < ticks; t++) {
+    noise_lfsr <<= 1;
+    noise_lfsr |= bits(noise_lfsr, 23, 1) ^ bits(noise_lfsr, 9, 1) ^ bits(noise_lfsr, 8, 1) ^
+                  bits(noise_lfsr, 1, 1);
+  }
+
+  // AM: value of the last tick
+  const uint32_t am = (lfo_am_counter + ticks - 1) % AM_PERIOD;
+  lfo_am_counter = (am + 1) % AM_PERIOD;
+  const uint32_t am_shift = 9 - 2 * bits(regs[REG_RHYTHM], 7, 1);
+  lfo_am = (am < AM_HALF ? am : (AM_PERIOD + 63 - am)) >> am_shift;
+
+  // the modulators do not run: their last output moves through the history
+  for (uint8_t c = 0; c < CHANNELS; c++) {
+    Channel &chan = ch[c];
+    chan.feedback[0] = ticks > 1 ? chan.feedback_in : chan.feedback[1];
+    chan.feedback[1] = chan.feedback_in;
+  }
+
+  // phases: one stretch per PM chunk, PM is constant inside
+  const uint32_t depth = bits(regs[REG_RHYTHM], 6, 1);
+  while (ticks) {
+    const uint32_t left = PM_CHUNK - (lfo_pm_counter % PM_CHUNK);
+    const uint32_t run = ticks < left ? ticks : left;
+    const int32_t pm = pmValue(lfo_pm_counter, depth);
+    const bool pm_changed = pm != lfo_pm;
+    lfo_pm = pm;
+    for (uint8_t i = 0; i < OPS; i++) {
+      Op &o = op[i];
+      if (pm_changed && (o.lfo & LFO_PM)) {
+        o.phase_step = phaseStep(i >> 1, o, pm);
+      }
+      o.phase += o.phase_step * run;
+    }
+    lfo_pm_counter += run;
+    ticks -= run;
+  }
 }
 
 // ticks native ticks; mix() after the last tick gives exactly the native

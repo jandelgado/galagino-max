@@ -99,6 +99,7 @@ private:
   int8_t lfo_pm;    // PM value the PM operators' phase_step holds
   uint16_t active;  // channel bit set: some operator still sounds
   uint16_t eg_any;  // AND of the eg_mask of the sounding operators
+  bool resting;     // every operator released and at full attenuation
   bool modified;    // a register changed since the last prepare()
   uint16_t prepare_count;
 
@@ -117,6 +118,7 @@ private:
   void drain();
   void tick();
   void advance(uint32_t ticks);
+  void skip(uint32_t ticks);
   int16_t mix();
   void keyon(uint8_t c, uint8_t ops, uint8_t type);
   uint8_t reg(uint8_t base, const Op &o) const { return regs[base + o.offset]; }

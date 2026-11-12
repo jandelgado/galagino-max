@@ -261,6 +261,58 @@ void test_render_24k_trace_exact(void) {
 #endif  // HAVE_TRACES
 
 // a mark splits the queue: the writes behind it wait for the next render() call
+// silence rendered in frame sized calls (the skip of a resting chip), then a
+// note and rhythm keys: every sample equals a chip clocked tick by tick, so
+// the skipped counters, LFOs, noise and phases are exact. FRAMES covers
+// several PM chunks, AM periods and prepare() periods.
+void test_render_24k_silence_exact(void) {
+  static Ym3526Fm a, b;
+  static const uint8_t SETUP[][2] = {{0xbd, 0xc0}, {0x23, 0xc1}, {0x31, 0x41}, {0x34, 0x41},
+                                     {0x51, 0x00}, {0x54, 0x00}, {0x71, 0xf4}, {0x74, 0xf4},
+                                     {0x91, 0x77}, {0x94, 0x77}, {0xa7, 0x80}, {0xb7, 0x09},
+                                     {0xa8, 0x55}, {0xb8, 0x0a}};
+  // snare only: its output reads the phases of the unkeyed HH and TC
+  // operators, which ran through the whole silence
+  static const uint8_t RHYTHM_KEYS[][2] = {{0xbd, 0xe8}};
+  static const int FRAME = 64;
+  static const int FRAMES = 700;
+  a.reset();
+  b.reset();
+  queue(a, NOTE_PATCH, sizeof(NOTE_PATCH) / 2);
+  queue(a, SETUP, sizeof(SETUP) / 2);
+  apply(b, NOTE_PATCH, sizeof(NOTE_PATCH) / 2);
+  apply(b, SETUP, sizeof(SETUP) / 2);
+
+  TickClock tc(b.fmRate(), OUT_RATE);
+  for (int f = 0; f < FRAMES; f++) {
+    // a short note in the middle: the chip leaves and reenters the rest
+    if (f == FRAMES / 2) {
+      a.writeData(KEY_ON_CH0[0], KEY_ON_CH0[1]);
+      b.applyWrite(KEY_ON_CH0[0], KEY_ON_CH0[1]);
+    }
+    if (f == FRAMES / 2 + 1) {
+      a.writeData(KEY_OFF_CH0[0], KEY_OFF_CH0[1]);
+      b.applyWrite(KEY_OFF_CH0[0], KEY_OFF_CH0[1]);
+    }
+    memset(out, 0, FRAME * sizeof(out[0]));
+    a.render(out, FRAME, OUT_RATE);
+    for (int i = 0; i < FRAME; i++) {
+      TEST_ASSERT_EQUAL_INT32(latest(b, tc), out[i]);
+    }
+  }
+
+  queue(a, RHYTHM_KEYS, 1);
+  apply(b, RHYTHM_KEYS, 1);
+  a.writeData(KEY_ON_CH0[0], KEY_ON_CH0[1]);
+  b.applyWrite(KEY_ON_CH0[0], KEY_ON_CH0[1]);
+  memset(out, 0, sizeof(out));
+  a.render(out, OUT_RATE / 4, OUT_RATE);
+  for (uint32_t i = 0; i < OUT_RATE / 4; i++) {
+    TEST_ASSERT_EQUAL_INT32(latest(b, tc), out[i]);
+  }
+  TEST_ASSERT_GREATER_THAN_INT32(1000, peak(out, OUT_RATE / 4));
+}
+
 void test_marks_split_writes(void) {
   static Ym3526Fm a;
   a.reset();
@@ -440,6 +492,7 @@ int main(int, char **) {
 #ifdef HAVE_TRACES
   RUN_TEST(test_render_24k_trace_exact);
 #endif  // HAVE_TRACES
+  RUN_TEST(test_render_24k_silence_exact);
   RUN_TEST(test_marks_split_writes);
   RUN_TEST(test_key_on_off_same_frame);
   RUN_TEST(test_keyoff_keyon_batch_retriggers);
