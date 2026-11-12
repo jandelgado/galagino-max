@@ -97,6 +97,71 @@ void test_high_destination_leaves_ram(void) {
   TEST_ASSERT_EQUAL_HEX8(0, ramBus.mem[0xcc00]);
 }
 
+// MAME blit_pixel, decided per byte: the model blit() must match
+static void refPixel(Bus &b, uint8_t control, uint8_t solid, uint16_t addr, uint8_t data) {
+  uint8_t keep = 0xff;
+  const bool fg = control & 0x08;
+  if (fg && !(data & 0xf0)) {
+    if (control & 0x80) {
+      keep &= 0x0f;
+    }
+  } else if (!(control & 0x80)) {
+    keep &= 0x0f;
+  }
+  if (fg && !(data & 0x0f)) {
+    if (control & 0x40) {
+      keep &= 0xf0;
+    }
+  } else if (!(control & 0x40)) {
+    keep &= 0xf0;
+  }
+  const uint8_t value = (control & 0x10) ? solid : data;
+  b.mem[addr] = (b.mem[addr] & keep) | (value & ~keep);
+}
+
+static void refBlit(Bus &b, uint8_t control, uint16_t src, uint16_t dst, int w, int h,
+                    uint8_t solid) {
+  const bool sStride = control & 0x01, dStride = control & 0x02;
+  uint16_t sstart = src, dstart = dst;
+  uint32_t shifted = 0;
+  for (int y = 0; y < h; y++) {
+    uint16_t s = sstart, d = dstart;
+    for (int x = 0; x < w; x++) {
+      const uint8_t raw = b.mem[s];
+      shifted = (shifted << 8) | raw;
+      refPixel(b, control, solid, d, (control & 0x20) ? (shifted >> 4) & 0xff : raw);
+      s += sStride ? 0x100 : 1;
+      d += dStride ? 0x100 : 1;
+    }
+    dstart = dStride ? (dstart & 0xff00) | ((dstart + 1) & 0xff) : dstart + w;
+    sstart = sStride ? (sstart & 0xff00) | ((sstart + 1) & 0xff) : sstart + w;
+  }
+}
+
+static uint32_t rnd(void) {
+  static uint32_t s = 2084;
+  s = s * 1664525u + 1013904223u;
+  return s >> 8;
+}
+
+// every control byte, random geometry (source and destination may overlap)
+void test_matches_per_byte_model(void) {
+  static Bus want;
+  for (int i = 0; i < 0x10000; i++) {
+    bus.mem[i] = (rnd() & 1) ? rnd() : (rnd() & 0x0f) << ((rnd() & 1) * 4);  // some 0 nibbles
+  }
+  memcpy(&want, &bus, sizeof(bus));
+
+  for (int n = 0; n < 2000; n++) {
+    const uint8_t control = n & 0xff, solid = rnd();
+    const uint16_t src = rnd(), dst = rnd();
+    const int w = 1 + rnd() % 24, h = 1 + rnd() % 24;
+    refBlit(want, control, src, dst, w, h, solid);
+    blit(bus, control, src, dst, w, h, solid);
+    TEST_ASSERT_EQUAL_MEMORY(want.mem, bus.mem, sizeof(bus.mem));
+  }
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_linear_to_screen_layout);
@@ -105,5 +170,6 @@ int main(int, char **) {
   RUN_TEST(test_shift_right_one_pixel);
   RUN_TEST(test_zero_size_blits_one_byte);
   RUN_TEST(test_high_destination_leaves_ram);
+  RUN_TEST(test_matches_per_byte_model);
   return UNITY_END();
 }

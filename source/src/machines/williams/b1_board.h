@@ -29,19 +29,32 @@ protected:
   void installRomWindow() override;
 
 private:
-  // blitter bus: CPU view for reads, RAM below 0xc000 for writes
+  // Blitter bus: CPU view for reads, RAM below 0xc000 for writes. Holds
+  // its own copies of the memory map: with board members the compiler
+  // reloads each of them after every RAM store (110 host cycles per blit
+  // byte on the ESP32). The map cannot change during a blit.
   struct Bus {
     B1Board &b;
-    uint8_t read(uint16_t a) { return b.read(a); }
-    uint8_t readVram(uint16_t a) { return a < RAM_SIZE ? b.ram[a] : b.read(a); }
-    // window (Sinistar): VRAM from clipAddress up is write protected for
-    // the blitter only; SRAM above 0xc000 is never clipped
+    uint8_t *const ram;
+    const uint8_t *const low;  // below BANK_END: ROM overlay or RAM
+    const uint16_t writeEnd;   // window (Sinistar): RAM from here up is write protected
+
+    explicit Bus(B1Board &board)
+      : b(board), ram(board.ram), low(board.romSelected ? board.rom : board.ram),
+        writeEnd(board.windowed ? board.map.clipAddress : RAM_SIZE) {}
+
+    uint8_t read(uint16_t a) {
+      if (a < BANK_END) {
+        return low[a];
+      }
+      return a < RAM_SIZE ? ram[a] : b.read(a);
+    }
+    uint8_t readVram(uint16_t a) { return a < RAM_SIZE ? ram[a] : b.read(a); }
+    // SRAM above 0xc000 is never clipped
     void write(uint16_t a, uint8_t v) {
-      if (a < RAM_SIZE) {
-        if (!b.windowed || a < b.map.clipAddress) {
-          b.ram[a] = v;
-        }
-      } else if (b.isSram(a)) {
+      if (a < writeEnd) {
+        ram[a] = v;
+      } else if (a >= RAM_SIZE && b.isSram(a)) {
         b.sram[a - SRAM_BASE] = v;
       }
     }

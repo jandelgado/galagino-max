@@ -62,7 +62,7 @@ void B1Board::writeHigh(uint16_t addr, uint8_t val) {
     romSelected = val & ROM_SELECT_BIT;
     windowed = map.clipAddress && (val & WINDOW_BIT);
   } else if ((addr & PAGE_MASK) == BLITTER) {
-    Bus bus = { *this };
+    Bus bus(*this);
     addStall(blitter.write(addr & 7, val, bus));
   } else if ((addr & CMOS_MASK) == CMOS) {
     cmosWrite(addr, val);
