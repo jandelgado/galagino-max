@@ -1,3 +1,4 @@
+#include <string.h>
 #include <unity.h>
 
 #include "../../src/machines/system1/system1_video.h"
@@ -134,6 +135,41 @@ static uint32_t rnd(void) {
   static uint32_t s = 12345;
   s = s * 1103515245u + 12345u;
   return s >> 8;
+}
+
+// walkSpan = the pixels of walkRow inside [from, to], for rows that end
+// before, inside and after the span, forward and mirrored
+static void test_walk_span_matches_walk_row(void) {
+  static uint8_t bank[0x8000];
+  for (int round = 0; round < 4000; round++) {
+    const uint16_t addr = (rnd() & 0x7fff) | ((round & 1) ? 0x8000 : 0);
+    const int len = rnd() % 40;  // bytes until the end nibble
+    const int delta = (addr & 0x8000) ? -1 : 1;
+    for (int n = 0; n < 48; n++) {
+      uint8_t d = rnd();
+      d = (d & 0x0f) == 0x0f ? d & 0xf7 : d;  // no end nibble by chance
+      d = (d >> 4) == 0x0f ? d & 0x7f : d;
+      if (n == len) {
+        d |= (rnd() & 1) ? 0x0f : 0xf0;
+      }
+      bank[(uint16_t)(addr + n * delta) & 0x7fff] = d;
+    }
+
+    const int from = rnd() % 70, to = from + rnd() % 12;
+    uint8_t want[128], got[128];
+    memset(want, 0xee, sizeof(want));
+    memset(got, 0xee, sizeof(got));
+    walkRow(bank, addr, [&](int i, uint8_t c) {
+      if (i >= from && i <= to) {
+        want[i] = c;
+      }
+    });
+    walkSpan(bank, addr, from, to, [&](int i, uint8_t c) {
+      TEST_ASSERT_TRUE(i >= from && i <= to);
+      got[i] = c;
+    });
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, got, sizeof(want));
+  }
 }
 
 static void fill(int16_t *rows, int scroll) {
@@ -367,6 +403,7 @@ int main(int, char **) {
   RUN_TEST(test_walk_row_forward);
   RUN_TEST(test_walk_row_mirrored);
   RUN_TEST(test_walk_row_unterminated);
+  RUN_TEST(test_walk_span_matches_walk_row);
   RUN_TEST(test_render_line);
   RUN_TEST(test_render_row);
   RUN_TEST(test_sprite_row_clip);

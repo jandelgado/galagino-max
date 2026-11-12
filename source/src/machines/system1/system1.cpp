@@ -708,13 +708,15 @@ __attribute__((flatten)) void HAL_HOT_CODE system1::drawSprites(int strip) {
       }
     }
 
+    // the strip's columns of each sprite row
+    const int from = xLo > as.x0 ? xLo - as.x0 : 0;
+    const int to = xHi - as.x0;
     for (int y = y0; y < y1; y++) {
-      walkRow(bank, rowAddr(as.s, y), [&](int i, uint8_t c) {
-        const int x = as.x0 + i;
-        if (c == 0 || x < xLo || x > xHi) {
+      walkSpan(bank, rowAddr(as.s, y), from, to, [&](int i, uint8_t c) {
+        if (c == 0) {
           return;
         }
-        frame_buffer[(rowOf(x) - firstRow) * VIS_LINES + y] = penBase | c;
+        frame_buffer[(rowOf(as.x0 + i) - firstRow) * VIS_LINES + y] = penBase | c;
       });
     }
   }

@@ -426,6 +426,46 @@ template <class F> inline int walkRow(const uint8_t *bank, uint16_t addr, F px) 
   return i;
 }
 
+// walkRow for the pixels from..to only (from >= 0): px(i, nibble) as
+// walkRow calls it. A column game draws 8 columns of a sprite per strip;
+// the bytes before them are only checked for the end of the row.
+template <class F>
+inline void walkSpan(const uint8_t *bank, uint16_t addr, int from, int to, F px) {
+  const int delta = (addr & 0x8000) ? -1 : 1;
+  const int firstByte = from / 2;
+  if (firstByte >= MAX_ROW_BYTES) {
+    return;
+  }
+
+  uint16_t cur = addr;
+  for (int n = 0; n < firstByte; n++, cur += delta) {
+    const uint8_t d = bank[cur & 0x7fff];
+    if ((d & 0x0f) == TRANSPARENT_ROW_END || (d >> 4) == TRANSPARENT_ROW_END) {
+      return;
+    }
+  }
+
+  for (int n = firstByte; n < MAX_ROW_BYTES && 2 * n <= to; n++, cur += delta) {
+    const uint8_t d = bank[cur & 0x7fff];
+    const bool mirrored = cur & 0x8000;
+    const uint8_t first = mirrored ? (d & 0x0f) : (d >> 4);
+    const uint8_t second = mirrored ? (d >> 4) : (d & 0x0f);
+    if (first == TRANSPARENT_ROW_END) {
+      return;
+    }
+    if (2 * n >= from) {
+      px(2 * n, first);
+    }
+
+    if (second == TRANSPARENT_ROW_END) {
+      return;
+    }
+    if (2 * n + 1 <= to) {
+      px(2 * n + 1, second);
+    }
+  }
+}
+
 // Zeroes the pens spriteRow wrote: the tile columns in sprCols (native
 // x, out[i] = native x winX + i), clipped to ROT0_WIDTH.
 inline void clearPens(uint16_t *pens, uint32_t sprCols, int winX) {
