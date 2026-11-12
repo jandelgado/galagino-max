@@ -447,7 +447,7 @@ __attribute__((always_inline)) inline const uint32_t *ikari::bgTile(int x, int t
 }
 
 // bg color index (color + pen) under panel column u of native column x
-uint8_t HAL_HOT_CODE ikari::bgIndex(int x, int u) const {
+uint8_t GAME_IRAM HAL_HOT_CODE ikari::bgIndex(int x, int u) const {
   const int ty = video.bg_y + u;
   uint8_t color;
   const uint32_t *line = bgTile(x, ty, &color);
@@ -457,7 +457,7 @@ uint8_t HAL_HOT_CODE ikari::bgIndex(int x, int u) const {
 
 // One panel line = native column x of the 512 x 512 bg plane, walked along
 // native y, a word (8 pens) at a time
-__attribute__((optimize("O2"))) void HAL_HOT_CODE ikari::blitBgLine(uint16_t *dst, int x) {
+__attribute__((optimize("O2"))) void GAME_IRAM HAL_HOT_CODE ikari::blitBgLine(uint16_t *dst, int x) {
   int ty = video.bg_y;
   for (int u = 0; u < WIDTH;) {
     uint8_t color;
@@ -479,7 +479,7 @@ __attribute__((optimize("O2"))) void HAL_HOT_CODE ikari::blitBgLine(uint16_t *ds
 }
 
 // layers bottom to top: bg, sprites, text; main.cpp zeroes the margins
-void HAL_HOT_CODE ikari::render_row(short row) {
+void GAME_IRAM HAL_HOT_CODE ikari::render_row(short row) {
   const int x_top = NATIVE_W - 1 - 8 * row; // native x of strip line 0
   for (int l = 0; l < 8; l++) {
     uint16_t *dst = stripLine(l);

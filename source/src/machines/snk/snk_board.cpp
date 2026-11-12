@@ -319,7 +319,7 @@ uint32_t snkBoard::skipLoop(uint16_t pc, uint32_t chunk, uint32_t to_irq, uint32
 
 // all chips into one stream; render() takes the writes up to the next
 // mark, runSlices() marks as often as render() runs
-void HAL_HOT_CODE snkBoard::renderAudio(int16_t *out, int n) {
+void GAME_IRAM HAL_HOT_CODE snkBoard::renderAudio(int16_t *out, int n) {
   int32_t acc[AUDIO_CHUNK] = {};
   for (uint8_t i = 0; i < chips; i++) {
     synths[i].render(acc, n, OUT_RATE);
@@ -459,7 +459,7 @@ __attribute__((optimize("O2"))) void SNK_RENDER_HOT snkBoard::blitSprites(int x_
 
 // text, not scrolled: a strip is one char column (x_top & 7 == 7), char
 // rows along the panel; columns 0, 1, 34, 35 are opaque (TILE_FORCE_LAYER0)
-void HAL_HOT_CODE snkBoard::blitText(int x_top, const uint8_t *tx, const uint8_t (*edge)[TX_ROWS],
+void GAME_IRAM HAL_HOT_CODE snkBoard::blitText(int x_top, const uint8_t *tx, const uint8_t (*edge)[TX_ROWS],
                                      uint16_t bank, uint16_t color_base, TextColor color) {
   const int col = x_top >> 3;
   const bool is_edge = col < 2 || col >= 34;

@@ -6,12 +6,14 @@
 
 #include "../hal/hal_attr.h"
 
-// Hot YM3526 code. GAME_NO_IRAM (remote builds) keeps it in flash: the
-// Pico 2 W remote build needs the RAM for its Arena.
+// Hot YM3526 code, in RAM: from flash the synth's speed on the ESP32 video
+// core depends on the link layout (Ikari 60 -> 53 Hz). GAME_NO_IRAM (remote
+// builds) keeps it in flash: the Pico 2 W remote build needs the RAM for its
+// Arena, the ESP32 one the IRAM for WiFi.
 #ifdef GAME_NO_IRAM
 #define YM3526_HOT
 #else
-#define YM3526_HOT HAL_HOT_CODE
+#define YM3526_HOT HAL_FAST_CODE
 #endif
 
 // Synth part of a Yamaha YM3526 (OPL): 9 channels of 2 operators, rhythm
