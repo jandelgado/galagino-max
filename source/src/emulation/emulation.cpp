@@ -14,6 +14,7 @@ static hal::TaskHandle emulationTaskHandle;
 static hal::Signal frameSignal;  // video core -> emulation core: next frame
 volatile static char doDeleteEmulationTask;
 volatile static bool taskRunning;
+static FrameStats frameStats;
 
 #if defined(DEBUG_TIMING) || defined(DEBUG_TIMING_FPS_HUD)
 #define EMULATION_MEASURE_FPS
@@ -66,6 +67,10 @@ void emulation_notifyGive() {
   frameSignal.give();
 }
 
+FrameStats &emulation_frameStats() {
+  return frameStats;
+}
+
 bool emulation_taskRunning() {
   return taskRunning;
 }
@@ -84,7 +89,9 @@ HAL_FAST_CODE void emulation_task(void *p) {
     cpuStart = hal::micros();
 #endif
 
+    const uint32_t frameStart = hal::micros();
     currentMachine->run_frame();
+    frameStats.add(hal::micros() - frameStart);
     hal::watchdogFeed();
 
     if (doDeleteEmulationTask) {

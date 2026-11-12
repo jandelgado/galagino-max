@@ -33,6 +33,10 @@ void *allocSpare(uint32_t bytes);
 // Console (USB serial) ready for printf; waits up to 2 s for a host.
 void consoleInit();
 
+// Bytes typed into the console, at most len, 0 when none: never blocks.
+// Video core only (USB).
+int consoleRead(char *buf, int len);
+
 void printPlatformInfo();
 
 // Not supported: supported is set to false.

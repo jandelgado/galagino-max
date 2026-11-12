@@ -122,6 +122,11 @@ void consoleInit() {
   }
 }
 
+int consoleRead(char *buf, int len) {
+  const int n = consoleIn(buf, len);
+  return n > 0 ? n : 0;
+}
+
 void printPlatformInfo() {
   if ((watchdog_hw->scratch[0] >> 8) == CRASH_MAGIC) {
     printf("LAST CRASH kind %u a=0x%08x b=0x%08x\n", (unsigned)(watchdog_hw->scratch[0] & 0xFF),

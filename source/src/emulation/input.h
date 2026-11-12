@@ -22,6 +22,7 @@ public:
   bool button_y_pressed(void);
   unsigned int fire_raw(void) { return fire_raw_state; }
   bool demoSoundsOff();
+  void setDemoSoundsOff(bool off) { switchDemoSoundsOff = off; }
 #ifdef NUNCHUCK_INPUT
   bool nunchuckConnected() { return nunchuck.connected(); }
 #endif

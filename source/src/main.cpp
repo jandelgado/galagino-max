@@ -24,6 +24,7 @@
 #include "machines/menu/menu.h"
 #include "emulation/emulation.h"
 #include "emulation/hud.h"
+#include "debug/debug_link.h"
 #include "machines/selftest/selftest.h"
 #ifdef HAL_VIDEO_NATIVE
 #include <assert.h>
@@ -55,6 +56,15 @@ static const int16_t SHOW_SELFTEST = -2;
 // non-null while the boot self-test is the running machine
 SelfTest *selftest;
 #endif
+
+// debug link (console commands), polled once per frame
+static DebugLink debugLink;
+// work of the video core per emulated frame (a screen part): render, video
+// submit, audio, without the pacing wait. Native vector frames: not counted
+static FrameStats videoStats;
+// game or SHOW_MENU the debug link asked for
+static const int16_t NO_DEBUG_GAME = INT16_MIN;
+static int16_t debugGame = NO_DEBUG_GAME;
 
 // last started game, the menu strip starts there. Boot: second logo, centred
 static int16_t lastIndex = 1;
@@ -328,12 +338,56 @@ static bool attractGameTimeout() {
 #endif
 }
 
+// Executes the debug link's command of this frame, if any. A game switch
+// is left to updateAudioVideo(): debugGame.
+static void debugPoll() {
+  const DebugLink::Command cmd = debugLink.poll();
+  switch (cmd.kind) {
+    case DebugLink::INFO:
+      printf("@info games=%d game=%d\n", machinesCount, menu ? DebugLink::MENU : lastIndex);
+      break;
+
+    case DebugLink::PERF:
+      DebugLink::printStats("video", videoStats);
+      DebugLink::printStats("emulation", emulation_frameStats());
+      // after the print: its time is not a frame's work
+      videoStats.clear();
+      emulation_frameStats().clear();
+      break;
+
+    case DebugLink::GAME: {
+      const bool menu_ok = cmd.arg == DebugLink::MENU && machinesCount > 1;
+      const bool game_ok = cmd.arg >= 0 && cmd.arg < machinesCount;
+      if (menu_ok || game_ok) {
+        debugGame = cmd.arg == DebugLink::MENU ? SHOW_MENU : cmd.arg;
+      }
+      printf(menu_ok || game_ok ? "@game ok\n" : "@error game\n");
+      break;
+    }
+
+    case DebugLink::SOUND:
+      input.setDemoSoundsOff(!cmd.arg);
+      printf("@sound ok\n");
+      break;
+
+    case DebugLink::NONE:
+      break;
+  }
+}
+
 void updateAudioVideo(void) {
+  // before t0: a reply's print time is not a frame's work
+  debugPoll();
   uint32_t t0 = hal::micros();
 
   const int16_t first = machinesCount == 1 ? 0 : SHOW_MENU;
   if (heapProbeStep()) {
     // probe build: the probe picks the machine
+  }
+  else if (debugGame != NO_DEBUG_GAME) {
+    const int16_t index = debugGame;
+    debugGame = NO_DEBUG_GAME;
+    switchTo(index);
   }
   else if (!currentMachine) {
 #ifdef BOOT_SELFTEST
@@ -381,6 +435,7 @@ void updateAudioVideo(void) {
   // two times per 30 Hz frame)
   const int stripsPerAudio = 36 / 6 / parts;
 
+  uint32_t workStart = t0;
   for (uint8_t part = 0; part < parts; part++) {
     for (int c = stripsPerPart * part; c < stripsPerPart * (part + 1); c += stripsPerAudio) {
       for (int i = 0; i < stripsPerAudio; i++) {
@@ -390,9 +445,11 @@ void updateAudioVideo(void) {
     }
 
     emulation_videoRendered();
+    videoStats.add(hal::micros() - workStart);
 
     // returns when the next part may start: deadline pacing on a panel
     video.endFrame(part, t0);
+    workStart = hal::micros();
 
     // physical refresh: tell the emulation a vblank passed
     emulation_notifyGive();

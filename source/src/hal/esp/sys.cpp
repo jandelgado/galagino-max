@@ -9,7 +9,9 @@
 #include <esp_ota_ops.h>
 #include <esp_random.h>
 #include <esp_system.h>
+#include <fcntl.h>
 #include <stdio.h>
+#include <unistd.h>
 #include "audio.h"
 #include "rtos.h"
 
@@ -74,9 +76,16 @@ void *allocSpare(uint32_t bytes) {
 
 // stdout is the IDF console (UART0 / USB, sdkconfig)
 void consoleInit() {
+  // consoleRead() polls
+  fcntl(STDIN_FILENO, F_SETFL, fcntl(STDIN_FILENO, F_GETFL) | O_NONBLOCK);
 #if CONFIG_IDF_TARGET_ESP32S3
   sleepMs(2000); // USB delay
 #endif
+}
+
+int consoleRead(char *buf, int len) {
+  const int n = read(STDIN_FILENO, buf, len);
+  return n > 0 ? n : 0;
 }
 
 void printPlatformInfo() {

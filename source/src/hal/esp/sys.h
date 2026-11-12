@@ -38,6 +38,9 @@ void *allocSpare(uint32_t bytes);
 // USB.
 void consoleInit();
 
+// Bytes typed into the console, at most len, 0 when none: never blocks.
+int consoleRead(char *buf, int len);
+
 // Chip, SDK, flash and heap lines of the boot banner.
 void printPlatformInfo();
 

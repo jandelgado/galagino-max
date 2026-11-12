@@ -26,6 +26,12 @@ void emulation_task(void *p);
 bool emulation_taskRunning(void);
 
 #ifdef __cplusplus
+#include "frame_stats.h"
+// run_frame() time of each emulated frame
+FrameStats &emulation_frameStats(void);
+#endif
+
+#ifdef __cplusplus
 extern "C" void OutZ80(unsigned short Port, unsigned char Value);
 extern "C" unsigned char InZ80(unsigned short Port);
 extern "C" void WrZ80(unsigned short Addr, unsigned char Value);

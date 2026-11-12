@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <string>
 
 namespace hal {
 
@@ -36,6 +38,26 @@ inline MemInfo memInfoData() { return MemInfo{0, 0, 0}; }
 inline void memDump() {}
 inline void *allocSpare(uint32_t bytes) { return malloc(bytes); }
 inline void consoleInit() {}
+
+namespace host {
+
+inline std::string &_consoleInput() {
+  static std::string input;
+  return input;
+}
+
+// Test control: bytes consoleRead() returns next.
+inline void consoleType(const char *text) { _consoleInput() += text; }
+
+} // namespace host
+
+inline int consoleRead(char *buf, int len) {
+  std::string &input = host::_consoleInput();
+  const int n = (int)input.size() < len ? (int)input.size() : len;
+  memcpy(buf, input.data(), n);
+  input.erase(0, n);
+  return n;
+}
 inline void printPlatformInfo() { printf("host\n"); }
 inline bool imageVerify(bool &supported) {
   supported = false;

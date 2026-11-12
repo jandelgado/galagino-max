@@ -83,6 +83,8 @@ signature. Portable code includes only `hal/hal.h` (and `hal_attr.h`). Backend s
 - `void *allocSpare(uint32_t bytes)`: permanent buffer outside the main heap's largest region
   where the platform has one (ESP32: D/IRAM pool), `malloc` fallback, free with `free()`;
   `uint32_t random32()` (hardware random)
+- `int consoleRead(char *buf, int len)`: console input, non-blocking, 0 when none; video core
+  only (RP2350 USB). Host: `host::consoleType(text)` feeds it
 - `void consoleInit()`, `void printPlatformInfo()`, `bool imageVerify(bool &supported)`,
   `bool resetWasPanic()`
 
