@@ -1,3 +1,4 @@
+import argparse
 import unittest
 
 from tools import fps_gate as gate
@@ -42,6 +43,28 @@ class StatsTest(unittest.TestCase):
         spike = gate.Stats(1000, 20000, {53: 999, 79: 1})
         self.assertFalse(spike.passes(16.0, 14.5))
         self.assertFalse(gate.Stats(0, 0, {}).passes(16.0, 14.5))
+
+
+class MarkdownTest(unittest.TestCase):
+    ARGS = argparse.Namespace(budget_ms=16.0, emulation_budget_ms=16.67, threshold_ms=14.5,
+                              seconds=90, warmup=4, sound=False)
+
+    def test_row(self):
+        stats = {"video": gate.Stats(100, 13400, {52: 99, 53: 1}),
+                 "emulation": gate.Stats(100, 17000, {20: 99, 67: 1})}
+        self.assertEqual("| gorf | 13.25 | 13.25 | 13.40 | 0 | 5.25 | 5.25 | 17.00 | 1 | FAIL, late unpack |",
+                         gate.markdown_row("gorf", (stats, [8192]), self.ARGS))
+
+    def test_row_without_a_core(self):
+        stats = {"video": gate.Stats(100, 13400, {52: 100})}
+        self.assertEqual("| menu | 13.25 | 13.25 | 13.40 | 0 | - | - | - | - | FAIL |",
+                         gate.markdown_row("menu", (stats, []), self.ARGS))
+
+    def test_page_names_the_run(self):
+        page = gate.markdown("azdelivery-local", self.ARGS, ["| a |"], "2026-11-12")
+        self.assertIn("# Frame times: azdelivery-local", page)
+        self.assertIn("2026-11-12, silent attract, 90 s per game after a 4 s warmup", page)
+        self.assertTrue(page.endswith("| a |\n"))
 
 
 if __name__ == "__main__":

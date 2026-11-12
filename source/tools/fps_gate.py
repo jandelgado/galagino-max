@@ -183,6 +183,43 @@ def row(game, name, result, args):
     return "  ".join(cells), ok
 
 
+def markdown_row(name, result, args):
+    """One game as a row of the result table (source/fps/<env>.md)."""
+    stats, unpacks = result
+    cells = [name]
+    ok = True
+    for core, budget_ms in zip(CORES, (args.budget_ms, args.emulation_budget_ms)):
+        s = stats.get(core)
+        if s is None:
+            cells += ["-"] * 4
+            ok = False
+            continue
+        cells += [f"{s.percentile(50):.2f}", f"{s.percentile(99):.2f}", f"{s.max_ms:.2f}",
+                  str(s.over(budget_ms))]
+        ok = ok and s.passes(budget_ms, args.threshold_ms)
+    cells.append(("ok" if ok else "FAIL") + (", late unpack" if unpacks else ""))
+    return "| " + " | ".join(cells) + " |"
+
+
+def markdown(env, args, rows, date):
+    """The result page: how the run was made, one row per game."""
+    columns = ["game"]
+    for core in CORES:
+        columns += [f"{core} median", "p99", "max", "over"]
+    columns.append("result")
+    return "\n".join([
+        f"# Frame times: {env}",
+        "",
+        f"`tools/fps_gate.py --env {env}`, {date}, {'demo sounds' if args.sound else 'silent attract'}, "
+        f"{args.seconds:g} s per game after a {args.warmup:g} s warmup.",
+        f"Times in ms per frame of work; over = frames above {args.budget_ms:g} ms (video core) or",
+        f"{args.emulation_budget_ms:g} ms (emulation core). Pass: p99 <= {args.threshold_ms:g} and no frame over.",
+        "",
+        "| " + " | ".join(columns) + " |",
+        "|" + "------|" * len(columns),
+    ] + rows) + "\n"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("port")
@@ -198,6 +235,7 @@ def main():
                     help="emulation core frame budget (one 60 Hz frame)")
     ap.add_argument("--threshold-ms", type=float, default=14.5, help="p99 limit")
     ap.add_argument("--sound", action="store_true", help="attract mode with demo sounds")
+    ap.add_argument("--markdown", metavar="FILE", help="write the result table, e.g. fps/<env>.md")
     args = ap.parse_args()
 
     link = Link(args.port)
@@ -218,11 +256,18 @@ def main():
     head = "frames median    p99    max over"
     print(f"{'game':<19}  {'video ' + head:<31}  {'emulation ' + head:<31}")
     failed = []
+    table = []
     for game in games:
-        line, ok = row(game, names[game], measure(link, game, args), args)
+        result = measure(link, game, args)
+        line, ok = row(game, names[game], result, args)
         print(line, flush=True)
+        table.append(markdown_row(names[game] or str(game), result, args))
         if not ok:
             failed.append(game)
+
+    if args.markdown:
+        with open(args.markdown, "w") as f:
+            f.write(markdown(args.env or "device", args, table, time.strftime("%Y-%m-%d")))
 
     if count > 1:
         link.command("@game menu", lambda l: l == "@game ok")
