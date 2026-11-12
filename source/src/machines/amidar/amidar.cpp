@@ -24,6 +24,10 @@ void amidar::start(void) {
   turtles::start();
   rom_main_ptr = amidar_main_rom.data();
   rom_audio_ptr = amidar_audio_rom.data();
+
+  // rule D7: no first unpack after the emulation task started
+  amidar_tilemap.data();
+  amidar_spritemap.data();
 }
 
 unsigned char amidar::opZ80(unsigned short Addr) {

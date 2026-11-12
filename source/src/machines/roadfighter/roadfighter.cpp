@@ -54,6 +54,9 @@ void roadfighter::init(Input *input, unsigned short *framebuffer,
 }
 
 void roadfighter::start(void) {
+  // rule D7: no first unpack after the emulation task started
+  roadfighter_tiles.data();
+  roadfighter_sprites.data();
 }
 
 void roadfighter::reset() {

@@ -14,7 +14,10 @@ mappy::mappy()
   tiles(mappy_tilemap.data()),
   cmap_tiles(mappy_colormap_tiles),
   cmap_prio(mappy_colormap_tiles_prio),
-  cmap_sprites(mappy_colormap_sprites) { }
+  cmap_sprites(mappy_colormap_sprites) {
+  // rule D7: no first unpack after the emulation task started
+  mappy_sprites.data();
+}
 
 void mappy::reset() {
   machineBase::reset();

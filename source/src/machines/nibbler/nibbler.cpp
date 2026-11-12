@@ -53,6 +53,9 @@ void nibbler::start() {
   m_cpu.read=main_read;m_cpu.write=main_write;m_cpu.fetch=nullptr;m_cpu.user=this;
   rom_ptr = nibbler_rom.data();
 
+  // rule D7: no first unpack after the emulation task started
+  nibbler_sound_rom.data();
+
   // start() runs twice: decode the ROM tiles once
   if(!bg_tiles) {
     const unsigned char *gfx = nibbler_gfx.data();

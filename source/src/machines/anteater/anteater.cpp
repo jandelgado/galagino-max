@@ -24,6 +24,10 @@ void anteater::reset() {
 void anteater::start(void) {
   rom_cpu1_ptr = anteater_rom_cpu1.data();
   rom_cpu2_ptr = anteater_rom_cpu2.data();
+
+  // rule D7: no first unpack after the emulation task started
+  anteater_tilemap.data();
+  anteater_sprites.data();
 }
 
 unsigned char anteater::opZ80(unsigned short Addr) {

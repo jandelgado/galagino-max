@@ -18,6 +18,10 @@ void mooncresta::start() {
   stars_init();
 
   rom_ptr = mooncresta_rom.data();
+
+  // rule D7: no first unpack after the emulation task started
+  mooncresta_tilemap.data();
+  mooncresta_spritemap.data();
 }
 
 unsigned char mooncresta::opZ80(unsigned short Addr) {

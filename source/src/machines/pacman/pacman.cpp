@@ -19,6 +19,10 @@ pacman::pacman()
 
 void pacman::start(void) {
   rom_ptr = pacman_rom.data();
+
+  // rule D7: no first unpack after the emulation task started
+  tileRom(0);
+  spriteRom(0);
 }
 
 unsigned char pacman::opZ80(unsigned short Addr) {

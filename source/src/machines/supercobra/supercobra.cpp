@@ -21,6 +21,10 @@ void supercobra::start(void) {
   scramble::start();
   rom_main_ptr = supercobra_main_rom.data();
   rom_audio_ptr = supercobra_audio_rom.data();
+
+  // rule D7: no first unpack after the emulation task started
+  supercobra_tilemap.data();
+  supercobra_spritemap.data();
 }
 
 void supercobra::init(Input *input, unsigned short *framebuffer, sprite_S *spritebuffer, unsigned char *memorybuffer) {

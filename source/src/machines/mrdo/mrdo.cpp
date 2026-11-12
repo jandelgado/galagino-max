@@ -24,6 +24,9 @@ void mrdo::start(void) {
   rom_ptr = mrdo_rom1.data();
   bg_tiles = mrdo_bg_tiles.data();
   fg_tiles = mrdo_fg_tiles.data();
+
+  // rule D7: no first unpack after the emulation task started
+  mrdo_sprites.data();
 }
 
 unsigned char mrdo::opZ80(unsigned short Addr) {

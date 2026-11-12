@@ -19,6 +19,10 @@ frogger::frogger()
 void frogger::start(void) {
   rom_cpu1_ptr = frogger_rom_cpu1.data();
   rom_cpu2_ptr = frogger_rom_cpu2.data();
+
+  // rule D7: no first unpack after the emulation task started
+  frogger_tilemap.data();
+  frogger_sprites.data();
 }
 
 unsigned char frogger::opZ80(unsigned short Addr) {

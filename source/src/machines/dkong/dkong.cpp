@@ -83,6 +83,12 @@ unsigned char dkong::rdI8048_rom(struct i8048_state_S *state, unsigned short add
 
 void dkong::start(void) {
   rom_cpu1_ptr = dkong_rom_cpu1.data();
+
+  // rule D7: no first unpack after the emulation task started
+  dkong_rom_cpu2.data();
+  dkong_colormap.data();
+  dkong_tilemap.data();
+  dkong_sprites.data();
 }
 
 unsigned char dkong::opZ80(unsigned short Addr) {

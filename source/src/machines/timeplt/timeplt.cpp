@@ -17,6 +17,10 @@ timeplt::timeplt()
 void timeplt::start(void) {
   rom_ptr = timeplt_rom.data();
   snd_rom_ptr = timeplt_snd_rom.data();
+
+  // rule D7: no first unpack after the emulation task started
+  timeplt_tilemap.data();
+  timeplt_spritemap.data();
 }
 
 unsigned char timeplt::opZ80(unsigned short Addr) {

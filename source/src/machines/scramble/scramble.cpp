@@ -24,6 +24,10 @@ void scramble::start() {
 
   rom_main_ptr = scramble_main_rom.data();
   rom_audio_ptr = scramble_audio_rom.data();
+
+  // rule D7: no first unpack after the emulation task started
+  scramble_tilemap.data();
+  scramble_spritemap.data();
 }
 
 void scramble::init(Input *input, unsigned short *framebuffer, sprite_S *spritebuffer, unsigned char *memorybuffer) {

@@ -45,6 +45,12 @@ unsigned char dkongjr::rdI8048_rom(struct i8048_state_S *state, unsigned short a
 
 void dkongjr::start(void) {
   rom_ptr = dkongjr_rom1.data();
+
+  // rule D7: no first unpack after the emulation task started
+  dkongjr_rom2.data();
+  dkongjr_colormap.data();
+  dkongjr_tilemap.data();
+  dkongjr_sprites.data();
 }
 
 unsigned char dkongjr::opZ80(unsigned short Addr) {
