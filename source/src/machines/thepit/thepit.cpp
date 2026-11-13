@@ -42,6 +42,25 @@ void thepit::start() {
   vram = memory + VIDEO_RAM_OFFSET;
   objram = memory + OBJRAM_OFFSET;
   snd_ram = memory + SND_RAM_OFFSET;
+
+  // Main CPU: ROM, RAM, color and video RAM with their mirrors; object RAM
+  // (partly mirrored) and I/O stay with ioRead / ioWrite. Sound CPU: all.
+  static const uint16_t MIRROR = 0x0400;
+  maps[MAIN_CPU].mapRead(0x0000, MAIN_ROM_SIZE - 1, main_rom);
+  mapRam(MAIN_CPU, RAM_ADDR, RAM_SIZE, ram);
+  mapRam(MAIN_CPU, CRAM_ADDR, CRAM_SIZE, cram);
+  mapRam(MAIN_CPU, CRAM_ADDR + MIRROR, CRAM_SIZE, cram);
+  mapRam(MAIN_CPU, VRAM_ADDR, VRAM_SIZE, vram);
+  mapRam(MAIN_CPU, VRAM_ADDR + MIRROR, VRAM_SIZE, vram);
+
+  maps[SOUND_CPU].mapRead(0x0000, SND_ROM_SIZE - 1, sound_rom);
+  mapRam(SOUND_CPU, SND_RAM_ADDR, SND_RAM_SIZE, snd_ram);
+  selectCpu(MAIN_CPU, maps[MAIN_CPU]);
+}
+
+void thepit::mapRam(uint8_t cpuIndex, uint16_t addr, uint16_t size, uint8_t *block) {
+  maps[cpuIndex].mapRead(addr, addr + size - 1, block);
+  maps[cpuIndex].mapWrite(addr, addr + size - 1, block);
 }
 
 // 0x9800-0x98ff object RAM; attribute bytes 0x00-0x3f also mirror at
@@ -75,39 +94,12 @@ uint8_t thepit::in1() {
   return v;
 }
 
-unsigned char thepit::opZ80(unsigned short Addr) {
-  if (current_cpu == MAIN_CPU && Addr < MAIN_ROM_SIZE) {
-    return main_rom[Addr];
-  }
-  if (current_cpu == SOUND_CPU && Addr < SND_ROM_SIZE) {
-    return sound_rom[Addr];
-  }
-  return rdZ80(Addr);
-}
-
-unsigned char thepit::rdZ80(unsigned short Addr) {
+// main CPU: object RAM and I/O; the sound CPU has nothing outside its map
+unsigned char thepit::ioRead(unsigned short Addr) {
   if (current_cpu == SOUND_CPU) {
-    if (Addr < SND_ROM_SIZE) {
-      return sound_rom[Addr];
-    }
-    if (Addr >= SND_RAM_ADDR && Addr < SND_RAM_ADDR + SND_RAM_SIZE) {
-      return snd_ram[Addr - SND_RAM_ADDR];
-    }
     return 0xff;
   }
 
-  if (Addr < MAIN_ROM_SIZE) {
-    return main_rom[Addr];
-  }
-  if (Addr >= RAM_ADDR && Addr < RAM_ADDR + RAM_SIZE) {
-    return ram[Addr - RAM_ADDR];
-  }
-  if ((Addr & 0xf800) == CRAM_ADDR) {
-    return cram[Addr & (CRAM_SIZE - 1)];
-  }
-  if ((Addr & 0xf800) == VRAM_ADDR) {
-    return vram[Addr & (VRAM_SIZE - 1)];
-  }
   if (Addr >= OBJRAM_ADDR && Addr < OBJRAM_ADDR + OBJ_WINDOW) {
     uint8_t *p = objram_at(Addr);
     return p ? *p : 0xff;
@@ -142,26 +134,11 @@ void thepit::latch_w(uint8_t bit, uint8_t on) {
   // 2 coin lockout (unused), 6/7 flip x/y: cocktail only, ignored
 }
 
-void thepit::wrZ80(unsigned short Addr, unsigned char Value) {
+void thepit::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == SOUND_CPU) {
-    if (Addr >= SND_RAM_ADDR && Addr < SND_RAM_ADDR + SND_RAM_SIZE) {
-      snd_ram[Addr - SND_RAM_ADDR] = Value;
-    }
     return;
   }
 
-  if (Addr >= RAM_ADDR && Addr < RAM_ADDR + RAM_SIZE) {
-    ram[Addr - RAM_ADDR] = Value;
-    return;
-  }
-  if ((Addr & 0xf800) == CRAM_ADDR) {
-    cram[Addr & (CRAM_SIZE - 1)] = Value;
-    return;
-  }
-  if ((Addr & 0xf800) == VRAM_ADDR) {
-    vram[Addr & (VRAM_SIZE - 1)] = Value;
-    return;
-  }
   if (Addr >= OBJRAM_ADDR && Addr < OBJRAM_ADDR + OBJ_WINDOW) {
     uint8_t *p = objram_at(Addr);
     if (p) {
@@ -212,11 +189,11 @@ void thepit::outZ80(unsigned short Port, unsigned char Value) {
 void thepit::run_frame(void) {
   // Main Z80 @ 3.072 MHz, sound Z80 @ 2.5 MHz: 4 : 3 instructions
   for (int i = 0; i < INST_PER_FRAME; i++) {
-    current_cpu = MAIN_CPU;
+    selectCpu(MAIN_CPU, maps[MAIN_CPU]);
     StepZ80(&cpu[MAIN_CPU]); StepZ80(&cpu[MAIN_CPU]);
     StepZ80(&cpu[MAIN_CPU]); StepZ80(&cpu[MAIN_CPU]);
 
-    current_cpu = SOUND_CPU;
+    selectCpu(SOUND_CPU, maps[SOUND_CPU]);
     StepZ80(&cpu[SOUND_CPU]); StepZ80(&cpu[SOUND_CPU]); StepZ80(&cpu[SOUND_CPU]);
 
     // MAME holds the vsync IRQ until acknowledged: deliver once enabled
@@ -234,7 +211,7 @@ void thepit::run_frame(void) {
   });
 
   if (irq_enable[MAIN_CPU]) {
-    current_cpu = MAIN_CPU;
+    selectCpu(MAIN_CPU, maps[MAIN_CPU]);
     IntZ80(&cpu[MAIN_CPU], INT_NMI);
   }
   snd_irq_pending = 1;

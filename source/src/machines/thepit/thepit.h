@@ -4,7 +4,7 @@
 #include "thepit_dipswitches.h"
 #include "thepit_video.h"
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
 
@@ -30,7 +30,7 @@
 //   is never used by the thepit sound ROM.
 // ============================================================
 
-class thepit : public machineBase
+class thepit : public mappedZ80
 {
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> thepit_main_rom;
@@ -47,9 +47,6 @@ public:
   void reset() override;
   void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -64,6 +61,8 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
   void blit_sprite(short row, unsigned char s) override;
 
 private:
@@ -137,6 +136,9 @@ private:
   uint8_t *vram = nullptr;
   uint8_t *objram = nullptr;
   uint8_t *snd_ram = nullptr;
+
+  void mapRam(uint8_t cpuIndex, uint16_t addr, uint16_t size, uint8_t *block);
+  Z80Map maps[2];  // main, sound CPU
 
   uint8_t sound_latch = 0;
   uint8_t ay_addr = 0;
