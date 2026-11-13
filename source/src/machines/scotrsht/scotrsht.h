@@ -1,7 +1,7 @@
 #ifndef SCOTRSHT_H
 #define SCOTRSHT_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../catalog.h"
 #if defined(GAME_SCOTRSHT)
 
@@ -29,7 +29,7 @@
 #define SC_SND_SIZE   0x0400
 static_assert(SC_MEM_SND + SC_SND_SIZE <= RAMSIZE, "scotrsht RAM does not fit");
 
-class scotrsht : public machineBase {
+class scotrsht : public mappedZ80 {
 protected:
   scotrsht_spritemap_asset scotrsht_spritemap;
   scotrsht_rom_asset scotrsht_rom;
@@ -53,13 +53,11 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
   void reset() override;
+  void start() override;
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -67,6 +65,9 @@ public:
   static const int CYCLES_PER_FRAME = 51200;  // 3.072 MHz / 60, both CPUs
   static const int SLICES = 256;
   static const int SLICE_CYCLES = CYCLES_PER_FRAME / SLICES;
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;  // sound Z80
 
 private:
   static const int VIS_COLS = 32;   // native tile columns 0-31 of 64
@@ -120,6 +121,7 @@ private:
   // Cached: hot path reads these per access.
   const unsigned char *rom_ptr = nullptr;
   const unsigned char *sound_ptr = nullptr;
+  Z80Map map;  // sound Z80
   const unsigned char (*tiles)[8][4] = nullptr;
   const unsigned char (*sprites)[16][8] = nullptr;
 

@@ -26,6 +26,7 @@ static int counted_step(m6809_state *s, char count) {
 #define m6809_step counted_step
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/scotrsht/scotrsht.cpp"
 #undef private
 #undef protected

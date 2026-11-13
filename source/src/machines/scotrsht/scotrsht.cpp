@@ -163,28 +163,20 @@ void GAME_IRAM scotrsht::m6809_write(m6809_state *s, uint16_t addr, uint8_t val)
 
 // ── sound Z80 ──
 
-unsigned char GAME_IRAM scotrsht::opZ80(unsigned short Addr) {
-  return Addr < SND_ROM_END ? sound_ptr[Addr] : 0xff;
+// sound ROM and RAM through the map; the latch is left for ioRead
+void scotrsht::start() {
+  map.mapRead(0x0000, SND_ROM_END - 1, sound_ptr);
+  map.mapRead(SND_RAM, SND_RAM_END - 1, memory + SC_MEM_SND);
+  map.mapWrite(SND_RAM, SND_RAM_END - 1, memory + SC_MEM_SND);
+  selectCpu(0, map);
 }
 
-unsigned char GAME_IRAM scotrsht::rdZ80(unsigned short Addr) {
-  if (Addr < SND_ROM_END) {
-    return sound_ptr[Addr];
-  }
-  if (Addr >= SND_RAM && Addr < SND_RAM_END) {
-    return memory[SC_MEM_SND + Addr - SND_RAM];
-  }
+unsigned char GAME_IRAM scotrsht::ioRead(unsigned short Addr) {
   if (Addr == SND_LATCH) {
     latch_pending = false;
     return soundlatch;
   }
   return 0xff;
-}
-
-void GAME_IRAM scotrsht::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr >= SND_RAM && Addr < SND_RAM_END) {
-    memory[SC_MEM_SND + Addr - SND_RAM] = Value;
-  }
 }
 
 // YM2203 at ports 00 (status / address) and 01 (data)
