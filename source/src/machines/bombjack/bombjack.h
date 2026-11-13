@@ -5,7 +5,7 @@
 #include "bombjack_dipswitches.h"
 #include "bombjack_logo.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 
 #define PORT_P1_IN      0xB000  // P1 Controls (JOYSTICK + BUTTON)
@@ -15,7 +15,7 @@
 #define PORT_DSW1_IN    0xB004  // DIP Switch 1
 #define PORT_DSW2_IN    0xB005  // DIP Switch 2
 
-class bombjack : public machineBase
+class bombjack : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -30,14 +30,12 @@ public:
   bombjack();
 
   void reset() override;
+  void start() override;
   uint8_t machineType() override { return MCH_BOMBJACK; }
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
   signed char useVideoHalfRate() override { return 1; }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
   unsigned char inZ80(unsigned short Port) override;
 
   void run_frame(void) override;
@@ -51,6 +49,10 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  unsigned char ioFetch(unsigned short Addr) override;
+
   void blit_tile_bg(short logical_row);
   void blit_tile_fg(short row, char col);
   void blit_sprite(short row, unsigned char s_idx);
@@ -72,6 +74,7 @@ private:
   const unsigned char *rom_cpu1_ptr = nullptr;
   const unsigned char *rom_cpu2_ptr = nullptr;
   const unsigned char *bg_maps_ptr = nullptr;
+  Z80Map maps[2];  // main, audio CPU
 
 private:
   // 8 KB audio ROM chip; the rest of its 16 KB region reads 0xFF.

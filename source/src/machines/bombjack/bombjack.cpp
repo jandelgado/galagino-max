@@ -32,23 +32,36 @@ void bombjack::reset() {
   machineBase::reset();
 }
 
-unsigned char bombjack::opZ80(unsigned short Addr) {
+// Main CPU: ROM (two ranges of one image), RAM, video and color RAM. Video
+// RAM writes stay with ioWrite (one is the boot marker), as do sprite RAM
+// (128 bytes), palette and I/O. Audio CPU: ROM and RAM; their A15 mirrors
+// are not used by the program and stay with ioRead / ioWrite.
+void bombjack::start() {
+  static const uint16_t VIDEO_RAM = 0x1000, COLOR_RAM = 0x1400, AUDIO_RAM = 0x1882;  // in `memory`
+
+  maps[0].mapRead(0x0000, 0x7fff, rom_cpu1_ptr);
+  maps[0].mapRead(0xc000, 0xdfff, rom_cpu1_ptr + 0xc000);
+  maps[0].mapRead(0x8000, 0x8fff, memory);
+  maps[0].mapWrite(0x8000, 0x8fff, memory);
+  maps[0].mapRead(0x9000, 0x93ff, memory + VIDEO_RAM);
+  maps[0].mapRead(0x9400, 0x97ff, memory + COLOR_RAM);
+  maps[0].mapWrite(0x9400, 0x97ff, memory + COLOR_RAM);
+
+  maps[1].mapRead(0x0000, AUDIO_ROM_SIZE - 1, rom_cpu2_ptr);
+  maps[1].mapRead(0x4000, 0x47ff, memory + AUDIO_RAM);
+  maps[1].mapWrite(0x4000, 0x47ff, memory + AUDIO_RAM);
+  selectCpu(0, maps[0]);
+}
+
+unsigned char bombjack::ioFetch(unsigned short Addr) {
   if (current_cpu == 0)
     return rom_cpu1_ptr[Addr];
   else
     return Addr < AUDIO_ROM_SIZE ? rom_cpu2_ptr[Addr] : 0xFF;
 }
 
-unsigned char bombjack::rdZ80(unsigned short Addr) {
+unsigned char bombjack::ioRead(unsigned short Addr) {
   if (current_cpu == 0) {
-    // --- Lettura dalle aree ROM mappate ---
-    if (Addr >= 0x0000 && Addr <= 0x7FFF) { return rom_cpu1_ptr[Addr]; }
-    if (Addr >= 0xC000 && Addr <= 0xDFFF) { return rom_cpu1_ptr[Addr]; }
-
-    // --- Gestione delle aree RAM mappate ---
-    if (Addr >= 0x8000 && Addr <= 0x8FFF) { return memory[Addr - 0x8000]; } // 4096 bytes
-    if (Addr >= 0x9000 && Addr <= 0x93FF) { return memory[Addr - 0x9000 + 0x1000]; } // 1024 bytes
-    if (Addr >= 0x9400 && Addr <= 0x97FF) { return memory[Addr - 0x9400 + 0x1000 + 0x400]; } // 1024 bytes
     if (Addr >= 0x9800 && Addr <= 0x987F) { return memory[Addr - 0x9800 + 0x1000 + 0x400 + 0x400]; } // 128 bytes
     if (Addr >= 0x9A00 && Addr <= 0x9A01) { return memory[Addr - 0x9A00 + 0x1000 + 0x400 + 0x400 + 0x80]; } // 2 bytes
 
@@ -121,7 +134,7 @@ unsigned char bombjack::rdZ80(unsigned short Addr) {
   return 0xFF;
 }
 
-void bombjack::wrZ80(unsigned short Addr, unsigned char Value) {
+void bombjack::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 0) {
     // --- DEBUG MIRATO ---
     // Monitoriamo l'area di memoria dove dovrebbe apparire la scritta "SIDE-ONE".
@@ -134,19 +147,8 @@ void bombjack::wrZ80(unsigned short Addr, unsigned char Value) {
         printf("game_started\n");
       }
     }
-    // --- Fase 1: Scrittura nelle aree RAM mappate ---
-    if (Addr >= 0x8000 && Addr <= 0x8FFF) {
-      memory[Addr - 0x8000] = Value;
-      return;
-    }
-
     if (Addr >= 0x9000 && Addr <= 0x93FF) {
       memory[Addr - 0x9000 + 0x1000] = Value;
-      return;
-    }
-
-    if (Addr >= 0x9400 && Addr <= 0x97FF) {
-      memory[Addr - 0x9400 + 0x1000 + 0x400] = Value;
       return;
     }
 
@@ -249,13 +251,13 @@ unsigned char bombjack::inZ80(unsigned short Port) {
 
 void bombjack::run_frame(void) {
   for (int i = 0; i < INST_PER_FRAME; i++) {
-    current_cpu = 0; StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    current_cpu = 1; StepZ80(&cpu[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]);
+    selectCpu(0, maps[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
+    selectCpu(1, maps[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]);
   }
 
   // NMI per la CPU Principale (già corretto, è GATED)
   if (m_nmi_on) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     IntZ80(&cpu[0], INT_NMI);
   }
 
@@ -265,7 +267,7 @@ void bombjack::run_frame(void) {
   }
 
   // NMI per la CPU Audio (DEVE ESSERE INCONDIZIONATO)
-  current_cpu = 1;
+  selectCpu(1, maps[1]);
   IntZ80(&cpu[1], INT_NMI);
 }
 
