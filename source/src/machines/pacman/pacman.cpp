@@ -20,25 +20,23 @@ pacman::pacman()
 void pacman::start(void) {
   rom_ptr = pacman_rom.data();
 
+  // plain RAM and ROM go through the map; a15 is unused: mirrors
+  map.mapRead(0x0000, 0x3fff, rom_ptr);
+  map.mapRead(0x8000, 0xbfff, rom_ptr);
+  map.mapRead(0x4000, 0x4fff, memory);
+  map.mapRead(0xc000, 0xcfff, memory);
+  map.mapWrite(0x4000, 0x4fff, memory);
+  map.mapWrite(0xc000, 0xcfff, memory);
+  selectCpu(0, map);
+
   // rule D7: no first unpack after the emulation task started
   tileRom(0);
   spriteRom(0);
 }
 
-unsigned char pacman::opZ80(unsigned short Addr) {
-  return rom_ptr[Addr];
-}
-
-unsigned char pacman::rdZ80(unsigned short Addr) {
+// 0x5000: inputs and DIP switch (RAM and ROM: see the map in start())
+unsigned char pacman::ioRead(unsigned short Addr) {
   Addr &= 0x7fff;   // a15 is unused
-
-  if(Addr < 16384)
-    return rom_ptr[Addr];
-
-  if((Addr & 0xf000) == 0x4000) {    
-    // this includes spriteram 1
-    return memory[Addr - 0x4000];
-  }   
 
   if((Addr & 0xf000) == 0x5000) {
     // get a mask of currently pressed keys    
@@ -66,19 +64,9 @@ unsigned char pacman::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void pacman::wrZ80(unsigned short Addr, unsigned char Value) {
+void pacman::ioWrite(unsigned short Addr, unsigned char Value) {
   Addr &= 0x7fff;   // a15 is unused
-    
-  if((Addr & 0xf000) == 0x4000) {
-    // writing 85 (U, first char of UP) to the top left corner
-    // is an indication that the game has booted up      
-    if(Addr == 0x4000 + 985 && Value == 85)
-      game_started = 1;
-    
-    memory[Addr - 0x4000] = Value;
-    return;
-  }
-  
+
   if((Addr & 0xff00) == 0x5000) {
     // 0x5060 to 0x506f writes through to ram (spriteram2)
     if((Addr & 0xfff0) == 0x5060)
@@ -106,6 +94,10 @@ void pacman::run_frame(void) {
       
   if(irq_enable[0])
     IntZ80(cpu, irq_ptr);     
+
+  // "U" of 1UP in the top left corner: the game has booted
+  if (!game_started && memory[985] == 85)
+    game_started = 1;
 }
 
 void pacman::prepare_frame(void) {

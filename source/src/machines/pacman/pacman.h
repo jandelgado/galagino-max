@@ -3,10 +3,10 @@
 
 #include "pacman_dipswitches.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/namco_wsg.h"
 
-class pacman : public machineBase
+class pacman : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -18,10 +18,9 @@ public:
 
 	uint8_t machineType() override { return MCH_PACMAN; }
 	void start(void) override;
-	unsigned char rdZ80(unsigned short Addr) override;
-	void wrZ80(unsigned short Addr, unsigned char Value) override;
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
 	void outZ80(unsigned short Port, unsigned char Value) override;
-	unsigned char opZ80(unsigned short Addr) override;
 
 	void run_frame(void) override;
 	void prepare_frame(void) override;
@@ -48,6 +47,7 @@ protected:
 
 protected:
   NamcoWsg wsg;
+  Z80Map map;  // ROM 0x0000-0x3fff, RAM 0x4000-0x4fff, both mirrored at +0x8000
 };
 
 #endif

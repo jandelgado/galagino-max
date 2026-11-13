@@ -139,11 +139,13 @@ HAL_FAST_CODE void emulation_task(void *p) {
   }
 }
 
-unsigned char OpZ80_INL(unsigned short Addr) {
+// The Z80 core's memory access, once per opcode byte and operand: in IRAM
+// for every game
+HAL_FAST_CODE unsigned char OpZ80_INL(unsigned short Addr) {
   return currentMachine->opZ80(Addr);
 }
 
-unsigned char OpPrefixZ80_INL(unsigned short Addr) {
+HAL_FAST_CODE unsigned char OpPrefixZ80_INL(unsigned short Addr) {
   return currentMachine->opPrefixZ80(Addr);
 }
 
@@ -155,11 +157,11 @@ unsigned char InZ80(unsigned short Port) {
   return currentMachine->inZ80(Port);
 }
 
-void WrZ80(unsigned short Addr, unsigned char Value) {
+HAL_FAST_CODE void WrZ80(unsigned short Addr, unsigned char Value) {
   currentMachine->wrZ80(Addr, Value);
 }
 
-unsigned char RdZ80(unsigned short Addr) {
+HAL_FAST_CODE unsigned char RdZ80(unsigned short Addr) {
   return currentMachine->rdZ80(Addr);
 }
 
