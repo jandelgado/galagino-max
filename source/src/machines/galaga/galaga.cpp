@@ -4,25 +4,22 @@
 #include "galaga.h"
 #include "../../emulation/spriteflip.h"
 
+// Every CPU has its own ROM at 0x0000 and the same 8 KB of RAM at 0x8000.
+// Writes to the first RAM page stay with ioWrite: one of them is the boot
+// marker.
 void galaga::start(void) {
-  rom_ptr[0] = galaga_rom_cpu1.data();
-  rom_ptr[1] = galaga_rom_cpu2.data();
-  rom_ptr[2] = galaga_rom_cpu3.data();
-}
+  const unsigned char *rom[CPUS] = {galaga_rom_cpu1.data(), galaga_rom_cpu2.data(), galaga_rom_cpu3.data()};
+  static const uint16_t ROM_END[CPUS] = {0x3fff, 0x0fff, 0x0fff};
 
-unsigned char galaga::opZ80(unsigned short Addr) {
-  return rom_ptr[(unsigned char)current_cpu][Addr];
-}
-
-unsigned char galaga::rdZ80(unsigned short Addr) {
-  if(Addr < 16384) {
-    return rom_ptr[(unsigned char)current_cpu][Addr];
+  for(uint8_t c = 0; c < CPUS; c++) {
+    maps[c].mapRead(0x0000, ROM_END[c], rom[c]);
+    maps[c].mapRead(0x8000, 0x9fff, memory);
+    maps[c].mapWrite(0x9000, 0x9fff, memory + 0x1000);
   }
+  selectCpu(0, maps[0]);
+}
 
-  /* video/sprite ram */
-  if((Addr & 0xe000) == 0x8000)
-    return memory[Addr-0x8000];
-
+unsigned char galaga::ioRead(unsigned short Addr) {
   // latch
   if((Addr & 0xfff8) == 0x6800) {
     unsigned char dip_a = (GALAGA_DIPA & (0x80 >> (Addr&7))) ? 0:1;
@@ -92,9 +89,10 @@ unsigned char galaga::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void galaga::wrZ80(unsigned short Addr, unsigned char Value) {
+void galaga::ioWrite(unsigned short Addr, unsigned char Value) {
   if(Addr < 16384) return;   // ignore rom writes
 
+  // 0x8000-0x8fff, the rest of the RAM is mapped
   if((Addr & 0xe000) == 0x8000) {
     memory[Addr-0x8000] = Value;
 
@@ -186,12 +184,12 @@ void galaga::wrZ80(unsigned short Addr, unsigned char Value) {
 
 void galaga::run_frame(void) {
   for(int i=0; i < INST_PER_FRAME; i++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
     if(!sub_cpu_reset) {
-      current_cpu = 1;
+      selectCpu(1, maps[1]);
       StepZ80(&cpu[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]);       
-      current_cpu = 2;
+      selectCpu(2, maps[2]);
       StepZ80(&cpu[2]); StepZ80(&cpu[2]); StepZ80(&cpu[2]); StepZ80(&cpu[2]);       
     }
 
@@ -203,7 +201,7 @@ void galaga::run_frame(void) {
       if(nmi_cnt < (cs_ctrl >> 5) * 64) {
         nmi_cnt++;
       } else {
-        current_cpu = 0;
+        selectCpu(0, maps[0]);
         IntZ80(&cpu[0], INT_NMI);
         nmi_cnt = 0;          
       }
@@ -212,7 +210,7 @@ void galaga::run_frame(void) {
     // run cpu2 nmi at ~line 64 and line 192
     if(!sub_cpu_reset && !irq_enable[2] &&
        ((i == INST_PER_FRAME / 4) || (i == 3 * INST_PER_FRAME / 4))) {
-      current_cpu = 2;
+      selectCpu(2, maps[2]);
       IntZ80(&cpu[2], INT_NMI);
     }
   }
@@ -222,12 +220,12 @@ void galaga::run_frame(void) {
   stars_scroll += speeds[starcontrol & 7];
 
   if(irq_enable[0]) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     IntZ80(&cpu[0], INT_RST38);
   }
 
   if(!sub_cpu_reset && irq_enable[1]) {
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     IntZ80(&cpu[1], INT_RST38);
   }
 }

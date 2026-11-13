@@ -13,12 +13,12 @@
 #include "galaga_wavetable.h"
 #include "galaga_starseed.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../namco54/namco54_program.h"
 #include "../../emulation/namco_wsg.h"
 #include "../../emulation/namco54.h"
 
-class galaga : public machineBase
+class galaga : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -38,10 +38,7 @@ public:
   uint8_t machineType() override { return MCH_GALAGA; }
 
   void start(void) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
-  
+
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -59,14 +56,17 @@ public:
 #endif
 
 protected:  
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
 private:
   void render_stars_set(short row, const struct galaga_star *set);
   void check_galaga_sprite(struct sprite_S *spr);
 
-  // Cached: hot path reads these per access; data() checks the cache on every call.
-  const unsigned char *rom_ptr[3] = { nullptr, nullptr, nullptr };
+  static const uint8_t CPUS = 3;
+  Z80Map maps[CPUS];
 
   unsigned char led_state = 0;       // state set by game (usually video driver)
   unsigned char stars_scroll = 0;     // advanced by run_frame()
