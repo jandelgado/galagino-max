@@ -16,21 +16,15 @@ pengo::pengo()
     pengo_tiles(pengo_tiles_blob) { }
 
 void pengo::start(void) {
-  rom_ptr = pengo_rom.data();
+  // 32 KB ROM at 0x0000, RAM at 0x8000
+  map.mapRead(0x0000, 0x7fff, pengo_rom.data());
+  map.mapRead(0x8000, 0x8fff, memory);
+  map.mapWrite(0x8000, 0x8fff, memory);
+  selectCpu(0, map);
 }
 
-unsigned char pengo::opZ80(unsigned short Addr) {
-  if (Addr < 0x8000)
-    return rom_ptr[Addr];
-  else
-    return memory[Addr - 0x8000];
-}
-
-unsigned char pengo::rdZ80(unsigned short Addr) {
-  if (Addr < 0x8000) return rom_ptr[Addr];
-    
-  if (Addr >= 0x8000 && Addr <= 0x8FFF) return memory[Addr - 0x8000];
-
+// 0x9000: DIP switches and inputs (RAM and ROM: see the map in start())
+unsigned char pengo::ioRead(unsigned short Addr) {
   if (Addr >= 0x9000) {
     unsigned char keymask;
     unsigned char retval = 0xFF;
@@ -70,13 +64,7 @@ unsigned char pengo::rdZ80(unsigned short Addr) {
   return 0xFF;
 }
 
-void pengo::wrZ80(unsigned short Addr, unsigned char Value) {  
-  // --- NUOVA GESTIONE SCRITTURA IN RAM ---
-  if (Addr >= 0x8000 && Addr <= 0x8FFF) {
-    memory[Addr - 0x8000] = Value;
-    return;
-  }
-
+void pengo::ioWrite(unsigned short Addr, unsigned char Value) {
   // Audio
   if (Addr >= 0x9000 && Addr <= 0x901F) {
     if (soundregs[Addr - 0x9000] != Value & 0x0f) {

@@ -20,10 +20,8 @@ public:
    void reset() override;
 
   uint8_t machineType() override { return MCH_THEGLOB; } 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
+  void start(void) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
   unsigned char inZ80(unsigned short Port) override;
 
   void run_frame(void) override;
@@ -35,11 +33,15 @@ public:
 #endif
   
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   const unsigned short *tileRom(unsigned short addr) override;
   const unsigned short *colorRom(unsigned short addr) override;
   const uint32_t *spriteRom(unsigned char code) override;
 
 private:
+  void mapRom();
   uint8_t epos_decryption_w(short offset);
   void epos_decrypt_rom(uint8_t *ROM, uint8_t invert, int offset, int *bs);
 

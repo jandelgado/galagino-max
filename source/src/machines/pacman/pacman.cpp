@@ -19,22 +19,26 @@ pacman::pacman()
 
 void pacman::start(void) {
   rom_ptr = pacman_rom.data();
-
-  // plain RAM and ROM go through the map; a15 is unused: mirrors
-  map.mapRead(0x0000, 0x3fff, rom_ptr);
-  map.mapRead(0x8000, 0xbfff, rom_ptr);
-  map.mapRead(0x4000, 0x4fff, memory);
-  map.mapRead(0xc000, 0xcfff, memory);
-  map.mapWrite(0x4000, 0x4fff, memory);
-  map.mapWrite(0xc000, 0xcfff, memory);
-  selectCpu(0, map);
+  mapBoard(rom_ptr);
 
   // rule D7: no first unpack after the emulation task started
   tileRom(0);
   spriteRom(0);
 }
 
-// 0x5000: inputs and DIP switch (RAM and ROM: see the map in start())
+// The board's plain memory: 16 KB ROM at 0x0000, RAM at 0x4000. a15 is
+// unused, so both appear again at +0x8000. 0x5000 (I/O) stays unmapped.
+void pacman::mapBoard(const unsigned char *rom) {
+  map.mapRead(0x0000, 0x3fff, rom);
+  map.mapRead(0x8000, 0xbfff, rom);
+  map.mapRead(0x4000, 0x4fff, memory);
+  map.mapRead(0xc000, 0xcfff, memory);
+  map.mapWrite(0x4000, 0x4fff, memory);
+  map.mapWrite(0xc000, 0xcfff, memory);
+  selectCpu(0, map);
+}
+
+// 0x5000: inputs and DIP switch (RAM and ROM: mapBoard())
 unsigned char pacman::ioRead(unsigned short Addr) {
   Addr &= 0x7fff;   // a15 is unused
 

@@ -12,11 +12,21 @@
 #define ENABLE_PACMAN
 #if __has_include("../../src/machines/mspacman/mspacman_pacrom.h") && \
     __has_include("../../src/machines/theglob/theglob_rom.h") && \
-    __has_include("../../src/machines/pengo/pengo_rom.h")
+    __has_include("../../src/machines/pengo/pengo_rom.h") && \
+    __has_include("../../src/machines/alibaba/alibaba_rom.h") && \
+    __has_include("../../src/machines/crush/crush_rom.h") && \
+    __has_include("../../src/machines/eyes/eyes_rom.h") && \
+    __has_include("../../src/machines/lizwiz/lizwiz_rom.h") && \
+    __has_include("../../src/machines/mrtnt/mrtnt_rom.h")
 #define HAVE_FAMILY 1
 #define ENABLE_MSPACMAN
 #define ENABLE_THEGLOB
 #define ENABLE_PENGO
+#define ENABLE_ALIBABA
+#define ENABLE_CRUSH
+#define ENABLE_EYES
+#define ENABLE_LIZWIZ
+#define ENABLE_MRTNT
 #endif
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
@@ -38,6 +48,11 @@
 #undef pacman_rom_blob
 #include "../../src/machines/theglob/theglob.cpp"
 #include "../../src/machines/pengo/pengo.cpp"
+#include "../../src/machines/alibaba/alibaba.cpp"
+#include "../../src/machines/crush/crush.cpp"
+#include "../../src/machines/eyes/eyes.cpp"
+#include "../../src/machines/lizwiz/lizwiz.cpp"
+#include "../../src/machines/mrtnt/mrtnt.cpp"
 #endif
 #undef private
 #undef protected
@@ -92,8 +107,11 @@ template <class M> static void boot(void) {
   machine->start();
 }
 
+static const uint32_t PACMAN_RAM = 0x1100;   // 0x4000-0x4fff, sprite RAM 2 at 0x5060
+static const uint32_t ALIBABA_RAM = 0x1400;  // and its RAM at 0x9000-0x93ff
+
 // RAM, sound registers and CPU after `frames` frames
-template <class M> static uint32_t run(int frames, bool play) {
+template <class M> static uint32_t run(int frames, bool play, uint32_t ram) {
   boot<M>();
   uint32_t seed = 3;
   for (int f = 0; f < frames; f++) {
@@ -111,12 +129,13 @@ template <class M> static uint32_t run(int frames, bool play) {
 
   const Z80 &z = machine->cpu[0];  // the family has one CPU
   uint32_t h = hash(2166136261u, &z, offsetof(Z80, R) + 1);
-  h = hash(h, memory, 0x1100);  // RAM 0x4000-0x4fff, sprite RAM 2 at 0x5060
+  h = hash(h, memory, ram);
   return hash(h, machine->soundregs, sizeof(machine->soundregs));
 }
 
-template <class M> static void check(const char *name, int frames, bool play, uint32_t expect) {
-  const uint32_t h = run<M>(frames, play);
+template <class M>
+static void check(const char *name, int frames, bool play, uint32_t expect, uint32_t ram = PACMAN_RAM) {
+  const uint32_t h = run<M>(frames, play, ram);
   printf("%s %d frames%s: hash 0x%08x, started %d\n", name, frames, play ? " play" : "", h,
          machine->game_started);
 #ifndef PACMAN_REFERENCE  // the reference run only prints
@@ -132,8 +151,8 @@ static void test_pacman(void) {
   check<pacman>("pacman", 12000, true, 0xbc9b817a);
 }
 
-// The subclasses keep their own handlers and must not notice the base
-// class's map (Ms. Pac-Man crashed when prefixed opcodes came from it).
+// The subclasses, each with its own ROM layout, traps or decryption. The
+// hashes were recorded while they still had their own handlers.
 #ifdef HAVE_FAMILY
 static void test_mspacman(void) {
   check<mspacman>("mspacman", 6000, false, 0xe0b0ea86);
@@ -149,6 +168,31 @@ static void test_pengo(void) {
   check<pengo>("pengo", 6000, false, 0xc32dec34);
   check<pengo>("pengo", 12000, true, 0xa068a7eb);
 }
+
+static void test_alibaba(void) {
+  check<alibaba>("alibaba", 6000, false, 0x2cd4de44, ALIBABA_RAM);
+  check<alibaba>("alibaba", 12000, true, 0xbb47f539, ALIBABA_RAM);
+}
+
+static void test_crush(void) {
+  check<crush>("crush", 6000, false, 0xc51ad5ab);
+  check<crush>("crush", 12000, true, 0xc89b7d1e);
+}
+
+static void test_eyes(void) {
+  check<eyes>("eyes", 6000, false, 0x0829711c);
+  check<eyes>("eyes", 12000, true, 0xaffa13bd);
+}
+
+static void test_lizwiz(void) {
+  check<lizwiz>("lizwiz", 6000, false, 0xc2eb0836);
+  check<lizwiz>("lizwiz", 12000, true, 0x247ec50f);
+}
+
+static void test_mrtnt(void) {
+  check<mrtnt>("mrtnt", 6000, false, 0x98cdc6c7);
+  check<mrtnt>("mrtnt", 12000, true, 0x256a6476);
+}
 #endif
 #endif
 
@@ -160,6 +204,11 @@ int main(int, char **) {
   RUN_TEST(test_mspacman);
   RUN_TEST(test_theglob);
   RUN_TEST(test_pengo);
+  RUN_TEST(test_alibaba);
+  RUN_TEST(test_crush);
+  RUN_TEST(test_eyes);
+  RUN_TEST(test_lizwiz);
+  RUN_TEST(test_mrtnt);
 #endif
 #endif
   return UNITY_END();

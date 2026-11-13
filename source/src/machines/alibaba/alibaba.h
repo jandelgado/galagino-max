@@ -42,9 +42,6 @@ public:
 	uint8_t machineType() override { return MCH_ALIBABA; }
 
 	void start(void) override;
-	unsigned char rdZ80(unsigned short Addr) override;
-	void wrZ80(unsigned short Addr, unsigned char Value) override;
-	unsigned char opZ80(unsigned short Addr) override;
 
 	void run_frame(void) override;
 	void prepare_frame(void) override;
@@ -52,6 +49,9 @@ public:
 	static const Logo &logo(void);
 
 protected:
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
+
 	const unsigned short *tileRom(unsigned short addr) override;
 	const unsigned short *colorRom(unsigned short addr) override;
 	const uint32_t *spriteRom(unsigned char code) override;
@@ -66,9 +66,6 @@ private:
 	unsigned char mystery_control = 0;
 	unsigned char mystery_clock = 0;
 	unsigned char mystery_prescaler = 0;
-
-	// Cached: hot path reads these per access; data() checks the cache on every call.
-	const unsigned char *rom_ptr = nullptr;
 };
 
 #endif

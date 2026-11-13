@@ -31,16 +31,19 @@ public:
   uint8_t machineType() override { return MCH_MSPACMAN; }
   void reset() override;
   void start(void) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
   static const Logo &logo(void);
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   const unsigned short *tileRom(unsigned short addr) override;
   const uint32_t  *spriteRom(unsigned char code) override;
 
 private:
+  void setDecode(bool on);
+  void mapRom();
+
   bool decode; // true = Ms. Pac-Man mode, false = original Pac-Man mode
 
   // Cached: hot path reads these per access; data() checks the cache on every call.

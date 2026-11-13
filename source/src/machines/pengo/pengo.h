@@ -24,9 +24,6 @@ public:
 
 	uint8_t machineType() override { return MCH_PENGO; }
 	void start(void) override;
-	unsigned char rdZ80(unsigned short Addr) override;
-	void wrZ80(unsigned short Addr, unsigned char Value) override;
-	unsigned char opZ80(unsigned short Addr) override;
 
 	void run_frame(void) override;
 	void prepare_frame(void) override;
@@ -43,10 +40,10 @@ private:
 	char coinFrameCounter = 0;
 	char coinBackup = 0x00;
 
-	// Cached: hot path reads these per access; data() checks the cache on every call.
-	const unsigned char *rom_ptr = nullptr;
-
 protected:
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
+
 	void blit_tile(short row, char col) override;
 	void blit_sprite(short row, unsigned char s) override;
 

@@ -13,23 +13,12 @@ mrtnt::mrtnt()
     mrtnt_tilemap(mrtnt_tilemap_blob) { }
 
 void mrtnt::start(void) {
-  rom_ptr = mrtnt_rom.data();
+  mapBoard(mrtnt_rom.data());
 }
 
-unsigned char mrtnt::opZ80(unsigned short Addr) {
-  return rom_ptr[Addr];
-}
-
-unsigned char mrtnt::rdZ80(unsigned short Addr) {
+// 0x5000: inputs and DIP switch (RAM and ROM: pacman::mapBoard())
+unsigned char mrtnt::ioRead(unsigned short Addr) {
   Addr &= 0x7fff;   // a15 is unused
-
-  if(Addr < 16384)
-    return rom_ptr[Addr];
-
-  if((Addr & 0xf000) == 0x4000) {    
-    // this includes spriteram 1
-    return memory[Addr - 0x4000];
-  }   
 
   if((Addr & 0xf000) == 0x5000) {
     // get a mask of currently pressed keys
@@ -58,19 +47,9 @@ unsigned char mrtnt::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void mrtnt::wrZ80(unsigned short Addr, unsigned char Value) {
+void mrtnt::ioWrite(unsigned short Addr, unsigned char Value) {
   Addr &= 0x7fff;   // a15 is unused
-    
-  if((Addr & 0xf000) == 0x4000) {
-    // writing 80 (P, first char of PLAYER 1) to the top left corner
-    // is an indication that the game has booted up      
-    if(Addr == 0x4000 + 970 && Value == 80)
-      game_started = 1;
-    
-    memory[Addr - 0x4000] = Value;
-    return;
-  }
-  
+
   if((Addr & 0xff00) == 0x5000) {
     // 0x5060 to 0x506f writes through to ram (spriteram2)
     if((Addr & 0xfff0) == 0x5060)
@@ -98,6 +77,10 @@ void mrtnt::run_frame(void) {
       
   if(irq_enable[0])
     IntZ80(cpu, irq_ptr);     
+
+  // "P" of PLAYER 1 in the top left corner: the game has booted
+  if (!game_started && memory[970] == 80)
+    game_started = 1;
 }
 
 const unsigned short *mrtnt::tileRom(unsigned short addr) {

@@ -88,23 +88,12 @@ uint8_t crush::maketrax_special_port3_r(unsigned short offset)
 }
 
 void crush::start(void) {
-  rom_ptr = crush_rom.data();
+  mapBoard(crush_rom.data());
 }
 
-unsigned char crush::opZ80(unsigned short Addr) {
-  return rom_ptr[Addr];
-}
-
-unsigned char crush::rdZ80(unsigned short Addr) {
+// 0x5000: inputs and the protection (RAM and ROM: pacman::mapBoard())
+unsigned char crush::ioRead(unsigned short Addr) {
   Addr &= 0x7fff;   // a15 is unused
-
-  if(Addr < 16384)
-    return rom_ptr[Addr];
-
-  if((Addr & 0xf000) == 0x4000) {    
-    // this includes spriteram 1
-    return memory[Addr - 0x4000];
-  }   
 
   if((Addr & 0xf000) == 0x5000) {
     game_started = 1;
@@ -136,14 +125,8 @@ unsigned char crush::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void crush::wrZ80(unsigned short Addr, unsigned char Value) {
+void crush::ioWrite(unsigned short Addr, unsigned char Value) {
   Addr &= 0x7fff;   // a15 is unused
-
-  if((Addr & 0xf000) == 0x4000) {
-    
-    memory[Addr - 0x4000] = Value;
-    return;
-  }
 
   if((Addr & 0xff00) == 0x5000) {
     // 0x5060 to 0x506f writes through to ram (spriteram2)

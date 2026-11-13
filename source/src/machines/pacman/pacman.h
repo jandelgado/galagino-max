@@ -18,8 +18,6 @@ public:
 
 	uint8_t machineType() override { return MCH_PACMAN; }
 	void start(void) override;
-	unsigned char ioRead(unsigned short Addr) override;
-	void ioWrite(unsigned short Addr, unsigned char Value) override;
 	void outZ80(unsigned short Port, unsigned char Value) override;
 
 	void run_frame(void) override;
@@ -35,6 +33,10 @@ public:
 #endif
 
 protected:
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
+	void mapBoard(const unsigned char *rom);
+
 	void blit_tile(short row, char col) override;
 	void blit_sprite(short row, unsigned char s) override;
 	virtual const unsigned short *tileRom(unsigned short addr);
@@ -47,7 +49,7 @@ protected:
 
 protected:
   NamcoWsg wsg;
-  Z80Map map;  // ROM 0x0000-0x3fff, RAM 0x4000-0x4fff, both mirrored at +0x8000
+  Z80Map map;  // filled by mapBoard(), or by a subclass with another layout
 };
 
 #endif

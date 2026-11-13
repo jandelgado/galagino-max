@@ -35,6 +35,19 @@ void theglob::init(Input *input, unsigned short *framebuffer, sprite_S *spritebu
   decrypt_rom_index = m_counter & 3;
 }
 
+void theglob::start(void) {
+  mapRom();
+
+  // rule D7: no first unpack after the emulation task started
+  tileRom(0);
+  spriteRom(0);
+}
+
+// The PAL selects one of the four decryptions of the whole ROM.
+void theglob::mapRom() {
+  mapBoard(decrypt_rom_buffer + 0x4000 * decrypt_rom_index);
+}
+
 void theglob::reset() {
   machineBase::reset();
   m_counter = 0x0A;
@@ -61,6 +74,7 @@ uint8_t theglob::epos_decryption_w(short offset) {
   case 0x0A:
   case 0x0B:
     decrypt_rom_index = m_counter & 3;
+    mapRom();
     break;
   default:
     printf("Invalid counter = %02X\n", m_counter);
@@ -73,20 +87,9 @@ unsigned char theglob::inZ80(unsigned short Port) {
   return epos_decryption_w(Port);
 }
 
-unsigned char theglob::opZ80(unsigned short Addr) {
+// 0x5000: inputs and DIP switch (RAM and ROM: mapRom())
+unsigned char theglob::ioRead(unsigned short Addr) {
   Addr &= 0x7fff;   // a15 is unused
-  return decrypt_rom_buffer[(0x4000 * decrypt_rom_index) + Addr];
-}
-
-unsigned char theglob::rdZ80(unsigned short Addr) {
-  Addr &= 0x7fff;   // a15 is unused
-  if(Addr < 16384)
-    return decrypt_rom_buffer[(0x4000 * decrypt_rom_index) + Addr];
-
-  if((Addr & 0xf000) == 0x4000) {
-    // this includes spriteram 1
-    return memory[Addr - 0x4000];
-  }
 
   if((Addr & 0xf000) == 0x5000) {
     game_started = 1;
@@ -117,13 +120,8 @@ unsigned char theglob::rdZ80(unsigned short Addr) {
   return 0x00;
 }
 
-void theglob::wrZ80(unsigned short Addr, unsigned char Value) {
+void theglob::ioWrite(unsigned short Addr, unsigned char Value) {
   Addr &= 0x7fff;   // a15 is unused
-
-  if((Addr & 0xf000) == 0x4000) {
-    memory[Addr - 0x4000] = Value;
-    return;
-  }
 
   if((Addr & 0xff00) == 0x5000) {
     // 0x5060 to 0x506f writes through to ram (spriteram2)

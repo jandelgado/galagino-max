@@ -13,27 +13,20 @@ lizwiz::lizwiz()
     lizwiz_tilemap(lizwiz_tilemap_blob) { }
 
 void lizwiz::start(void) {
-  rom_ptr = lizwiz_rom.data();
+  const unsigned char *rom = lizwiz_rom.data();
+
+  // 16 KB ROM at 0x0000, 8 KB more at 0x8000, RAM at 0x4000. Writes ignore
+  // a15 (RAM again at 0xc000), reads do not.
+  map.mapRead(0x0000, 0x3fff, rom);
+  map.mapRead(0x8000, 0x9fff, rom + 0x4000);
+  map.mapRead(0x4000, 0x4fff, memory);
+  map.mapWrite(0x4000, 0x4fff, memory);
+  map.mapWrite(0xc000, 0xcfff, memory);
+  selectCpu(0, map);
 }
 
-unsigned char lizwiz::opZ80(unsigned short Addr) {
-  if(Addr < 16384)
-    return rom_ptr[Addr];
- else
-    return rom_ptr[Addr - 0x4000];
-}
-
-unsigned char lizwiz::rdZ80(unsigned short Addr) {
-  if(Addr < 16384)
-    return rom_ptr[Addr];
-  else if (Addr >= 0x8000 && Addr <= 0xbfff)
-    return rom_ptr[Addr - 0x4000];
- 
-  if((Addr & 0xf000) == 0x4000) {   
-    // this includes spriteram 1
-    return memory[Addr - 0x4000];
-  }   
-
+// 0x5000: inputs and DIP switch (RAM and ROM: see the map in start())
+unsigned char lizwiz::ioRead(unsigned short Addr) {
   if((Addr & 0xf000) == 0x5000) {
     // get a mask of currently pressed keys
     unsigned char keymask = input->buttons_get();
@@ -61,19 +54,9 @@ unsigned char lizwiz::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void lizwiz::wrZ80(unsigned short Addr, unsigned char Value) {
+void lizwiz::ioWrite(unsigned short Addr, unsigned char Value) {
   Addr &= 0x7fff;   // a15 is unused
-      
-  if((Addr & 0xf000) == 0x4000) {
-    // writing 80 (P, first char of PLAYER 1) to the top left corner
-    // is an indication that the game has booted up      
-    if(Addr == 0x4000 + 970 && Value == 80)
-      game_started = 1;
 
-    memory[Addr - 0x4000] = Value;
-    return;
-  }
-  
   if((Addr & 0xff00) == 0x5000) {
     // 0x5060 to 0x506f writes through to ram (spriteram2)
     if((Addr & 0xfff0) == 0x5060)
@@ -101,6 +84,10 @@ void lizwiz::run_frame(void) {
       
   if(irq_enable[0])
     IntZ80(cpu, irq_ptr);     
+
+  // "P" of PLAYER 1 in the top left corner: the game has booted
+  if (!game_started && memory[970] == 80)
+    game_started = 1;
 }
 
 const unsigned short *lizwiz::tileRom(unsigned short addr) {
