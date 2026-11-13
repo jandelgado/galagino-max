@@ -13,25 +13,22 @@ bagman::bagman()
     bagman_sprites(bagman_sprites_blob),
     bagman_tilemap(bagman_tilemap_blob) { }
 
+// 24 KB ROM, 2 KB RAM, video RAM and sprite RAM (1 KB each): I/O is left
+// for ioRead / ioWrite
 void bagman::start(void) {
-  rom_ptr = bagman_rom_cpu.data();
+  static const uint16_t VIDEO_RAM = 0x0800, SPRITE_RAM = 0x0c00;  // in `memory`
+
+  map.mapRead(0x0000, 0x5fff, bagman_rom_cpu.data());
+  map.mapRead(0x6000, 0x67ff, memory);
+  map.mapWrite(0x6000, 0x67ff, memory);
+  map.mapRead(0x9000, 0x93ff, memory + VIDEO_RAM);
+  map.mapWrite(0x9000, 0x93ff, memory + VIDEO_RAM);
+  map.mapRead(0x9800, 0x9bff, memory + SPRITE_RAM);
+  map.mapWrite(0x9800, 0x9bff, memory + SPRITE_RAM);
+  selectCpu(0, map);
 }
 
-unsigned char bagman::opZ80(unsigned short Addr) {
-  return rom_ptr[Addr];
-}
-
-unsigned char bagman::rdZ80(unsigned short Addr) {
-  if(Addr < 24576) return rom_ptr[Addr];
-    
-  if((Addr >= 0x6000) && (Addr <= 0x67ff)) return memory[Addr - 0x6000];
-
-  // videoram
-  if((Addr >= 0x9000) && (Addr <= 0x93ff)) return memory[Addr - 0x9000 + 0x800];
-
- 	// spriteram
-  if((Addr >= 0x9800) && (Addr <= 0x9bff)) return memory[Addr - 0x9800 + 0xc00];   // map to 0x0c00
-
+unsigned char bagman::ioRead(unsigned short Addr) {
   // IN0
   if(Addr == 0xa000) {
     unsigned char keymask = input->buttons_get();
@@ -59,25 +56,7 @@ unsigned char bagman::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void bagman::wrZ80(unsigned short Addr, unsigned char Value) {     
-  // ram
-  if((Addr >= 0x6000) && (Addr <= 0x67ff)) {
-    memory[Addr - 0x6000] = Value;
-    return;
-  }
-
-  // videoram
-  if((Addr >= 0x9000) && (Addr <= 0x93ff)) {
-    memory[Addr - 0x9000 + 0x800] = Value;  // map to 0x0800
-    return;
-  }
-    
- 	// spriteram
-  if((Addr >= 0x9800) && (Addr <= 0x9bff)) {
-    memory[Addr - 0x9800 + 0xc00] = Value;   // map to 0x0c00
-    return;
-  }
-
+void bagman::ioWrite(unsigned short Addr, unsigned char Value) {
   // coin_count_0_w
   if(Addr == 0xa003) return;
 
