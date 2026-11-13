@@ -16,11 +16,11 @@
 #include "1942_sprite_cmap.h"
 #include "1942_tile_cmap.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
 
-class _1942 : public machineBase
+class _1942 : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -40,9 +40,6 @@ public:
 	uint8_t machineType() override { return MCH_1942; }
 	void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
 	void start(void) override;
-	unsigned char rdZ80(unsigned short Addr) override;
-	void wrZ80(unsigned short Addr, unsigned char Value) override;
-	unsigned char opZ80(unsigned short Addr) override;
 
 	void run_frame(void) override;
 	void prepare_frame(void) override;
@@ -55,6 +52,9 @@ public:
 #endif
 
 protected:
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
+
 	void blit_tile(short row, char col) override;
 	void blit_sprite(short row, unsigned char s) override;
 
@@ -68,6 +68,9 @@ private:
 	const unsigned char *rom_cpu1_b0_ptr = nullptr;
 	const unsigned char *rom_cpu1_b1_ptr = nullptr;
 	const unsigned char *rom_cpu1_b2_ptr = nullptr;
+	Z80Map maps[2];  // main, audio CPU
+
+	void mapBank();
 
 	unsigned char _1942_bank = 0;
 	unsigned char _1942_palette = 0;

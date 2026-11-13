@@ -31,51 +31,53 @@ void _1942::start(void) {
   rom_cpu1_b0_ptr = _1942_rom_cpu1_b0.data();
   rom_cpu1_b1_ptr = _1942_rom_cpu1_b1.data();
   rom_cpu1_b2_ptr = _1942_rom_cpu1_b2.data();
+
+  // RAM mapping
+  // 0000-0fff    4k main CPU work RAM
+  // 1000-17ff    2k fgvram
+  // 1800-1fff    2k audio CPU work RAM
+  // 2000-23ff    1k bgvram
+  // 2400-247f   128 spriteram (below a page: ioRead / ioWrite)
+  Z80Map &main = maps[0];
+  main.mapRead(0x0000, 0x7fff, rom_cpu1_ptr);
+  mapBank();
+  main.mapRead(0xd000, 0xd7ff, memory + 0x1000);
+  main.mapWrite(0xd000, 0xd7ff, memory + 0x1000);
+  main.mapRead(0xd800, 0xdbff, memory + 0x2000);
+  main.mapWrite(0xd800, 0xdbff, memory + 0x2000);
+  main.mapRead(0xe000, 0xefff, memory);
+  main.mapWrite(0xe000, 0xefff, memory);
+
+  Z80Map &audio = maps[1];
+  audio.mapRead(0x0000, 0x3fff, rom_cpu2_ptr);
+  audio.mapRead(0x4000, 0x47ff, memory + 0x1800);
+  audio.mapWrite(0x4000, 0x47ff, memory + 0x1800);
+
+  selectCpu(0, maps[0]);
 }
 
-unsigned char _1942::opZ80(unsigned short Addr) {
-  if (current_cpu == 0)
-    return rom_cpu1_ptr[Addr];
-  else
-    return rom_cpu2_ptr[Addr];
+// CPU1 banked ROM at 8000-bfff: bank 1 holds 8 KB, the rest of the window
+// and banks 3+ read 0xff (ioRead)
+void _1942::mapBank() {
+  Z80Map &main = maps[0];
+  main.unmap(0x8000, 0xbfff);
+  if(_1942_bank == 0) {
+    main.mapRead(0x8000, 0xbfff, rom_cpu1_b0_ptr);
+  } else if(_1942_bank == 1) {
+    main.mapRead(0x8000, 0x9fff, rom_cpu1_b1_ptr);
+  } else if(_1942_bank == 2) {
+    main.mapRead(0x8000, 0xbfff, rom_cpu1_b2_ptr);
+  }
 }
 
-unsigned char _1942::rdZ80(unsigned short Addr) {
+unsigned char _1942::ioRead(unsigned short Addr) {
   if(current_cpu == 0) {
-    // main CPU
-    if(Addr < 32768) return rom_cpu1_ptr[Addr];
-
-    // CPU1 banked ROM
-    if((Addr & 0xc000) == 0x8000) {
-      if(_1942_bank == 0)                           return rom_cpu1_b0_ptr[Addr - 0x8000];
-      else if((_1942_bank == 1) && (Addr < 0xb000)) return rom_cpu1_b1_ptr[Addr - 0x8000];
-      else if(_1942_bank == 2)	                    return rom_cpu1_b2_ptr[Addr - 0x8000];
-    }
-    
-    // RAM mapping
-    // 0000-0fff    4k main CPU work RAM
-    // 1000-17ff    2k fgvram
-    // 1800-1fff    2k audio CPU work RAM
-    // 2000-23ff    1k bgvram
-    // 2400-247f   128 spriteram
     // if(Addr == 0xe0a5) return 2;  // invincibility
-    
-    // 4k main RAM
-    if((Addr & 0xf000) == 0xe000) 
-      return memory[Addr - 0xe000];
-    
+
     // 128 byte spriteram
     if((Addr & 0xff80) == 0xcc00)
       return memory[Addr - 0xcc00 + 0x2400];
-    
-    // 2k fgvram
-    if((Addr & 0xf800) == 0xd000)
-      return memory[Addr - 0xd000 + 0x1000];
-    
-    // 1k bgvram
-    if((Addr & 0xfc00) == 0xd800)
-      return memory[Addr - 0xd800 + 0x2000];
-    
+
     // ------------ dip/ctrl io -----------
     
     // COIN1,COIN2,X,SERVICE1,X,START2,START1
@@ -113,13 +115,6 @@ unsigned char _1942::rdZ80(unsigned short Addr) {
     if(Addr == 0xc004) return (unsigned char)~_1942_DIP_B;
     
   } else {
-    // second/audio CPU
-    if(Addr < 16384) return rom_cpu2_ptr[Addr];
-    
-    // 2k audio ram
-    if((Addr & 0xf800) == 0x4000)
-      return memory[Addr - 0x4000 + 0x1800];
-    
     // read sound command from latch from main CPU
     if(Addr == 0x6000)
       return _1942_sound_latch;
@@ -127,37 +122,11 @@ unsigned char _1942::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void _1942::wrZ80(unsigned short Addr, unsigned char Value) {
-  // RAM mapping
-  // 0000-0fff    4k main CPU work RAM
-  // 1000-17ff    2k fgvram
-  // 1800-1fff    2k audio CPU work RAM
-  // 2000-23ff    1k bgvram
-  // 2400-247f   128 spriteram
-  
+void _1942::ioWrite(unsigned short Addr, unsigned char Value) {
   if(current_cpu == 0) {
-    // 4k main RAM
-    if((Addr & 0xf000) == 0xe000) {
-      memory[Addr - 0xe000] = Value;
-      return;
-    }
-    
     // 128 byte spriteram
     if((Addr & 0xff80) == 0xcc00) {
       memory[Addr - 0xcc00 + 0x2400] = Value;
-      return;
-    }
-    
-    // 2k fgvram
-    if((Addr & 0xf800) == 0xd000) {
-      // printf("#%d@%04x fgvram write %04x = %02x\n", current_cpu, cpu[current_cpu].PC.W, Addr, Value);
-      memory[Addr - 0xd000 + 0x1000] = Value;
-      return;
-    }
-    
-    // 1k bgvram
-    if((Addr & 0xfc00) == 0xd800) {
-      memory[Addr - 0xd800 + 0x2000] = Value;
       return;
     }
     
@@ -196,16 +165,11 @@ void _1942::wrZ80(unsigned short Addr, unsigned char Value) {
       
       if(Addr == 0xc806) {
 	      _1942_bank = Value;
+	      mapBank();
 	      return;
       }
     }    
   } else {
-    // 2k audio ram
-    if((Addr & 0xf800) == 0x4000) {
-      memory[Addr - 0x4000 + 0x1800] = Value;
-      return;
-    }
-    
     // AY's
     if((Addr & 0x8000) == 0x8000) {
       int ay = (Addr & 0x4000) != 0;
@@ -219,15 +183,15 @@ void _1942::wrZ80(unsigned short Addr, unsigned char Value) {
 } 
 
 void _1942::run_frame(void) {
-  current_cpu = 0;
+  selectCpu(0, maps[0]);
   game_started = 1;
       
   for(char f = 0; f < 4; f++) {
     for(int i = 0; i < INST_PER_FRAME / 3; i++) {
-      current_cpu = 0; 
+      selectCpu(0, maps[0]);
       StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
       if(!sub_cpu_reset) {
-        current_cpu = 1;
+        selectCpu(1, maps[1]);
         StepZ80(&cpu[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]);
       }
     }
@@ -243,7 +207,7 @@ void _1942::run_frame(void) {
 
     // generate interrupts, main CPU two times per frame
     if(f & 1) {
-      current_cpu = 0;
+      selectCpu(0, maps[0]);
       IntZ80(&cpu[0], 0xc7 | ((f & 2) ? (1 << 3) : (2 << 3)));
     }
 
@@ -251,7 +215,7 @@ void _1942::run_frame(void) {
     if(!sub_cpu_reset) {
       // the audio CPU updates the AY registers exactly one time
       // during each interrupt.
-      current_cpu = 1;
+      selectCpu(1, maps[1]);
       IntZ80(&cpu[1], INT_RST38);
     }
   }
