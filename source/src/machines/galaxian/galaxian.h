@@ -4,14 +4,14 @@
 #include "galaxian_logo.h"
 #include "galaxian_dipswitches.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "galaxian_sound.h"
 #include "../../emulation/seqlock.h"
 
 // Starfield: max number of visible stars (LFSR generates ~252)
 #define GAL_MAX_STARS 256
 
-class galaxian : public machineBase
+class galaxian : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -24,9 +24,6 @@ public:
   uint8_t machineType() override { return MCH_GALAXIAN; }
   void renderAudio(int16_t *out, int n) override { sound.render(soundregs, out, n); }
   void start(void) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
 
   void run_frame(void) override;
   void prepare_frame(void) override;
@@ -39,6 +36,10 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  unsigned char ioFetch(unsigned short Addr) override { return 0xff; }  // no opcode outside the ROM
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
 
@@ -62,8 +63,7 @@ private:
   bool stars_initialized = false;
   void stars_init();
 
-  // Cached: hot path reads these per access; data() checks the cache on every call.
-  const unsigned char *rom_ptr = nullptr;
+  Z80Map map;
 
   // Tiles, object RAM (scroll/color attributes, sprites, bullets) and the
   // stars enable/scroll as of the vblank NMI, handed to the video core via Seqlock

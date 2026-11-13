@@ -14,33 +14,28 @@ galaxian::galaxian()
     galaxian_spritemap(galaxian_spritemap_blob),
     galaxian_tilemap(galaxian_tilemap_blob) { }
 
+// 16 KB ROM, RAM at 0x4000, video RAM at 0x5000, object RAM at 0x5800; A15
+// is ignored, so all of it appears again at +0x8000. Video RAM is mapped for
+// reads only: one of its writes is the boot marker.
 void galaxian::start(void) {
-  rom_ptr = galaxian_rom.data();
+  const unsigned char *rom = galaxian_rom.data();
+  static const uint16_t A15 = 0x8000;
+
+  for (uint8_t mirror = 0; mirror < 2; mirror++) {
+    const uint16_t base = mirror * A15;
+    map.mapRead(base, base + 0x3fff, rom);
+    map.mapRead(base + 0x4000, base + 0x47ff, memory);
+    map.mapWrite(base + 0x4000, base + 0x47ff, memory);
+    map.mapRead(base + 0x5000, base + 0x53ff, memory + VRAM_BASE);
+    map.mapRead(base + 0x5800, base + 0x5fff, memory + OBJRAM_BASE);
+    map.mapWrite(base + 0x5800, base + 0x5fff, memory + OBJRAM_BASE);
+  }
+  selectCpu(0, map);
 }
 
-unsigned char galaxian::opZ80(unsigned short Addr) {
+unsigned char galaxian::ioRead(unsigned short Addr) {
   // Galaxian hardware ignores A15 — 0x8000-0xFFFF mirrors 0x0000-0x7FFF
   Addr &= 0x7FFF;
-  if(Addr < 0x4000)
-    return rom_ptr[Addr];
-  return 0xff;
-}
-
-unsigned char galaxian::rdZ80(unsigned short Addr) {
-  // Galaxian hardware ignores A15 — 0x8000-0xFFFF mirrors 0x0000-0x7FFF
-  Addr &= 0x7FFF;
-
-  if(Addr < 0x4000)
-    return rom_ptr[Addr];
-
-  if((Addr & 0xf800) == 0x4000)
-    return memory[Addr - 0x4000];
-
-  if((Addr & 0xfc00) == 0x5000)
-    return memory[Addr - 0x5000 + 0x0800];
-
-  if((Addr & 0xf800) == 0x5800)
-    return memory[Addr - 0x5800 + 0x0C00];
 
   if((Addr & 0xf800) == 0x6000) {
     unsigned char keymask = input->buttons_get();
@@ -70,24 +65,14 @@ unsigned char galaxian::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void galaxian::wrZ80(unsigned short Addr, unsigned char Value) {
+void galaxian::ioWrite(unsigned short Addr, unsigned char Value) {
   // Galaxian hardware ignores A15 — 0x8000-0xFFFF mirrors 0x0000-0x7FFF
   Addr &= 0x7FFF;
-
-  if((Addr & 0xf800) == 0x4000) {
-    memory[Addr - 0x4000] = Value;
-    return;
-  }
 
   if((Addr & 0xfc00) == 0x5000) {
     if(!game_started && Addr == 0x5000 + 800 && Value != 0x10)
       game_started = 1;
     memory[Addr - 0x5000 + 0x0800] = Value;
-    return;
-  }
-
-  if((Addr & 0xf800) == 0x5800) {
-    memory[Addr - 0x5800 + 0x0C00] = Value;
     return;
   }
 
