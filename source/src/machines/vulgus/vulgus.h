@@ -1,7 +1,7 @@
 #ifndef VULGUS_H
 #define VULGUS_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
 #include "vulgus_dipswitches.h"
@@ -26,7 +26,7 @@ static_assert(VULGUS_RAM_END <= RAMSIZE, "vulgus RAM exceeds memory[]");
 #define VULGUS_MAIN_STEPS    (INST_PER_FRAME * 4 / 3 / 2)
 #define VULGUS_SND_STEPS     (INST_PER_FRAME / 2)
 
-class vulgus : public machineBase {
+class vulgus : public mappedZ80 {
 protected:
   Asset<unsigned char, COMPRESSED> vulgus_rom_main;
   Asset<unsigned char, COMPRESSED> vulgus_rom_audio;
@@ -43,9 +43,6 @@ public:
   void reset() override;
   void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
 
   void run_frame(void) override;
   void prepare_frame(void) override;
@@ -55,6 +52,10 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return vulgus_logo; }
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   struct VideoState {
@@ -80,6 +81,7 @@ private:
   uint8_t ay_addr[2] = {0, 0};
 
   const uint8_t *main_rom = nullptr, *audio_rom = nullptr;
+  Z80Map maps[2];  // main, sound Z80
   const uint16_t (*chars)[8] = nullptr;
   const uint32_t (*tiles)[16][2] = nullptr;
   const uint32_t (*sprite_gfx)[16][2] = nullptr;

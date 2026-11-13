@@ -14,6 +14,7 @@
 #include "../../src/emulation/ay8910.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/vulgus/vulgus.cpp"
 #undef private
 #undef protected
@@ -62,8 +63,7 @@ static void boot(void) {
   Arena::init();
   machine = new vulgus();
   machine->init(&input, frame_buffer, sprites, memory);
-  machine->reset();
-  machine->game_started = 1;
+  machine->start();  // reset(), game_started, memory maps
 }
 
 enum SpriteRam { SPRITES_SAME_FRAME, SPRITES_PREV_FRAME };
@@ -128,8 +128,7 @@ static void checkFrame(const MameFrame &m) {
 // screen must render as MAME's snapshot of the same frame.
 static void test_boot_title(void) {
   boot();
-  machine->reset();
-  machine->game_started = 1;
+  machine->start();  // reset(), game_started, memory maps
   const MameFrame &m = MAME_FRAMES[0];
   for (uint32_t f = 0; f < m.frame; f++) {
     machine->run_frame();

@@ -46,19 +46,28 @@ void vulgus::reset() {
   cmap_bank = -1;
 }
 
+// ROMs, RAM and tile RAM through the maps; sprite RAM (128 bytes), scroll
+// registers and I/O are left for ioRead / ioWrite
 void vulgus::start() {
   reset();
   game_started = 1;
+
+  Z80Map &main = maps[0];
+  main.mapRead(0x0000, 0x9FFF, main_rom);
+  main.mapRead(0xD000, 0xDFFF, memory + VULGUS_FG);
+  main.mapWrite(0xD000, 0xDFFF, memory + VULGUS_FG);
+  main.mapRead(0xE000, 0xEFFF, memory + VULGUS_RAM);
+  main.mapWrite(0xE000, 0xEFFF, memory + VULGUS_RAM);
+
+  Z80Map &sound = maps[1];
+  sound.mapRead(0x0000, 0x1FFF, audio_rom);
+  sound.mapRead(0x4000, 0x47FF, memory + VULGUS_SND_RAM);
+  sound.mapWrite(0x4000, 0x47FF, memory + VULGUS_SND_RAM);
+
+  selectCpu(0, maps[0]);
 }
 
 // ---- CPUs ----
-
-unsigned char vulgus::opZ80(unsigned short Addr) {
-  if (current_cpu == 0) {
-    return Addr < 0xA000 ? main_rom[Addr] : rdZ80(Addr);
-  }
-  return Addr < 0x2000 ? audio_rom[Addr] : rdZ80(Addr);
-}
 
 uint8_t vulgus::read_io(uint16_t addr) {
   const unsigned int keys = input->buttons_get();
@@ -86,26 +95,20 @@ uint8_t vulgus::read_io(uint16_t addr) {
   return 0xFF;                                           // P2 0xC002, unmapped
 }
 
-unsigned char vulgus::rdZ80(unsigned short Addr) {
+unsigned char vulgus::ioRead(unsigned short Addr) {
   if (current_cpu == 1) {
-    if (Addr < 0x2000) { return audio_rom[Addr]; }
-    if ((Addr & 0xF800) == 0x4000) { return memory[VULGUS_SND_RAM + (Addr & 0x7FF)]; }
     if (Addr == 0x6000) { return soundlatch; }
     return 0xFF;
   }
 
-  if (Addr < 0xA000) { return main_rom[Addr]; }
-  if ((Addr & 0xF000) == 0xE000) { return memory[VULGUS_RAM + (Addr & 0xFFF)]; }
-  if ((Addr & 0xF000) == 0xD000) { return memory[VULGUS_FG + (Addr & 0xFFF)]; }   // fg + bg
   if ((Addr & 0xFF80) == 0xCC00) { return memory[VULGUS_SPR + (Addr & 0x7F)]; }
   if (Addr == 0xC802 || Addr == 0xC803) { return scroll_lo[Addr & 1]; }
   if (Addr == 0xC902 || Addr == 0xC903) { return scroll_hi[Addr & 1]; }
   return read_io(Addr);
 }
 
-void vulgus::wrZ80(unsigned short Addr, unsigned char Value) {
+void vulgus::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 1) {
-    if ((Addr & 0xF800) == 0x4000) { memory[VULGUS_SND_RAM + (Addr & 0x7FF)] = Value; return; }
     if ((Addr & 0xBFFE) != 0x8000) { return; }           // AY 1 at 0x8000, AY 2 at 0xC000
     const int chip = (Addr & 0x4000) ? 1 : 0;
     if (Addr & 1) {
@@ -116,8 +119,6 @@ void vulgus::wrZ80(unsigned short Addr, unsigned char Value) {
     return;
   }
 
-  if ((Addr & 0xF000) == 0xE000) { memory[VULGUS_RAM + (Addr & 0xFFF)] = Value; return; }
-  if ((Addr & 0xF000) == 0xD000) { memory[VULGUS_FG + (Addr & 0xFFF)] = Value; return; }
   if ((Addr & 0xFF80) == 0xCC00) { memory[VULGUS_SPR + (Addr & 0x7F)] = Value; return; }
   switch (Addr) {
     case 0xC800: soundlatch = Value; return;
@@ -134,15 +135,15 @@ void vulgus::wrZ80(unsigned short Addr, unsigned char Value) {
 // Hz), the main CPU its vblank RST 10h after the last one.
 void vulgus::run_frame(void) {
   for (int slice = 0; slice < VULGUS_SLICES; slice++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     for (int i = 0; i < VULGUS_MAIN_STEPS; i++) { StepZ80(&cpu[0]); }
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     for (int i = 0; i < VULGUS_SND_STEPS; i++) { StepZ80(&cpu[1]); }
     IntZ80(&cpu[1], INT_RST38);
   }
 
   publish_video();
-  current_cpu = 0;
+  selectCpu(0, maps[0]);
   IntZ80(&cpu[0], INT_RST10);
 }
 
