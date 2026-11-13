@@ -18,6 +18,7 @@
 #include "../../src/emulation/ym2203.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/1943/1943.cpp"
 #undef private
 #undef protected

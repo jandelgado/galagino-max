@@ -3,7 +3,7 @@
 
 #include "1943_logo.h"
 #include "1943_arena_plan.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ym2203.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/ym2203fm.h"
@@ -17,7 +17,7 @@
 // ROT270 onto the 224 x 288 panel (rows 16..271 visible, like commando):
 //   native visible x' (0..255) -> panel row  16 + 255 - x'
 //   native visible y' (0..223) -> panel column y'
-class _1943 : public machineBase {
+class _1943 : public mappedZ80 {
 protected:
   // ROM assets: flash or Arena block per layout in 1943_arena_plan.h
   // (romconv), unpacked in the ctor. The main ROM comes as three chunks
@@ -43,9 +43,7 @@ public:
   uint8_t machineType() override { return MCH_1943; }
   void renderAudio(int16_t *out, int n) override;
   void reset() override;
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
+  void start() override;
   void run_frame() override;
   void prepare_frame() override;
   void render_row(short row) override;
@@ -55,6 +53,10 @@ public:
   static void menuLeds(CRGB *leds);
   void gameLeds(CRGB *leds) override;
 #endif
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   // memory[] layout
@@ -76,6 +78,7 @@ private:
   static const uint8_t ROM_PAGES = 8;
   const unsigned char *rom_fixed = nullptr;
   const unsigned char *rom_page[ROM_PAGES] = {};
+  Z80Map maps[2];  // main, sound CPU
   const unsigned char *sound_rom = nullptr;
   const unsigned char *tilemap = nullptr;
   const uint32_t (*bg1_tiles)[128] = nullptr;
@@ -127,6 +130,7 @@ private:
   unsigned char rdSound(unsigned short Addr);
   void wrSound(unsigned short Addr, unsigned char Value);
   unsigned char rdInput(unsigned short Addr);
+  void mapBank();
   void runSound();
   void latchVideo();
   void blitBg2Line(uint16_t *dst, int vx);

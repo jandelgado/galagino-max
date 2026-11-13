@@ -122,27 +122,36 @@ void _1943::reset() {
   ym[1].reset();
   fm[0].reset();
   fm[1].reset();
+  mapBank();
 }
 
-unsigned char HAL_HOT_CODE _1943::opZ80(unsigned short Addr) {
-  return rdZ80(Addr);
+// Main CPU: ROM, the bank window 8000-bfff (remapped on the c804 write),
+// fg RAM and work + sprite RAM through the map; scroll registers and I/O
+// are left for ioRead / ioWrite. Sound CPU: ROM and RAM.
+void _1943::start() {
+  Z80Map &main = maps[0];
+  main.mapRead(0x0000, ROM_END - 1, rom_fixed);
+  mapBank();
+  main.mapRead(0xd000, 0xd7ff, memory + FG_CODE);
+  main.mapWrite(0xd000, 0xd7ff, memory + FG_CODE);
+  main.mapRead(0xe000, 0xffff, memory + RAM);
+  main.mapWrite(0xe000, 0xffff, memory + RAM);
+
+  Z80Map &sound = maps[1];
+  sound.mapRead(0x0000, SOUND_ROM_END - 1, sound_rom);
+  sound.mapRead(0xc000, 0xc7ff, memory + SOUND_RAM);
+  sound.mapWrite(0xc000, 0xc7ff, memory + SOUND_RAM);
+
+  selectCpu(0, maps[0]);
 }
 
-unsigned char HAL_HOT_CODE _1943::rdZ80(unsigned short Addr) {
+void _1943::mapBank() {
+  maps[0].mapRead(ROM_END, BANK_END - 1, rom_page[(c804 >> C804_BANK_SHIFT) & C804_BANK_MASK]);
+}
+
+unsigned char HAL_HOT_CODE _1943::ioRead(unsigned short Addr) {
   if (current_cpu) {
     return rdSound(Addr);
-  }
-  if (Addr < ROM_END) {
-    return rom_fixed[Addr];
-  }
-  if (Addr < BANK_END) {
-    return rom_page[(c804 >> C804_BANK_SHIFT) & C804_BANK_MASK][Addr - ROM_END];
-  }
-  if (Addr >= 0xe000) {
-    return memory[RAM + Addr - 0xe000];
-  }
-  if (Addr >= 0xd000 && Addr < 0xd800) {
-    return memory[FG_CODE + Addr - 0xd000];
   }
   if (Addr >= 0xd800 && Addr <= 0xd804) {
     return scroll[Addr - 0xd800];
@@ -195,17 +204,9 @@ unsigned char _1943::rdInput(unsigned short Addr) {
   return 0xff;
 }
 
-void HAL_HOT_CODE _1943::wrZ80(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE _1943::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu) {
     wrSound(Addr, Value);
-    return;
-  }
-  if (Addr >= 0xe000) {
-    memory[RAM + Addr - 0xe000] = Value;
-    return;
-  }
-  if (Addr >= 0xd000 && Addr < 0xd800) {
-    memory[FG_CODE + Addr - 0xd000] = Value;
     return;
   }
   if (Addr >= 0xd800 && Addr <= 0xd804) {
@@ -230,6 +231,7 @@ void HAL_HOT_CODE _1943::wrZ80(unsigned short Addr, unsigned char Value) {
       }
       sound_reset = hold;
       c804 = Value;
+      mapBank();
       return;
     }
     case 0xd806:
@@ -239,12 +241,6 @@ void HAL_HOT_CODE _1943::wrZ80(unsigned short Addr, unsigned char Value) {
 }
 
 unsigned char HAL_HOT_CODE _1943::rdSound(unsigned short Addr) {
-  if (Addr < SOUND_ROM_END) {
-    return sound_rom[Addr];
-  }
-  if (Addr >= 0xc000 && Addr < 0xc800) {
-    return memory[SOUND_RAM + Addr - 0xc000];
-  }
   if (Addr == 0xc800) {
     return sound_latch;
   }
@@ -255,10 +251,6 @@ unsigned char HAL_HOT_CODE _1943::rdSound(unsigned short Addr) {
 // Both YM2203 ports go to the chip (Ym2203: SSG registers 0-15, FM queue
 // for the rest). The game sets prescaler 1/3: SSG 750 kHz (AY_INC).
 void HAL_HOT_CODE _1943::wrSound(unsigned short Addr, unsigned char Value) {
-  if (Addr >= 0xc000 && Addr < 0xc800) {
-    memory[SOUND_RAM + Addr - 0xc000] = Value;
-    return;
-  }
   if (Addr < 0xe000 || Addr > 0xe003) {
     return;
   }
@@ -275,7 +267,7 @@ void _1943::runSound() {
   if (sound_reset) {
     return;
   }
-  current_cpu = 1;
+  selectCpu(1, maps[1]);
   Z80 *z = &cpu[1];
   IntZ80(z, INT_RST38);
   for (int i = 0; i < SOUND_STEPS; i++) {
@@ -284,12 +276,12 @@ void _1943::runSound() {
     }
     StepZ80(z);
   }
-  current_cpu = 0;
+  selectCpu(0, maps[0]);
 }
 
 void _1943::run_frame() {
   for (int q = 0; q < SOUND_IRQS; q++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     for (int i = 0; i < MAIN_STEPS; i++) {
       // irq0_line_hold: the main loop runs with DI and only briefly EI
       if (irq_pending && (cpu[0].IFF & IFF_1)) {
