@@ -1,7 +1,7 @@
 #ifndef MPATROL_H
 #define MPATROL_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 
 #include "../../catalog.h"
@@ -25,7 +25,7 @@
 #define MP_MEM_END     0x1400
 static_assert(MP_MEM_END <= RAMSIZE, "mpatrol RAM does not fit");
 
-class mpatrol : public machineBase
+class mpatrol : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -43,14 +43,12 @@ public:
   const int renderWidth()  override { return mpatrol_video::OUT_WIDTH; }
   const int renderBuffer() override { return mpatrol_video::OUT_WIDTH * 2 * 8; }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void          wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
   void          outZ80(unsigned short Port, unsigned char Value) override;
 
   void init(Input *input, unsigned short *framebuffer,
             sprite_S *spritebuffer, unsigned char *memorybuffer) override;
   void reset() override;
+  void start() override;
 
   void run_frame(void) override;
   void prepare_frame(void) override;
@@ -66,6 +64,10 @@ public:
   void    snd_write(uint16_t addr, uint8_t val);
   void    snd_port_write(uint8_t port, uint8_t val);
   uint8_t snd_port_read(uint8_t port);
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   // Render input, latched at vblank (see seqlock.h).
@@ -86,6 +88,7 @@ private:
   // Z80 I/O registers
   uint8_t scroll, bg1x, bg1y, bg2x, bg2y, bgctl;
   uint8_t sound_cmd;
+  Z80Map map;
 
   // M6803 sound CPU state (Irem M52 sound board, see motorace)
   m6803_state snd_cpu;

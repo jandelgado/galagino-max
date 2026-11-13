@@ -41,14 +41,20 @@ mpatrol::mpatrol()
 
 // ── Z80 ──
 
-unsigned char mpatrol::opZ80(unsigned short Addr) {
-  if (Addr < 0x4000) { return rom_ptr[Addr]; }
-  return rdZ80(Addr);
+// ROM, video and work RAM; sprite RAM is write only, 1 KB mirrored at
+// c800 and cc00. Protection and I/O stay with ioRead / ioWrite.
+void mpatrol::start() {
+  map.mapRead(0x0000, 0x3fff, rom_ptr);
+  map.mapRead(0x8000, 0x87ff, memory + MP_MEM_VRAM);
+  map.mapWrite(0x8000, 0x87ff, memory + MP_MEM_VRAM);
+  map.mapWrite(0xc800, 0xcbff, memory + MP_MEM_SPRITES);
+  map.mapWrite(0xcc00, 0xcfff, memory + MP_MEM_SPRITES);
+  map.mapRead(0xe000, 0xe7ff, memory + MP_MEM_WORK);
+  map.mapWrite(0xe000, 0xe7ff, memory + MP_MEM_WORK);
+  selectCpu(0, map);
 }
 
-unsigned char mpatrol::rdZ80(unsigned short Addr) {
-  if (Addr < 0x4000) { return rom_ptr[Addr]; }
-  if (Addr >= 0x8000 && Addr < 0x8800) { return memory[MP_MEM_VRAM + (Addr - 0x8000)]; }
+unsigned char mpatrol::ioRead(unsigned short Addr) {
   if (Addr >= 0x8800 && Addr < 0x9000) { return protection(bg1x); }
   if (Addr >= 0xd000 && Addr < 0xd800) {
     unsigned int keys = input->buttons_get();
@@ -69,19 +75,10 @@ unsigned char mpatrol::rdZ80(unsigned short Addr) {
       default: return 0xff;  // IN2 (cocktail), unmapped
     }
   }
-  if (Addr >= 0xe000 && Addr < 0xe800) { return memory[MP_MEM_WORK + (Addr - 0xe000)]; }
   return 0xff;
 }
 
-void mpatrol::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr >= 0x8000 && Addr < 0x8800) {
-    memory[MP_MEM_VRAM + (Addr - 0x8000)] = Value;
-    return;
-  }
-  if (Addr >= 0xc800 && Addr < 0xd000) {
-    memory[MP_MEM_SPRITES + (Addr & 0x3ff)] = Value;
-    return;
-  }
+void mpatrol::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr >= 0xd000 && Addr < 0xd800) {
     if ((Addr & 3) == 0) {
       sound_cmd = Value;
@@ -90,9 +87,7 @@ void mpatrol::wrZ80(unsigned short Addr, unsigned char Value) {
       // flip screen + coin counters; flip ignored (upright cabinet)
       game_started = 1;
     }
-    return;
   }
-  if (Addr >= 0xe000 && Addr < 0xe800) { memory[MP_MEM_WORK + (Addr - 0xe000)] = Value; }
 }
 
 void mpatrol::outZ80(unsigned short Port, unsigned char Value) {
@@ -197,7 +192,7 @@ void mpatrol::snd_port_write(uint8_t port, uint8_t val) {
 // ── frame ──
 
 void mpatrol::run_frame(void) {
-  current_cpu = 0;
+  selectCpu(0, map);
   for (int i = 0; i < INST_PER_FRAME; i++) {
     StepZ80(&cpu[0]); StepZ80(&cpu[0]);
     StepZ80(&cpu[0]); StepZ80(&cpu[0]);
