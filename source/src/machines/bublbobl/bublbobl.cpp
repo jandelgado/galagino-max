@@ -98,39 +98,46 @@ void bublbobl::writeCtrl(uint8_t value) {
     ResetZ80(&cpu[SUB_CPU]);
   }
   ctrl = value;
+  mapBank();
 
   if (value & CTRL_VIDEO_ON) {
     game_started = 1;
   }
 }
 
-unsigned char bublbobl::opZ80(unsigned short Addr) {
-  return rdZ80(Addr);
+// Main CPU: ROM, ROM bank, video, object and shared RAM. The palette and
+// the RAM at 0xfc00 share their pages with I/O and stay with ioRead /
+// ioWrite. Sub CPU: ROM and shared RAM, the rest is open bus.
+void bublbobl::start() {
+  maps[MAIN_CPU].mapRead(0x0000, BANK_ADDR - 1, main_rom);
+  mapBank();
+  maps[MAIN_CPU].mapRead(RAM_BASE, SHARE_END - 1, memory);
+  maps[MAIN_CPU].mapWrite(RAM_BASE, SHARE_END - 1, memory);
+
+  maps[SUB_CPU].mapRead(0x0000, BANK_ADDR - 1, sub_rom);
+  maps[SUB_CPU].mapRead(SHARE_ADDR, SHARE_END - 1, memory + SHARE_ADDR - RAM_BASE);
+  maps[SUB_CPU].mapWrite(SHARE_ADDR, SHARE_END - 1, memory + SHARE_ADDR - RAM_BASE);
+  selectCpu(MAIN_CPU, maps[MAIN_CPU]);
 }
 
-unsigned char bublbobl::rdZ80(unsigned short Addr) {
-  return current_cpu == MAIN_CPU ? rdMain(Addr) : rdSub(Addr);
-}
-
-void bublbobl::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (current_cpu == MAIN_CPU) {
-    wrMain(Addr, Value);
+// 0x8000-0xbfff: ROM bank of the control latch; an empty bank reads 0 (ioRead)
+void bublbobl::mapBank() {
+  const uint8_t bank = (ctrl ^ CTRL_BANK_XOR) & CTRL_BANK;
+  if (bank >= BANKS) {
+    maps[MAIN_CPU].unmap(BANK_ADDR, RAM_BASE - 1);
     return;
   }
-
-  if (Addr >= SHARE_ADDR && Addr < SHARE_END) {
-    memory[Addr - RAM_BASE] = Value;
-  }
+  maps[MAIN_CPU].mapRead(BANK_ADDR, RAM_BASE - 1, bank_rom + bank * BANK_SIZE);
 }
 
-unsigned char bublbobl::rdSub(unsigned short Addr) {
-  if (Addr < BANK_ADDR) {
-    return sub_rom[Addr];
+unsigned char bublbobl::ioRead(unsigned short Addr) {
+  return current_cpu == MAIN_CPU ? rdMain(Addr) : 0xff;
+}
+
+void bublbobl::ioWrite(unsigned short Addr, unsigned char Value) {
+  if (current_cpu == MAIN_CPU) {
+    wrMain(Addr, Value);
   }
-  if (Addr >= SHARE_ADDR && Addr < SHARE_END) {
-    return memory[Addr - RAM_BASE];
-  }
-  return 0xff;
 }
 
 uint8_t bublbobl::in0() {
@@ -160,13 +167,9 @@ uint8_t bublbobl::in0() {
 }
 
 unsigned char bublbobl::rdMain(unsigned short Addr) {
-  if (Addr < BANK_ADDR) {
-    return main_rom[Addr];
-  }
-
+  // below RAM only an empty bank is not mapped
   if (Addr < RAM_BASE) {
-    const uint8_t bank = (ctrl ^ CTRL_BANK_XOR) & CTRL_BANK;
-    return bank < BANKS ? bank_rom[bank * BANK_SIZE + (Addr - BANK_ADDR)] : 0x00;
+    return 0x00;
   }
 
   if (Addr < IO_ADDR || (Addr >= RAM2_ADDR && Addr < IO2_ADDR)) {
@@ -233,9 +236,9 @@ void bublbobl::wrIo(unsigned short Addr, unsigned char Value) {
 
   if (Addr < SUB_NMI_END) {
     if (ctrl & CTRL_SUB_RUN) {
-      current_cpu = SUB_CPU;
+      selectCpu(SUB_CPU, maps[SUB_CPU]);
       IntZ80(&cpu[SUB_CPU], INT_NMI);
-      current_cpu = MAIN_CPU;
+      selectCpu(MAIN_CPU, maps[MAIN_CPU]);
     }
     return;
   }
@@ -305,7 +308,7 @@ void bublbobl::ic43_b_w(uint8_t offset, uint8_t data) {
 }
 
 void bublbobl::stepCpu(uint8_t c) {
-  current_cpu = c;
+  selectCpu(c, maps[c]);
   StepZ80(&cpu[c]); StepZ80(&cpu[c]);
   StepZ80(&cpu[c]); StepZ80(&cpu[c]);
 }
@@ -320,7 +323,7 @@ void bublbobl::run_frame(void) {
     // irq0_line_hold: held until the CPU enables interrupts
     for (uint8_t c = 0; c < CPUS; c++) {
       if (irq_pending[c] && (cpu[c].IFF & IFF_1)) {
-        current_cpu = c;
+        selectCpu(c, maps[c]);
         IntZ80(&cpu[c], INT_RST38);
         irq_pending[c] = false;
       }

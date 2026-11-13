@@ -4,7 +4,7 @@
 #include "bublbobl_arena_plan.h"
 #include "bublbobl_dipswitches.h"
 #include "bublbobl_video.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/sidplayer.h"
 #include "../../hal/video_width.h"
@@ -29,7 +29,7 @@
 // 240 columns, 16 pixel side walls at half width (BUBLBOBL_SCALE_BORDER).
 // ============================================================
 
-class bublbobl : public machineBase
+class bublbobl : public mappedZ80
 {
   // ROM assets; COMPRESSED ones unpacked eagerly in the ctor, largest
   // first, to fit Arena's two blocks
@@ -46,10 +46,7 @@ public:
 
   uint8_t machineType() override { return MCH_BUBLBOBL; }
   void reset() override;
-
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
+  void start() override;
 
   void run_frame(void) override;
   void prepare_frame(void) override;
@@ -68,6 +65,10 @@ public:
   // ctor: SID tune RAM, fx_samples (upper bound: 64-bit host), the packed
   // effects fx0b, fx1e, fx25, coin. Checked in bublbobl.cpp.
   static constexpr uint32_t ARENA_EXTRA[] = { 5568, 176, 12807, 8232, 9499, 6797 };
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   static constexpr uint8_t MAIN_CPU = 0;
@@ -169,6 +170,7 @@ private:
   uint8_t ic43_a = 0;
   uint8_t ic43_b = 0;
   uint32_t rng = 1;
+  Z80Map maps[CPUS];
 
   // object RAM, palette and control as of the vblank IRQ (seqlock.h);
   // video RAM (object tile columns) stays live
@@ -195,10 +197,10 @@ private:
 
   unsigned char rdMain(unsigned short Addr);
   void wrMain(unsigned short Addr, unsigned char Value);
-  unsigned char rdSub(unsigned short Addr);
   unsigned char rdIo(unsigned short Addr);
   void wrIo(unsigned short Addr, unsigned char Value);
   void writeCtrl(uint8_t value);
+  void mapBank();
   uint8_t in0();
   uint8_t ic43_a_r(uint8_t offset);
   void ic43_a_w(uint8_t offset);
