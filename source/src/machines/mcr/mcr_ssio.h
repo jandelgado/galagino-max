@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "../../cpus/z80/Z80.h"
 #include "../../emulation/ay8910.h"
+#include "../../emulation/z80_map.h"
 
 // Midway MCR Super Sound I/O board (MAME midway.cpp), shared by tron,
 // dotron and tapper: Z80 at 2 MHz, four command latches from the main CPU, a status
@@ -31,6 +32,11 @@ public:
 
   uint8_t rd(uint16_t a);
   void wr(uint16_t a, uint8_t v);
+
+  // the sound Z80's ROM (whole pages) and RAM with its mirrors, for a machine
+  // whose CPU runs on a Z80Map; latches, AY chips and the counter reset stay
+  // with rd() / wr(). After attach().
+  void mapMemory(Z80Map &map) const;
 
 private:
   static const int CYCLES_PER_COUNT = 40;  // 2 MHz / 50 kHz 14024 clock

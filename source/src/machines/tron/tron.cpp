@@ -100,22 +100,32 @@ void tron::reset() {
 
 // ── main Z80 ──
 
-unsigned char GAME_IRAM tron::opZ80(unsigned short Addr) {
-  if (current_cpu == 0 && Addr < ROM_END) {
-    return main_rom[Addr];
+// Main CPU: ROM, NVRAM (2 KB, mirrored up to 0xdfff) and video RAM (with
+// its mirror at 0xf800); video RAM writes only in the page without the
+// palette area. Sprite RAM (512 bytes, mirrored inside a page) and palette
+// writes stay with ioRead / ioWrite. Sound CPU: the SSIO board maps its ROM
+// and RAM.
+void tron::start() {
+  static const uint32_t VIDEO_STEP = 2 * VIDEO_SELECT;  // e800, f800
+
+  maps[0].mapRead(0x0000, ROM_END - 1, main_rom);
+  for (uint32_t a = ROM_END; a < NVRAM_END; a += NVRAM_MASK + 1) {
+    maps[0].mapRead(a, a + NVRAM_MASK, memory + TRON_MEM_NVRAM);
+    maps[0].mapWrite(a, a + NVRAM_MASK, memory + TRON_MEM_NVRAM);
   }
-  return rdZ80(Addr);
+  for (uint32_t a = NVRAM_END | VIDEO_SELECT; a < 0x10000; a += VIDEO_STEP) {
+    maps[0].mapRead(a, a + VIDEO_MASK, memory + TRON_MEM_VIDEO);
+    maps[0].mapWrite(a, a + Z80Map::PAGE_BYTES - 1, memory + TRON_MEM_VIDEO);
+  }
+  static_assert(PALETTE_AREA >= Z80Map::PAGE_BYTES, "palette area must stay unmapped");
+
+  ssio.mapMemory(maps[1]);
+  selectCpu(0, maps[0]);
 }
 
-unsigned char GAME_IRAM tron::rdZ80(unsigned short Addr) {
+unsigned char tron::ioRead(unsigned short Addr) {
   if (current_cpu == 1) {
     return ssio.rd(Addr);
-  }
-  if (Addr < ROM_END) {
-    return main_rom[Addr];
-  }
-  if (Addr < NVRAM_END) {
-    return memory[TRON_MEM_NVRAM + (Addr & NVRAM_MASK)];
   }
   if (Addr & VIDEO_SELECT) {
     return memory[TRON_MEM_VIDEO + (Addr & VIDEO_MASK)];
@@ -123,17 +133,13 @@ unsigned char GAME_IRAM tron::rdZ80(unsigned short Addr) {
   return memory[TRON_MEM_SPRITES + (Addr & SPRITE_MASK)];
 }
 
-void GAME_IRAM tron::wrZ80(unsigned short Addr, unsigned char Value) {
+void tron::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 1) {
     ssio.wr(Addr, Value);
     return;
   }
-  if (Addr < ROM_END) {
-    return;
-  }
   if (Addr < NVRAM_END) {
-    memory[TRON_MEM_NVRAM + (Addr & NVRAM_MASK)] = Value;
-    return;
+    return;  // ROM (NVRAM writes are mapped)
   }
   if (!(Addr & VIDEO_SELECT)) {
     memory[TRON_MEM_SPRITES + (Addr & SPRITE_MASK)] = Value;
@@ -263,7 +269,7 @@ void tron::run_frame(void) {
 
   Z80 &z = cpu[0];
   for (int slice = 0; slice < SLICES; slice++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     main_debt += (slice + 1) * MAIN_CYCLES / SLICES - slice * MAIN_CYCLES / SLICES;
     while (main_debt > 0) {
       if (ctc.irq() && (z.IFF & IFF_1)) {
@@ -278,10 +284,10 @@ void tron::run_frame(void) {
       }
     }
 
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     ssio.run(cpu[1], (slice + 1) * SOUND_CYCLES / SLICES - slice * SOUND_CYCLES / SLICES);
   }
-  current_cpu = 0;
+  selectCpu(0, maps[0]);
 }
 
 // ── video core ──

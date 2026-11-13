@@ -17,6 +17,7 @@
 #define MCR_Z80_TABLES_INCLUDED
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/machines/mcr/mcr_ssio.cpp"
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/tron/tron.cpp"
 #endif
 

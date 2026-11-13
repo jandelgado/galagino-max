@@ -145,6 +145,20 @@ void McrSsio::run(Z80 &cpu, int cycles) {
   }
 }
 
+void McrSsio::mapMemory(Z80Map &map) const {
+  static_assert(RAM_SIZE % Z80Map::PAGE_BYTES == 0, "SSIO RAM mirror needs whole pages");
+  const uint16_t romPages = romSize & ~(Z80Map::PAGE_BYTES - 1);
+  if (romPages) {
+    map.mapRead(0x0000, romPages - 1, rom);
+  }
+
+  const uint32_t ramFirst = RAM_PAGE << 12, ramEnd = (RAM_PAGE + 1) << 12;
+  for (uint32_t a = ramFirst; a < ramEnd; a += RAM_SIZE) {
+    map.mapRead(a, a + RAM_SIZE - 1, ram);
+    map.mapWrite(a, a + RAM_SIZE - 1, ram);
+  }
+}
+
 uint8_t McrSsio::rd(uint16_t a) {
   if (a < romSize) {
     return rom[a];

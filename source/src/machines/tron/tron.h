@@ -1,7 +1,7 @@
 #ifndef TRON_H
 #define TRON_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/z80ctc.h"
 #include "../mcr/mcr_ssio.h"
@@ -26,7 +26,7 @@
 #define TRON_MEM_END     (TRON_MEM_SSIO + McrSsio::RAM_SIZE)
 static_assert(TRON_MEM_END <= RAMSIZE, "tron RAM does not fit");
 
-class tron : public machineBase {
+class tron : public mappedZ80 {
 protected:
   // a game on the same board (shollow) passes its own ROMs
   tron(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
@@ -41,6 +41,9 @@ protected:
 
   uint8_t led_flash = 0;  // frames left, set by a new sound command
 
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   Asset<unsigned char, COMPRESSED> tron_rom;
   Asset<unsigned char, COMPRESSED> tron_snd_rom;
   Asset<uint32_t[8], COMPRESSED> tron_tilemap;
@@ -53,13 +56,11 @@ public:
   const int renderWidth() override { return OUT_WIDTH; }
   const int renderBuffer() override { return OUT_WIDTH * 2 * 8; }
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
   void reset() override;
+  void start() override;
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -94,6 +95,7 @@ private:
 
   Z80Ctc ctc;
   McrSsio ssio;
+  Z80Map maps[2];  // main, sound CPU
   TronAim aim;
   uint16_t palette9[COLORS] = {};  // 9 bit xRBG from video RAM writes
   bool odd_field = false;
