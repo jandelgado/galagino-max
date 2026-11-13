@@ -10,7 +10,7 @@
 #if __has_include("../../src/machines/pacman/pacman_rom.h")
 #define HAVE_ROM 1
 #define ENABLE_PACMAN
-#if __has_include("../../src/machines/mspacman/mspacman_pacrom.h") && \
+#if __has_include("../../src/machines/mspacman/mspacman_rom.h") && \
     __has_include("../../src/machines/theglob/theglob_rom.h") && \
     __has_include("../../src/machines/pengo/pengo_rom.h") && \
     __has_include("../../src/machines/alibaba/alibaba_rom.h") && \
@@ -40,12 +40,7 @@
 #endif
 #include "../../src/machines/pacman/pacman.cpp"
 #ifdef HAVE_FAMILY
-// mspacman.cpp includes pacman_rom.h again (no include guard, own TU in the firmware)
-#define pacman_rom_packed mspacman_copy_of_pacman_rom_packed
-#define pacman_rom_blob mspacman_copy_of_pacman_rom_blob
 #include "../../src/machines/mspacman/mspacman.cpp"
-#undef pacman_rom_packed
-#undef pacman_rom_blob
 #include "../../src/machines/theglob/theglob.cpp"
 #include "../../src/machines/pengo/pengo.cpp"
 #include "../../src/machines/alibaba/alibaba.cpp"
@@ -71,11 +66,33 @@ static unsigned int keys;
 
 unsigned int Input::buttons_get(void) { return keys; }
 bool Input::demoSoundsOff(void) { return false; }
+
+// accesses since the last clear: all, served by the map, into 0xa000-0xbfff
+static uint32_t accesses, mapped, aboveRom;
+static const Z80Map *activeMap(void) { return static_cast<mappedZ80 *>(machine)->z80Map; }
+static void tally(const uint8_t *page, unsigned short a) {
+  accesses++;
+  mapped += page != nullptr;
+  aboveRom += a >= 0xa000 && a < 0xc000;
+}
+
 extern "C" {
-unsigned char OpZ80_INL(unsigned short a) { return machine->opZ80(a); }
-unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opPrefixZ80(a); }
-unsigned char RdZ80(unsigned short a) { return machine->rdZ80(a); }
-void WrZ80(unsigned short a, unsigned char v) { machine->wrZ80(a, v); }
+unsigned char OpZ80_INL(unsigned short a) {
+  tally(activeMap()->fetchPage(a), a);
+  return machine->opZ80(a);
+}
+unsigned char OpPrefixZ80_INL(unsigned short a) {
+  tally(activeMap()->readPage(a), a);
+  return machine->opPrefixZ80(a);
+}
+unsigned char RdZ80(unsigned short a) {
+  tally(activeMap()->readPage(a), a);
+  return machine->rdZ80(a);
+}
+void WrZ80(unsigned short a, unsigned char v) {
+  tally(activeMap()->writePage(a), a);
+  machine->wrZ80(a, v);
+}
 unsigned char InZ80(unsigned short p) { return machine->inZ80(p); }
 void OutZ80(unsigned short p, unsigned char v) { machine->outZ80(p, v); }
 void PatchZ80(Z80 *) {}
@@ -154,9 +171,62 @@ static void test_pacman(void) {
 // The subclasses, each with its own ROM layout, traps or decryption. The
 // hashes were recorded while they still had their own handlers.
 #ifdef HAVE_FAMILY
+static void runFrames(int frames, unsigned int held) {
+  keys = held;
+  for (int f = 0; f < frames; f++) {
+    machine->run_frame();
+  }
+  keys = 0;
+}
+
+// Pac-Man program RAM 0x4e00: 1 attract, 2 credit inserted, 3 game running
+static const uint16_t GAME_MODE = 0x0e00;
+static const uint8_t MODE_PLAYING = 3;
+
+static void test_mspacman_starts_a_game(void) {
+  boot<mspacman>();
+  runFrames(600, 0);
+  runFrames(10, BUTTON_COIN);
+  runFrames(60, 0);
+  runFrames(10, BUTTON_START);
+  runFrames(300, 0);
+  TEST_ASSERT_EQUAL_UINT8(MODE_PLAYING, memory[GAME_MODE]);
+}
+
+// the bootleg has no decode latch: every former trap address is plain ROM
+static void test_mspacman_rom_is_plain(void) {
+  accesses = mapped = aboveRom = 0;
+  run<mspacman>(12000, true, PACMAN_RAM);
+  printf("mspacman mapped %u per mille, aboveRom %u\n", (unsigned)(1000ull * mapped / accesses),
+         (unsigned)aboveRom);
+  TEST_ASSERT_EQUAL_UINT32(0, aboveRom);
+  TEST_ASSERT_GREATER_THAN_UINT32(990, (uint32_t)(1000ull * mapped / accesses));  // per mille
+
+  static const uint16_t FORMER_TRAPS[] = {0x0038, 0x03b0, 0x1600, 0x2120, 0x3ff0, 0x3ff8, 0x8000, 0x97f0};
+  for (uint16_t a : FORMER_TRAPS) {
+    TEST_ASSERT_NOT_NULL(activeMap()->readPage(a));
+  }
+}
+
+static void test_mspacman_boots_the_same_twice(void) {
+  const uint32_t first = run<mspacman>(3000, true, PACMAN_RAM);
+  TEST_ASSERT_EQUAL_HEX32(first, run<mspacman>(3000, true, PACMAN_RAM));
+}
+
+// The one program byte the game runs that differs between the two bootleg
+// sets: CP (HL) in mspacmab, where Ms. Pac-Man pauses a frame per dot; the
+// dump in mspacmbe skips that and the speed patterns (speed-up hack).
+static const uint16_t SPEED_BYTE = 0x180b;
+static const uint8_t NORMAL_SPEED = 0xbe;
+
+// Hashes of the set romconv built from (mspacmab.zip, else mspacmbe.zip);
+// not comparable with the original set's
 static void test_mspacman(void) {
-  check<mspacman>("mspacman", 6000, false, 0xe0b0ea86);
-  check<mspacman>("mspacman", 12000, true, 0xbe07b86d);
+  boot<mspacman>();
+  const bool normal = activeMap()->readPage(SPEED_BYTE)[Z80Map::offset(SPEED_BYTE)] == NORMAL_SPEED;
+  printf("mspacman set: %s\n", normal ? "mspacmab" : "mspacmbe");
+  check<mspacman>("mspacman", 6000, false, normal ? 0x965b9204 : 0x662f2f9e);
+  check<mspacman>("mspacman", 12000, true, normal ? 0x5bf97b6d : 0xb318f137);
 }
 
 static void test_theglob(void) {
@@ -201,6 +271,9 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_pacman);
 #ifdef HAVE_FAMILY
+  RUN_TEST(test_mspacman_starts_a_game);
+  RUN_TEST(test_mspacman_rom_is_plain);
+  RUN_TEST(test_mspacman_boots_the_same_twice);
   RUN_TEST(test_mspacman);
   RUN_TEST(test_theglob);
   RUN_TEST(test_pengo);

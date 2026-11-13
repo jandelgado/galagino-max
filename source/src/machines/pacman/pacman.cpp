@@ -18,8 +18,7 @@ pacman::pacman()
     pacman_tilemap(pacman_tilemap_blob) { }
 
 void pacman::start(void) {
-  rom_ptr = pacman_rom.data();
-  mapBoard(rom_ptr);
+  mapBoard(pacman_rom.data());
 
   // rule D7: no first unpack after the emulation task started
   tileRom(0);

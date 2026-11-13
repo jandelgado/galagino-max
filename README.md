@@ -406,7 +406,7 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Mr. Do! (mrdo.zip)             | ![Mr. Do! marquee](/logos/mrdo.png)         | ![Mr. Do! screenshot](/images/mrdo.png)         |       |
 | Bagman (bagmanm2.zip)          | ![Bagman marquee](/logos/bagman.png)       | ![Bagman screenshot](/images/bagman.png)       |       |
 | Pengo (pengo.zip)              | ![Pengo marquee](/logos/pengo.png)        | ![Pengo screenshot](/images/pengo.png)        | Both sets in pengo.zip work; the Japanese one (pengoj) plays "Popcorn" and is preferred |
-| MsPacman (mspacman.zip)        | ![MsPacman marquee](/logos/mspacman.png)     | ![MsPacman screenshot](/images/mspacman.png)     |       |
+| MsPacman (mspacmab.zip)        | ![MsPacman marquee](/logos/mspacman.png)     | ![MsPacman screenshot](/images/mspacman.png)     | Bootleg set, graphics from mspacman.zip. mspacmbe.zip (encrypted bootleg) works too: its dump has the speed-up hack built in |
 | Galaxian (galaxian.zip)        | ![Galaxian marquee](/logos/galaxian.png)     | ![Galaxian screenshot](/images/galaxian.png)     |       |
 | LadyBug (ladybug.zip)          | ![LadyBug marquee](/logos/ladybug.png)      | ![LadyBug screenshot](/images/ladybug.png)      |       |
 | Space Invaders (invaders.zip)  | ![Space Invaders marquee](/logos/invaders.png)     | ![Space Invaders screenshot](/images/invaders.png)     |       |

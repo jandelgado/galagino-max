@@ -21,7 +21,7 @@ public:
   void wrZ80(unsigned short addr, unsigned char value) override;
   unsigned char opZ80(unsigned short addr) override;
   // opPrefixZ80 stays machineBase's: the virtual rdZ80. A subclass with its
-  // own handlers (Ms. Pac-Man) must get its own bytes after a prefix too.
+  // own handlers must get its own bytes after a prefix too.
 
 protected:
   // accesses to pages the map does not hold

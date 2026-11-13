@@ -22,7 +22,9 @@ def test_job_shapes():
     jobs = {j.name: j for j in JOBS}
     assert len(jobs) == 17
     assert {n for n, j in jobs.items() if j.plan} == {"pbaction"}
-    assert jobs["mspacman"].deps == ("pacman",) and jobs["mspacman"].zips == ("mspacman.zip",)
+    assert jobs["mspacman"].deps == ("pacman",)
+    # program from the plain or the encrypted bootleg; parent's graphics
+    assert jobs["mspacman"].zips == ("mspacmab.zip", "mspacmbe.zip", "mspacman.zip")
     assert jobs["millipede"].zips == ("milliped.zip",) and jobs["nibbler"].zips == ("nibblerp.zip",)
     assert jobs["hero"].zips == ("H.E.R.O..zip",)
     assert all(j.machine == j.name for j in jobs.values())
@@ -121,12 +123,29 @@ def test_mpatrol_decoding_helpers():
     assert pals[0][0] == (0, 0, 0) and pals[1][0] == (255, 255, 255)
 
 
-def test_mspacman_address_and_data_swaps():
-    for i in range(0x800):
-        assert 0 <= mspacman._addr_swap11(i) < 0x800
-        assert 0 <= mspacman._addr_swap12(i) < 0x1000
-    assert sorted(mspacman._decode_byte(b) for b in range(256)) == list(range(256))
-    assert mspacman._decode_byte(1) == 0x80
+def test_mspacman_rejects_another_bootleg_dump(paths, log, make_zip):
+    make_zip("mspacmab.zip", {f"boot{n}": bytes(0x1000) for n in range(1, 7)})
+    with pytest.raises(ConversionError, match=r"boot1: SHA-1 mismatch"):
+        mspacman.JOB.convert(_ctx(mspacman.JOB, paths, log))
+
+
+def test_mspacman_takes_the_encrypted_bootleg_without_the_plain_one(paths, log, make_zip):
+    make_zip("mspacmbe.zip", {"boot1": bytes(0x1000)})
+    with pytest.raises(ConversionError, match=r"mspacmbe\.zip: boot1: SHA-1 mismatch"):
+        mspacman.JOB.convert(_ctx(mspacman.JOB, paths, log))
+
+
+def test_mspacman_without_a_program_zip_names_both(paths, log, make_zip):
+    make_zip("mspacman.zip", {"5e": bytes(0x1000)})
+    with pytest.raises(ConversionError, match=r"mspacmab\.zip.*mspacmbe\.zip"):
+        mspacman.JOB.convert(_ctx(mspacman.JOB, paths, log))
+
+
+def test_mspacman_decrypt_swaps_a0_a1_where_a3_is_low():
+    plain = bytes(range(16))
+    scrambled = bytes([0, 2, 1, 3, 4, 6, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    assert mspacman._decrypt_boot2(plain) == scrambled
+    assert mspacman._decrypt_boot2(scrambled) == plain
 
 
 def test_pbaction_sprite32_check():
