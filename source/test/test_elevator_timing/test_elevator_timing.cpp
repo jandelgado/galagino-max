@@ -16,6 +16,7 @@
 #include "../../src/emulation/ay8910.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/elevator/elevator.cpp"
 #undef private
 #undef protected
@@ -73,6 +74,7 @@ static void test_cpus_run_at_board_clocks(void) {
   machine->main_rom = mainProg;
   machine->sound_rom = soundProg;
   machine->reset();
+  machine->start();  // memory maps over the test programs
 
   const uint32_t frames = 60;
   for (uint32_t f = 0; f < frames; f++) {

@@ -2,7 +2,7 @@
 #define ELEVATOR_H
 
 #include "../../hal/video_width.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
 #include "elevator_dipswitches.h"
@@ -23,7 +23,7 @@
 // left and right, on panel strips 4..31.
 // Controls: FIRE shoots, FIRE with UP held or B jumps.
 
-class elevator : public machineBase {
+class elevator : public mappedZ80 {
 protected:
   // Taito SJ games without MCU (MAME nomcu) differ in ROMs, DIPs, idle loops,
   // controls and orientation
@@ -67,10 +67,6 @@ public:
   void reset() override;
   void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -80,6 +76,10 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return elevator_logo; }
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   static uint16_t pen(uint8_t lo, uint8_t hi);
@@ -110,6 +110,7 @@ private:
   void wrMain(unsigned short Addr, unsigned char Value);
   unsigned char rdSound(unsigned short Addr);
   void wrSound(unsigned short Addr, unsigned char Value);
+  void mapBank();
   unsigned char rdIo(uint8_t reg);
   void wrIo(uint8_t reg, unsigned char Value);
   uint8_t in0(void);
@@ -150,6 +151,7 @@ private:
   const uint8_t *gfx_rom = nullptr;
   const uint8_t *draw_order = nullptr;  // [d300 & 0x1f][4], back to front
   uint8_t *charram;                     // Arena
+  Z80Map maps[2];                       // main, sound CPU
 
   // main CPU registers (d5xx, d300, d600)
   uint8_t scroll[6] = {};

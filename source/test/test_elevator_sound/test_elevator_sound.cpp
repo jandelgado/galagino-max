@@ -16,6 +16,7 @@
 #include "../../src/emulation/ay8910.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/elevator/elevator.cpp"
 #undef private
 #undef protected
@@ -56,18 +57,19 @@ static void create(void) {
   machine = new elevator();
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();
+  machine->start();  // memory maps
 }
 
 // sound CPU write to AY#chip (1..3) register reg
 static void ayWrite(uint8_t chip, uint8_t reg, uint8_t v) {
   const uint16_t base = 0x4800 + 2 * (chip - 1);
-  machine->current_cpu = elevator::SOUND_CPU;
+  machine->selectCpu(elevator::SOUND_CPU, machine->maps[elevator::SOUND_CPU]);
   machine->wrZ80(base, reg);
   machine->wrZ80(base + 1, v);
 }
 
 static void soundOn(bool on) {
-  machine->current_cpu = elevator::MAIN_CPU;
+  machine->selectCpu(elevator::MAIN_CPU, machine->maps[elevator::MAIN_CPU]);
   machine->wrZ80(0xd50e, on ? 0x03 : 0x01);
 }
 

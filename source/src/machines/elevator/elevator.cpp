@@ -136,23 +136,53 @@ void elevator::reset() {
   dac_rd = dac_wr;
   updateNmi();
   updateDac();
+  mapBank();
 }
 
+// Main CPU: ROM, RAM, video RAM and the write-only character RAM through
+// the map; MCU, scroll, sprite and palette RAM (below a page) and I/O are
+// left for ioRead / ioWrite. Sound CPU: ROM (whole pages) and RAM.
 void elevator::start() {
   game_started = 1;
+
+  Z80Map &main = maps[MAIN_CPU];
+  main.mapRead(0x0000, BANK_ADDR - 1, main_rom);
+  mapBank();
+  main.mapRead(0x8000, 0x87ff, memory + RAM_OFS);
+  main.mapWrite(0x8000, 0x87ff, memory + RAM_OFS);
+  main.mapWrite(0x9000, 0xbfff, charram);
+  main.mapRead(0xc000, 0xcfff, memory + VRAM_OFS);
+  main.mapWrite(0xc000, 0xcfff, memory + VRAM_OFS);
+
+  Z80Map &sound = maps[SOUND_CPU];
+  const uint16_t rom_pages = sound_rom_size & ~(Z80Map::PAGE_BYTES - 1);
+  if (rom_pages) {
+    sound.mapRead(0x0000, rom_pages - 1, sound_rom);
+  }
+  sound.mapRead(0x4000, 0x43ff, memory + SND_RAM_OFS);
+  sound.mapWrite(0x4000, 0x43ff, memory + SND_RAM_OFS);
+
+  selectCpu(MAIN_CPU, maps[MAIN_CPU]);
+}
+
+// 6000-7fff: ROM in bank 0; bank 1 reads 0 (ioRead) up to 6fff, ic52 above
+void elevator::mapBank() {
+  Z80Map &main = maps[MAIN_CPU];
+  if (!(bank_ctrl & BANK_SEL)) {
+    main.mapRead(BANK_ADDR, MAIN_ROM_END - 1, main_rom + BANK_ADDR);
+    return;
+  }
+  main.unmap(BANK_ADDR, BANK1_ROM - 1);
+  main.mapRead(BANK1_ROM, MAIN_ROM_END - 1, main_rom + BANK1_OFS);
 }
 
 // ---- CPUs ----
 
-unsigned char elevator::opZ80(unsigned short Addr) {
+unsigned char elevator::ioRead(unsigned short Addr) {
   return current_cpu == MAIN_CPU ? rdMain(Addr) : rdSound(Addr);
 }
 
-unsigned char elevator::rdZ80(unsigned short Addr) {
-  return current_cpu == MAIN_CPU ? rdMain(Addr) : rdSound(Addr);
-}
-
-void elevator::wrZ80(unsigned short Addr, unsigned char Value) {
+void elevator::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == MAIN_CPU) {
     wrMain(Addr, Value);
     return;
@@ -161,26 +191,14 @@ void elevator::wrZ80(unsigned short Addr, unsigned char Value) {
 }
 
 unsigned char elevator::rdMain(unsigned short Addr) {
-  if (Addr < BANK_ADDR) {
-    return main_rom[Addr];
-  }
   if (Addr < MAIN_ROM_END) {
-    if (!(bank_ctrl & BANK_SEL)) {
-      return main_rom[Addr];
-    }
-    return Addr < BANK1_ROM ? 0 : main_rom[BANK1_OFS + Addr - BANK1_ROM];
+    return 0;   // bank 1 at 6000-6fff: empty (all other ROM is mapped)
   }
-  if (Addr < 0x8800) {
-    return memory[RAM_OFS + (Addr & 0x7ff)];
-  }
-  if (Addr < 0x9000) {
+  if (Addr >= 0x8800 && Addr < 0x9000) {
     return (Addr & 1) ? MCU_STATUS : MCU_DATA;
   }
-  if (Addr < 0xc000) {
-    return 0;   // character RAM is write only
-  }
   if (Addr < 0xd000) {
-    return memory[VRAM_OFS + (Addr & 0xfff)];
+    return 0;   // character RAM is write only (RAM, video RAM are mapped)
   }
   if (Addr < 0xd100) {
     return memory[COLSCROLL_OFS + (Addr & 0xff)];
@@ -255,23 +273,8 @@ uint8_t elevator::in2(void) {
 }
 
 void elevator::wrMain(unsigned short Addr, unsigned char Value) {
-  if (Addr < 0x8000) {
-    return;
-  }
-  if (Addr < 0x8800) {
-    memory[RAM_OFS + (Addr & 0x7ff)] = Value;
-    return;
-  }
-  if (Addr < 0x9000) {
-    return;   // MCU data / IRQ: no MCU
-  }
-  if (Addr < 0xc000) {
-    charram[Addr - 0x9000] = Value;
-    return;
-  }
   if (Addr < 0xd000) {
-    memory[VRAM_OFS + (Addr & 0xfff)] = Value;
-    return;
+    return;   // ROM, MCU data / IRQ: no MCU (RAM, character and video RAM are mapped)
   }
   if (Addr < 0xd100) {
     memory[COLSCROLL_OFS + (Addr & 0xff)] = Value;
@@ -311,17 +314,17 @@ void elevator::wrIo(uint8_t reg, unsigned char Value) {
       sema2 = Value & 1;
       updateNmi();
       return;
-    case 0xe: bank_ctrl = Value; return;
+    case 0xe:
+      bank_ctrl = Value;
+      mapBank();
+      return;
   }
   // 8 collision clear, d watchdog, f PAL: ignored
 }
 
 unsigned char elevator::rdSound(unsigned short Addr) {
   if (Addr < SOUND_ROM_END) {
-    return Addr < sound_rom_size ? sound_rom[Addr] : 0;
-  }
-  if ((Addr & 0xfc00) == 0x4000) {
-    return memory[SND_RAM_OFS + (Addr & 0x3ff)];
+    return Addr < sound_rom_size ? sound_rom[Addr] : 0;   // a partly filled last page
   }
   if ((Addr & 0xf800) == 0x4800) {
     const uint8_t chip = soundChip(Addr);
@@ -339,11 +342,6 @@ unsigned char elevator::rdSound(unsigned short Addr) {
 }
 
 void elevator::wrSound(unsigned short Addr, unsigned char Value) {
-  if ((Addr & 0xfc00) == 0x4000) {
-    memory[SND_RAM_OFS + (Addr & 0x3ff)] = Value;
-    return;
-  }
-
   // even address: register select
   if ((Addr & 0xf800) == 0x4800) {
     const uint8_t chip = soundChip(Addr);
@@ -453,7 +451,7 @@ bool elevator::isIdle(uint8_t c) {
 // taken); returns its cycles. StepZ80 only counts prefixed opcodes, so
 // the main opcode's cycles are charged here (mcrStepZ80 pattern).
 int elevator::stepCpu(uint8_t c) {
-  current_cpu = c;
+  selectCpu(c, maps[c]);
   Z80 &z = cpu[c];
   int32_t ack = 0;
   if (c == SOUND_CPU && nmi_pending) {
