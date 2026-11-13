@@ -15,12 +15,12 @@
 #include "digdug_playfield.h"
 #include "digdug_wavetable.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/namco_wsg.h"
 
 #define NAMCO_NMI_DELAY  30  // 10 results in errors
 
-class digdug : public machineBase
+class digdug : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -45,10 +45,6 @@ public:
 	void start(void) override;
 	uint8_t machineType() override { return MCH_DIGDUG; }
 
-	unsigned char rdZ80(unsigned short Addr) override;
-	void wrZ80(unsigned short Addr, unsigned char Value) override;
-	unsigned char opZ80(unsigned short Addr) override;
-
 	void run_frame(void) override;
 	void prepare_frame(void) override;
 	void render_row(short row) override;
@@ -60,6 +56,9 @@ public:
 	void gameLeds(CRGB *leds) override;
 #endif
 protected:
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
+
 	void blit_tile(short row, char col) override;
 	void blit_sprite(short row, unsigned char s) override;
 
@@ -72,8 +71,8 @@ private:
 	unsigned char digdug_video_latch;
 	char sub_cpu_reset = 1;
 
-	// Cached: hot path reads these per access; data() checks the cache on every call.
-	const unsigned char *rom_ptr[3] = { nullptr, nullptr, nullptr };
+	static const uint8_t CPUS = 3;
+	Z80Map maps[CPUS];
 
 private:
   NamcoWsg wsg;

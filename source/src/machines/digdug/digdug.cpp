@@ -9,25 +9,22 @@ void digdug::reset() {
   sub_cpu_reset = 1;
 }
 
+// Every CPU has its own ROM at 0x0000 and the same 8 KB of RAM at 0x8000.
+// Writes to the first RAM page stay with ioWrite: one of them is the boot
+// marker.
 void digdug::start(void) {
-  rom_ptr[0] = digdug_rom_cpu1.data();
-  rom_ptr[1] = digdug_rom_cpu2.data();
-  rom_ptr[2] = digdug_rom_cpu3.data();
-}
+  const unsigned char *rom[CPUS] = {digdug_rom_cpu1.data(), digdug_rom_cpu2.data(), digdug_rom_cpu3.data()};
+  static const uint16_t ROM_END[CPUS] = {0x3fff, 0x1fff, 0x0fff};
 
-unsigned char digdug::opZ80(unsigned short Addr) {
-  return rom_ptr[(unsigned char)current_cpu][Addr];
-}
-
-unsigned char digdug::rdZ80(unsigned short Addr) {
-  if(Addr < 16384) {
-    return rom_ptr[(unsigned char)current_cpu][Addr];
+  for(uint8_t c = 0; c < CPUS; c++) {
+    maps[c].mapRead(0x0000, ROM_END[c], rom[c]);
+    maps[c].mapRead(0x8000, 0x9fff, memory);
+    maps[c].mapWrite(0x9000, 0x9fff, memory + 0x1000);
   }
+  selectCpu(0, maps[0]);
+}
 
-  /* video/sprite ram */
-  if((Addr & 0xe000) == 0x8000)
-    return memory[Addr - 0x8000];
-  
+unsigned char digdug::ioRead(unsigned short Addr) {
   // 0x7100 namco_06xx_device, ctrl_r, ctrl_w
   if((Addr & 0xfe00) == 0x7000) {
     if(Addr & 0x100) {
@@ -114,7 +111,8 @@ unsigned char digdug::rdZ80(unsigned short Addr) {
   return 0xff;
 }
   
-void digdug::wrZ80(unsigned short Addr, unsigned char Value) {
+void digdug::ioWrite(unsigned short Addr, unsigned char Value) {
+  // 0x8000-0x8fff, the rest of the RAM is mapped
   if((Addr & 0xe000) == 0x8000) {
     // 8000 - 83ff - tile ram
     // 8400 - 87ff - work
@@ -192,16 +190,15 @@ void digdug::wrZ80(unsigned short Addr, unsigned char Value) {
 }
 
 void digdug::run_frame(void) {
-  current_cpu = 0;
   for(char c=0;c<4;c++) {    
     for(int i = 0; i < INST_PER_FRAME / 4; i++) {
-      current_cpu = 0; 
+      selectCpu(0, maps[0]); 
       StepZ80(cpu); StepZ80(cpu); StepZ80(cpu); StepZ80(cpu);
       if(!sub_cpu_reset) {
         // running both sub-cpus at full speed as well makes the setup instable :-(
-        current_cpu = 1; 
+        selectCpu(1, maps[1]); 
         StepZ80(cpu+1); StepZ80(cpu+1); StepZ80(cpu+1); StepZ80(cpu+1);
-        current_cpu = 2;
+        selectCpu(2, maps[2]);
         StepZ80(cpu+2); StepZ80(cpu+2); StepZ80(cpu+2); StepZ80(cpu+2);
       }
 
@@ -209,7 +206,7 @@ void digdug::run_frame(void) {
       if(namco_nmi_counter) {
         namco_nmi_counter--;
         if(!namco_nmi_counter) {
-          current_cpu = 0;
+          selectCpu(0, maps[0]);
           IntZ80(&cpu[0], INT_NMI);
           namco_nmi_counter = NAMCO_NMI_DELAY;
         }
@@ -218,18 +215,18 @@ void digdug::run_frame(void) {
 
     // run cpu2 nmi at ~line 64 and line 192
     if(!sub_cpu_reset && !irq_enable[2] && ((c == 1) || (c == 3))) {
-      current_cpu = 2;
+      selectCpu(2, maps[2]);
       IntZ80(&cpu[2], INT_NMI);
     }
   }
   
   if(irq_enable[0]) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     IntZ80(&cpu[0], INT_RST38);
   }
 
   if(!sub_cpu_reset && irq_enable[1]) {
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     IntZ80(&cpu[1], INT_RST38);
   }
 }
