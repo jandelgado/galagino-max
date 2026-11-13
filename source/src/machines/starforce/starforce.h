@@ -2,7 +2,7 @@
 #define STARFORCE_H
 
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/any_asset.h"
 #include "starforce_arena_plan.h"
 #include "../../emulation/sn76489.h"
@@ -21,7 +21,7 @@
 #define STARFORCE_RADAR_RAM  		0x32C0	//400
 #define STARFORCE_SOUND_RAM  		0x36C0	//400
 
-class starforce : public machineBase
+class starforce : public mappedZ80
 {
 public:
 	starforce();
@@ -30,9 +30,7 @@ public:
 	void renderAudio(int16_t *out, int n) override { Sn76489::renderBank(sn, out, n); }
 	signed char useVideoHalfRate() override { return 1; }
 
-	unsigned char opZ80(unsigned short Addr) override; 
-	unsigned char rdZ80(unsigned short Addr) override;
-	void wrZ80(unsigned short Addr, unsigned char Value) override;
+	void start() override;
 	unsigned char inZ80(unsigned short Port) override; 
 	void outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -58,6 +56,9 @@ protected:
 		AssetRef<uint32_t[16][2]> sprites_16x16;
 	};
 	explicit starforce(const Roms &roms);
+
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 	virtual uint8_t dsw1();  // read at 0xD004
 	virtual uint8_t dsw2();  // read at 0xD005
@@ -93,6 +94,7 @@ private:
 	// Cached: hot path reads these per access; data() checks the cache on every call.
 	const unsigned char *rom_main_ptr;
 	const unsigned char *rom_sub_ptr;
+	Z80Map maps[2];  // main, sound CPU
 	const uint32_t (*fg_ptr)[8];
 	const uint32_t (*bg_ptr[3])[16][2];  // bg1..bg3
 	const uint32_t (*spr16_ptr)[16][2];

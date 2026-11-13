@@ -40,24 +40,20 @@ uint8_t starforce::dsw2() {
   return STARFORCE_DSW2;
 }
 
-unsigned char starforce::opZ80(unsigned short Addr) {
-  if (current_cpu == 0)
-    return rom_main_ptr[Addr];
-  else
-    return rom_sub_ptr[Addr];
+// Whole pages of plain memory: 32 KB main ROM, the main CPU's 4 KB RAM at
+// 0x8000, 8 KB sound ROM. Video RAM, palette and the 1 KB sound RAM share
+// their pages with holes and registers: ioRead / ioWrite.
+void starforce::start() {
+  maps[0].mapRead(0x0000, 0x7fff, rom_main_ptr);
+  maps[0].mapRead(0x8000, 0x8fff, memory + STARFORCE_GENERAL_RAM);
+  maps[0].mapWrite(0x8000, 0x8fff, memory + STARFORCE_GENERAL_RAM);
+  maps[1].mapRead(0x0000, 0x1fff, rom_sub_ptr);
+  selectCpu(0, maps[0]);
 }
 
-unsigned char starforce::rdZ80(unsigned short Addr) {
+unsigned char starforce::ioRead(unsigned short Addr) {
   if (current_cpu == 0) {
     // --- Letture dalla CPU Principale ---
-    // 0x0000 - 0x7FFF: ROM principale (32 KB)
-    if (Addr < 0x8000)
-      return rom_main_ptr[Addr];
-
-    // 0x8000 - 0x8FFF: RAM Generica (4 KB)
-    if (Addr >= 0x8000 && Addr <= 0x8FFF)
-      return memory[STARFORCE_GENERAL_RAM + (Addr - 0x8000)];
-
     // 0x9000 - 0x93FF: Video RAM Foreground (1 KB)
     if (Addr >= 0x9000 && Addr <= 0x93FF)
       return memory[STARFORCE_FG_VIDEO_RAM + (Addr - 0x9000)];
@@ -139,10 +135,6 @@ unsigned char starforce::rdZ80(unsigned short Addr) {
   }
   else {
     // --- Letture dalla CPU Audio ---
-    // 0x0000 - 0x1FFF: ROM Audio (8 KB)
-    if (Addr < 0x2000)
-      return rom_sub_ptr[Addr];
-
     // 0x4000 - 0x43FF: RAM Audio (1 KB)
     if (Addr >= 0x4000 && Addr <= 0x43FF)
       return memory[STARFORCE_SOUND_RAM + (Addr - 0x4000)];
@@ -150,14 +142,8 @@ unsigned char starforce::rdZ80(unsigned short Addr) {
   return 0xFF;
 }
 
-void starforce::wrZ80(unsigned short Addr, unsigned char Value) {
+void starforce::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 0) {
-    // 0x8000 - 0x8FFF: RAM Generica (4 KB)
-    if (Addr >= 0x8000 && Addr <= 0x8FFF) {
-      memory[STARFORCE_GENERAL_RAM + (Addr - 0x8000)] = Value;
-      return;
-    }
-
     // 0x9000 - 0x93FF: Video RAM Foreground (1 KB)
     if (Addr >= 0x9000 && Addr <= 0x93FF) {
       memory[STARFORCE_FG_VIDEO_RAM + (Addr - 0x9000)] = Value;
@@ -280,8 +266,8 @@ void starforce::outZ80(unsigned short Port, unsigned char Value) {
 
 void starforce::run_frame(void) {
   for (int i = 0; i < 1666; i++) {
-    current_cpu = 0; StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    current_cpu = 1; StepZ80(&cpu[1]); StepZ80(&cpu[1]);
+    selectCpu(0, maps[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
+    selectCpu(1, maps[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]);
     if (sound_irq_toggle && i == 832) {
       IntZ80(&cpu[1], sound_latch_pending ? 0x00 : 0x0A); // 30Hz; Vector 0x0A = daisy chain
     }
@@ -303,7 +289,7 @@ void starforce::run_frame(void) {
     v.bg3_scroll_x = hw[0x25];
   });
 
-  current_cpu = 0;
+  selectCpu(0, maps[0]);
   IntZ80(&cpu[0], INT_IRQ);
 
   if (coinFrameCounter > 0)
