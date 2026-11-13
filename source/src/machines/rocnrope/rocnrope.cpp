@@ -13,7 +13,8 @@ rocnrope::rocnrope()
     rocnrope_spritemap(rocnrope_spritemap_blob),
     rocnrope_tilemap(rocnrope_tilemap_blob),
     work_ram(Arena::alloc<uint8_t>(WORK_RAM_BYTES)),
-    snd_ram(Arena::alloc<uint8_t>(SND_RAM_BYTES)) {
+    snd_ram(Arena::alloc<uint8_t>(SND_RAM_BYTES)),
+    map(*Arena::create<Z80Map>()) {
 	// In ctor: m6809_reset() reads the reset vector through these.
 	main_rom_ptr = rocnrope_main_rom.data();
 	audio_rom_ptr = rocnrope_audio_rom.data();
@@ -43,9 +44,16 @@ void rocnrope::reset() {
   main_cpu.konami1 = 1;
 }
 
+// sound Z80: ROM and RAM through the map; the AY chips stay with ioRead /
+// ioWrite
 void rocnrope::start() {
   reset();
   game_started = 1;
+
+  map.mapRead(0x0000, 0x1fff, audio_rom_ptr);
+  map.mapRead(0x3000, 0x33ff, snd_ram);
+  map.mapWrite(0x3000, 0x33ff, snd_ram);
+  selectCpu(0, map);
 }
 
 // ============================================================
@@ -171,17 +179,8 @@ void rocnrope::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
 // ============================================================
 // Z80 sound CPU (timeplt_audio, same as Tutankham/TimePlt)
 // ============================================================
-unsigned char rocnrope::opZ80(unsigned short Addr) {
-  if (Addr < 0x2000) return audio_rom_ptr[Addr];
-  return 0xFF;
-}
-
-unsigned char rocnrope::rdZ80(unsigned short Addr) {
-  if (Addr < 0x2000) return audio_rom_ptr[Addr];
+unsigned char rocnrope::ioRead(unsigned short Addr) {
   if (Addr < 0x3000) return 0xFF;
-
-  if (Addr >= 0x3000 && Addr <= 0x33FF)
-    return snd_ram[Addr & 0x3FF];
 
   // AY#1 data read (0x4000-0x4FFF)
   if ((Addr & 0xF000) == 0x4000) {
@@ -208,11 +207,7 @@ unsigned char rocnrope::rdZ80(unsigned short Addr) {
   return 0x00;
 }
 
-void rocnrope::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr >= 0x3000 && Addr <= 0x33FF) {
-    snd_ram[Addr & 0x3FF] = Value;
-    return;
-  }
+void rocnrope::ioWrite(unsigned short Addr, unsigned char Value) {
   if ((Addr & 0xF000) == 0x4000) {
     uint8_t reg = ay_addr[0] & 0x0F;
     ay_regs[0][reg] = Value;

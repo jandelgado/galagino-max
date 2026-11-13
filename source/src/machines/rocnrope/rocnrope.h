@@ -4,7 +4,7 @@
 #include "rocnrope_logo.h"
 #include "rocnrope_dipswitches.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../cpus/m6809/m6809.h"
 
@@ -55,7 +55,7 @@
 #define RNR_SPRITE1   0x0000   // CPU 0x4000 → MEM[0x0000] (color/flip)
 #define RNR_VECTORS   0x2000   // CPU 0xFFF2 → MEM[0x2000] (12 bytes)
 
-class rocnrope : public machineBase
+class rocnrope : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -76,11 +76,6 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
-  // Z80 sound CPU callbacks
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -92,6 +87,12 @@ public:
 #endif
 
 protected:
+  // Z80 sound CPU
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  // unmapped pages fetch 0xff, as the old opZ80 did
+  unsigned char ioFetch(unsigned short Addr) override { return 0xff; }
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
 
@@ -117,6 +118,7 @@ private:
   // Sound CPU state (timeplt_audio)
   static const uint16_t SND_RAM_BYTES = 1024;
   uint8_t *const snd_ram;
+  Z80Map &map;  // in the Arena, as snd_ram
   uint8_t ay_addr[2];
   uint8_t ay_regs[2][16];
   unsigned long snd_icnt = 0;
