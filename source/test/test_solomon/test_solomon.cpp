@@ -18,6 +18,7 @@
 #include "../../src/emulation/ay8910.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/solomon/solomon.cpp"
 #undef private
 #undef protected

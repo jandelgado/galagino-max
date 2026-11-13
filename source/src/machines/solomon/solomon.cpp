@@ -78,26 +78,31 @@ void solomon::reset() {
   scroll_x = CROP_LEFT;
 }
 
-// ── CPU access ──
+// ROMs, work and video RAM, audio RAM through the maps; sprite RAM
+// (128 bytes), palette (write side effect) and I/O are left for ioRead /
+// ioWrite
+void solomon::start() {
+  Z80Map &main = maps[0];
+  main.mapRead(0x0000, ROM_END - 1, main_rom);
+  main.mapRead(ROM_HIGH, 0xffff, main_rom + ROM_END);
+  main.mapRead(ROM_END, RAM_END - 1, memory + SOL_WORK_RAM);
+  main.mapWrite(ROM_END, RAM_END - 1, memory + SOL_WORK_RAM);
 
-unsigned char solomon::opZ80(unsigned short Addr) {
-  if (current_cpu == 1) {
-    return rdSound(Addr);
-  }
-  return rdMain(Addr);
+  Z80Map &audio = maps[1];
+  audio.mapRead(0x0000, AUDIO_ROM_END - 1, audio_rom);
+  audio.mapRead(AUDIO_RAM, AUDIO_RAM_END - 1, memory + SOL_AUDIO_RAM);
+  audio.mapWrite(AUDIO_RAM, AUDIO_RAM_END - 1, memory + SOL_AUDIO_RAM);
+
+  selectCpu(0, maps[0]);
 }
 
-unsigned char solomon::rdZ80(unsigned short Addr) {
+// ── CPU access ──
+
+unsigned char solomon::ioRead(unsigned short Addr) {
   return current_cpu == 1 ? rdSound(Addr) : rdMain(Addr);
 }
 
 unsigned char solomon::rdSound(unsigned short Addr) {
-  if (Addr < AUDIO_ROM_END) {
-    return audio_rom[Addr];
-  }
-  if (Addr >= AUDIO_RAM && Addr < AUDIO_RAM_END) {
-    return memory[SOL_AUDIO_RAM + (Addr - AUDIO_RAM)];
-  }
   if (Addr == AUDIO_LATCH) {
     return sound_latch;
   }
@@ -105,16 +110,7 @@ unsigned char solomon::rdSound(unsigned short Addr) {
 }
 
 unsigned char solomon::rdMain(unsigned short Addr) {
-  if (Addr < ROM_END) {
-    return main_rom[Addr];
-  }
-  if (Addr >= ROM_HIGH) {
-    return main_rom[ROM_END + (Addr - ROM_HIGH)];
-  }
-  if (Addr < RAM_END) {
-    return memory[SOL_WORK_RAM + (Addr - ROM_END)];
-  }
-  if (Addr < SPRITE_END) {
+  if (Addr >= SPRITE_ADDR && Addr < SPRITE_END) {
     return memory[SOL_SPRITE_RAM + (Addr - SPRITE_ADDR)];
   }
   if (Addr >= PALETTE_ADDR && Addr < PALETTE_END) {
@@ -178,22 +174,14 @@ unsigned char solomon::readE603(void) {
   return 0;
 }
 
-void solomon::wrZ80(unsigned short Addr, unsigned char Value) {
+void solomon::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 0) {
     wrMain(Addr, Value);
-    return;
   }
-  if (Addr >= AUDIO_RAM && Addr < AUDIO_RAM_END) {
-    memory[SOL_AUDIO_RAM + (Addr - AUDIO_RAM)] = Value;
-  }
-  // ffff: watchdog, ignored
+  // audio ffff: watchdog, ignored
 }
 
 void solomon::wrMain(unsigned short Addr, unsigned char Value) {
-  if (Addr >= ROM_END && Addr < RAM_END) {
-    memory[SOL_WORK_RAM + (Addr - ROM_END)] = Value;
-    return;
-  }
   if (Addr >= SPRITE_ADDR && Addr < SPRITE_END) {
     memory[SOL_SPRITE_RAM + (Addr - SPRITE_ADDR)] = Value;
     return;
@@ -256,12 +244,12 @@ void solomon::run_frame(void) {
       audio_irq = true;
     }
 
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     for (int s = 0; s < SOLOMON_MAIN_STEPS; s++) {
       StepZ80(&cpu[0]);
     }
 
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     if (audio_nmi) {
       audio_nmi = false;
       IntZ80(&cpu[1], INT_NMI);
@@ -277,7 +265,7 @@ void solomon::run_frame(void) {
   }
 
   publishVideo();
-  current_cpu = 0;
+  selectCpu(0, maps[0]);
   if (nmi_mask) {
     IntZ80(&cpu[0], INT_NMI);
   }

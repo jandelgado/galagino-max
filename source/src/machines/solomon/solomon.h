@@ -2,7 +2,7 @@
 #define SOLOMON_H
 
 #include "solomon_arena_plan.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
 #include "solomon_dipswitches.h"
@@ -35,7 +35,7 @@
 #define SOL_MEM_END     0x2a80
 static_assert(SOL_MEM_END <= RAMSIZE, "solomon RAM does not fit");
 
-class solomon : public machineBase
+class solomon : public mappedZ80
 {
   // ROM assets: flash or Arena block per layout in solomon_arena_plan.h
   // (romconv), unpacked in the ctor
@@ -49,14 +49,12 @@ public:
   solomon();
 
   void reset() override;
+  void start() override;
   uint8_t machineType() override { return MCH_SOLOMON; }
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
   const int renderWidth() override { return OUT_WIDTH; }
   const int renderBuffer() override { return OUT_WIDTH * 2 * 8; }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -68,6 +66,10 @@ public:
   static void menuLeds(CRGB *leds);
   void gameLeds(CRGB *leds) override;
 #endif
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   // all 256 native columns where the video backend takes them (DVI)
@@ -115,6 +117,7 @@ private:
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *main_rom = nullptr;
   const unsigned char *audio_rom = nullptr;
+  Z80Map maps[2];  // main, audio Z80
   const uint32_t (*fg_tiles)[8] = nullptr;
   const uint32_t (*bg_tiles)[8] = nullptr;
   const uint32_t (*sprites)[16][2] = nullptr;
