@@ -1,7 +1,7 @@
 #ifndef PLEIADS_H
 #define PLEIADS_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
 #include "pleiads_dipswitches.h"
 #include "pleiads_logo.h"
@@ -13,7 +13,7 @@
 // sound board. ROT90: native (X, Y), Y 0..207 -> panel row X + 16,
 // column 215 - Y (208 px centered in 224).
 
-class pleiads : public machineBase {
+class pleiads : public mappedZ80 {
 protected:
   Asset<unsigned char, COMPRESSED> pleiads_rom;
   Asset<unsigned short[8], COMPRESSED> pleiads_bgtiles;
@@ -27,10 +27,6 @@ public:
   void reset() override;
   void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -39,6 +35,10 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return pleiads_logo; }
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   static const int PAGE = 0x1000;          // video RAM page: fg 0x000, bg 0x800
@@ -51,6 +51,7 @@ private:
 
   uint8_t read_in0();
   void write_videoreg(uint8_t v);
+  void mapPage();
   void publish_video();
   void layer_line(uint16_t *dst, const uint8_t *map, const uint16_t (*gfx)[8],
                   int x, uint16_t pen_base, bool transparent);
@@ -63,6 +64,7 @@ private:
   bool vblank_active = false;
 
   const uint8_t *rom = nullptr;
+  Z80Map map;
   const uint16_t (*bg_gfx)[8] = nullptr, (*fg_gfx)[8] = nullptr;
   const uint16_t *palette = nullptr;
 

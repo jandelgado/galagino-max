@@ -15,6 +15,7 @@
 #include "../../src/machines/pleiads/pleiads_sound.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/pleiads/pleiads.cpp"
 #undef private
 #undef protected
@@ -64,8 +65,7 @@ static void boot(void) {
   Arena::init();
   machine = new pleiads();
   machine->init(&input, frame_buffer, sprites, memory);
-  machine->reset();
-  machine->game_started = 1;
+  machine->start();  // reset(), game_started, memory map
 }
 
 enum SpriteRam { SPRITES_SAME_FRAME, SPRITES_PREV_FRAME };
@@ -127,8 +127,7 @@ static void checkFrame(const MameFrame &m) {
 // screen must render as MAME's snapshot of the same frame.
 static void test_boot_title(void) {
   boot();
-  machine->reset();
-  machine->game_started = 1;
+  machine->start();  // reset(), game_started, memory map
   const MameFrame &m = MAME_FRAMES[0];
   for (uint32_t f = 0; f < m.frame; f++) {
     machine->run_frame();
@@ -146,8 +145,7 @@ static void test_boot_title(void) {
 // the right protection answer polarity (IN0 bit 3).
 static void test_boot_attract(void) {
   boot();
-  machine->reset();
-  machine->game_started = 1;
+  machine->start();  // reset(), game_started, memory map
   int k = 0;
   for (uint32_t f = 1; f <= 1800; f++) {
     machine->run_frame();
@@ -175,8 +173,7 @@ static const int ENV_COUNT = sizeof(MAME_ENVELOPE);
 
 static void test_audio_envelope(void) {
   boot();
-  machine->reset();
-  machine->game_started = 1;
+  machine->start();  // reset(), game_started, memory map
   static int16_t audio[ENV_WINDOW * (ENV_COUNT + 1)];
   int total = 0;
   double acc = 0;

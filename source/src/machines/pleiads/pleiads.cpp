@@ -27,15 +27,22 @@ void pleiads::reset() {
   vblank_active = false;
 }
 
+// ROM and the current video RAM page through the map; I/O is left for
+// ioRead / ioWrite
 void pleiads::start() {
   reset();
   game_started = 1;
+  map.mapRead(0x0000, 0x3fff, rom);
+  mapPage();
+  selectCpu(0, map);
 }
 
 // ---- CPU ----
 
-unsigned char pleiads::opZ80(unsigned short Addr) {
-  return Addr < 0x4000 ? rom[Addr] : rdZ80(Addr);
+// the video RAM page the video register selects, at 0x4000
+void pleiads::mapPage() {
+  map.mapRead(0x4000, 0x4fff, memory + page * PAGE);
+  map.mapWrite(0x4000, 0x4fff, memory + page * PAGE);
 }
 
 // MAME pleiads_protection_r on IN0 bit 3, an IP_ACTIVE_LOW field: answer
@@ -57,9 +64,7 @@ uint8_t pleiads::read_in0() {
   return v;
 }
 
-unsigned char pleiads::rdZ80(unsigned short Addr) {
-  if (Addr < 0x4000) { return rom[Addr]; }
-  if (Addr < 0x5000) { return memory[page * PAGE + (Addr & 0xFFF)]; }
+unsigned char pleiads::ioRead(unsigned short Addr) {
   if ((Addr & 0xFC00) == 0x7000) { return read_in0(); }
   if ((Addr & 0xFC00) == 0x7800) {
     uint8_t d = PLEIADS_DSW0;
@@ -73,14 +78,13 @@ unsigned char pleiads::rdZ80(unsigned short Addr) {
 // question, the whole byte goes to sound latch C
 void pleiads::write_videoreg(uint8_t v) {
   page = v & 1;
+  mapPage();
   palette_bank = (v >> 1) & 3;
   protection = v & 0xFC;
   soundregs[2] = v;
 }
 
-void pleiads::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr < 0x4000) { return; }
-  if (Addr < 0x5000) { memory[page * PAGE + (Addr & 0xFFF)] = Value; return; }
+void pleiads::ioWrite(unsigned short Addr, unsigned char Value) {
   switch (Addr & 0xFC00) {
     case 0x5000: write_videoreg(Value); return;
     case 0x5800: scroll = Value; return;
