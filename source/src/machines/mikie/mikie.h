@@ -1,7 +1,7 @@
 #ifndef MIKIE_H
 #define MIKIE_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 #include "../../cpus/m6809/m6809.h"
 #include "../../emulation/seqlock.h"
@@ -28,7 +28,7 @@ static_assert(MIKIE_RAM_END <= RAMSIZE, "mikie RAM exceeds memory[]");
 #define MIKIE_Z80_STEPS_LINE 20    // tp84 calibration, same Z80 clock
 #define MIKIE_Z80_CYCLES_LINE 233  // 3.58 MHz / 60 / 256, for the 0x8005 timer
 
-class mikie : public machineBase {
+class mikie : public mappedZ80 {
 protected:
   Asset<unsigned char, COMPRESSED> mikie_rom_main;
   Asset<unsigned char, COMPRESSED> mikie_rom_audio;
@@ -48,9 +48,6 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
 
   void run_frame(void) override;
   bool main_idle();
@@ -62,6 +59,11 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return mikie_logo; }
+
+protected:
+  // sound Z80
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   struct VideoState {
@@ -86,6 +88,7 @@ private:
   uint32_t snd_cycles = 0;              // Z80 cycles mod 2^17 for the 0x8005 timer
 
   const uint8_t *main_rom = nullptr, *audio_rom = nullptr;
+  Z80Map map;  // sound Z80
   const uint32_t (*tiles)[8] = nullptr;
   const uint8_t (*sprite_gfx)[16][8] = nullptr;
   const uint16_t *rgb = nullptr;

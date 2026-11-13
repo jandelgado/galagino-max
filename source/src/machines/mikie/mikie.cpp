@@ -48,9 +48,15 @@ void mikie::reset() {
   main_cpu.rom_size = 0x10000 - MAIN_ROM_BASE;
 }
 
+// sound Z80: ROM and RAM through the map, latch, timer and SN76489s are
+// left for ioRead / ioWrite
 void mikie::start() {
   reset();
   game_started = 1;
+  map.mapRead(0x0000, 0x1FFF, audio_rom);
+  map.mapRead(0x4000, 0x43FF, memory + MIKIE_SND_RAM);
+  map.mapWrite(0x4000, 0x43FF, memory + MIKIE_SND_RAM);
+  selectCpu(0, map);
 }
 
 // ---- Main 6809 ----
@@ -132,19 +138,14 @@ void GAME_IRAM mikie::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
 
 // ---- Sound Z80 ----
 
-unsigned char mikie::opZ80(unsigned short Addr) { return rdZ80(Addr); }
-
-unsigned char mikie::rdZ80(unsigned short Addr) {
-  if (Addr < 0x2000) { return audio_rom[Addr]; }
+unsigned char mikie::ioRead(unsigned short Addr) {
   if (Addr < 0x4000) { return 0x00; }                    // unpopulated ROM socket
-  if ((Addr & 0xFC00) == 0x4000) { return memory[MIKIE_SND_RAM + (Addr & 0x3FF)]; }
   if (Addr == 0x8003) { return soundlatch; }
   if (Addr == 0x8005) { return (uint8_t)(snd_cycles >> 9); }   // MAME: total_cycles / 512
   return 0xFF;
 }
 
-void mikie::wrZ80(unsigned short Addr, unsigned char Value) {
-  if ((Addr & 0xFC00) == 0x4000) { memory[MIKIE_SND_RAM + (Addr & 0x3FF)] = Value; return; }
+void mikie::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr == 0x8002) { sn[0].write(Value); return; }
   if (Addr == 0x8004) { sn[1].write(Value); return; }
   // 0x8000/0x8001/0x8079/0xA003: unknown writes, ignored
