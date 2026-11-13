@@ -1,7 +1,7 @@
 #ifndef JUNOFRST_H
 #define JUNOFRST_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/i8039_dac.h"
 #include "../../emulation/seqlock.h"
@@ -27,7 +27,7 @@
 #define JUNOFRST_RAM_END   0x0f10
 static_assert(JUNOFRST_RAM_END <= RAMSIZE, "junofrst RAM exceeds memory[]");
 
-class junofrst : public machineBase {
+class junofrst : public mappedZ80 {
 protected:
   Asset<unsigned char, COMPRESSED> junofrst_rom;
   Asset<unsigned char, COMPRESSED> junofrst_bank;
@@ -47,9 +47,6 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
 
   void wrI8048_port(struct i8048_state_S *state, unsigned char port, unsigned char val) override;
   unsigned char rdI8048_port(struct i8048_state_S *state, unsigned char port) override;
@@ -64,6 +61,11 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return junofrst_logo; }
+
+protected:
+  // sound Z80
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   static const uint32_t VRAM_SIZE = 0x8000;
@@ -100,6 +102,7 @@ private:
   uint8_t i8039_status = 0;        // P2 b4-6 -> AY port A b0-2
   uint32_t snd_cycles = 0;         // Z80 cycles, for the AY port A timer
   uint8_t snd_ram[0x400];
+  Z80Map map;  // sound Z80
 
   const uint8_t *main_rom = nullptr, *bank_rom = nullptr, *sound_rom = nullptr;
   const uint8_t *i8039_rom = nullptr, *blit_rom = nullptr;

@@ -84,6 +84,13 @@ void junofrst::start() {
   // paced from the first frame: a free-running boot would fill the DAC
   // ring ahead of I2S (as megazone)
   game_started = 1;
+
+  // sound Z80: ROM and RAM through the map, latch and AY left for ioRead /
+  // ioWrite
+  map.mapRead(0x0000, 0x0fff, sound_rom);
+  map.mapRead(0x2000, 0x23ff, snd_ram);
+  map.mapWrite(0x2000, 0x23ff, snd_ram);
+  selectCpu(0, map);
 }
 
 // ---- Main KONAMI-1 ----
@@ -218,17 +225,7 @@ void junofrst::blit(void) {
 
 // ---- Sound Z80 ----
 
-unsigned char junofrst::opZ80(unsigned short Addr) {
-  return Addr < 0x1000 ? sound_rom[Addr] : 0xff;
-}
-
-unsigned char junofrst::rdZ80(unsigned short Addr) {
-  if (Addr < 0x1000) {
-    return sound_rom[Addr];
-  }
-  if ((Addr & 0xfc00) == 0x2000) {
-    return snd_ram[Addr & 0x3ff];
-  }
+unsigned char junofrst::ioRead(unsigned short Addr) {
   if (Addr == 0x3000) {
     return sound_latch;
   }
@@ -238,11 +235,7 @@ unsigned char junofrst::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void junofrst::wrZ80(unsigned short Addr, unsigned char Value) {
-  if ((Addr & 0xfc00) == 0x2000) {
-    snd_ram[Addr & 0x3ff] = Value;
-    return;
-  }
+void junofrst::ioWrite(unsigned short Addr, unsigned char Value) {
   switch (Addr) {
     case 0x4000:
       ay_addr = Value & 0x0f;
