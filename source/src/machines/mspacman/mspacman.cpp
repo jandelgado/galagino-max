@@ -26,44 +26,42 @@ static inline bool mspacman_is_disable_trap(unsigned short Addr) {
 
 void mspacman::reset() {
   machineBase::reset();
-  decode = false;
+  setDecode(false);
 }
 
-// pacman::start() caches pacman_rom, used in Pac-Man mode, and maps the RAM.
+// pacman::start() caches pacman_rom, used in Pac-Man mode, and maps the board.
 void mspacman::start(void) {
   pacman::start();
   pacrom_ptr = mspacman_pacrom.data();
   auxrom_ptr = mspacman_auxrom.data();
-  mapRom();
+  mapModes();
+  selectCpu(0, decode ? msMap : map);
 }
 
 void mspacman::setDecode(bool on) {
-  if (on == decode) {
-    return;
-  }
-
   decode = on;
-  mapRom();
+  selectCpu(0, on ? msMap : map);
 }
 
-// The ROM pages of the current mode. An access to a trap must reach
-// ioRead / ioWrite, so a page with a trap that changes the mode stays
-// unmapped; a trap into the mode that is already on does nothing.
+// One map per mode: `map` Pac-Man, `msMap` Ms. Pac-Man. An access to a trap
+// must reach ioRead / ioWrite, so a 1 KB page with a trap that changes the
+// mode stays unmapped; a trap into the mode that is already on does nothing.
 //
-//   page   0x0  0x1  0x2  0x3  0x8  0x9  0xa  0xb
-//   Ms.     -    -    -    -    -    -   map  map   (disable traps)
-//   Pac    map  map  map   -   map  map  map  map   (enable trap 0x3ff8)
-void mspacman::mapRom() {
-  if (decode) {
-    map.unmap(0x0000, 0x3fff);
-    map.unmap(0x8000, 0x9fff);
-    map.mapRead(0xa000, 0xbfff, pacrom_ptr + 0x2000);
-    return;
-  }
+//   Pac  0x3c00                                           (enable trap 0x3ff8)
+//   Ms.  0x0000  0x1400  0x2000  0x3c00  0x8000  0x9400   (disable traps)
+void mspacman::mapModes() {
+  map.unmap(0x3c00, 0x3fff);
 
-  map.mapRead(0x0000, 0x2fff, rom_ptr);
-  map.unmap(0x3000, 0x3fff);
-  map.mapRead(0x8000, 0xbfff, rom_ptr);
+  // RAM as in Pac-Man mode, patched ROM and the extension ROM around the traps
+  msMap = map;
+  msMap.unmap(0x0000, 0x3fff);
+  msMap.unmap(0x8000, 0x9fff);
+  msMap.mapRead(0x0400, 0x13ff, pacrom_ptr + 0x0400);
+  msMap.mapRead(0x1800, 0x1fff, pacrom_ptr + 0x1800);
+  msMap.mapRead(0x2400, 0x3bff, pacrom_ptr + 0x2400);
+  msMap.mapRead(0x8400, 0x93ff, auxrom_ptr + 0x0400);
+  msMap.mapRead(0x9800, 0x9fff, auxrom_ptr + 0x1800);
+  msMap.mapRead(0xa000, 0xbfff, pacrom_ptr + 0x2000);
 }
 
 // ROM pages with a trap, and the I/O at 0x5000 (pacman's)

@@ -42,16 +42,15 @@ void alibaba::start(void) {
     map.mapWrite(base, base + 0x0fff, memory);
   }
 
+  // extra RAM
+  map.mapRead(0x9000, 0x93ff, memory + 0x1000);
+  map.mapWrite(0x9000, 0x93ff, memory + 0x1000);
+
   selectCpu(0, map);
 }
 
-// 0x5000: I/O; 0x9000: 1 KB RAM in a page of its own, so not in the map
-// (ROM and the RAM at 0x4000: see the map in start())
+// 0x5000: I/O (ROM and RAM: see the map in start())
 unsigned char alibaba::ioRead(unsigned short Addr) {
-  // extra RAM 0x9000-0x93ff (mirror 0x0c00 fino a 0x9fff)
-  if((Addr & 0xfc00) == 0x9000)
-    return memory[0x1000 + (Addr & 0x3ff)];
-
   if((Addr & 0xf000) == 0x5000) {
     // non conosciamo il marker esatto di "boot completato" scritto in video
     // RAM da questo gioco (nessuna fonte video MAME disponibile): usiamo la
@@ -93,11 +92,6 @@ unsigned char alibaba::ioRead(unsigned short Addr) {
 }
 
 void alibaba::ioWrite(unsigned short Addr, unsigned char Value) {
-  if((Addr & 0xfc00) == 0x9000) {
-    memory[0x1000 + (Addr & 0x3ff)] = Value;
-    return;
-  }
-
   if((Addr & 0xf000) == 0x5000) {
     // latch1 @0x5000-0x5007: solo bit4/5 (LED) e 6/7 (coin lockout/counter),
     // tutti cosmetici, ignorati (0x5000 stesso e' il watchdog, idem ignorato)

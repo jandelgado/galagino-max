@@ -72,6 +72,17 @@ static void test_unmap(void) {
   TEST_ASSERT_NOT_NULL(map.readPage(0x1000));
 }
 
+// the smallest block: 1 KB of RAM between registers and a hole
+static void test_one_kb_page(void) {
+  map.mapRead(0x9000, 0x93ff, ram);
+  map.mapWrite(0x9000, 0x93ff, ram);
+  map.writePage(0x93ff)[Z80Map::offset(0x93ff)] = 0xa5;
+  TEST_ASSERT_EQUAL_HEX8(0xa5, ram[0x3ff]);
+  TEST_ASSERT_NULL(map.readPage(0x8fff));
+  TEST_ASSERT_NULL(map.readPage(0x9400));
+  TEST_ASSERT_NULL(map.writePage(0x9400));
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_empty_map_has_no_pages);
@@ -79,5 +90,6 @@ int main(int, char **) {
   RUN_TEST(test_mirror_and_write);
   RUN_TEST(test_fetch_mapped_apart);
   RUN_TEST(test_unmap);
+  RUN_TEST(test_one_kb_page);
   return UNITY_END();
 }

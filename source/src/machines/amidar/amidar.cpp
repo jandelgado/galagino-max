@@ -23,21 +23,16 @@ amidar::amidar()
 void amidar::start(void) {
   turtles::start();
   mapBoard(amidar_main_rom.data(), CPU1_ROM_SIZE, amidar_audio_rom.data(), memory + CPU2_RAM_OFFSET);
+  mapRam();
 
   // rule D7: no first unpack after the emulation task started
   amidar_tilemap.data();
   amidar_spritemap.data();
 }
 
-// main CPU: RAM and I/O; the audio CPU has nothing to read outside its map
+// main CPU: RAM at 0x9800 and I/O; the audio CPU has nothing to read outside its map
 unsigned char amidar::ioRead(unsigned short Addr) {
   if (current_cpu == 0) {
-    if (Addr >= CPU1_RAM_ADDR && Addr < CPU1_RAM_ADDR + CPU1_RAM_SIZE)
-      return memory[Addr - CPU1_RAM_ADDR];
-
-    if (Addr >= CPU1_VRAM_ADDR && Addr < CPU1_VRAM_ADDR + CPU1_VRAM_SIZE)
-      return memory[CPU1_VRAM_OFFSET + Addr - CPU1_VRAM_ADDR];
-
     if (Addr >= CPU1_ATTR_ADDR && Addr < CPU1_ATTR_ADDR + CPU1_ATTR_SIZE)
       return memory[CPU1_ATTR_OFFSET + Addr - CPU1_ATTR_ADDR];
 

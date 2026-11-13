@@ -17,12 +17,14 @@ frogger::frogger()
     frogger_tilemap(frogger_tilemap_blob) { }
 
 void frogger::start(void) {
-  rom_cpu2_ptr = frogger_rom_cpu2.data();
-
-  // Whole pages of ROM: 12 KB main, the first 4 of 6 KB audio. All RAM sits
-  // in 1 and 2 KB blocks next to registers or open bus: ioRead / ioWrite.
+  // 12 KB main ROM and 2 KB RAM, 6 KB audio ROM and 1 KB RAM. Tile RAM
+  // (0xa800) and sprite RAM (0xb000) are write only: ioWrite.
   maps[0].mapRead(0x0000, 0x2fff, frogger_rom_cpu1.data());
-  maps[1].mapRead(0x0000, 0x0fff, rom_cpu2_ptr);
+  maps[0].mapRead(0x8000, 0x87ff, memory);
+  maps[0].mapWrite(0x8000, 0x87ff, memory);
+  maps[1].mapRead(0x0000, 0x17ff, frogger_rom_cpu2.data());
+  maps[1].mapRead(0x4000, 0x43ff, memory + 0x1000);
+  maps[1].mapWrite(0x4000, 0x43ff, memory + 0x1000);
   selectCpu(0, maps[0]);
 
   // rule D7: no first unpack after the emulation task started
@@ -30,14 +32,9 @@ void frogger::start(void) {
   frogger_sprites.data();
 }
 
-// RAM, I/O and the audio ROM's last 2 KB (the rest: see the maps in start())
+// main CPU: I/O; the audio CPU has nothing to read outside its map
 unsigned char frogger::ioRead(unsigned short Addr) {
-  // frogger main cpu
   if(current_cpu == 0) {
-
-    // 0x8000 - 0x87ff - main RAM
-    if((Addr & 0xf800) == 0x8000) return memory[Addr - 0x8000];
-    
     // frogger reads from $4000 and if that returns $55 it jumps t0 $4001
     if(Addr == 0x4000) return 0x00;
     
@@ -73,12 +70,6 @@ unsigned char frogger::ioRead(unsigned short Addr) {
       // e006 = ???      
       return retval;
     }
-  } else {
-    // frogger audio cpu
-    if(Addr <  6144) return rom_cpu2_ptr[Addr];
-    
-    // main ram
-    if((Addr & 0xfc00) == 0x4000) return memory[Addr - 0x4000 + 0x1000];
   }
   return 0xff;
 }
@@ -86,13 +77,6 @@ unsigned char frogger::ioRead(unsigned short Addr) {
 void frogger::ioWrite(unsigned short Addr, unsigned char Value) {
   // frogger main cpu 
   if(current_cpu == 0) {
-    
-    // main ram
-    if((Addr & 0xf800) == 0x8000) {
-      memory[Addr - 0x8000] = Value;
-      return;
-    }
-    
     // tile ram
     if((Addr & 0xfc00) == 0xa800) {
       if(!game_started && Addr == 0xa800 + 800 && Value == 1)
@@ -149,14 +133,6 @@ void frogger::ioWrite(unsigned short Addr, unsigned char Value) {
       if(Addr == 0xd006) return;  // ignore write to first 8255 control register	
       if(Addr == 0xe006) return;  // ignore write to second 8255 control register
     }
-  } else {
-    // frogger audio cpu
-    if((Addr & 0xfc00) == 0x4000) {
-      memory[Addr - 0x4000 + 0x1000] = Value;
-      return;
-    }
-    
-    if((Addr & 0xf000) == 0x6000) return;
   }
 }
 

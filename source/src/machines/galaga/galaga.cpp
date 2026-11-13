@@ -5,7 +5,7 @@
 #include "../../emulation/spriteflip.h"
 
 // Every CPU has its own ROM at 0x0000 and the same 8 KB of RAM at 0x8000.
-// Writes to the first RAM page stay with ioWrite: one of them is the boot
+// Writes to its first 1 KB stay with ioWrite: one of them is the boot
 // marker.
 void galaga::start(void) {
   const unsigned char *rom[CPUS] = {galaga_rom_cpu1.data(), galaga_rom_cpu2.data(), galaga_rom_cpu3.data()};
@@ -14,7 +14,7 @@ void galaga::start(void) {
   for(uint8_t c = 0; c < CPUS; c++) {
     maps[c].mapRead(0x0000, ROM_END[c], rom[c]);
     maps[c].mapRead(0x8000, 0x9fff, memory);
-    maps[c].mapWrite(0x9000, 0x9fff, memory + 0x1000);
+    maps[c].mapWrite(0x8400, 0x9fff, memory + 0x0400);
   }
   selectCpu(0, maps[0]);
 }
@@ -92,7 +92,7 @@ unsigned char galaga::ioRead(unsigned short Addr) {
 void galaga::ioWrite(unsigned short Addr, unsigned char Value) {
   if(Addr < 16384) return;   // ignore rom writes
 
-  // 0x8000-0x8fff, the rest of the RAM is mapped
+  // 0x8000-0x83ff, the rest of the RAM is mapped
   if((Addr & 0xe000) == 0x8000) {
     memory[Addr-0x8000] = Value;
 

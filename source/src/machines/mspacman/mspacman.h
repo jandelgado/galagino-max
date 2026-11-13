@@ -42,7 +42,8 @@ protected:
 
 private:
   void setDecode(bool on);
-  void mapRom();
+  void mapModes();
+  Z80Map msMap;  // Ms. Pac-Man mode; pacman's `map` is Pac-Man mode
 
   bool decode; // true = Ms. Pac-Man mode, false = original Pac-Man mode
 

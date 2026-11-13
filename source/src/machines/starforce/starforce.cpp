@@ -40,28 +40,28 @@ uint8_t starforce::dsw2() {
   return STARFORCE_DSW2;
 }
 
-// Whole pages of plain memory: 32 KB main ROM, the main CPU's 4 KB RAM at
-// 0x8000, 8 KB sound ROM. Video RAM, palette and the 1 KB sound RAM share
-// their pages with holes and registers: ioRead / ioWrite.
+// Main CPU: 32 KB ROM, RAM at 0x8000, foreground video and color RAM at
+// 0x9000, the three backgrounds and the radar at 0xa000 (each contiguous
+// in `memory`). Sound CPU: 8 KB ROM, 1 KB RAM. Sprite RAM, palette (side
+// effect) and registers share the page at 0x9800 / 0x9c00: ioRead / ioWrite.
 void starforce::start() {
+  static_assert(STARFORCE_FG_COLOR_RAM == STARFORCE_FG_VIDEO_RAM + 0x400 &&
+                STARFORCE_RADAR_RAM == STARFORCE_BG3_VIDEO_RAM + 0x1800, "video RAM blocks are not contiguous");
   maps[0].mapRead(0x0000, 0x7fff, rom_main_ptr);
   maps[0].mapRead(0x8000, 0x8fff, memory + STARFORCE_GENERAL_RAM);
   maps[0].mapWrite(0x8000, 0x8fff, memory + STARFORCE_GENERAL_RAM);
+  maps[0].mapRead(0x9000, 0x97ff, memory + STARFORCE_FG_VIDEO_RAM);
+  maps[0].mapWrite(0x9000, 0x97ff, memory + STARFORCE_FG_VIDEO_RAM);
+  maps[0].mapRead(0xa000, 0xbbff, memory + STARFORCE_BG3_VIDEO_RAM);
+  maps[0].mapWrite(0xa000, 0xbbff, memory + STARFORCE_BG3_VIDEO_RAM);
   maps[1].mapRead(0x0000, 0x1fff, rom_sub_ptr);
+  maps[1].mapRead(0x4000, 0x43ff, memory + STARFORCE_SOUND_RAM);
+  maps[1].mapWrite(0x4000, 0x43ff, memory + STARFORCE_SOUND_RAM);
   selectCpu(0, maps[0]);
 }
 
 unsigned char starforce::ioRead(unsigned short Addr) {
   if (current_cpu == 0) {
-    // --- Letture dalla CPU Principale ---
-    // 0x9000 - 0x93FF: Video RAM Foreground (1 KB)
-    if (Addr >= 0x9000 && Addr <= 0x93FF)
-      return memory[STARFORCE_FG_VIDEO_RAM + (Addr - 0x9000)];
-
-    // 0x9400 - 0x97FF: Color RAM Foreground (1 KB)
-    if (Addr >= 0x9400 && Addr <= 0x97FF)
-      return memory[STARFORCE_FG_COLOR_RAM + (Addr - 0x9400)];
-
     // 0x9800 - 0x987F: Sprite RAM (128 bytes)
     if (Addr >= 0x9800 && Addr <= 0x987F)
       return memory[STARFORCE_SPRITE_RAM + (Addr - 0x9800)];
@@ -73,22 +73,6 @@ unsigned char starforce::ioRead(unsigned short Addr) {
     // 0x9E00 - 0x9E3F: Registri di controllo (64 bytes)
     if (Addr >= 0x9E00 && Addr <= 0x9E3F)
       return memory[STARFORCE_HW_CONTROL_RAM + (Addr - 0x9E00)];
-
-    // 0xA000 - 0xA7FF: Video RAM Background 3 (2 KB)
-    if (Addr >= 0xA000 && Addr <= 0xA7FF)
-      return memory[STARFORCE_BG3_VIDEO_RAM + (Addr - 0xA000)];
-
-    // 0xA800 - 0xAFFF: Video RAM Background 2 (2 KB)
-    if (Addr >= 0xA800 && Addr <= 0xAFFF)
-       return memory[STARFORCE_BG2_VIDEO_RAM + (Addr - 0xA800)];
-
-    // 0xB000 - 0xB7FF: Video RAM Background 1 (2 KB)
-    if (Addr >= 0xB000 && Addr <= 0xB7FF)
-       return memory[STARFORCE_BG1_VIDEO_RAM + (Addr - 0xB000)];
-
-    // 0xB800 - 0xBBFF: Radar RAM (1 KB)
-    if (Addr >= 0xB800 && Addr <= 0xBBFF)
-      return memory[STARFORCE_RADAR_RAM + (Addr - 0xB800)];
 
     // 0xD000 - 0xD005: Input e DSW
     if (Addr >= 0xD000 && Addr <= 0xD005) {
@@ -133,29 +117,11 @@ unsigned char starforce::ioRead(unsigned short Addr) {
       }
     }
   }
-  else {
-    // --- Letture dalla CPU Audio ---
-    // 0x4000 - 0x43FF: RAM Audio (1 KB)
-    if (Addr >= 0x4000 && Addr <= 0x43FF)
-      return memory[STARFORCE_SOUND_RAM + (Addr - 0x4000)];
-  }
   return 0xFF;
 }
 
 void starforce::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 0) {
-    // 0x9000 - 0x93FF: Video RAM Foreground (1 KB)
-    if (Addr >= 0x9000 && Addr <= 0x93FF) {
-      memory[STARFORCE_FG_VIDEO_RAM + (Addr - 0x9000)] = Value;
-      return;
-    }
-
-    // 0x9400 - 0x97FF: Color RAM Foreground (1 KB)
-    if (Addr >= 0x9400 && Addr <= 0x97FF) {
-      memory[STARFORCE_FG_COLOR_RAM + (Addr - 0x9400)] = Value;
-      return;
-    }
-
     // 0x9800 - 0x987F: Sprite RAM (128 bytes)
     if (Addr >= 0x9800 && Addr <= 0x987F) {
       memory[STARFORCE_SPRITE_RAM + (Addr - 0x9800)] = Value;
@@ -172,30 +138,6 @@ void starforce::ioWrite(unsigned short Addr, unsigned char Value) {
     // 0x9E00 - 0x9E3F: Registri di controllo (64 bytes)
     if (Addr >= 0x9E00 && Addr <= 0x9E3F) {
       memory[STARFORCE_HW_CONTROL_RAM + (Addr - 0x9E00)] = Value;
-      return;
-    }
-
-    // 0xA000 - 0xA7FF: Video RAM Background 3 (2 KB)
-    if (Addr >= 0xA000 && Addr <= 0xA7FF) {
-      memory[STARFORCE_BG3_VIDEO_RAM + (Addr - 0xA000)] = Value;
-      return;
-    }
-
-    // 0xA800 - 0xAFFF: Video RAM Background 2 (2 KB)
-    if (Addr >= 0xA800 && Addr <= 0xAFFF) {
-      memory[STARFORCE_BG2_VIDEO_RAM + (Addr - 0xA800)] = Value;
-      return;
-    }
-
-    // 0xB000 - 0xB7FF: Video RAM Background 1 (2 KB)
-    if (Addr >= 0xB000 && Addr <= 0xB7FF) {
-      memory[STARFORCE_BG1_VIDEO_RAM + (Addr - 0xB000)] = Value;
-      return;
-    }
-
-    // 0xB800 - 0xBBFF: Radar RAM (1 KB)
-    if (Addr >= 0xB800 && Addr <= 0xBBFF) {
-      memory[STARFORCE_RADAR_RAM + (Addr - 0xB800)] = Value;
       return;
     }
 
@@ -217,12 +159,6 @@ void starforce::ioWrite(unsigned short Addr, unsigned char Value) {
   }
   else {
     // --- Scritture dalla CPU Audio ---
-    // 0x4000 - 0x43FF: RAM Audio (1 KB)
-    if (Addr >= 0x4000 && Addr <= 0x43FF) {
-      memory[STARFORCE_SOUND_RAM + (Addr - 0x4000)] = Value;
-      return;
-    }
-
     // 0x8000, 0x9000, 0xA000: Scrittura ai chip audio SN76489
     if (Addr == 0x8000) {
       sn[0].write(Value);

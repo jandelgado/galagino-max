@@ -51,9 +51,6 @@ protected:
 	unsigned long snd_icnt;
 	unsigned char snd_ay_port;
 
-	// audio ROM: its last 2 KB share a page with open bus (ioRead)
-	const unsigned char *rom_cpu2_ptr = nullptr;
-
 private:
   static const uint8_t AY_INC = 9;
   static const uint8_t AY_GAIN = 11;

@@ -30,13 +30,13 @@ protected:
   virtual unsigned char ioFetch(unsigned short addr) { return ioRead(addr); }
 
   // Runs CPU n from now on, with its map (instead of assigning current_cpu).
-  void selectCpu(uint8_t n, Z80Map &map) {
+  void selectCpu(uint8_t n, const Z80Map &map) {
     current_cpu = n;
     z80Map = &map;
   }
 
 private:
-  Z80Map *z80Map = &Z80Map::none();  // of the running CPU
+  const Z80Map *z80Map = &Z80Map::none();  // of the running CPU
 };
 
 #endif // MAPPED_Z80_H

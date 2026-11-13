@@ -10,7 +10,7 @@ void digdug::reset() {
 }
 
 // Every CPU has its own ROM at 0x0000 and the same 8 KB of RAM at 0x8000.
-// Writes to the first RAM page stay with ioWrite: one of them is the boot
+// Writes to its first 1 KB stay with ioWrite: one of them is the boot
 // marker.
 void digdug::start(void) {
   const unsigned char *rom[CPUS] = {digdug_rom_cpu1.data(), digdug_rom_cpu2.data(), digdug_rom_cpu3.data()};
@@ -19,7 +19,7 @@ void digdug::start(void) {
   for(uint8_t c = 0; c < CPUS; c++) {
     maps[c].mapRead(0x0000, ROM_END[c], rom[c]);
     maps[c].mapRead(0x8000, 0x9fff, memory);
-    maps[c].mapWrite(0x9000, 0x9fff, memory + 0x1000);
+    maps[c].mapWrite(0x8400, 0x9fff, memory + 0x0400);
   }
   selectCpu(0, maps[0]);
 }
@@ -112,7 +112,7 @@ unsigned char digdug::ioRead(unsigned short Addr) {
 }
   
 void digdug::ioWrite(unsigned short Addr, unsigned char Value) {
-  // 0x8000-0x8fff, the rest of the RAM is mapped
+  // 0x8000-0x83ff, the rest of the RAM is mapped
   if((Addr & 0xe000) == 0x8000) {
     // 8000 - 83ff - tile ram
     // 8400 - 87ff - work

@@ -21,6 +21,16 @@ void turtles::start() {
   game_started = 1;
 
   mapBoard(turtles_main_rom.data(), CPU1_ROM_SIZE, turtles_audio_rom.data(), memory + CPU2_RAM_OFFSET);
+  mapRam();
+}
+
+// main RAM and video RAM; the attributes, sprites and extra RAM at 0x9800
+// share a page with a hole
+void turtles::mapRam() {
+  maps[0].mapRead(CPU1_RAM_ADDR, CPU1_RAM_ADDR + CPU1_RAM_SIZE - 1, memory + CPU1_RAM_OFFSET);
+  maps[0].mapWrite(CPU1_RAM_ADDR, CPU1_RAM_ADDR + CPU1_RAM_SIZE - 1, memory + CPU1_RAM_OFFSET);
+  maps[0].mapRead(CPU1_VRAM_ADDR, CPU1_VRAM_ADDR + CPU1_VRAM_SIZE - 1, memory + CPU1_VRAM_OFFSET);
+  maps[0].mapWrite(CPU1_VRAM_ADDR, CPU1_VRAM_ADDR + CPU1_VRAM_SIZE - 1, memory + CPU1_VRAM_OFFSET);
 }
 
 void turtles::run_frame(void) {
@@ -43,15 +53,9 @@ void turtles::run_frame(void) {
   }
 }
 
-// main CPU: RAM and I/O; the audio CPU has nothing to read outside its map
+// main CPU: RAM at 0x9800 and I/O; the audio CPU has nothing to read outside its map
 unsigned char turtles::ioRead(unsigned short Addr) {
   if (current_cpu == 0) {
-    if (Addr >= CPU1_RAM_ADDR && Addr < CPU1_RAM_ADDR + CPU1_RAM_SIZE)
-      return memory[Addr - CPU1_RAM_ADDR];
-
-    if (Addr >= CPU1_VRAM_ADDR && Addr < CPU1_VRAM_ADDR + CPU1_VRAM_SIZE)
-      return memory[CPU1_VRAM_OFFSET + Addr - CPU1_VRAM_ADDR];
-
     if (Addr >= CPU1_ATTR_ADDR && Addr < CPU1_ATTR_ADDR + CPU1_ATTR_SIZE)
       return memory[CPU1_ATTR_OFFSET + Addr - CPU1_ATTR_ADDR];
 
@@ -107,14 +111,6 @@ unsigned char turtles::ioRead(unsigned short Addr) {
 
 void turtles::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 0) {
-    if (Addr >= CPU1_RAM_ADDR && Addr < CPU1_RAM_ADDR + CPU1_RAM_SIZE) {
-      memory[Addr - CPU1_RAM_ADDR] = Value;
-      return;
-    }
-    if (Addr >= CPU1_VRAM_ADDR && Addr < CPU1_VRAM_ADDR + CPU1_VRAM_SIZE) {
-      memory[CPU1_VRAM_OFFSET + Addr - CPU1_VRAM_ADDR] = Value;
-      return;
-    }
     if (Addr >= CPU1_ATTR_ADDR && Addr < CPU1_ATTR_ADDR + CPU1_ATTR_SIZE) {
       memory[CPU1_ATTR_OFFSET + Addr - CPU1_ATTR_ADDR] = Value;
       return;

@@ -21,11 +21,11 @@ void supercobra::start(void) {
   scramble::start();
   mapBoard(supercobra_main_rom.data(), CPU1_ROM_SIZE, supercobra_audio_rom.data(), cpu2_ram);
 
-  // RAM and both video RAMs fill the page at 0x8000 and are contiguous in `memory`
-  static_assert(CPU1_RAM_SIZE + CPU1_VRAM1_SIZE + CPU1_VRAM2_SIZE == Z80Map::PAGE_BYTES &&
-                CPU1_VRAM2_OFFSET + CPU1_VRAM2_SIZE == Z80Map::PAGE_BYTES, "main RAM is not one page");
-  maps[0].mapRead(CPU1_RAM_ADDR, CPU1_RAM_ADDR + Z80Map::PAGE_BYTES - 1, cpu_ram);
-  maps[0].mapWrite(CPU1_RAM_ADDR, CPU1_RAM_ADDR + Z80Map::PAGE_BYTES - 1, cpu_ram);
+  // RAM and both video RAMs fill 0x8000-0x8fff and are contiguous in `memory`
+  static_assert(CPU1_VRAM2_ADDR + CPU1_VRAM2_SIZE == CPU1_RAM_ADDR + 0x1000 &&
+                CPU1_VRAM2_OFFSET + CPU1_VRAM2_SIZE == CPU1_RAM_OFFSET + 0x1000, "main RAM is not one block");
+  maps[0].mapRead(CPU1_RAM_ADDR, CPU1_RAM_ADDR + 0x0fff, cpu_ram);
+  maps[0].mapWrite(CPU1_RAM_ADDR, CPU1_RAM_ADDR + 0x0fff, cpu_ram);
 
   // rule D7: no first unpack after the emulation task started
   supercobra_tilemap.data();

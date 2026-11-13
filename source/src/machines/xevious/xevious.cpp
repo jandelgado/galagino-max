@@ -61,14 +61,6 @@ unsigned char xevious::xevious_bb_r(unsigned char offset) {
 // invece del protocollo byte-per-byte reale, stessa famiglia di chip)
 // ============================================================================
 unsigned char HAL_HOT_CODE xevious::ioRead(unsigned short Addr) {
-  // RAM per prima (bring-up #27, perf): e' il grosso degli accessi e le
-  // finestre sono disgiunte da tutti gli IO sotto (0x68xx/0x70xx/0x7100/
-  // 0xd0xx/0xf000+), quindi l'ordine non cambia la semantica.
-  if (Addr >= 0x7800 && Addr <= 0x7fff) return memory[RAM_WORK    + (Addr - 0x7800)];
-  if (Addr >= 0x8000 && Addr <= 0x87ff) return memory[RAM_SR1     + (Addr - 0x8000)];
-  if (Addr >= 0x9000 && Addr <= 0x97ff) return memory[RAM_SR2     + (Addr - 0x9000)];
-  if (Addr >= 0xa000 && Addr <= 0xa7ff) return memory[RAM_SR3     + (Addr - 0xa000)];
-
   // dsw: formula ESATTA di bosco_dsw_r() (galaga.cpp), NON lo shortcut
   // bit-reversed/invertito di galaga::rdZ80 — quello aveva causato un
   // hang di boot permanente (vedi harness_cpu1.py/harness_cpu12.py):
@@ -215,13 +207,6 @@ unsigned char HAL_HOT_CODE xevious::ioRead(unsigned short Addr) {
 void HAL_HOT_CODE xevious::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr < 0x4000) return;   // ROM
 
-  // RAM per prima (bring-up #27, perf): finestre disgiunte da tutti gli IO
-  // sotto, l'ordine non cambia la semantica.
-  if (Addr >= 0x7800 && Addr <= 0x7fff) { memory[RAM_WORK    + (Addr - 0x7800)] = Value; return; }
-  if (Addr >= 0x8000 && Addr <= 0x87ff) { memory[RAM_SR1     + (Addr - 0x8000)] = Value; return; }
-  if (Addr >= 0x9000 && Addr <= 0x97ff) { memory[RAM_SR2     + (Addr - 0x9000)] = Value; return; }
-  if (Addr >= 0xa000 && Addr <= 0xa7ff) { memory[RAM_SR3     + (Addr - 0xa000)] = Value; return; }
-
   // WSG (suono, 3 voci) — stesso schema di galaga::wrZ80
   if ((Addr & 0xffe0) == 0x6800) {
     soundregs[Addr - 0x6800] = Value & 0x0f;
@@ -335,9 +320,8 @@ void HAL_HOT_CODE xevious::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr >= 0xf000) { xevious_bs_w(Addr & 1, Value); }
 }
 
-// Each CPU has its own ROM (16, 8 and 4 KB) and the same RAM. The colour
-// and video RAM pairs fill the pages at 0xb000 and 0xc000; work and sprite
-// RAM are 2 KB blocks next to I/O or a hole: ioRead / ioWrite.
+// Each CPU has its own ROM (16, 8 and 4 KB) and the same RAM: work RAM,
+// three sprite RAMs, colour and video RAM pairs. ioRead / ioWrite keep I/O.
 void xevious::start(void) {
   game_started = 1;
 
@@ -346,12 +330,18 @@ void xevious::start(void) {
   const unsigned char *rom[CPUS] = {rom_cpu1, rom_cpu2, rom_cpu3};
   static const uint16_t ROM_END[CPUS] = {0x3fff, 0x1fff, 0x0fff};
 
+  // first address and offset in `memory` of each RAM block
+  static const uint16_t RAM[][3] = {
+    {0x7800, 0x7fff, RAM_WORK}, {0x8000, 0x87ff, RAM_SR1}, {0x9000, 0x97ff, RAM_SR2}, {0xa000, 0xa7ff, RAM_SR3},
+    {0xb000, 0xbfff, RAM_FGCOLOR}, {0xc000, 0xcfff, RAM_FGVIDEO},
+  };
+
   for (uint8_t c = 0; c < CPUS; c++) {
     maps[c].mapRead(0x0000, ROM_END[c], rom[c]);
-    maps[c].mapRead(0xb000, 0xbfff, memory + RAM_FGCOLOR);
-    maps[c].mapWrite(0xb000, 0xbfff, memory + RAM_FGCOLOR);
-    maps[c].mapRead(0xc000, 0xcfff, memory + RAM_FGVIDEO);
-    maps[c].mapWrite(0xc000, 0xcfff, memory + RAM_FGVIDEO);
+    for (const uint16_t *block : RAM) {
+      maps[c].mapRead(block[0], block[1], memory + block[2]);
+      maps[c].mapWrite(block[0], block[1], memory + block[2]);
+    }
   }
   selectCpu(0, maps[0]);
 }

@@ -22,9 +22,11 @@ void anteater::reset() {
 }
 
 void anteater::start(void) {
-  // Whole pages: 16 KB main ROM, 4 KB audio ROM, the audio CPU's RAM at
-  // 0x8000. The main CPU's RAM page has a hole at 0x8c00: ioRead / ioWrite.
+  // 16 KB main ROM, main RAM and tile RAM (contiguous in `memory`), 4 KB
+  // audio ROM, the audio CPU's RAM at 0x8000
   maps[0].mapRead(0x0000, 0x3fff, anteater_rom_cpu1.data());
+  maps[0].mapRead(0x8000, 0x8bff, memory);
+  maps[0].mapWrite(0x8000, 0x8bff, memory);
   maps[1].mapRead(0x0000, 0x0fff, anteater_rom_cpu2.data());
   maps[1].mapRead(0x8000, 0x8fff, memory + AUDIO_RAM_OFFSET);
   maps[1].mapWrite(0x8000, 0x8fff, memory + AUDIO_RAM_OFFSET);
@@ -35,17 +37,9 @@ void anteater::start(void) {
   anteater_sprites.data();
 }
 
-// main CPU: RAM and I/O; the audio CPU has nothing to read outside its map
+// main CPU: I/O; the audio CPU has nothing to read outside its map
 unsigned char anteater::ioRead(unsigned short Addr) {
   if(current_cpu == 0) {
-    // 0x8000 - 0x87ff - main RAM
-    if((Addr & 0xf800) == 0x8000) 
-      return memory[Addr - 0x8000];
-    
-    // 0x8800 - 0xbff - tile ram
-    if((Addr >= 0x8800) & (Addr <= 0x8bff))
-      return memory[Addr - 0x8800 + 0x800];
-    
     // 0x9800 - 0x9803 - PPI8255 0 
     if((Addr >= 0x9800) && (Addr <= 0x9803)) {
       unsigned char keymask = input->buttons_get();
@@ -99,19 +93,7 @@ unsigned char anteater::ioRead(unsigned short Addr) {
 }
 
 void anteater::ioWrite(unsigned short Addr, unsigned char Value) {
-  if(current_cpu == 0) {    
-    // 0x8000 - 0x87ff - main RAM
-    if((Addr & 0xf800) == 0x8000) {
-      memory[Addr - 0x8000] = Value;
-      return;
-    }
-    
-    // 0x8800 - 0xbff - tile ram
-    if((Addr >= 0x8800) & (Addr <= 0x8bff)) {
-      memory[Addr - 0x8800 + 0x0800] = Value;  // map to 0x0800
-      return;
-    }
-    
+  if(current_cpu == 0) {
     // sprite ram
     if((Addr >= 0x9000) & (Addr <= 0x90ff)) {
       memory[Addr - 0x9000 + 0x0c00] = Value;   // map to 0x0c00
