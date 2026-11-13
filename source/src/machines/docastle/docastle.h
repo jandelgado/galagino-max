@@ -1,7 +1,7 @@
 #ifndef DOCASTLE_H
 #define DOCASTLE_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/sn76489.h"
 #include "docastle_dipswitches.h"
@@ -25,7 +25,7 @@
 #define DOCASTLE_MEM_END       0x2a00
 static_assert(DOCASTLE_MEM_END <= RAMSIZE, "docastle RAM does not fit");
 
-class docastle : public machineBase {
+class docastle : public mappedZ80 {
 protected:
   docastle_main_rom_asset docastle_main_rom;
   docastle_slave_rom_asset docastle_slave_rom;
@@ -37,11 +37,8 @@ public:
 
   uint8_t machineType() override { return MCH_DOCASTLE; }
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void reset() override;
+  void start() override;
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -51,6 +48,10 @@ public:
   static void menuLeds(CRGB *leds);
   void gameLeds(CRGB *leds) override;
 #endif
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   static const int OUT_WIDTH = 224;
@@ -99,6 +100,7 @@ private:
   // Cached: hot path reads these per access.
   const unsigned char *main_rom = nullptr;
   const unsigned char *slave_rom = nullptr;
+  Z80Map maps[2];  // main, slave Z80
   const uint32_t (*tiles)[8] = nullptr;
   const uint32_t (*sprite_gfx)[16][2] = nullptr;
 

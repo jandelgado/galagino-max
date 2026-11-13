@@ -18,6 +18,7 @@
 // tests publish video state and read the flip flag
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/docastle/docastle.cpp"
 #undef private
 #undef protected

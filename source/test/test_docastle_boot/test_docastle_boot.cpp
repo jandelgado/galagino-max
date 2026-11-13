@@ -20,6 +20,7 @@
 // tests read latch and input state
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/docastle/docastle.cpp"
 #undef private
 #undef protected

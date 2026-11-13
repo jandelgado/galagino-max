@@ -28,7 +28,8 @@ static const uint8_t MAIN_CPU = 0, SLAVE_CPU = 1;
 
 // main_map
 static const uint16_t MAIN_ROM_END = 0x8000;
-static const uint16_t SPRITE_END = 0x9a00;  // RAM 8000-97ff, sprites 9800-99ff
+static const uint16_t SPRITE_RAM = 0x9800;  // RAM 8000-97ff, sprites 9800-99ff
+static const uint16_t SPRITE_END = 0x9a00;
 static const uint16_t LATCH = 0xa000;       // a000-a7ff, both CPUs
 static const uint16_t LATCH_END = 0xa800;
 static const uint16_t VIDEO_BASE = 0xb000;  // b000-b7ff, mirror 0x0800
@@ -110,26 +111,31 @@ void docastle::reset() {
   mux_data = 0;
 }
 
-// ── CPUs ──
+// ROMs, RAM and video RAM (and its mirror) through the maps. The latch,
+// inputs, sound and the page holding the sprite RAM (half of it unused)
+// are left for ioRead / ioWrite.
+void docastle::start() {
+  Z80Map &main = maps[MAIN_CPU];
+  main.mapRead(0x0000, MAIN_ROM_END - 1, main_rom);
+  main.mapRead(MAIN_ROM_END, SPRITE_RAM - 1, memory + DOCASTLE_MEM_MAIN_RAM);
+  main.mapWrite(MAIN_ROM_END, SPRITE_RAM - 1, memory + DOCASTLE_MEM_MAIN_RAM);
+  for (uint32_t a = VIDEO_BASE; a < VIDEO_END; a += VIDEO_MIRROR + 1) {
+    main.mapRead(a, a + VIDEO_MIRROR, memory + DOCASTLE_MEM_VIDEO);
+    main.mapWrite(a, a + VIDEO_MIRROR, memory + DOCASTLE_MEM_VIDEO);
+  }
 
-unsigned char GAME_IRAM docastle::opZ80(unsigned short Addr) {
-  if (current_cpu == MAIN_CPU && Addr < MAIN_ROM_END) {
-    return main_rom[Addr];
-  }
-  if (current_cpu == SLAVE_CPU && Addr < SLAVE_ROM_END) {
-    return slave_rom[Addr];
-  }
-  return rdZ80(Addr);
+  Z80Map &slave = maps[SLAVE_CPU];
+  slave.mapRead(0x0000, SLAVE_ROM_END - 1, slave_rom);
+  slave.mapRead(SLAVE_RAM, SLAVE_RAM_END - 1, memory + DOCASTLE_MEM_SLAVE_RAM);
+  slave.mapWrite(SLAVE_RAM, SLAVE_RAM_END - 1, memory + DOCASTLE_MEM_SLAVE_RAM);
+
+  selectCpu(MAIN_CPU, maps[MAIN_CPU]);
 }
 
-unsigned char GAME_IRAM docastle::rdZ80(unsigned short Addr) {
+// ── CPUs ──
+
+unsigned char GAME_IRAM docastle::ioRead(unsigned short Addr) {
   if (current_cpu == SLAVE_CPU) {
-    if (Addr < SLAVE_ROM_END) {
-      return slave_rom[Addr];
-    }
-    if (Addr >= SLAVE_RAM && Addr < SLAVE_RAM_END) {
-      return memory[DOCASTLE_MEM_SLAVE_RAM + (Addr - SLAVE_RAM)];
-    }
     if (Addr >= LATCH && Addr < LATCH_END) {
       main_wait = false;  // sub_from_main_r
       return latch;
@@ -140,28 +146,18 @@ unsigned char GAME_IRAM docastle::rdZ80(unsigned short Addr) {
     return 0xff;
   }
 
-  if (Addr < MAIN_ROM_END) {
-    return main_rom[Addr];
-  }
-  if (Addr < SPRITE_END) {
+  if (Addr >= SPRITE_RAM && Addr < SPRITE_END) {
     return memory[DOCASTLE_MEM_MAIN_RAM + (Addr - MAIN_ROM_END)];
   }
   if (Addr >= LATCH && Addr < LATCH_END) {
     latch_fresh = false;  // the WAIT part runs before the step, latchReadBlocks()
     return latch;
   }
-  if (Addr >= VIDEO_BASE && Addr < VIDEO_END) {
-    return memory[DOCASTLE_MEM_VIDEO + (Addr & VIDEO_MIRROR)];
-  }
   return 0xff;
 }
 
-void GAME_IRAM docastle::wrZ80(unsigned short Addr, unsigned char Value) {
+void GAME_IRAM docastle::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == SLAVE_CPU) {
-    if (Addr >= SLAVE_RAM && Addr < SLAVE_RAM_END) {
-      memory[DOCASTLE_MEM_SLAVE_RAM + (Addr - SLAVE_RAM)] = Value;
-      return;
-    }
     if (Addr >= LATCH && Addr < LATCH_END) {
       latch = Value;  // sub_to_main_w
       latch_fresh = true;
@@ -175,10 +171,7 @@ void GAME_IRAM docastle::wrZ80(unsigned short Addr, unsigned char Value) {
     return;  // c000-c087 writes: flipscreen, upright cabinet only
   }
 
-  if (Addr < MAIN_ROM_END) {
-    return;
-  }
-  if (Addr < SPRITE_END) {
+  if (Addr >= SPRITE_RAM && Addr < SPRITE_END) {
     memory[DOCASTLE_MEM_MAIN_RAM + (Addr - MAIN_ROM_END)] = Value;
     return;
   }
@@ -186,10 +179,6 @@ void GAME_IRAM docastle::wrZ80(unsigned short Addr, unsigned char Value) {
     latch = Value;  // main_to_sub_w: WAIT until the slave reads it
     latch_fresh = false;
     main_wait = true;
-    return;
-  }
-  if (Addr >= VIDEO_BASE && Addr < VIDEO_END) {
-    memory[DOCASTLE_MEM_VIDEO + (Addr & VIDEO_MIRROR)] = Value;
     return;
   }
   if (Addr == SLAVE_NMI) {
@@ -303,7 +292,7 @@ bool GAME_IRAM docastle::slaveIdle() {
 
 int GAME_IRAM docastle::stepMain() {
   Z80 &z = cpu[MAIN_CPU];
-  current_cpu = MAIN_CPU;
+  selectCpu(MAIN_CPU, maps[MAIN_CPU]);
   if (main_irq && (z.IFF & IFF_1)) {
     IntZ80(&z, INT_RST38);
     main_irq = false;
@@ -317,7 +306,7 @@ int GAME_IRAM docastle::stepMain() {
 
 int GAME_IRAM docastle::stepSlave() {
   Z80 &z = cpu[SLAVE_CPU];
-  current_cpu = SLAVE_CPU;
+  selectCpu(SLAVE_CPU, maps[SLAVE_CPU]);
   if (slave_nmi) {
     IntZ80(&z, INT_NMI);
     slave_nmi = false;
@@ -375,7 +364,7 @@ void docastle::run_frame(void) {
   }
   main_carry = main_t - LINES * LINE_CYCLES;  // last opcode overshoot
   slave_carry = slave_t - LINES * LINE_CYCLES;
-  current_cpu = MAIN_CPU;
+  selectCpu(MAIN_CPU, maps[MAIN_CPU]);
 }
 
 // ── video core ──
