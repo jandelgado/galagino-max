@@ -4,7 +4,7 @@
 #include "../../hal/video_width.h"
 #include "gng_arena_plan.h"
 #include "gng_logo.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ym2203.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/sidplayer.h"
@@ -18,7 +18,7 @@
 // ROT0 shown upright, 256 x 224 native onto 240 x 224 panel pixels:
 //   native x' (8..247)  -> panel column x' - 8 (8 px cropped per side)
 //   native y' (0..223)  -> panel line 32 + y'
-class gng : public machineBase {
+class gng : public mappedZ80 {
 protected:
   // ROM assets: flash or Arena block per layout in gng_arena_plan.h (romconv
   // plans it by flash bytes); the ctor takes data() of each, so every unpack
@@ -41,12 +41,10 @@ public:
   const int renderWidth() override { return WIDTH; }
   const int renderBuffer() override { return WIDTH * 2 * 8; }
   void reset() override;
+  void start() override;
   unsigned char m6809_read(m6809_state *s, uint16_t addr) override;
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   void run_frame() override;
   void prepare_frame() override;
   void render_row(short row) override;
@@ -58,6 +56,10 @@ public:
 #endif
 
 protected:
+  // sound Z80
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
 
@@ -96,6 +98,7 @@ private:
   const unsigned char *rom = nullptr;  // CPU $4000-$FFFF
   const unsigned char *bank_rom = nullptr;
   const unsigned char *sound_rom = nullptr;
+  Z80Map map;  // sound Z80
   const uint32_t (*sprite_banks[3])[32] = {};
   const uint32_t (*tiles)[32] = nullptr;
   const unsigned short *tile_map = nullptr;

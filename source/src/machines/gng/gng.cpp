@@ -259,16 +259,20 @@ void gng::wrLatch(uint8_t value) {
   music_request = (uint16_t)((((music_request >> 8) + 1) << 8) | song);
 }
 
-unsigned char gng::opZ80(unsigned short Addr) {
-  return rdZ80(Addr);
+// sound Z80: the ROM's whole pages and the RAM through the map; the ROM's
+// last, partly filled page, the latch and the YM2203s stay with ioRead /
+// ioWrite
+void gng::start() {
+  const uint16_t rom_pages = gng_sound.size() & ~(Z80Map::PAGE_BYTES - 1);
+  map.mapRead(0x0000, rom_pages - 1, sound_rom);
+  map.mapRead(0xc000, 0xc7ff, memory + SOUND_RAM);
+  map.mapWrite(0xc000, 0xc7ff, memory + SOUND_RAM);
+  selectCpu(0, map);
 }
 
-unsigned char gng::rdZ80(unsigned short Addr) {
+unsigned char gng::ioRead(unsigned short Addr) {
   if (Addr < gng_sound.size()) {
     return sound_rom[Addr];
-  }
-  if (Addr >= 0xc000 && Addr < 0xc800) {
-    return memory[SOUND_RAM + Addr - 0xc000];
   }
   if (Addr == 0xc800) {
     return sound_latch;
@@ -279,11 +283,7 @@ unsigned char gng::rdZ80(unsigned short Addr) {
 // $E000/$E001 YM2203 #1, $E002/$E003 #2: even = register select, odd =
 // data. Only the SSG registers 0-15 are kept (AY layout, 16 per chip).
 // The game sets the SSG prescaler to 1/2 (750 kHz AY clock, AY_INC).
-void gng::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr >= 0xc000 && Addr < 0xc800) {
-    memory[SOUND_RAM + Addr - 0xc000] = Value;
-    return;
-  }
+void gng::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr >= 0xe000 && Addr <= 0xe003) {
     const uint8_t chip = (Addr >> 1) & 1;
     if (!(Addr & 1)) {
