@@ -5,7 +5,7 @@
 #include "berzerk_dipswitches.h"
 #include "berzerk_audio.h"
 #include "berzerk_video.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
 #include "../../hal/video_width.h"
 
@@ -16,7 +16,7 @@
 // Native 256 columns are shown in 240 (berzerk_video::buildColumnMap):
 // 4 px always black borders cropped, 8 column pairs OR-merged. 1:1 where
 // the video backend takes 256 columns (DVI).
-class berzerk : public machineBase
+class berzerk : public mappedZ80
 {
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> berzerk_rom;
@@ -29,10 +29,8 @@ public:
   const int renderWidth() override { return OUT_WIDTH; }
   const int renderBuffer() override { return OUT_WIDTH * 2 * 8; }
   void reset() override;
+  void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -55,6 +53,9 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   // bitmap hardware, no tiles or sprites
   void blit_tile(short row, char col) override { }
   void blit_sprite(short row, unsigned char s) override { }
@@ -74,6 +75,7 @@ private:
   uint8_t readDip(uint8_t port) const;
 
   const uint8_t *rom = nullptr;
+  Z80Map map;
   Seqlock<VideoState> *vblank = nullptr; // Arena
   VideoState *video = nullptr;           // Arena, render copy
   BerzerkAudio audio;

@@ -73,26 +73,27 @@ void berzerk::reset() {
   audio.reset(berzerk_speech.data());
 }
 
-unsigned char GAME_IRAM berzerk::opZ80(unsigned short Addr) {
-  if (Addr < NVRAM_BASE || (Addr >= ROM_HIGH && Addr < VRAM_BASE)) {
-    return rom[Addr];
+// ROM, NVRAM and color RAM with their mirrors, VRAM (read at 0x4000 and
+// 0x6000, written plain at 0x4000). Magic RAM writes stay with ioWrite.
+void berzerk::start() {
+  map.mapRead(0x0000, NVRAM_BASE - 1, rom);
+  map.mapRead(ROM_HIGH, VRAM_BASE - 1, rom + ROM_HIGH);
+  for (uint16_t a = NVRAM_BASE; a < ROM_HIGH; a += NVRAM_MASK + 1) {
+    map.mapRead(a, a + NVRAM_MASK, memory + NVRAM);
+    map.mapWrite(a, a + NVRAM_MASK, memory + NVRAM);
   }
-  return rdZ80(Addr);
+  map.mapRead(VRAM_BASE, MAGIC_BASE - 1, memory + VRAM);
+  map.mapWrite(VRAM_BASE, MAGIC_BASE - 1, memory + VRAM);
+  map.mapRead(MAGIC_BASE, CRAM_BASE - 1, memory + VRAM);
+  for (uint32_t a = CRAM_BASE; a < UNMAPPED; a += CRAM_MASK + 1) {
+    map.mapRead(a, a + CRAM_MASK, memory + CRAM);
+    map.mapWrite(a, a + CRAM_MASK, memory + CRAM);
+  }
+  selectCpu(0, map);
 }
 
-unsigned char GAME_IRAM berzerk::rdZ80(unsigned short Addr) {
-  if (Addr < NVRAM_BASE || (Addr >= ROM_HIGH && Addr < VRAM_BASE)) {
-    return rom[Addr];
-  }
-  if (Addr < ROM_HIGH) {
-    return memory[NVRAM + (Addr & NVRAM_MASK)];
-  }
-  if (Addr < CRAM_BASE) {
-    return memory[VRAM + (Addr & VRAM_MASK)];
-  }
-  if (Addr < UNMAPPED) {
-    return memory[CRAM + (Addr & CRAM_MASK)];
-  }
+// 0xc000 and up: open bus
+unsigned char berzerk::ioRead(unsigned short Addr) {
   return 0;
 }
 
@@ -106,22 +107,11 @@ uint8_t berzerk::magicWrite(uint8_t cur, uint8_t data) {
   return alu(s, cur, magic_ctrl >> 4);
 }
 
-void GAME_IRAM berzerk::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr >= NVRAM_BASE && Addr < ROM_HIGH) {
-    memory[NVRAM + (Addr & NVRAM_MASK)] = Value;
-    return;
-  }
-  if (Addr >= VRAM_BASE && Addr < MAGIC_BASE) {
-    memory[VRAM + (Addr & VRAM_MASK)] = Value;
-    return;
-  }
+// magic RAM; ROM and 0xc000 and up ignore writes
+void berzerk::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr >= MAGIC_BASE && Addr < CRAM_BASE) {
     uint8_t &cur = memory[VRAM + (Addr & VRAM_MASK)];
     cur = magicWrite(cur, Value);
-    return;
-  }
-  if (Addr >= CRAM_BASE && Addr < UNMAPPED) {
-    memory[CRAM + (Addr & CRAM_MASK)] = Value;
   }
 }
 
