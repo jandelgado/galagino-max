@@ -44,7 +44,10 @@ unsigned char dkongjr::rdI8048_rom(struct i8048_state_S *state, unsigned short a
 }
 
 void dkongjr::start(void) {
+  static const uint16_t ROM_SIZE = 0x6000;
+
   rom_ptr = dkongjr_rom1.data();
+  mapBoard(rom_ptr, ROM_SIZE);
 
   // rule D7: no first unpack after the emulation task started
   dkongjr_rom2.data();
@@ -53,20 +56,7 @@ void dkongjr::start(void) {
   dkongjr_sprites.data();
 }
 
-unsigned char dkongjr::opZ80(unsigned short Addr) {
-  return rom_ptr[Addr];
-}
-
-unsigned char dkongjr::rdZ80(unsigned short Addr) {
-  // --- Regione ROM: 0x0000 - 0x5FFF (24 KB) --- CPU PRINCIPALE Z80
-  if (Addr < 0x6000) {
-    return rom_ptr[Addr];
-  }
-
-  // 0x6000 - 0x77ff
-  if(((Addr & 0xf000) == 0x6000) || ((Addr & 0xf800) == 0x7000))
-    return memory[Addr - 0x6000];
-
+unsigned char dkongjr::ioRead(unsigned short Addr) {
   // --- Registri di Input ---
   // IN0: Controlli Giocatore 1 (Joystick + Salto)
   if (Addr == 0x7c00) {
@@ -105,12 +95,7 @@ unsigned char dkongjr::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void dkongjr::wrZ80(unsigned short Addr, unsigned char Value) {
-  if(((Addr & 0xf000) == 0x6000) || ((Addr & 0xf800) == 0x7000)) {
-    memory[Addr - 0x6000] = Value;
-    return;
-  }
-
+void dkongjr::ioWrite(unsigned short Addr, unsigned char Value) {
   // Ignora scritture ai registri DMA (semplificazione)
   if ((Addr >= 0x7800) && (Addr <= 0x780f)) {
     return;

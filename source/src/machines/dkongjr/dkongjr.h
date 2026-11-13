@@ -21,9 +21,6 @@ public:
 	uint8_t machineType() override { return MCH_DKONGJR; }
 	void reset() override;
 	void start(void) override;
-	unsigned char rdZ80(unsigned short Addr) override;
-	void wrZ80(unsigned short Addr, unsigned char Value) override;
-	unsigned char opZ80(unsigned short Addr) override;
 
 	unsigned char rdI8048_port(struct i8048_state_S *state, unsigned char port) override;
 	unsigned char rdI8048_xdm(struct i8048_state_S *state, unsigned char addr) override;
@@ -33,6 +30,9 @@ public:
 	static const Logo &logo(void);
 
 protected:
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
+
  	void blit_tile(short row, char col) override;
 	void blit_sprite(short row, unsigned char s) override;
 

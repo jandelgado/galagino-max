@@ -81,8 +81,19 @@ unsigned char dkong::rdI8048_rom(struct i8048_state_S *state, unsigned short add
   return dkong_rom_cpu2[addr];
 }
 
+// ROM and RAM 0x6000-0x77ff; I/O and the DMA registers stay with ioRead / ioWrite
+void dkong::mapBoard(const unsigned char *rom, uint16_t romSize) {
+  map.mapRead(0x0000, romSize - 1, rom);
+  map.mapRead(0x6000, 0x77ff, memory);
+  map.mapWrite(0x6000, 0x77ff, memory);
+  selectCpu(0, map);
+}
+
 void dkong::start(void) {
+  static const uint16_t ROM_SIZE = 0x4000;
+
   rom_cpu1_ptr = dkong_rom_cpu1.data();
+  mapBoard(rom_cpu1_ptr, ROM_SIZE);
 
   // rule D7: no first unpack after the emulation task started
   dkong_rom_cpu2.data();
@@ -91,18 +102,7 @@ void dkong::start(void) {
   dkong_sprites.data();
 }
 
-unsigned char dkong::opZ80(unsigned short Addr) {
-  return rom_cpu1_ptr[Addr];
-}
-
-unsigned char dkong::rdZ80(unsigned short Addr) {
-  if(Addr < 16384)
-    return rom_cpu1_ptr[Addr];
-
-  // 0x6000 - 0x77ff
-  if(((Addr & 0xf000) == 0x6000) || ((Addr & 0xf800) == 0x7000)) 
-    return memory[Addr - 0x6000];
-  
+unsigned char dkong::ioRead(unsigned short Addr) {
   if((Addr & 0xfff0) == 0x7c00) {
     // get a mask of currently pressed keys
     unsigned char keymask = input->buttons_get();
@@ -136,12 +136,7 @@ unsigned char dkong::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void dkong::wrZ80(unsigned short Addr, unsigned char Value) {
-  if(((Addr & 0xf000) == 0x6000) || ((Addr & 0xf800) == 0x7000)) {
-    memory[Addr - 0x6000] = Value;
-    return;
-  }
-  
+void dkong::ioWrite(unsigned short Addr, unsigned char Value) {
   // ignore DMA register access
   if((Addr & 0xfe00) == 0x7800)
     return;
@@ -195,7 +190,7 @@ void dkong::wrZ80(unsigned short Addr, unsigned char Value) {
 }
 
 void dkong::run_frame(void) {
-  current_cpu = 0;
+  selectCpu(0, map);
   game_started = 1; // TODO: make this from some graphic thing
     
   // dkong      
