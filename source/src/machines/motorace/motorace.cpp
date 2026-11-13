@@ -29,22 +29,19 @@ motorace::motorace()
   snd_rom_ptr = motorace_snd_rom.data();
 }
 
-// ── Z80 instruction fetch ──
-
-unsigned char motorace::opZ80(unsigned short Addr) {
-  if (Addr < 0x8000)
-    return rom_ptr[Addr];
-  return 0xFF;
+// ROM, video RAM and work RAM through the map; sprite RAM (smaller than a
+// page) and I/O are left for ioRead / ioWrite
+void motorace::start() {
+  map.mapRead(0x0000, 0x7FFF, rom_ptr);
+  map.mapRead(0x8000, 0x8FFF, memory + MR_MEM_VRAM);
+  map.mapWrite(0x8000, 0x8FFF, memory + MR_MEM_VRAM);
+  map.mapRead(0xE000, 0xEFFF, memory + MR_MEM_WORKRAM);
+  map.mapWrite(0xE000, 0xEFFF, memory + MR_MEM_WORKRAM);
+  selectCpu(0, map);
 }
 
 // ── Z80 memory read ──
-unsigned char motorace::rdZ80(unsigned short Addr) {
-  if (Addr < 0x8000)
-    return rom_ptr[Addr];
-
-  if (Addr >= 0x8000 && Addr <= 0x8FFF)
-    return memory[MR_MEM_VRAM + (Addr - 0x8000)];
-
+unsigned char motorace::ioRead(unsigned short Addr) {
   if (Addr >= 0xC800 && Addr <= 0xC9FF)
     return memory[MR_MEM_SPRITES + (Addr - 0xC800)];
 
@@ -68,18 +65,11 @@ unsigned char motorace::rdZ80(unsigned short Addr) {
   if (Addr == 0xD003) return MOTORACE_DSW1;
   if (Addr == 0xD004) return MOTORACE_DSW2;
 
-  if (Addr >= 0xE000 && Addr <= 0xEFFF)
-    return memory[MR_MEM_WORKRAM + (Addr - 0xE000)];
-
   return 0xFF;
 }
 
 // ── Z80 memory write ──
-void motorace::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr >= 0x8000 && Addr <= 0x8FFF) {
-    memory[MR_MEM_VRAM + (Addr - 0x8000)] = Value;
-    return;
-  }
+void motorace::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr == 0x9000) { scroll_x_low  = Value; return; }
   if (Addr == 0xA000) { scroll_x_high = Value; return; }
 
@@ -97,10 +87,6 @@ void motorace::wrZ80(unsigned short Addr, unsigned char Value) {
   if (Addr == 0xD001) {
     flipscreen = Value & 1;
     if (!game_started && (Value & 0x02)) game_started = 1;
-    return;
-  }
-  if (Addr >= 0xE000 && Addr <= 0xEFFF) {
-    memory[MR_MEM_WORKRAM + (Addr - 0xE000)] = Value;
     return;
   }
 }
@@ -200,7 +186,7 @@ void motorace::snd_port_write(uint8_t port, uint8_t val) {
 
 // ── Z80 + M6803 frame execution ──
 void motorace::run_frame(void) {
-  current_cpu = 0;
+  selectCpu(0, map);
   for (int i = 0; i < INST_PER_FRAME; i++) {
     StepZ80(&cpu[0]); StepZ80(&cpu[0]);
     StepZ80(&cpu[0]); StepZ80(&cpu[0]);

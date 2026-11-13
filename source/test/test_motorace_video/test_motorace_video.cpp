@@ -18,6 +18,7 @@
 #include "../../src/cpus/m6803/m6803.c"
 #include "../../src/emulation/ay8910.cpp"
 #define private public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/motorace/motorace.cpp"
 #undef private
 #include "mame_frames.h"
@@ -64,6 +65,7 @@ static void boot(void) {
   machine = new motorace();
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();
+  machine->start();  // memory map
 }
 
 // main CPU writes as the game did, the vblank latch, then the render as

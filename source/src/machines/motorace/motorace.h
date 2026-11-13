@@ -1,7 +1,7 @@
 #ifndef MOTORACE_H
 #define MOTORACE_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
 
@@ -20,7 +20,7 @@
 #define MR_MEM_SPRITES  0x1000
 #define MR_MEM_WORKRAM  0x1200
 
-class motorace : public machineBase
+class motorace : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -39,13 +39,10 @@ public:
   const int renderWidth()  override { return 240; }
   const int renderBuffer() override { return 240 * 2 * 8; }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void          wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
-
   void init(Input *input, unsigned short *framebuffer,
             sprite_S *spritebuffer, unsigned char *memorybuffer) override;
   void reset() override;
+  void start() override;
 
   void run_frame(void) override;
   void prepare_frame(void) override;
@@ -59,6 +56,11 @@ public:
   uint8_t snd_port_read(uint8_t port);
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  // fetches outside ROM and RAM read open bus
+  unsigned char ioFetch(unsigned short Addr) override { return 0xFF; }
+
   // Unused: render_row() draws strips directly.
   void blit_tile(short row, char col)            override { }
   void blit_sprite(short row, unsigned char s)   override { }
@@ -126,6 +128,7 @@ private:
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *rom_ptr = nullptr;
   const unsigned char *snd_rom_ptr = nullptr;
+  Z80Map map;
 
 private:
   static const uint8_t AY_INC = 5;
