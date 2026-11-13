@@ -14,39 +14,44 @@ pooyan::pooyan()
     pooyan_spritemap(pooyan_spritemap_blob),
     pooyan_tilemap(pooyan_tilemap_blob) { }
 
+// ROMs and RAM through the maps; sprite RAM (256 bytes mirrored inside a
+// page) and I/O are left for ioRead / ioWrite
 void pooyan::start(void) {
   rom_ptr = pooyan_rom.data();
   snd_rom_ptr = pooyan_snd_rom.data();
+
+  Z80Map &main = maps[0];
+  main.mapRead(0x0000, 0x7FFF, rom_ptr);
+  main.mapRead(0x8000, 0x83FF, memory + POOYAN_COLORRAM);
+  main.mapWrite(0x8000, 0x83FF, memory + POOYAN_COLORRAM);
+  mapVideoRam();
+  main.mapRead(0x8800, 0x8FFF, memory + POOYAN_WORKRAM);
+  main.mapWrite(0x8800, 0x8FFF, memory + POOYAN_WORKRAM);
+
+  // sound: ROM 0x0000-0x1FFF, 1 KB RAM mirrored over 0x3000-0x3FFF
+  Z80Map &sound = maps[1];
+  sound.mapRead(0x0000, 0x1FFF, snd_rom_ptr);
+  for (uint32_t a = 0x3000; a < 0x4000; a += Z80Map::PAGE_BYTES) {
+    sound.mapRead(a, a + Z80Map::PAGE_BYTES - 1, snd_ram);
+    sound.mapWrite(a, a + Z80Map::PAGE_BYTES - 1, snd_ram);
+  }
+
+  selectCpu(0, maps[0]);
 }
 
-unsigned char pooyan::opZ80(unsigned short Addr) {
-  if(current_cpu == 0) {
-    if(Addr < 0x8000)
-      return rom_ptr[Addr];
+// Video RAM writes detect the boot: mapped once the game has started.
+void pooyan::mapVideoRam() {
+  maps[0].unmap(0x8400, 0x87FF);
+  maps[0].mapRead(0x8400, 0x87FF, memory + POOYAN_VIDEORAM);
+  if (game_started) {
+    maps[0].mapWrite(0x8400, 0x87FF, memory + POOYAN_VIDEORAM);
   }
-  else {
-    // Sound CPU ROM 0x0000-0x1FFF (8KB data)
-    if(Addr < 0x2000)
-      return snd_rom_ptr[Addr];
-    // 0x2000-0x2FFF mapped as ROM but no data (returns 0xFF)
-  }
-  return 0xff;
 }
 
-unsigned char pooyan::rdZ80(unsigned short Addr) {
+unsigned char pooyan::ioRead(unsigned short Addr) {
   if(current_cpu == 1) {
     // ---- Sound CPU memory map (MAME: timeplt_sound_map) ----
-    // ROM 0x0000-0x2FFF (only 0x0000-0x1FFF has data)
-    if(Addr < 0x2000)
-      return snd_rom_ptr[Addr];
-
-    if(Addr < 0x3000)
-      return 0xFF;  // unmapped ROM space
-
-    // RAM 0x3000-0x33FF mirrored across 0x3000-0x3FFF
-    if(Addr >= 0x3000 && Addr <= 0x3FFF)
-      return snd_ram[Addr & 0x3FF];
-
+    // ROM 0x0000-0x2FFF (only 0x0000-0x1FFF has data, the rest reads 0xFF)
     // AY#1 data read (0x4000, mirrored 0x4000-0x4FFF)
     if((Addr & 0xF000) == 0x4000) {
       unsigned char reg = ay_addr[0] & 0x0F;
@@ -73,22 +78,6 @@ unsigned char pooyan::rdZ80(unsigned short Addr) {
   }
 
   // ---- Main CPU memory map ----
-  // ROM 0x0000-0x7FFF
-  if(Addr < 0x8000)
-    return rom_ptr[Addr];
-
-  // Color RAM 0x8000-0x83FF
-  if(Addr <= 0x83FF)
-    return memory[POOYAN_COLORRAM + (Addr & 0x03FF)];
-
-  // Video RAM 0x8400-0x87FF
-  if(Addr <= 0x87FF)
-    return memory[POOYAN_VIDEORAM + (Addr & 0x03FF)];
-
-  // Work RAM 0x8800-0x8FFF
-  if(Addr <= 0x8FFF)
-    return memory[POOYAN_WORKRAM + (Addr & 0x07FF)];
-
   // Sprite RAM bank 0: 0x9000-0x90FF, mirror 0x0B00
   if((Addr & 0xF400) == 0x9000)
     return memory[POOYAN_SPRITES0 + (Addr & 0xFF)];
@@ -133,15 +122,9 @@ unsigned char pooyan::rdZ80(unsigned short Addr) {
   return 0x00;
 }
 
-void pooyan::wrZ80(unsigned short Addr, unsigned char Value) {
+void pooyan::ioWrite(unsigned short Addr, unsigned char Value) {
   if(current_cpu == 1) {
     // ---- Sound CPU writes (MAME: timeplt_sound_map) ----
-    // RAM 0x3000-0x3FFF (1KB mirrored)
-    if(Addr >= 0x3000 && Addr <= 0x3FFF) {
-      snd_ram[Addr & 0x3FF] = Value;
-      return;
-    }
-
     // AY#1 data write (0x4000-0x4FFF mirrored)
     if((Addr & 0xF000) == 0x4000) {
       unsigned char reg = ay_addr[0] & 0x0F;
@@ -178,23 +161,11 @@ void pooyan::wrZ80(unsigned short Addr, unsigned char Value) {
   if(Addr < 0x8000)
     return;  // ROM
 
-  // Color RAM 0x8000-0x83FF
-  if(Addr <= 0x83FF) {
-    memory[POOYAN_COLORRAM + (Addr & 0x03FF)] = Value;
-    return;
-  }
-
-  // Video RAM 0x8400-0x87FF
-  if(Addr <= 0x87FF) {
-    if(!game_started)
-      game_started = 1;
+  // Video RAM 0x8400-0x87FF: the first write marks the boot, then mapped
+  if(Addr >= 0x8400 && Addr <= 0x87FF) {
     memory[POOYAN_VIDEORAM + (Addr & 0x03FF)] = Value;
-    return;
-  }
-
-  // Work RAM 0x8800-0x8FFF
-  if(Addr <= 0x8FFF) {
-    memory[POOYAN_WORKRAM + (Addr & 0x07FF)] = Value;
+    game_started = 1;
+    mapVideoRam();
     return;
   }
 
@@ -246,10 +217,10 @@ void pooyan::wrZ80(unsigned short Addr, unsigned char Value) {
 // Stessi clock di Time Pilot: 1280 x (4 step main + 2 step sound) per frame
 void pooyan::run_frame(void) {
   for(int i = 0; i < 1280; i++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
 
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     StepZ80(&cpu[1]); snd_icnt++;
     StepZ80(&cpu[1]); snd_icnt++;
 
@@ -263,7 +234,7 @@ void pooyan::run_frame(void) {
 
   // Main CPU: NMI at VBlank
   if(nmi_enable) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     IntZ80(&cpu[0], INT_NMI);
   }
 }

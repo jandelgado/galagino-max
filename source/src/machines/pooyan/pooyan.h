@@ -4,7 +4,7 @@
 #include "pooyan_logo.h"
 #include "pooyan_dipswitches.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 
 // Pooyan (Konami 1982) memory map — hardware gemello di Time Pilot, gfx 4bpp:
@@ -40,7 +40,7 @@
 #define POOYAN_SPRITES0  0x1000
 #define POOYAN_SPRITES1  0x1100
 
-class pooyan : public machineBase
+class pooyan : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -55,10 +55,6 @@ public:
 	void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
 	void start(void) override;
 
-	unsigned char rdZ80(unsigned short Addr) override;
-	void wrZ80(unsigned short Addr, unsigned char Value) override;
-	unsigned char opZ80(unsigned short Addr) override;
-
 	void run_frame(void) override;
 	void prepare_frame(void) override;
 	void render_row(short row) override;
@@ -70,6 +66,11 @@ public:
 #endif
 
 protected:
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
+	// fetches outside ROM and RAM read open bus
+	unsigned char ioFetch(unsigned short Addr) override { return 0xff; }
+
 	void blit_tile(short row, char col) override;
 	void blit_sprite(short row, unsigned char s) override;
 
@@ -90,6 +91,9 @@ private:
 	// Cached: hot path reads these per access; data() checks the cache on every call.
 	const unsigned char *rom_ptr = nullptr;
 	const unsigned char *snd_rom_ptr = nullptr;
+	Z80Map maps[2];  // main, sound Z80
+
+	void mapVideoRam();
 
 private:
   static const uint8_t AY_INC = 9;
