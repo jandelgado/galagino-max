@@ -257,6 +257,13 @@ void dkong3::start() {
     snd_cpu[1].user  = this;
     snd_cpu[1].decimal_disabled = 1;
     m6502_reset(&snd_cpu[1]);
+
+    // main Z80: ROM and RAM through the map; I/O stays with ioRead / ioWrite
+    map.mapRead(0x0000, 0x5fff, rom_ptr);
+    map.mapRead(0x8000, 0x9fff, rom_ptr + 0x8000);
+    map.mapRead(0x6000, 0x77ff, memory);
+    map.mapWrite(0x6000, 0x77ff, memory);
+    selectCpu(0, map);
 }
 
 void dkong3::reset() {
@@ -281,17 +288,7 @@ void dkong3::reset() {
 // ---------------------------------------------------------------------------
 // Z80 main CPU memory map
 // ---------------------------------------------------------------------------
-unsigned char dkong3::opZ80(unsigned short Addr) {
-    return rom_ptr[Addr];
-}
-
-unsigned char dkong3::rdZ80(unsigned short Addr) {
-    if (Addr < 0x6000)                         return rom_ptr[Addr];
-    if (Addr >= 0x8000 && Addr <= 0x9FFF)      return rom_ptr[Addr];
-    if (Addr >= 0x6000 && Addr <= 0x6FFF)      return general_ram[Addr - 0x6000];
-    if (Addr >= 0x7000 && Addr <= 0x73FF)      return sprite_ram[Addr - 0x7000];
-    if (Addr >= 0x7400 && Addr <= 0x77FF)      return video_ram[Addr - 0x7400];
-
+unsigned char dkong3::ioRead(unsigned short Addr) {
     if (Addr >= 0x7C00 && Addr <= 0x7DFF) {
         unsigned char keymask = input->buttons_get();
         unsigned char retval  = 0x00;
@@ -322,11 +319,7 @@ unsigned char dkong3::rdZ80(unsigned short Addr) {
     return 0xFF;
 }
 
-void dkong3::wrZ80(unsigned short Addr, unsigned char Value) {
-    if (Addr >= 0x6000 && Addr <= 0x6FFF) { general_ram[Addr - 0x6000] = Value; return; }
-    if (Addr >= 0x7000 && Addr <= 0x73FF) { sprite_ram [Addr - 0x7000] = Value; return; }
-    if (Addr >= 0x7400 && Addr <= 0x77FF) { video_ram  [Addr - 0x7400] = Value; return; }
-
+void dkong3::ioWrite(unsigned short Addr, unsigned char Value) {
     if (Addr == 0x7C00) { sound_latch[0] = Value; return; }  // latch1 → CPU A $4016
     if (Addr == 0x7C80) { sound_latch[1] = Value; return; }  // latch2 → CPU A $4017
     if (Addr == 0x7D00) { sound_latch[2] = Value; return; }  // latch3 → CPU B $4016

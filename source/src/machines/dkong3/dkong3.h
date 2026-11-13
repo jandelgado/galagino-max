@@ -4,7 +4,7 @@
 #include "dkong3_logo.h"
 #include "../../cpus/m6502/m6502.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 
 #define DK3_DSW1 0x00
 #define DK3_DSW2 0x00
@@ -48,7 +48,7 @@ struct dk3_apu_t {
     uint8_t  n_len;         // length counter (decrements at 120 Hz)
 };
 
-class dkong3 : public machineBase
+class dkong3 : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -65,9 +65,6 @@ public:
     void renderAudio(int16_t *out, int n) override;
 
     uint8_t machineType() override { return MCH_DKONG3; }
-    unsigned char rdZ80(unsigned short Addr) override;
-    void wrZ80(unsigned short Addr, unsigned char Value) override;
-    unsigned char opZ80(unsigned short Addr) override;
 
     void prepare_frame(void) override;
     void run_frame(void) override;
@@ -86,6 +83,9 @@ public:
 #endif
 
 protected:
+    unsigned char ioRead(unsigned short Addr) override;
+    void ioWrite(unsigned short Addr, unsigned char Value) override;
+
     void blit_tile(short row, char col) override;
     void blit_sprite(short row, unsigned char s) override;
 
@@ -106,6 +106,7 @@ private:
     // Cached: hot path reads these per access; data() checks the cache on every call.
     const unsigned char *rom_ptr = nullptr;
     const unsigned char *snd_rom_ptr[2] = { nullptr, nullptr };  // sound CPU #0, #1
+    Z80Map map;  // main CPU
 
     // Sound latches (Z80 writes, RP2A03 reads)
     // latch[0]: $7C00 → CPU A $4016
