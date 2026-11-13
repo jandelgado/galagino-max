@@ -41,33 +41,33 @@ void phoenix::reset() {
   video_page = 0;
   palette_bank = 0;
   vblank_active = false;
+  mapVram();
 }
 
 const Logo &phoenix::logo(void) {
   return phoenix_logo;
 }
 
+// 16 KB ROM and the current video RAM page (mapVram()); I/O is left for
+// ioRead / ioWrite
 void phoenix::start(void) {
-  rom_ptr = phoenix_rom.data();
+  map.mapRead(0x0000, 0x3fff, phoenix_rom.data());
+  mapVram();
+  selectCpu(0, map);
 }
 
-unsigned char phoenix::opZ80(unsigned short Addr) {
-  if (Addr < 0x4000)
-    return rom_ptr[Addr];
-
-  return 0x00;
-}
-
-unsigned char phoenix::rdZ80(unsigned short Addr) {
-  // ROM 0x0000-0x3FFF
-  if (Addr < 0x4000)
-    return rom_ptr[Addr];
-
-  // VRAM 0x4000-0x4FFF (page corrente)
-  if (Addr >= 0x4000 && Addr <= 0x4FFF) {
-    return (*vram)[video_page][Addr & 0x0FFF];
+// The video RAM page the video register selects, at 0x4000. Its first
+// write marks the boot, so writes are mapped once the game has started.
+void phoenix::mapVram() {
+  unsigned char *page = (*vram)[video_page];
+  map.unmap(0x4000, 0x4fff);
+  map.mapRead(0x4000, 0x4fff, page);
+  if (game_started) {
+    map.mapWrite(0x4000, 0x4fff, page);
   }
+}
 
+unsigned char phoenix::ioRead(unsigned short Addr) {
   // I/O area: 0x5000-0x6FFF write-only (read open bus)
   if (Addr >= 0x5000 && Addr <= 0x6FFF) return 0xFF;
 
@@ -104,13 +104,14 @@ unsigned char phoenix::rdZ80(unsigned short Addr) {
 }
 
 // ── Z80 memory write ──
-void phoenix::wrZ80(unsigned short Addr, unsigned char Value) {
+void phoenix::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr < 0x4000) return; // ROM: ignore
 
-  // VRAM 0x4000-0x4FFF (page corrente)
+  // VRAM 0x4000-0x4FFF (page corrente): the first write, then mapped
   if (Addr <= 0x4FFF) {
     (*vram)[video_page][Addr & 0x0FFF] = Value;
-    if (!game_started) game_started = 1;
+    game_started = 1;
+    mapVram();
     return;
   }
 
@@ -118,6 +119,7 @@ void phoenix::wrZ80(unsigned short Addr, unsigned char Value) {
   if (Addr >= 0x5000 && Addr <= 0x57FF) {
     video_page = Value & 0x01;
     palette_bank = (Value >> 1) & 0x01;
+    mapVram();
     return;
   }
 

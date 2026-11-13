@@ -1,7 +1,7 @@
 #ifndef PHOENIX_H
 #define PHOENIX_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "phoenix_sound.h"
 #include "phoenix_logo.h"
 #include "phoenix_dipswitches.h"
@@ -36,7 +36,7 @@
 //   pen index in palette[256] = final_col * 4 + raw_pen
 // ============================================================================
 
-class phoenix : public machineBase {
+class phoenix : public mappedZ80 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> phoenix_bgtiles;
@@ -60,18 +60,20 @@ public:
     sound.render(soundregs, out, n);
   }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void          wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
-
   void run_frame()           override;
   void prepare_frame()       override;
   void render_row(short row) override;
 
   static const Logo &logo(void);
 
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  unsigned char ioFetch(unsigned short Addr) override { return 0x00; }  // no opcode outside the ROM: NOP
+
 private:
   void blit_tile_t(short strip_r, char col_arcade);
+  void mapVram();
 
   typedef unsigned char vram_t[2][0x1000];
   vram_t* vram = nullptr;
@@ -84,9 +86,7 @@ private:
   // VBLANK polling (no IRQ): pilotato deterministicamente in 2 fasi dentro
   // run_frame (vblank_active=true → bit 7 = 0; false → bit 7 = 1).
   bool vblank_active = false;
-
-  // Cached: hot path reads these per access; data() checks the cache on every call.
-  const unsigned char *rom_ptr = nullptr;
+  Z80Map map;
 
 private:
   PhoenixSound sound;
