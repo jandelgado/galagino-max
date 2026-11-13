@@ -4,7 +4,7 @@
 #include "spaceinvaders_logo.h"
 #include "spaceinvaders_dipswitches.h"
 #include "spaceinvaders_samples.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "spaceinvaders_sound.h"
 
 // Space Invaders (Midway, 1978)
@@ -42,7 +42,7 @@
 #define COL_GREEN  0xE007
 #define COL_RED    0x00F8
 
-class spaceinvaders : public machineBase
+class spaceinvaders : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -58,10 +58,7 @@ public:
     uint8_t machineType() override { return MCH_SPACEINVADERS; }
     void renderAudio(int16_t *out, int n) override { sound.render(soundregs, out, n); }
     void start(void) override;
-    unsigned char rdZ80(unsigned short Addr) override;
-    void wrZ80(unsigned short Addr, unsigned char Value) override;
     void outZ80(unsigned short Port, unsigned char Value) override;
-    unsigned char opZ80(unsigned short Addr) override;
     unsigned char inZ80(unsigned short Port) override;
 
     void run_frame(void) override;
@@ -76,6 +73,8 @@ public:
 #endif
 
 protected:
+    void ioWrite(unsigned short Addr, unsigned char Value) override;
+
     // Space Invaders uses bitmap framebuffer, no tiles/sprites
     void blit_tile(short row, char col) override { }
     void blit_sprite(short row, unsigned char s) override { }
@@ -91,6 +90,9 @@ private:
 
     // Cached: hot path reads these per access; data() checks the cache on every call.
     const unsigned char *rom_ptr = nullptr;
+    static const uint16_t MIRROR = 0x4000;  // ROM + RAM repeat every 16 KB
+    Z80Map map;
+    void mapVideoWrites(void);
 };
 
 #endif

@@ -18,27 +18,29 @@ void spaceinvaders::reset() {
   shift_amount = 0;
 }
 
+// ROM and RAM, mirrored every 0x4000. Video RAM writes stay with ioWrite
+// until the first non-zero one starts the game (mapVideoWrites).
 void spaceinvaders::start(void) {
   rom_ptr = spaceinvaders_rom.data();
+
+  for (uint32_t base = 0; base < 0x10000; base += MIRROR) {
+    map.mapRead(base, base + RAM_OFFSET - 1, rom_ptr);
+    map.mapRead(base + RAM_OFFSET, base + MIRROR - 1, memory);
+    map.mapWrite(base + RAM_OFFSET, base + RAM_OFFSET + VRAM_OFFSET - 1, memory);
+  }
+  if (game_started) {
+    mapVideoWrites();
+  }
+  selectCpu(0, map);
 }
 
-unsigned char spaceinvaders::opZ80(unsigned short Addr) {
-  Addr &= 0x3FFF;  // Mirror: 0x4000+ wraps to 0x0000+
-  if(Addr < 0x2000)
-    return rom_ptr[Addr];
-
-  return memory[Addr - RAM_OFFSET];
+void spaceinvaders::mapVideoWrites(void) {
+  for (uint32_t base = 0; base < 0x10000; base += MIRROR) {
+    map.mapWrite(base + RAM_OFFSET + VRAM_OFFSET, base + MIRROR - 1, memory + VRAM_OFFSET);
+  }
 }
 
-unsigned char spaceinvaders::rdZ80(unsigned short Addr) {
-  Addr &= 0x3FFF;
-  if(Addr < 0x2000)
-    return rom_ptr[Addr];
-
-  return memory[Addr - RAM_OFFSET];
-}
-
-void spaceinvaders::wrZ80(unsigned short Addr, unsigned char Value) {
+void spaceinvaders::ioWrite(unsigned short Addr, unsigned char Value) {
   Addr &= 0x3FFF;
   if(Addr < 0x2000) return;  // ROM area - ignore writes
 
@@ -46,7 +48,10 @@ void spaceinvaders::wrZ80(unsigned short Addr, unsigned char Value) {
 
   // Detect game start: writing to VRAM
   if(!game_started && Addr >= 0x2400 && Addr < 0x4000) {
-    if(Value != 0) game_started = 1;
+    if(Value != 0) {
+      game_started = 1;
+      mapVideoWrites();
+    }
   }
 }
 
