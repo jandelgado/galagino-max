@@ -1,7 +1,7 @@
 #ifndef ROADFIGHTER_H
 #define ROADFIGHTER_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 #include "../../emulation/seqlock.h"
 
@@ -54,7 +54,7 @@
 #define ROADF_DSW1  0xFF
 #define ROADF_DSW2  0x2D
 
-class roadfighter : public machineBase {
+class roadfighter : public mappedZ80 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> roadfighter_rom_audio;
@@ -82,9 +82,6 @@ public:
   const int renderBuffer() override { return ROADF_RENDER_W * 2 * 8; }
 
   // Audio Z80 (sound CPU)
-  unsigned char rdZ80(unsigned short Addr) override;
-  void          wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
   unsigned char inZ80(unsigned short Port) override;
   void          outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -105,6 +102,10 @@ public:
 
   int roadf_dac_sample() const { return dac_sample; }
 
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
 private:
   bool main_idle();
 
@@ -115,6 +116,7 @@ private:
   // system heap, whose blocks after WiFi are too small for them
   static const uint16_t SND_RAM_BYTES = 0x1000;
   unsigned char *const snd_ram;    // $4000-$4FFF (4 KB)
+  Z80Map &map;                     // audio Z80
   unsigned char sound_latch;
   unsigned char sn_latch;
   unsigned long snd_icnt;

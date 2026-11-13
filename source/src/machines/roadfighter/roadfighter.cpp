@@ -20,6 +20,7 @@ roadfighter::roadfighter()
     roadfighter_sprites(roadfighter_sprites_blob),
     roadfighter_tiles(roadfighter_tiles_blob),
     snd_ram(Arena::alloc<unsigned char>(SND_RAM_BYTES)),
+    map(*Arena::create<Z80Map>()),
     vblank(*Arena::create<Seqlock<VideoState>>()),
     video(*Arena::create<VideoState>()) {
 	// In ctor: m6809_reset() reads the reset vector through these.
@@ -57,6 +58,15 @@ void roadfighter::start(void) {
   // rule D7: no first unpack after the emulation task started
   roadfighter_tiles.data();
   roadfighter_sprites.data();
+
+  // audio Z80: ROM (8 KB, mirrored once) and RAM; latch, timer, DAC and
+  // sound chip stay with ioRead / ioWrite
+  static const uint16_t AUDIO_ROM_BYTES = 0x2000;
+  map.mapRead(0x0000, AUDIO_ROM_BYTES - 1, audio_rom_ptr);
+  map.mapRead(AUDIO_ROM_BYTES, 2 * AUDIO_ROM_BYTES - 1, audio_rom_ptr);
+  map.mapRead(0x4000, 0x4000 + SND_RAM_BYTES - 1, snd_ram);
+  map.mapWrite(0x4000, 0x4000 + SND_RAM_BYTES - 1, snd_ram);
+  selectCpu(0, map);
 }
 
 void roadfighter::reset() {
@@ -81,7 +91,7 @@ void roadfighter::reset() {
   gear_state = 0;
   prev_fire_btn = 0;
 
-  current_cpu = 0;
+  selectCpu(0, map);
   ResetZ80(&cpu[0]);          // audio Z80
   m6809_reset(&main_cpu);     // legge reset vector $FFFE (via main_read -> ROM raw)
 
@@ -195,13 +205,7 @@ unsigned char roadfighter::input_p1() {
 //   $E000 DAC write   $E001 SN76489A latch   $E002 SN76489A strobe
 // ============================================================
 
-unsigned char roadfighter::opZ80(unsigned short Addr) { return rdZ80(Addr); }
-
-unsigned char roadfighter::rdZ80(unsigned short Addr) {
-  if (Addr < 0x4000)
-    return audio_rom_ptr[Addr & 0x1FFF];
-  if ((Addr & 0xF000) == 0x4000)
-    return snd_ram[Addr & 0x0FFF];
+unsigned char roadfighter::ioRead(unsigned short Addr) {
   if (Addr == 0x6000)
     return sound_latch;
   if (Addr == 0x8000)
@@ -209,8 +213,7 @@ unsigned char roadfighter::rdZ80(unsigned short Addr) {
   return 0xFF;
 }
 
-void roadfighter::wrZ80(unsigned short Addr, unsigned char Value) {
-  if ((Addr & 0xF000) == 0x4000) { snd_ram[Addr & 0x0FFF] = Value; return; }
+void roadfighter::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr == 0xE000) { dac_sample = (int)Value - 128; return; }  // DAC (mix in FASE 4)
   if (Addr == 0xE001) { sn_latch = Value; return; }               // SN76489 data latch
   if (Addr == 0xE002) { sn[0].write(sn_latch); return; }         // SN76489 strobe
@@ -286,7 +289,7 @@ void roadfighter::run_frame(void) {
       m6809_cycles += c;
       safety++;
     }
-    current_cpu = 0;
+    selectCpu(0, map);
 
     // Tempo follows the $8000 timer, not the Z80 step count; keep it at
     // MAME's rate (1 tick per 1024 cycles). Same sound board as circusc.
