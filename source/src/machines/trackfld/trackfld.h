@@ -2,7 +2,7 @@
 #define TRACKFLD_H
 
 #include "../../hal/video_width.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 #include "../../emulation/vlm5030.h"
 #include "../../emulation/speech_ring.h"
@@ -30,7 +30,7 @@
 #define TF_MEM_END   0x2400
 static_assert(TF_MEM_END <= RAMSIZE, "trackfld RAM does not fit");
 
-class trackfld : public machineBase {
+class trackfld : public mappedZ80 {
 protected:
   Asset<unsigned char, COMPRESSED> trackfld_rom_main;
   Asset<unsigned char, COMPRESSED> trackfld_rom_sound;
@@ -50,11 +50,8 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void reset() override;
+  void start() override;
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -63,6 +60,11 @@ public:
   static void menuLeds(CRGB *leds);
   void gameLeds(CRGB *leds) override;
 #endif
+
+protected:
+  // sound Z80
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   static constexpr int NATIVE_WIDTH = 256;
@@ -117,6 +119,7 @@ private:
   // Cached: hot path reads these per access.
   const unsigned char *main_rom = nullptr;
   const unsigned char *sound_rom = nullptr;
+  Z80Map map;  // sound Z80
   const unsigned char *vlm_rom = nullptr;
   const uint32_t (*tiles)[8] = nullptr;
   const uint32_t (*sprites)[16][2] = nullptr;

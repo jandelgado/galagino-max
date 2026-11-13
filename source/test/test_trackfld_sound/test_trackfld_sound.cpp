@@ -17,6 +17,7 @@
 #include "../../src/emulation/vlm5030.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/trackfld/trackfld.cpp"
 #undef private
 #undef protected
@@ -58,6 +59,7 @@ static void boot(void) {
   machine = new trackfld();
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();
+  machine->start();  // sound Z80 memory map
 }
 
 // 62 phrase table entries: the table ends where phrase 0 starts (0x7c)

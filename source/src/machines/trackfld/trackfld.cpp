@@ -21,6 +21,7 @@
 
 static const uint16_t ROM_BASE = 0x6000;
 static const uint16_t SOUND_ROM_SIZE = 0x2000;
+static const uint32_t SOUND_RAM = 0x4000, SOUND_RAM_END = 0x6000;  // 1 KB, mirrored
 static const uint16_t VLM_ROM_SIZE = 0x2000;
 static const uint16_t TILE_COUNT = 768;  // MAME wraps larger codes
 
@@ -182,17 +183,19 @@ void trackfld::latch_w(uint8_t bit, bool q) {
 
 // ── sound Z80 ──
 
-unsigned char trackfld::opZ80(unsigned short Addr) {
-  return Addr < SOUND_ROM_SIZE ? sound_rom[Addr] : rdZ80(Addr);
+// ROM and the 1 KB RAM, mirrored over 0x4000-0x5fff, through the map;
+// I/O is left for ioRead / ioWrite
+void trackfld::start() {
+  map.mapRead(0x0000, SOUND_ROM_SIZE - 1, sound_rom);
+  for (uint32_t a = SOUND_RAM; a < SOUND_RAM_END; a += Z80Map::PAGE_BYTES) {
+    map.mapRead(a, a + Z80Map::PAGE_BYTES - 1, memory + TF_MEM_SND);
+    map.mapWrite(a, a + Z80Map::PAGE_BYTES - 1, memory + TF_MEM_SND);
+  }
+  selectCpu(0, map);
 }
 
-unsigned char trackfld::rdZ80(unsigned short Addr) {
-  if (Addr < SOUND_ROM_SIZE) {
-    return sound_rom[Addr];
-  }
+unsigned char trackfld::ioRead(unsigned short Addr) {
   switch (Addr & 0xe000) {
-    case 0x4000:
-      return memory[TF_MEM_SND + (Addr & 0x3ff)];
     case 0x6000:
       return soundlatch;
     case 0x8000:
@@ -211,11 +214,8 @@ unsigned char trackfld::rdZ80(unsigned short Addr) {
   }
 }
 
-void trackfld::wrZ80(unsigned short Addr, unsigned char Value) {
+void trackfld::ioWrite(unsigned short Addr, unsigned char Value) {
   switch (Addr & 0xe000) {
-    case 0x4000:
-      memory[TF_MEM_SND + (Addr & 0x3ff)] = Value;
-      return;
     case 0xa000:
       sn_latch = Value;
       return;
