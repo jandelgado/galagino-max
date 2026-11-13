@@ -53,9 +53,18 @@ void tp84::reset() {
   sub_cpu.rom_size = 0x2000;
 }
 
+// sound Z80: ROM and the 1 KB RAM with its mirrors to 0x5fff; latch,
+// timer and sound chips stay with ioRead / ioWrite
 void tp84::start() {
   reset();
   game_started = 1;
+
+  map.mapRead(0x0000, 0x1fff, audio_rom);
+  for (uint16_t a = 0x4000; a < 0x6000; a += Z80Map::PAGE_BYTES) {
+    map.mapRead(a, a + Z80Map::PAGE_BYTES - 1, memory + TP84_SND_RAM);
+    map.mapWrite(a, a + Z80Map::PAGE_BYTES - 1, memory + TP84_SND_RAM);
+  }
+  selectCpu(0, map);
 }
 
 // Instruction fetches outside the ROM windows (RAM code)
@@ -151,23 +160,26 @@ void GAME_IRAM tp84::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
 
 // ---- Sound Z80 ----
 
-unsigned char tp84::opZ80(unsigned short Addr) { return rdZ80(Addr); }
+// timer polls since the sound CPU's last write, RAM writes through the map included
+uint8_t tp84::sndPolls() {
+  if (takeMappedWrite()) {
+    snd_polls = 0;
+  }
+  return snd_polls;
+}
 
-unsigned char tp84::rdZ80(unsigned short Addr) {
-  if (Addr < 0x2000) return audio_rom[Addr];
+unsigned char tp84::ioRead(unsigned short Addr) {
   if (Addr < 0x4000) return 0x00;                        // unpopulated ROM socket
-  if ((Addr & 0xE000) == 0x4000) return memory[TP84_SND_RAM + (Addr & 0x3FF)];
   if ((Addr & 0xE000) == 0x6000) return soundlatch;
   if ((Addr & 0xE000) == 0x8000) {                      // (cycles / 1024) & 0x0F
-    snd_polls++;
+    snd_polls = sndPolls() + 1;
     return snd_cycles >> 10;
   }
   return 0xFF;
 }
 
-void tp84::wrZ80(unsigned short Addr, unsigned char Value) {
+void tp84::ioWrite(unsigned short Addr, unsigned char Value) {
   snd_polls = 0;
-  if ((Addr & 0xE000) == 0x4000) { memory[TP84_SND_RAM + (Addr & 0x3FF)] = Value; return; }
   switch (Addr) {
     case 0xC001: sn[0].write(Value); return;
     case 0xC003: sn[1].write(Value); return;
@@ -223,7 +235,7 @@ void tp84::run_frame(void) {
 
     snd_polls = 0;
     for (int left = TP84_Z80_STEPS_LINE; left > 0; left--) {
-      if (snd_polls >= TP84_SND_SPIN) {
+      if (sndPolls() >= TP84_SND_SPIN) {
         left %= TP84_SND_LOOP;
         if (!left) {
           break;

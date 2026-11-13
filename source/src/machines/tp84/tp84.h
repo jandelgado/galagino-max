@@ -1,7 +1,7 @@
 #ifndef TP84_H
 #define TP84_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 #include "../../cpus/m6809/m6809.h"
 #include "../../emulation/seqlock.h"
@@ -39,7 +39,7 @@ static_assert(TP84_RAM_END <= RAMSIZE, "tp84 RAM exceeds memory[]");
 #define TP84_SND_PLAYER_DIE  0x13  // soundlatch: player ship explodes (MAME probe)
 #define TP84_LED_FLASH_FRAMES 30
 
-class tp84 : public machineBase {
+class tp84 : public mappedZ80 {
 protected:
   Asset<unsigned char, COMPRESSED> tp84_rom_main;
   Asset<unsigned char, COMPRESSED> tp84_rom_sub;
@@ -60,10 +60,6 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -72,6 +68,11 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return tp84_logo; }
+
+protected:
+  // sound Z80
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   struct VideoState {
@@ -86,6 +87,7 @@ private:
   void publish_video();
   void build_cmaps(uint8_t bank);
   void blit_sprite(short row, const tp84_hw::Sprite &s);
+  uint8_t sndPolls();
 
   m6809_state main_cpu, sub_cpu;
   tp84_hw::SpriteBands bands;
@@ -99,6 +101,7 @@ private:
   uint16_t snd_cycles = 0;        // Z80 cycle counter mod 16384 for the 0x8000 timer
   uint8_t main_polls = 0, sub_polls = 0, snd_polls = 0;  // polls since the CPU's last write
   volatile uint8_t led_flash = 0; // set by the emulation core
+  Z80Map map;                     // sound Z80
 
   const uint8_t *main_rom = nullptr, *sub_rom = nullptr, *audio_rom = nullptr;
   const uint16_t (*tiles)[8] = nullptr;
