@@ -14,7 +14,7 @@
 #include "xevious_wavetable.h"
 #include "xevious_dipswitches.h"
 #include "xevious_logo.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../namco54/namco54_program.h"
 #include "../../emulation/namco_wsg.h"
 #include "../../emulation/namco54.h"
@@ -67,7 +67,7 @@
 // portrait diretto. Applicata identica a sprite e tilemap.
 // ============================================================
 
-class xevious : public machineBase
+class xevious : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -85,10 +85,6 @@ public:
 
   uint8_t machineType() override { return MCH_XEVIOUS; }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
-
   void start(void) override;
   void run_frame(void) override;
   void prepare_frame(void) override;
@@ -105,6 +101,10 @@ protected:
   xevious(const FlashAsset<unsigned char, COMPRESSED> &cpu1,
           const FlashAsset<unsigned char, COMPRESSED> &cpu2, uint8_t dswb);
 
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  unsigned char ioFetch(unsigned short Addr) override { return 0xff; }  // no opcode outside the ROM
+
   void blit_tile(short row, char col) override { }   // non usato: vedi blit_tilemap_row
   void blit_sprite(short row, unsigned char s) override;
   void blit_tilemap_row(short row, bool bg);
@@ -119,6 +119,9 @@ private:
   const unsigned char  *rom_cpu2  = xevious_rom_cpu2.data();
   const unsigned char  *rom_cpu3  = xevious_rom_cpu3.data();
   const unsigned char  *planetmap = xevious_planetmap.data();
+
+  static const uint8_t CPUS = 3;
+  Z80Map maps[CPUS];
   const unsigned char  (*fgtiles)[8]  = xevious_fgtilemap.data();
   const unsigned short (*bgtiles)[8]  = xevious_bgtilemap.data();
   const unsigned short (*cmap_fg)[2]  = xevious_colormap_fg;

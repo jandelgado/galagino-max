@@ -20,16 +20,6 @@ xevious::xevious(const FlashAsset<unsigned char, COMPRESSED> &cpu1,
     dswB(dswb) { }
 
 // ============================================================================
-// CPU dispatch — ogni CPU ha una ROM di dimensione diversa (16K/8K/4K),
-// a differenza di galaga.cpp che assume tutte e tre almeno 16K
-// ============================================================================
-unsigned char HAL_HOT_CODE xevious::opZ80(unsigned short Addr) {
-  if (current_cpu == 0) return (Addr < 0x4000) ? rom_cpu1[Addr] : 0xff;
-  if (current_cpu == 1) return (Addr < 0x2000) ? rom_cpu2[Addr] : 0xff;
-  return (Addr < 0x1000) ? rom_cpu3[Addr] : 0xff;
-}
-
-// ============================================================================
 // Planet-map lookup (schematic 9B) — formula esatta da xevious_bb_r()/
 // xevious_bs_w() (E:\Download\xevious.cpp, letto per intero). rom2a/rom2b/
 // rom2c sono puntatori nel blob xevious_planetmap.h (0x4000 byte: rom2a@0
@@ -70,11 +60,7 @@ unsigned char xevious::xevious_bb_r(unsigned char offset) {
 // Namco 06xx/50xx/51xx (shortcut adattato da galaga.cpp: risposta diretta
 // invece del protocollo byte-per-byte reale, stessa famiglia di chip)
 // ============================================================================
-unsigned char HAL_HOT_CODE xevious::rdZ80(unsigned short Addr) {
-  if (current_cpu == 0 && Addr < 0x4000) return rom_cpu1[Addr];
-  if (current_cpu == 1 && Addr < 0x2000) return rom_cpu2[Addr];
-  if (current_cpu == 2 && Addr < 0x1000) return rom_cpu3[Addr];
-
+unsigned char HAL_HOT_CODE xevious::ioRead(unsigned short Addr) {
   // RAM per prima (bring-up #27, perf): e' il grosso degli accessi e le
   // finestre sono disgiunte da tutti gli IO sotto (0x68xx/0x70xx/0x7100/
   // 0xd0xx/0xf000+), quindi l'ordine non cambia la semantica.
@@ -82,10 +68,6 @@ unsigned char HAL_HOT_CODE xevious::rdZ80(unsigned short Addr) {
   if (Addr >= 0x8000 && Addr <= 0x87ff) return memory[RAM_SR1     + (Addr - 0x8000)];
   if (Addr >= 0x9000 && Addr <= 0x97ff) return memory[RAM_SR2     + (Addr - 0x9000)];
   if (Addr >= 0xa000 && Addr <= 0xa7ff) return memory[RAM_SR3     + (Addr - 0xa000)];
-  if (Addr >= 0xb000 && Addr <= 0xb7ff) return memory[RAM_FGCOLOR + (Addr - 0xb000)];
-  if (Addr >= 0xb800 && Addr <= 0xbfff) return memory[RAM_BGCOLOR + (Addr - 0xb800)];
-  if (Addr >= 0xc000 && Addr <= 0xc7ff) return memory[RAM_FGVIDEO + (Addr - 0xc000)];
-  if (Addr >= 0xc800 && Addr <= 0xcfff) return memory[RAM_BGVIDEO + (Addr - 0xc800)];
 
   // dsw: formula ESATTA di bosco_dsw_r() (galaga.cpp), NON lo shortcut
   // bit-reversed/invertito di galaga::rdZ80 — quello aveva causato un
@@ -230,7 +212,7 @@ unsigned char HAL_HOT_CODE xevious::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void HAL_HOT_CODE xevious::wrZ80(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE xevious::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr < 0x4000) return;   // ROM
 
   // RAM per prima (bring-up #27, perf): finestre disgiunte da tutti gli IO
@@ -239,10 +221,6 @@ void HAL_HOT_CODE xevious::wrZ80(unsigned short Addr, unsigned char Value) {
   if (Addr >= 0x8000 && Addr <= 0x87ff) { memory[RAM_SR1     + (Addr - 0x8000)] = Value; return; }
   if (Addr >= 0x9000 && Addr <= 0x97ff) { memory[RAM_SR2     + (Addr - 0x9000)] = Value; return; }
   if (Addr >= 0xa000 && Addr <= 0xa7ff) { memory[RAM_SR3     + (Addr - 0xa000)] = Value; return; }
-  if (Addr >= 0xb000 && Addr <= 0xb7ff) { memory[RAM_FGCOLOR + (Addr - 0xb000)] = Value; return; }
-  if (Addr >= 0xb800 && Addr <= 0xbfff) { memory[RAM_BGCOLOR + (Addr - 0xb800)] = Value; return; }
-  if (Addr >= 0xc000 && Addr <= 0xc7ff) { memory[RAM_FGVIDEO + (Addr - 0xc000)] = Value; return; }
-  if (Addr >= 0xc800 && Addr <= 0xcfff) { memory[RAM_BGVIDEO + (Addr - 0xc800)] = Value; return; }
 
   // WSG (suono, 3 voci) — stesso schema di galaga::wrZ80
   if ((Addr & 0xffe0) == 0x6800) {
@@ -357,8 +335,25 @@ void HAL_HOT_CODE xevious::wrZ80(unsigned short Addr, unsigned char Value) {
   if (Addr >= 0xf000) { xevious_bs_w(Addr & 1, Value); }
 }
 
+// Each CPU has its own ROM (16, 8 and 4 KB) and the same RAM. The colour
+// and video RAM pairs fill the pages at 0xb000 and 0xc000; work and sprite
+// RAM are 2 KB blocks next to I/O or a hole: ioRead / ioWrite.
 void xevious::start(void) {
   game_started = 1;
+
+  static_assert(RAM_BGCOLOR == RAM_FGCOLOR + 0x800 && RAM_BGVIDEO == RAM_FGVIDEO + 0x800,
+                "colour and video RAM pairs must be contiguous");
+  const unsigned char *rom[CPUS] = {rom_cpu1, rom_cpu2, rom_cpu3};
+  static const uint16_t ROM_END[CPUS] = {0x3fff, 0x1fff, 0x0fff};
+
+  for (uint8_t c = 0; c < CPUS; c++) {
+    maps[c].mapRead(0x0000, ROM_END[c], rom[c]);
+    maps[c].mapRead(0xb000, 0xbfff, memory + RAM_FGCOLOR);
+    maps[c].mapWrite(0xb000, 0xbfff, memory + RAM_FGCOLOR);
+    maps[c].mapRead(0xc000, 0xcfff, memory + RAM_FGVIDEO);
+    maps[c].mapWrite(0xc000, 0xcfff, memory + RAM_FGVIDEO);
+  }
+  selectCpu(0, maps[0]);
 }
 
 // ============================================================================
@@ -369,12 +364,12 @@ void xevious::start(void) {
 // ============================================================================
 void xevious::run_frame(void) {
   for (int i = 0; i < INST_PER_FRAME; i++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
     if (!sub_cpu_reset) {
-      current_cpu = 1;
+      selectCpu(1, maps[1]);
       StepZ80(&cpu[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]);
-      current_cpu = 2;
+      selectCpu(2, maps[2]);
       StepZ80(&cpu[2]); StepZ80(&cpu[2]); StepZ80(&cpu[2]); StepZ80(&cpu[2]);
     }
 
@@ -395,7 +390,7 @@ void xevious::run_frame(void) {
       if (nmi_cnt < 8) {
         nmi_cnt++;
       } else {
-        current_cpu = 0;
+        selectCpu(0, maps[0]);
         IntZ80(&cpu[0], INT_NMI);
         nmi_cnt = 0;
       }
@@ -403,7 +398,7 @@ void xevious::run_frame(void) {
       if (nmi_cnt < (cs_ctrl >> 5) * 64) {
         nmi_cnt++;
       } else {
-        current_cpu = 0;
+        selectCpu(0, maps[0]);
         IntZ80(&cpu[0], INT_NMI);
         nmi_cnt = 0;
       }
@@ -411,7 +406,7 @@ void xevious::run_frame(void) {
 
     if (!sub_cpu_reset && !irq_enable[2] &&
         ((i == INST_PER_FRAME / 4) || (i == 3 * INST_PER_FRAME / 4))) {
-      current_cpu = 2;
+      selectCpu(2, maps[2]);
       IntZ80(&cpu[2], INT_NMI);
     }
   }
@@ -427,11 +422,11 @@ void xevious::run_frame(void) {
   });
 
   if (irq_enable[0]) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     IntZ80(&cpu[0], INT_RST38);
   }
   if (!sub_cpu_reset && irq_enable[1]) {
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     IntZ80(&cpu[1], INT_RST38);
   }
 }
