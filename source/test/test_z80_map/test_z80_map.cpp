@@ -63,6 +63,19 @@ static void test_fetch_mapped_apart(void) {
   TEST_ASSERT_EQUAL_HEX8(0xc3, map.fetchPage(0x0010)[Z80Map::offset(0x0010)]);
 }
 
+// encrypted opcodes decoded by the machine: data mapped, fetch not
+static void test_unmap_fetch(void) {
+  map.mapRead(0x0000, 0x3fff, rom);
+  map.unmapFetch(0x0000, 0x3fff);
+  TEST_ASSERT_NULL(map.fetchPage(0x2abc));
+  TEST_ASSERT_EQUAL_HEX8(rom[0x2abc], map.readPage(0x2abc)[Z80Map::offset(0x2abc)]);
+
+  // start() runs twice: mapping the data again keeps the fetch unmapped
+  map.mapRead(0x0000, 0x3fff, rom);
+  TEST_ASSERT_NULL(map.fetchPage(0x2abc));
+  TEST_ASSERT_NOT_NULL(map.readPage(0x2abc));
+}
+
 static void test_unmap(void) {
   map.mapRead(0x0000, 0x3fff, rom);
   map.mapWrite(0x0000, 0x0fff, ram);
@@ -89,6 +102,7 @@ int main(int, char **) {
   RUN_TEST(test_read_and_fetch_follow_the_mapping);
   RUN_TEST(test_mirror_and_write);
   RUN_TEST(test_fetch_mapped_apart);
+  RUN_TEST(test_unmap_fetch);
   RUN_TEST(test_unmap);
   RUN_TEST(test_one_kb_page);
   return UNITY_END();

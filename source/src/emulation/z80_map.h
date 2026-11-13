@@ -47,6 +47,15 @@ public:
     }
   }
 
+  // opcodes the machine decodes itself (ioFetch) while data reads stay
+  // mapped, e.g. commando's decrypted ROM. Call after mapRead: a later
+  // mapRead of these pages leaves the fetch unmapped.
+  void unmapFetch(uint16_t first, uint16_t last) {
+    for (uint8_t p = firstPage(first, last); p <= (last >> PAGE_SHIFT); p++) {
+      fetch[p] = nullptr;
+    }
+  }
+
   void unmap(uint16_t first, uint16_t last) {
     for (uint8_t p = firstPage(first, last); p <= (last >> PAGE_SHIFT); p++) {
       read[p] = fetch[p] = nullptr;

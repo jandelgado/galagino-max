@@ -132,12 +132,34 @@ void commando::reset() {
   ym[1].reset();
 }
 
-unsigned char commando::opZ80(unsigned short Addr) {
-  if (current_cpu) {
-    return rdSound(Addr);
-  }
-  if (Addr >= ROM_END) {
-    return rdZ80(Addr);
+// RAM and ROM data through the maps. Main CPU opcodes are decrypted per
+// fetch (ioFetch): no MAME set has plain opcodes, and operands in the same
+// ROM are read raw, so a decrypted image would need a code/data split.
+void commando::start() {
+  Z80Map &main = maps[0];
+  main.mapRead(0x0000, ROM_END - 1, rom);
+  main.unmapFetch(0x0000, ROM_END - 1);
+  main.mapRead(0xd000, 0xdfff, memory + VRAM);
+  main.mapWrite(0xd000, 0xdfff, memory + VRAM);
+  main.mapRead(0xe000, 0xffff, memory + RAM);
+#ifdef COMMANDO_INVINCIBLE
+  main.mapWrite(0xe400, 0xffff, memory + RAM + 0x400); // ioWrite sees PLAYER_STATE's page
+#else
+  main.mapWrite(0xe000, 0xffff, memory + RAM);
+#endif
+
+  Z80Map &sound = maps[1];
+  sound.mapRead(0x0000, SOUND_ROM_END - 1, sound_rom);
+  sound.mapRead(0x4000, 0x47ff, memory + SOUND_RAM);
+  sound.mapWrite(0x4000, 0x47ff, memory + SOUND_RAM);
+
+  selectCpu(0, maps[0]);
+}
+
+// main CPU ROM opcodes (decrypt()); all else as data
+GAME_IRAM unsigned char commando::ioFetch(unsigned short Addr) {
+  if (current_cpu || Addr >= ROM_END) {
+    return ioRead(Addr);
   }
   return Addr ? decrypt(rom[Addr]) : rom[Addr];
 }
@@ -146,18 +168,9 @@ unsigned char commando::opPrefixZ80(unsigned short Addr) {
   return opZ80(Addr);
 }
 
-unsigned char commando::rdZ80(unsigned short Addr) {
+unsigned char commando::ioRead(unsigned short Addr) {
   if (current_cpu) {
     return rdSound(Addr);
-  }
-  if (Addr < ROM_END) {
-    return rom[Addr];
-  }
-  if (Addr >= 0xe000) {
-    return memory[RAM + Addr - 0xe000];
-  }
-  if (Addr >= 0xd000) {
-    return memory[VRAM + Addr - 0xd000];
   }
 
   const unsigned int keys = input->buttons_get();
@@ -202,7 +215,7 @@ unsigned char commando::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void commando::wrZ80(unsigned short Addr, unsigned char Value) {
+void commando::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu) {
     wrSound(Addr, Value);
     return;
@@ -213,15 +226,11 @@ void commando::wrZ80(unsigned short Addr, unsigned char Value) {
   if (Addr == PLAYER_STATE && Value == PLAYER_DYING) {
     return;
   }
-#endif
-  if (Addr >= 0xe000) {
+  if (Addr >= 0xe000) { // the player state's page, unmapped for this check
     memory[RAM + Addr - 0xe000] = Value;
     return;
   }
-  if (Addr >= 0xd000) {
-    memory[VRAM + Addr - 0xd000] = Value;
-    return;
-  }
+#endif
   if (Addr == 0xc800) {
 #ifdef LED_PIN
     if (Value == SND_DEATH) {
@@ -250,12 +259,6 @@ void commando::wrZ80(unsigned short Addr, unsigned char Value) {
 }
 
 unsigned char commando::rdSound(unsigned short Addr) {
-  if (Addr < SOUND_ROM_END) {
-    return sound_rom[Addr];
-  }
-  if (Addr < 0x4800) {
-    return memory[SOUND_RAM + Addr - 0x4000];
-  }
   if (Addr == 0x6000) {
     return sound_latch;
   }
@@ -266,10 +269,6 @@ unsigned char commando::rdSound(unsigned short Addr) {
 // data. Only the SSG registers 0-15 are kept (AY layout, 16 per chip).
 // The game sets the SSG prescaler to 1/2 (750 kHz AY clock, AY_INC).
 void commando::wrSound(unsigned short Addr, unsigned char Value) {
-  if (Addr >= 0x4000 && Addr < 0x4800) {
-    memory[SOUND_RAM + Addr - 0x4000] = Value;
-    return;
-  }
   if (Addr >= 0x8000 && Addr <= 0x8003) {
     const uint8_t chip = (Addr >> 1) & 1;
     if (!(Addr & 1)) {
@@ -284,7 +283,7 @@ void commando::runSound() {
   if (sound_reset) {
     return;
   }
-  current_cpu = 1;
+  selectCpu(1, maps[1]);
   Z80 *z = &cpu[1];
   IntZ80(z, INT_RST38);
   for (int i = 0; i < SOUND_STEPS; i++) {
@@ -293,7 +292,7 @@ void commando::runSound() {
     }
     StepZ80(z);
   }
-  current_cpu = 0;
+  selectCpu(0, maps[0]);
 }
 
 // next request for the audio core: sequence + 1, subtune
@@ -329,7 +328,7 @@ void commando::run_frame() {
   game_started = 1;
 
   for (int q = 0; q < SOUND_IRQS; q++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     for (int i = 0; i < MAIN_STEPS; i++) {
       StepZ80(&cpu[0]);
     }

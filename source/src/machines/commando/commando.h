@@ -4,7 +4,7 @@
 #include "commando_arena_plan.h"
 #include "commando_logo.h"
 #include "commando_music.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ym2203.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/sidplayer.h"
@@ -19,7 +19,7 @@
 // ROT270 onto the 224 x 288 panel (rows 16..271 visible, like 1942):
 //   native visible x' (0..255) -> panel row  16 + 255 - x'
 //   native visible y' (0..223) -> panel column y'
-class commando : public machineBase {
+class commando : public mappedZ80 {
 protected:
   // ROM assets: Arena residents unpacked eagerly in the ctor (not every
   // order fits Arena's two blocks). The ROMs and bg tiles part a stay in
@@ -42,10 +42,8 @@ public:
   uint8_t machineType() override { return MCH_COMMANDO; }
   void renderAudio(int16_t *out, int n) override;
   void reset() override;
-  unsigned char opZ80(unsigned short Addr) override;
+  void start() override;
   unsigned char opPrefixZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   void run_frame() override;
   void prepare_frame() override;
   void render_row(short row) override;
@@ -57,6 +55,10 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  unsigned char ioFetch(unsigned short Addr) override;
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
 
@@ -89,6 +91,7 @@ private:
   // cached Asset::data(), read per pixel/tile
   const unsigned char *rom = nullptr;
   const unsigned char *sound_rom = nullptr;
+  Z80Map maps[2];  // main, sound Z80
   const uint32_t (*sprite_banks[3])[32] = {};
   // bg tiles split in two: one asset cannot span both Arena blocks
   static const uint16_t TILES_A = 418;  // romconv/romconv/games/commando.py TILES_A
