@@ -42,9 +42,18 @@ void circusc::reset() {
   main_cpu.konami1 = 1;
 }
 
+// sound Z80: ROM and the 1 KB RAM with its mirrors to 0x5fff; latch,
+// timer and the sound chip strobes stay with ioRead / ioWrite
 void circusc::start() {
   reset();
   game_started = 1;
+
+  map.mapRead(0x0000, 0x3fff, audio_rom_ptr);
+  for (uint16_t a = 0x4000; a < 0x6000; a += sizeof(snd_ram)) {
+    map.mapRead(a, a + sizeof(snd_ram) - 1, snd_ram);
+    map.mapWrite(a, a + sizeof(snd_ram) - 1, snd_ram);
+  }
+  selectCpu(0, map);
 }
 
 // ============================================================
@@ -140,17 +149,7 @@ void GAME_IRAM circusc::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) 
 // ============================================================
 // Z80 audio
 // ============================================================
-unsigned char circusc::opZ80(unsigned short Addr) {
-  if (Addr < 0x4000) return audio_rom_ptr[Addr];
-  return 0xFF;
-}
-
-unsigned char circusc::rdZ80(unsigned short Addr) {
-  if (Addr < 0x4000) return audio_rom_ptr[Addr];
-
-  if ((Addr & 0xE000) == 0x4000)          // RAM 1KB (mirror su 0x4000-0x5FFF)
-    return snd_ram[Addr & 0x3FF];
-
+unsigned char circusc::ioRead(unsigned short Addr) {
   if ((Addr & 0xE000) == 0x6000)          // soundlatch
     return soundlatch;
 
@@ -165,12 +164,7 @@ unsigned char circusc::rdZ80(unsigned short Addr) {
   return 0xFF;
 }
 
-void circusc::wrZ80(unsigned short Addr, unsigned char Value) {
-  if ((Addr & 0xE000) == 0x4000) {
-    snd_ram[Addr & 0x3FF] = Value;
-    return;
-  }
-
+void circusc::ioWrite(unsigned short Addr, unsigned char Value) {
   if ((Addr & 0xE000) == 0xA000) {
     // 0xA000-0xA07F (mirror 0x1F80): CS2-CS6 selezionati da offset&7
     switch (Addr & 7) {

@@ -36,7 +36,7 @@
 #include "circusc_logo.h"
 #include "circusc_dipswitches.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 #include "../../emulation/dc_block.h"
 #include "../../cpus/m6809/m6809.h"
@@ -54,7 +54,7 @@
 // emulazione, si consuma nel render audio — MAI steppare CPU nel render!)
 #define CC_DAC_RING  1024
 
-class circusc : public machineBase
+class circusc : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -81,11 +81,6 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
-  // Z80 sound CPU
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   // campione DAC per il mix in sn76489_render_buffer (pop dal ring)
   int drumSample() {
     if (dac_rd != dac_wr) {
@@ -102,6 +97,10 @@ public:
   static const Logo &logo(void) { return circusc_logo; }
 
 protected:
+  // Z80 sound CPU
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   void blit_sprite(short row, unsigned char s) override;
 
 private:
@@ -123,7 +122,8 @@ private:
   uint8_t snd_ram[1024];
   uint8_t snd_irq_pend = 0;
   uint8_t sn_latch = 0;
-  unsigned long snd_icnt = 0;   // per il timer 0x8000 (vedi rdZ80)
+  unsigned long snd_icnt = 0;   // per il timer 0x8000 (vedi ioRead)
+  Z80Map map;
 
   // DAC ring (producer: run_frame, ~400 samples/frame a 24kHz)
   volatile uint8_t  dac_ring[CC_DAC_RING];
