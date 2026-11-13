@@ -3,10 +3,10 @@
 
 #include "frogger_dipswitches.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 
-class frogger : public machineBase
+class frogger : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -20,10 +20,7 @@ public:
 	uint8_t machineType() override { return MCH_FROGGER; }
 	void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
 	void start(void) override;
-	unsigned char rdZ80(unsigned short Addr) override;
-	void wrZ80(unsigned short Addr, unsigned char Value) override;
 	void outZ80(unsigned short Port, unsigned char Value) override;
-	unsigned char opZ80(unsigned short Addr) override;
 	unsigned char inZ80(unsigned short Port) override;
 
 	void run_frame(void) override;
@@ -37,6 +34,10 @@ public:
 #endif
 
 protected:
+	unsigned char ioRead(unsigned short Addr) override;
+	void ioWrite(unsigned short Addr, unsigned char Value) override;
+	Z80Map maps[2];  // main, audio CPU
+
     void blit_tile(short row, char col) override;
 	void blit_sprite(short row, unsigned char s) override;
 	void blit_tile_scroll(short row, signed char col, short scroll);
@@ -50,8 +51,7 @@ protected:
 	unsigned long snd_icnt;
 	unsigned char snd_ay_port;
 
-	// Cached: hot path reads these per access; data() checks the cache on every call.
-	const unsigned char *rom_cpu1_ptr = nullptr;
+	// audio ROM: its last 2 KB share a page with open bus (ioRead)
 	const unsigned char *rom_cpu2_ptr = nullptr;
 
 private:

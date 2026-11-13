@@ -17,27 +17,23 @@ frogger::frogger()
     frogger_tilemap(frogger_tilemap_blob) { }
 
 void frogger::start(void) {
-  rom_cpu1_ptr = frogger_rom_cpu1.data();
   rom_cpu2_ptr = frogger_rom_cpu2.data();
+
+  // Whole pages of ROM: 12 KB main, the first 4 of 6 KB audio. All RAM sits
+  // in 1 and 2 KB blocks next to registers or open bus: ioRead / ioWrite.
+  maps[0].mapRead(0x0000, 0x2fff, frogger_rom_cpu1.data());
+  maps[1].mapRead(0x0000, 0x0fff, rom_cpu2_ptr);
+  selectCpu(0, maps[0]);
 
   // rule D7: no first unpack after the emulation task started
   frogger_tilemap.data();
   frogger_sprites.data();
 }
 
-unsigned char frogger::opZ80(unsigned short Addr) {
-  if (current_cpu == 0)
-    return rom_cpu1_ptr[Addr];
-  else
-    return rom_cpu2_ptr[Addr];
-}
-
-unsigned char frogger::rdZ80(unsigned short Addr) {
+// RAM, I/O and the audio ROM's last 2 KB (the rest: see the maps in start())
+unsigned char frogger::ioRead(unsigned short Addr) {
   // frogger main cpu
   if(current_cpu == 0) {
-
-    if(Addr < 16384)
-      return rom_cpu1_ptr[Addr];
 
     // 0x8000 - 0x87ff - main RAM
     if((Addr & 0xf800) == 0x8000) return memory[Addr - 0x8000];
@@ -87,7 +83,7 @@ unsigned char frogger::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void frogger::wrZ80(unsigned short Addr, unsigned char Value) {
+void frogger::ioWrite(unsigned short Addr, unsigned char Value) {
   // frogger main cpu 
   if(current_cpu == 0) {
     
@@ -213,12 +209,11 @@ unsigned char frogger::inZ80(unsigned short Port) {
 }
 
 void frogger::run_frame(void) {
-  current_cpu = 0;
   for(int i=0;i<INST_PER_FRAME;i++) {
     // audio CPU speed is crucial here as it determines the
     // audio playback rate
-    current_cpu=0; StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    current_cpu=1; StepZ80(&cpu[1]); snd_icnt++; StepZ80(&cpu[1]); snd_icnt++;
+    selectCpu(0, maps[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
+    selectCpu(1, maps[1]); StepZ80(&cpu[1]); snd_icnt++; StepZ80(&cpu[1]); snd_icnt++;
 
     // "latch" interrupt until CPU has them enabled
     if(snd_irq_state & 2 && cpu[1].IFF & IFF_1) {
@@ -228,7 +223,7 @@ void frogger::run_frame(void) {
   }
       
   if(irq_enable[0]) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     IntZ80(&cpu[0], INT_NMI);
   }
 }

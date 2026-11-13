@@ -22,10 +22,7 @@ public:
 
   uint8_t machineType() override { return MCH_ANTEATER; }
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(anteater_ay, soundregs, out, n); }
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
   unsigned char inZ80(unsigned short Port) override;
 
   void run_frame(void) override;
@@ -40,6 +37,9 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
   void blit_tile_scroll(short row, signed char col, short scroll);
@@ -49,12 +49,10 @@ protected:
   virtual const uint32_t *spriteRom(unsigned char code) override;
 
 private:
+  static const unsigned short AUDIO_RAM_OFFSET = 0x0d00;  // of the audio CPU's RAM in `memory`
+
   unsigned char showCustomBackground;
   unsigned char ignoreFireButton;
-
-  // Cached: hot path reads these per access; data() checks the cache on every call.
-  const unsigned char *rom_cpu1_ptr = nullptr;
-  const unsigned char *rom_cpu2_ptr = nullptr;
 
 private:
   static const uint8_t AY_INC = 9;
