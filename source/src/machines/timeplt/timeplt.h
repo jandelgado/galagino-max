@@ -4,7 +4,7 @@
 #include "timeplt_logo.h"
 #include "timeplt_dipswitches.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
 
@@ -40,7 +40,7 @@
 #define MEM_SPRITES0  0x1000
 #define MEM_SPRITES1  0x1100
 
-class timeplt : public machineBase
+class timeplt : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -54,9 +54,6 @@ public:
   uint8_t machineType() override { return MCH_TIMEPLT; }
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
   void start(void) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
 
   void run_frame(void) override;
   void prepare_frame(void) override;
@@ -69,6 +66,10 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  unsigned char ioFetch(unsigned short Addr) override { return 0xff; }  // no opcode outside the ROM
+
   void blit_tile(short row, char col) override;
   void blit_tile_cat(short row, char col, signed char cat_filter);
   void blit_sprite(short row, unsigned char s) override;
@@ -94,9 +95,7 @@ private:
   unsigned char ay_addr[2];
   unsigned char ay_regs[2][16];
 
-  // Cached: hot path reads these per access; data() checks the cache on every call.
-  const unsigned char *rom_ptr = nullptr;
-  const unsigned char *snd_rom_ptr = nullptr;
+  Z80Map maps[2];  // main, sound CPU
 
   // Sprite RAM as of the vblank NMI, handed to the video core via Seqlock
   // (see seqlock.h). The game multiplexes sprites: top-half set captured at

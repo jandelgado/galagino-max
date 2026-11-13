@@ -14,42 +14,34 @@ timeplt::timeplt()
     timeplt_spritemap(timeplt_spritemap_blob),
     timeplt_tilemap(timeplt_tilemap_blob) { }
 
+// Main CPU: 24 KB ROM, color RAM, work RAM. Video RAM is mapped for reads:
+// its writes mark the boot. Sound CPU: 4 KB ROM, 1 KB RAM mirrored up to
+// 0x3fff. Sprite RAM (256 bytes, mirrored within its page) and I/O stay
+// with ioRead / ioWrite.
 void timeplt::start(void) {
-  rom_ptr = timeplt_rom.data();
-  snd_rom_ptr = timeplt_snd_rom.data();
+  maps[0].mapRead(0x0000, 0x5fff, timeplt_rom.data());
+  maps[0].mapRead(0xa000, 0xafff, memory + MEM_COLORRAM);
+  maps[0].mapWrite(0xa000, 0xa3ff, memory + MEM_COLORRAM);
+  maps[0].mapWrite(0xa800, 0xafff, memory + MEM_WORKRAM);
+
+  maps[1].mapRead(0x0000, 0x0fff, timeplt_snd_rom.data());
+  for (uint16_t mirror = 0x3000; mirror < 0x4000; mirror += sizeof(snd_ram)) {
+    maps[1].mapRead(mirror, mirror + sizeof(snd_ram) - 1, snd_ram);
+    maps[1].mapWrite(mirror, mirror + sizeof(snd_ram) - 1, snd_ram);
+  }
+  selectCpu(0, maps[0]);
 
   // rule D7: no first unpack after the emulation task started
   timeplt_tilemap.data();
   timeplt_spritemap.data();
 }
 
-unsigned char timeplt::opZ80(unsigned short Addr) {
-  if(current_cpu == 0) {
-    if(Addr < 0x6000)
-      return rom_ptr[Addr];
-  }
-  else {
-    // Sound CPU ROM 0x0000-0x0FFF (4KB data)
-    if(Addr < 0x1000)
-      return snd_rom_ptr[Addr];
-    // 0x1000-0x2FFF mapped as ROM but no data (returns 0xFF)
-  }
-  return 0xff;
-}
-
-unsigned char timeplt::rdZ80(unsigned short Addr) {
+unsigned char timeplt::ioRead(unsigned short Addr) {
   if(current_cpu == 1) {
     // ---- Sound CPU memory map (MAME: timeplt_sound_map) ----
-    // ROM 0x0000-0x2FFF (only 0x0000-0x0FFF has data)
-    if(Addr < 0x1000)
-      return snd_rom_ptr[Addr];
-
+    // 0x1000-0x2FFF: ROM space without data
     if(Addr < 0x3000)
-      return 0xFF;  // unmapped ROM space
-
-    // RAM 0x3000-0x33FF mirrored across 0x3000-0x3FFF
-    if(Addr >= 0x3000 && Addr <= 0x3FFF)
-      return snd_ram[Addr & 0x3FF];
+      return 0xFF;
 
     // AY#1 data read (0x4000, mirrored 0x4000-0x4FFF)
     if((Addr & 0xF000) == 0x4000) {
@@ -76,22 +68,6 @@ unsigned char timeplt::rdZ80(unsigned short Addr) {
   }
 
   // ---- Main CPU memory map ----
-  // ROM 0x0000-0x5FFF
-  if(Addr < 0x6000)
-    return rom_ptr[Addr];
-
-  // Color RAM 0xA000-0xA3FF
-  if(Addr >= 0xA000 && Addr <= 0xA3FF)
-    return memory[MEM_COLORRAM + (Addr & 0x03FF)];
-
-  // Video RAM 0xA400-0xA7FF
-  if(Addr >= 0xA400 && Addr <= 0xA7FF)
-    return memory[MEM_VIDEORAM + (Addr & 0x03FF)];
-
-  // Work RAM 0xA800-0xAFFF
-  if(Addr >= 0xA800 && Addr <= 0xAFFF)
-    return memory[MEM_WORKRAM + (Addr & 0x07FF)];
-
   // Sprite RAM bank 0: 0xB000-0xB3FF (mirrors 256 bytes)
   if((Addr & 0xFC00) == 0xB000)
     return memory[MEM_SPRITES0 + (Addr & 0xFF)];
@@ -141,15 +117,9 @@ unsigned char timeplt::rdZ80(unsigned short Addr) {
   return 0x00;
 }
 
-void timeplt::wrZ80(unsigned short Addr, unsigned char Value) {
+void timeplt::ioWrite(unsigned short Addr, unsigned char Value) {
   if(current_cpu == 1) {
     // ---- Sound CPU writes (MAME: timeplt_sound_map) ----
-    // RAM 0x3000-0x3FFF (1KB mirrored)
-    if(Addr >= 0x3000 && Addr <= 0x3FFF) {
-      snd_ram[Addr & 0x3FF] = Value;
-      return;
-    }
-
     // AY#1 data write (0x4000-0x4FFF mirrored)
     if((Addr & 0xF000) == 0x4000) {
       unsigned char reg = ay_addr[0] & 0x0F;
@@ -183,23 +153,11 @@ void timeplt::wrZ80(unsigned short Addr, unsigned char Value) {
   }
 
   // ---- Main CPU writes ----
-  // Color RAM 0xA000-0xA3FF
-  if(Addr >= 0xA000 && Addr <= 0xA3FF) {
-    memory[MEM_COLORRAM + (Addr & 0x03FF)] = Value;
-    return;
-  }
-
   // Video RAM 0xA400-0xA7FF
   if(Addr >= 0xA400 && Addr <= 0xA7FF) {
     if(!game_started)
       game_started = 1;
     memory[MEM_VIDEORAM + (Addr & 0x03FF)] = Value;
-    return;
-  }
-
-  // Work RAM 0xA800-0xAFFF
-  if(Addr >= 0xA800 && Addr <= 0xAFFF) {
-    memory[MEM_WORKRAM + (Addr & 0x07FF)] = Value;
     return;
   }
 
@@ -254,10 +212,10 @@ void timeplt::run_frame(void) {
   scanline_counter = 0;
 
   for(int i = 0; i < 1280; i++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
 
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     StepZ80(&cpu[1]); snd_icnt++;
     StepZ80(&cpu[1]); snd_icnt++;
 
@@ -289,7 +247,7 @@ void timeplt::run_frame(void) {
 
   // Main CPU: NMI at VBlank
   if(nmi_enable) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     IntZ80(&cpu[0], INT_NMI);
   }
 }
