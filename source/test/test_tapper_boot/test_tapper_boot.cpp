@@ -21,6 +21,7 @@
 // tests read sprite and input state
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/tapper/tapper.cpp"
 #undef private
 #undef protected

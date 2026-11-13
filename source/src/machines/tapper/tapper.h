@@ -2,7 +2,7 @@
 #define TAPPER_H
 
 #include "../../hal/video_width.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/z80ctc.h"
 #include "../mcr/mcr_ssio.h"
@@ -28,7 +28,7 @@
 #define TAPPER_MEM_END     (TAPPER_MEM_SSIO + McrSsio::RAM_SIZE)
 static_assert(TAPPER_MEM_END <= RAMSIZE, "tapper RAM does not fit");
 
-class tapper : public machineBase {
+class tapper : public mappedZ80 {
 protected:
   tapper_rom_asset tapper_rom;
   tapper_snd_rom_asset tapper_snd_rom;
@@ -42,13 +42,11 @@ public:
   const int renderWidth() override { return OUT_WIDTH; }
   const int renderBuffer() override { return OUT_WIDTH * 2 * 8; }
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
   void reset() override;
+  void start() override;
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -58,6 +56,10 @@ public:
   static void menuLeds(CRGB *leds);
   void gameLeds(CRGB *leds) override;
 #endif
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   static constexpr int NATIVE_WIDTH = 256;
@@ -90,6 +92,7 @@ private:
 
   Z80Ctc ctc;
   McrSsio ssio;
+  Z80Map maps[2];  // main, sound CPU
   uint16_t palette9[COLORS] = {};  // 9 bit xRBG from palette RAM writes
   bool odd_field = false;
   uint8_t last_command = 0;

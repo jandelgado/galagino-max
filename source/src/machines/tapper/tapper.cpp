@@ -105,54 +105,44 @@ void tapper::reset() {
 
 // ── main Z80 ──
 
-unsigned char GAME_IRAM tapper::opZ80(unsigned short Addr) {
-  if (current_cpu == 0 && Addr < ROM_END) {
-    return main_rom[Addr];
-  }
-  return rdZ80(Addr);
+// Main CPU: ROM, NVRAM and video RAM through the map; sprite RAM (512
+// bytes, mirrored inside a page) and palette writes stay with ioRead /
+// ioWrite. Sound CPU: the SSIO board maps its ROM and RAM.
+void tapper::start() {
+  maps[0].mapRead(0x0000, ROM_END - 1, main_rom);
+  maps[0].mapRead(ROM_END, NVRAM_END - 1, memory + TAPPER_MEM_NVRAM);
+  maps[0].mapWrite(ROM_END, NVRAM_END - 1, memory + TAPPER_MEM_NVRAM);
+  maps[0].mapRead(VIDEO_BASE, VIDEO_END - 1, memory + TAPPER_MEM_VIDEO);
+  maps[0].mapWrite(VIDEO_BASE, VIDEO_END - 1, memory + TAPPER_MEM_VIDEO);
+
+  ssio.mapMemory(maps[1]);
+  selectCpu(0, maps[0]);
 }
 
-unsigned char GAME_IRAM tapper::rdZ80(unsigned short Addr) {
+unsigned char tapper::ioRead(unsigned short Addr) {
   if (current_cpu == 1) {
     return ssio.rd(Addr);
   }
-  if (Addr < ROM_END) {
-    return main_rom[Addr];
-  }
-  if (Addr < NVRAM_END) {
-    return memory[TAPPER_MEM_NVRAM + (Addr & NVRAM_MASK)];
-  }
-  if (Addr < SPRITE_END) {
+  if (Addr >= NVRAM_END && Addr < SPRITE_END) {
     return memory[TAPPER_MEM_SPRITES + (Addr & SPRITE_MASK)];
-  }
-  if (Addr >= VIDEO_BASE && Addr < VIDEO_END) {
-    return memory[TAPPER_MEM_VIDEO + (Addr & VIDEO_MASK)];
   }
   return 0xff;  // ec00-efff unmapped, palette write only
 }
 
-void GAME_IRAM tapper::wrZ80(unsigned short Addr, unsigned char Value) {
+void tapper::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 1) {
     ssio.wr(Addr, Value);
     return;
   }
-  if (Addr < ROM_END) {
-    return;
-  }
   if (Addr < NVRAM_END) {
-    memory[TAPPER_MEM_NVRAM + (Addr & NVRAM_MASK)] = Value;
-    return;
+    return;  // ROM (NVRAM writes are mapped)
   }
   if (Addr < SPRITE_END) {
     memory[TAPPER_MEM_SPRITES + (Addr & SPRITE_MASK)] = Value;
     return;
   }
-  if (Addr < VIDEO_BASE) {
-    return;
-  }
   if (Addr < VIDEO_END) {
-    memory[TAPPER_MEM_VIDEO + (Addr & VIDEO_MASK)] = Value;
-    return;
+    return;  // ec00-efff (video RAM writes are mapped)
   }
   // palette: color off / 2, bit 8 = off & 1 (mcr_paletteram9_w)
   const uint16_t off = Addr & PALETTE_MASK;
@@ -263,7 +253,7 @@ void tapper::run_frame(void) {
 
   Z80 &z = cpu[0];
   for (int slice = 0; slice < SLICES; slice++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     main_debt += (slice + 1) * MAIN_CYCLES / SLICES - slice * MAIN_CYCLES / SLICES;
     while (main_debt > 0) {
       if (ctc.irq() && (z.IFF & IFF_1)) {
@@ -285,10 +275,10 @@ void tapper::run_frame(void) {
       }
     }
 
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     ssio.run(cpu[1], (slice + 1) * SOUND_CYCLES / SLICES - slice * SOUND_CYCLES / SLICES);
   }
-  current_cpu = 0;
+  selectCpu(0, maps[0]);
 }
 
 // ── video core ──
