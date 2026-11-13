@@ -17,6 +17,7 @@
 #include "../../src/emulation/ay8910.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/megazone/megazone.cpp"
 #include "../../src/emulation/i8039_dac.cpp"
 #undef private

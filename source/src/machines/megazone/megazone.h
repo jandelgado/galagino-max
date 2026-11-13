@@ -1,7 +1,7 @@
 #ifndef MEGAZONE_H
 #define MEGAZONE_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/i8039_dac.h"
 #include "../../emulation/seqlock.h"
@@ -31,7 +31,7 @@
 #define MEGAZONE_RAM_END   0x2000
 static_assert(MEGAZONE_RAM_END <= RAMSIZE, "megazone RAM exceeds memory[]");
 
-class megazone : public machineBase {
+class megazone : public mappedZ80 {
 protected:
   Asset<unsigned char, COMPRESSED> megazone_rom_main;
   Asset<unsigned char, COMPRESSED> megazone_rom_sound;
@@ -52,9 +52,6 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -72,6 +69,11 @@ public:
 #endif
   static const Logo &logo(void) { return megazone_logo; }
 
+protected:
+  // sound Z80
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
 private:
   static const int PANEL_COLS = 6;      // native X 0..47
   static const int SPRITE_BYTES = 0x400;
@@ -86,7 +88,6 @@ private:
     uint8_t scroll_y;   // 0x1000: native X scroll
   };
 
-  uint8_t soundRead(uint16_t addr);
   uint8_t ayPortA(void);
   void publishVideo(void);
   void drawTileColumn(const uint8_t *vram, const uint8_t *cram, uint8_t stride, uint8_t tx,
@@ -106,6 +107,7 @@ private:
   uint32_t snd_cycles = 0;    // Z80 cycles, for the AY port A timer
 
   const uint8_t *main_rom = nullptr, *sound_rom = nullptr, *i8039_rom = nullptr;
+  Z80Map map;  // sound Z80
   const uint32_t (*chars)[8] = nullptr;
   const uint8_t (*sprite_gfx)[16][8] = nullptr;
 

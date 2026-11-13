@@ -76,9 +76,15 @@ void megazone::reset() {
   dac.reset(i8039_rom);
 }
 
+// sound Z80: ROM and the RAM shared with the main CPU through the map;
+// inputs, latch and DAC IRQ are left for ioRead / ioWrite
 void megazone::start() {
   reset();
   game_started = 1;
+  map.mapRead(0x0000, 0x1fff, sound_rom);
+  map.mapRead(0xe000, 0xe7ff, memory + MEGAZONE_SHARED);
+  map.mapWrite(0xe000, 0xe7ff, memory + MEGAZONE_SHARED);
+  selectCpu(0, map);
 }
 
 // ---- Main KONAMI-1 ----
@@ -129,21 +135,7 @@ void GAME_IRAM megazone::m6809_write(m6809_state *s, uint16_t addr, uint8_t val)
 
 // ---- Sound Z80 ----
 
-unsigned char megazone::opZ80(unsigned short Addr) {
-  return Addr < 0x2000 ? sound_rom[Addr] : rdZ80(Addr);
-}
-
-unsigned char megazone::rdZ80(unsigned short Addr) {
-  if (Addr < 0x2000) {
-    return sound_rom[Addr];
-  }
-  if (Addr >= 0xe000 && Addr < 0xe800) {
-    return memory[MEGAZONE_SHARED + (Addr & 0x7ff)];
-  }
-  return soundRead(Addr);
-}
-
-uint8_t megazone::soundRead(uint16_t addr) {
+unsigned char megazone::ioRead(unsigned short addr) {
   const unsigned int keys = input->buttons_get();
   uint8_t v = 0xff;
   switch (addr) {
@@ -166,11 +158,7 @@ uint8_t megazone::soundRead(uint16_t addr) {
   return 0xff;   // 0x6002 player 2
 }
 
-void megazone::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr >= 0xe000 && Addr < 0xe800) {
-    memory[MEGAZONE_SHARED + (Addr & 0x7ff)] = Value;
-    return;
-  }
+void megazone::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr == 0x2000) {
     dac.irq(true);   // ASSERT_LINE until P2 b7 = 0
     return;
