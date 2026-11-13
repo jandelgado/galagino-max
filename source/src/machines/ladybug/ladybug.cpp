@@ -19,34 +19,32 @@ void ladybug::reset() {
   startupFrameCount = 0;
 }
 
+// ROM and all RAM. Video RAM writes stay with ioWrite until the boot
+// marker starts the game (mapVideoWrites); I/O stays with ioRead / ioWrite.
 void ladybug::start(void) {
   rom_ptr = ladybug_rom_cpu1.data();
+
+  map.mapRead(0x0000, 0x5fff, rom_ptr);
+  map.mapRead(0x6000, 0x6fff, memory + MEM_WORK_OFF);
+  map.mapWrite(0x6000, 0x6fff, memory + MEM_WORK_OFF);
+  map.mapRead(0x7000, 0x73ff, memory + MEM_SPRITE_OFF);
+  map.mapWrite(0x7000, 0x73ff, memory + MEM_SPRITE_OFF);
+  map.mapRead(0xd000, 0xdfff, memory + MEM_VIDEO_OFF);
+  map.mapWrite(0xd400, 0xdfff, memory + MEM_COLOR_OFF);
+  if (game_started) {
+    mapVideoWrites();
+  }
+  selectCpu(0, map);
 }
 
-// ============================================================================
-// Opcode fetch - direct pointer, NO bounds check (matches galaga pattern)
-// ============================================================================
-unsigned char ladybug::opZ80(unsigned short Addr) {
-  if (Addr < 0x6000) return rom_ptr[Addr];
-  return rdZ80(Addr);
+void ladybug::mapVideoWrites(void) {
+  map.mapWrite(0xd000, 0xd3ff, memory + MEM_VIDEO_OFF);
 }
 
 // ============================================================================
 // Z80 memory read
 // ============================================================================
-unsigned char ladybug::rdZ80(unsigned short Addr) {
-  // ROM: 0x0000-0x5FFF (24KB)
-  if (Addr < 0x6000)
-    return rom_ptr[Addr];
-
-  // Work RAM: 0x6000-0x6FFF (4KB)
-  if ((Addr & 0xF000) == 0x6000)
-    return memory[Addr - 0x6000 + MEM_WORK_OFF];
-
-  // Sprite RAM: 0x7000-0x73FF (1KB)
-  if (Addr >= 0x7000 && Addr <= 0x73FF)
-    return memory[Addr - 0x7000 + MEM_SPRITE_OFF];
-
+unsigned char ladybug::ioRead(unsigned short Addr) {
   // I/O read: 0x9000-0x9003 (input ports)
   if ((Addr & 0xF000) == 0x9000) {
     unsigned char keymask = input->buttons_get();
@@ -90,37 +88,13 @@ unsigned char ladybug::rdZ80(unsigned short Addr) {
     }
   }
 
-  // Video RAM: 0xD000-0xD3FF
-  if (Addr >= 0xD000 && Addr <= 0xD3FF)
-    return memory[Addr - 0xD000 + MEM_VIDEO_OFF];
-
-  // Color RAM: 0xD400-0xD7FF
-  if (Addr >= 0xD400 && Addr <= 0xD7FF)
-    return memory[Addr - 0xD400 + MEM_COLOR_OFF];
-
-  // Extra RAM: 0xD800-0xDFFF (2KB)
-  if (Addr >= 0xD800 && Addr <= 0xDFFF)
-    return memory[Addr - 0xD800 + MEM_EXTRA_OFF];
-
   return 0xFF;
 }
 
 // ============================================================================
 // Z80 memory write
 // ============================================================================
-void ladybug::wrZ80(unsigned short Addr, unsigned char Value) {
-  // Work RAM: 0x6000-0x6FFF
-  if ((Addr & 0xF000) == 0x6000) {
-    memory[Addr - 0x6000 + MEM_WORK_OFF] = Value;
-    return;
-  }
-
-  // Sprite RAM: 0x7000-0x73FF
-  if (Addr >= 0x7000 && Addr <= 0x73FF) {
-    memory[Addr - 0x7000 + MEM_SPRITE_OFF] = Value;
-    return;
-  }
-
+void ladybug::ioWrite(unsigned short Addr, unsigned char Value) {
   // Grid color control: 0x8000 (write-only, not emulated visually)
   if ((Addr & 0xF000) == 0x8000)
     return;
@@ -141,20 +115,10 @@ void ladybug::wrZ80(unsigned short Addr, unsigned char Value) {
   // Video RAM: 0xD000-0xD3FF
   if (Addr >= 0xD000 && Addr <= 0xD3FF) {
     memory[Addr - 0xD000 + MEM_VIDEO_OFF] = Value;
-    if (!game_started && Value != 0 && startupFrameCount > 300)
+    if (!game_started && Value != 0 && startupFrameCount > 300) {
       game_started = 1;
-    return;
-  }
-
-  // Color RAM: 0xD400-0xD7FF
-  if (Addr >= 0xD400 && Addr <= 0xD7FF) {
-    memory[Addr - 0xD400 + MEM_COLOR_OFF] = Value;
-    return;
-  }
-
-  // Extra RAM: 0xD800-0xDFFF (2KB)
-  if (Addr >= 0xD800 && Addr <= 0xDFFF) {
-    memory[Addr - 0xD800 + MEM_EXTRA_OFF] = Value;
+      mapVideoWrites();
+    }
     return;
   }
 }

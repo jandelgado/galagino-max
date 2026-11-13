@@ -3,7 +3,7 @@
 
 #include "ladybug_dipswitches.h"
 #include "ladybug_logo.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 // NOTE: Lady Bug does NOT use shared tileaddr.h - has custom tilemap scan
 
@@ -37,7 +37,7 @@
 #define MEM_COLOR_OFF  0x1800  // memory[] offset for color RAM
 #define MEM_EXTRA_OFF  0x1C00  // memory[] offset for extra RAM
 
-class ladybug : public machineBase
+class ladybug : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -55,10 +55,6 @@ public:
   signed char videoFlipY() override { return 1; }
   signed char useVideoHalfRate() override { return 1; }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
-
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -70,6 +66,9 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
 
@@ -89,6 +88,8 @@ private:
 
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *rom_ptr = nullptr;
+  Z80Map map;
+  void mapVideoWrites(void);
 
 protected:
   Sn76489 sn[2] = {Sn76489(Sn76489::INC_4MHZ, Sn76489::HOLD_SHORT_NOTES), Sn76489(Sn76489::INC_4MHZ, Sn76489::HOLD_SHORT_NOTES)};
