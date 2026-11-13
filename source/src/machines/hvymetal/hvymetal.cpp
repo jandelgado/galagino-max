@@ -39,7 +39,7 @@ static const int MAIN_Z80 = 0;
 
 void hvymetal::reset() {
   system1::reset();
-  current_cpu = MAIN_Z80;
+  selectMainCpu();
   for (const auto &range : TESTED_RAM) {
     for (uint32_t a = range[0]; a < range[1]; a++) {
       wrZ80(a, a - 1);  // last pattern: byte n of a page = n - 1

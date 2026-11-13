@@ -15,6 +15,7 @@
 #include "../../src/emulation/sn76489.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/system1/system1.cpp"
 
 static uint8_t mainRom[0x8000];
@@ -75,7 +76,9 @@ static void boot(system1::Bank bank, system1::Buttons buttons = system1::BUTTONS
   machine = new fake(bank, buttons);
   machine->init(&input, frame_buffer, sprite_buf, memory);
   machine->reset();
-  machine->current_cpu = system1::MAIN_CPU;
+  machine->start();
+  machine->start();
+  machine->selectMainCpu();
 }
 
 void setUp(void) {
@@ -114,6 +117,8 @@ static void test_bank44_select(void) {
     TEST_ASSERT_EQUAL_UINT8(0xb0 + e, machine->opZ80(0xa000));
   }
   machine->reset();
+  machine->start();
+  machine->start();
   TEST_ASSERT_EQUAL_UINT8(0xb0, machine->rdZ80(0x8000));
 }
 

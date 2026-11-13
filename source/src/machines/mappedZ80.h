@@ -29,6 +29,14 @@ protected:
   virtual void ioWrite(unsigned short addr, unsigned char value) { }
   virtual unsigned char ioFetch(unsigned short addr) { return ioRead(addr); }
 
+  // True once after the map served a write. ioWrite never sees those: a
+  // machine that skips idle loops asks here whether memory changed.
+  bool takeMappedWrite() {
+    const bool wrote = mappedWrite;
+    mappedWrite = false;
+    return wrote;
+  }
+
   // Runs CPU n from now on, with its map (instead of assigning current_cpu).
   void selectCpu(uint8_t n, const Z80Map &map) {
     current_cpu = n;
@@ -37,6 +45,7 @@ protected:
 
 private:
   const Z80Map *z80Map = &Z80Map::none();  // of the running CPU
+  bool mappedWrite = false;
 };
 
 #endif // MAPPED_Z80_H

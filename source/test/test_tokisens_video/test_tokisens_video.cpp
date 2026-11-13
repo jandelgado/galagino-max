@@ -22,6 +22,7 @@
 #include "../../src/emulation/sn76489.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/system1/system1.cpp"
 #include "../../src/machines/tokisens/tokisens.cpp"
 #undef private
@@ -90,7 +91,7 @@ static void bootTokisens() {
 static void load(const MameFrame &f) {
   memcpy(machine->vramPages, f.vram, sizeof(f.vram));
   memcpy(&memory[system1::SPRITE_RAM], f.spr, sizeof(f.spr));
-  machine->current_cpu = system1::MAIN_CPU;
+  machine->selectMainCpu();
   machine->outZ80(PPI_B_DATA, f.mode);
   for (int i = 0; i < (int)sizeof(f.pal); i++) {
     machine->wrZ80(0xd800 + i, f.pal[i]);

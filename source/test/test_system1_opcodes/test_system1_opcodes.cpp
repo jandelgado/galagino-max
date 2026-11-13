@@ -21,6 +21,7 @@
 #include "../../src/emulation/sn76489.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/system1/system1.cpp"
 #include "../../src/machines/swat/swat.cpp"
 #include "../../src/machines/flicky/flicky.cpp"
@@ -64,6 +65,8 @@ template <class M> static void boot() {
   machine = new M();
   machine->init(&input, frame_buffer, sprite_buf, memory);
   machine->reset();
+  machine->start();
+  machine->start();
 }
 
 // main CPU fetches below 0x8000 differ from data reads somewhere; the
@@ -71,7 +74,7 @@ template <class M> static void boot() {
 static void test_swat_reads_opcode_image(void) {
   boot<swat>();
   TEST_ASSERT_NOT_NULL(machine->opcodes);
-  machine->current_cpu = system1::MAIN_CPU;
+  machine->selectMainCpu();
   int differ = 0;
   for (uint32_t a = 0; a < 0x8000; a++) {
     TEST_ASSERT_EQUAL_UINT8(machine->opcodes[a], machine->opZ80(a));
@@ -87,7 +90,7 @@ static void test_swat_reads_opcode_image(void) {
 
 static void test_swat_sound_cpu_plain(void) {
   boot<swat>();
-  machine->current_cpu = system1::SOUND_CPU;
+  machine->selectCpu(system1::SOUND_CPU, machine->maps[system1::SOUND_CPU]);
   for (uint32_t a = 0; a < machine->soundRomSize; a++) {
     TEST_ASSERT_EQUAL_UINT8(machine->soundRom[a], machine->opZ80(a));
   }
@@ -96,7 +99,7 @@ static void test_swat_sound_cpu_plain(void) {
 static void test_flicky_no_opcode_image(void) {
   boot<flicky>();
   TEST_ASSERT_NULL(machine->opcodes);
-  machine->current_cpu = system1::MAIN_CPU;
+  machine->selectMainCpu();
   for (uint32_t a = 0; a < 0x8000; a++) {
     TEST_ASSERT_EQUAL_UINT8(machine->rdZ80(a), machine->opZ80(a));
   }

@@ -135,6 +135,7 @@ void system1::reset() {
   memset(idle, 0, sizeof(idle));
   idle[MAIN_CPU].touched = idle[SOUND_CPU].touched = true;  // no pass recorded yet
   selectBank();
+  mapVram();
 
   memset(palette, 0, sizeof(palette));
   if (vramPages) {
@@ -147,7 +148,46 @@ void system1::reset() {
   follow = WindowFollow{};
 }
 
-unsigned char GAME_IRAM system1::opZ80(unsigned short Addr) {
+// Main CPU: ROM (opcodes apart on encrypted sets), the bank, RAM. Palette
+// writes convert the color, c000-d7ff and VRAM are plain. Sound CPU: ROM
+// and its 2 KB RAM with mirrors. Collision latches, sound chips and the
+// sound latch stay with ioRead / ioWrite.
+void system1::start() {
+  Z80Map &m = maps[MAIN_CPU];
+
+  // fixed ROM in whole pages; under a bank it ends at the bank, as on every
+  // banked set (else ioRead / ioFetch decode 8000-bfff)
+  uint16_t romEnd = mainRomSize & ~(Z80Map::PAGE_BYTES - 1);
+  if (banks && romEnd > BANK_BASE) {
+    romEnd = BANK_BASE;
+  }
+  if (romEnd) {
+    m.mapRead(0x0000, romEnd - 1, mainRom);
+  }
+  if (opcodes) {
+    m.mapFetch(0x0000, OPCODES_END - 1, opcodes);
+  }
+  m.mapRead(RAM_BASE, COLLISION_BASE - 1, memory);
+  m.mapWrite(RAM_BASE, PALETTE_BASE - 1, memory);
+  m.mapWrite(VRAM_BASE, COLLISION_BASE - 1, memory + VIDEO_RAM);
+  mapBank();
+  mapVram();
+
+  Z80Map &s = maps[SOUND_CPU];
+  const uint16_t soundRomEnd = soundRomSize < SOUND_ROM_END ? soundRomSize : SOUND_ROM_END;
+  const uint16_t soundEnd = soundRomEnd & ~(Z80Map::PAGE_BYTES - 1);
+  if (soundEnd) {
+    s.mapRead(0x0000, soundEnd - 1, soundRom);
+  }
+  for (uint16_t a = SOUND_ROM_END; a < SOUND_RAM_END; a += SOUND_RAM_MASK + 1) {
+    s.mapRead(a, a + SOUND_RAM_MASK, memory + SOUND_RAM);
+    s.mapWrite(a, a + SOUND_RAM_MASK, memory + SOUND_RAM);
+  }
+
+  selectMainCpu();
+}
+
+unsigned char GAME_IRAM system1::ioFetch(unsigned short Addr) {
   if (current_cpu == MAIN_CPU) {
     if (opcodes && Addr < OPCODES_END) {
       return opcodes[Addr];
@@ -160,11 +200,11 @@ unsigned char GAME_IRAM system1::opZ80(unsigned short Addr) {
   return Addr < soundRomSize ? soundRom[Addr] : soundRead(Addr);
 }
 
-unsigned char GAME_IRAM system1::rdZ80(unsigned short Addr) {
+unsigned char GAME_IRAM system1::ioRead(unsigned short Addr) {
   return current_cpu == MAIN_CPU ? mainRead(Addr) : soundRead(Addr);
 }
 
-void GAME_IRAM system1::wrZ80(unsigned short Addr, unsigned char Value) {
+void GAME_IRAM system1::ioWrite(unsigned short Addr, unsigned char Value) {
   idle[current_cpu].touched = true;
   if (current_cpu == MAIN_CPU) {
     mainWrite(Addr, Value);
@@ -297,6 +337,7 @@ void system1::outZ80(unsigned short Port, unsigned char Value) {
     ppi.write(p - PORT_PPI, Value);
   }
   selectBank();
+  mapVram();
 }
 
 // MAME bank44_custom_w: video mode bits 6 and 2 pick one of 4 banks,
@@ -309,8 +350,34 @@ void system1::selectBank() {
   const uint32_t entry = config.bank == BANK_0C ? (m & 0x0c) >> 2
                                                 : ((m & 0x40) >> 5) | ((m & 0x04) >> 2);
   const uint32_t offset = (entry % (bank_rom.size() / BANK_SIZE)) * BANK_SIZE;
+  if (bank == banks + offset) {
+    return;
+  }
+
   bank = banks + offset;
   bankOpcode = bankOps ? bankOps + offset : nullptr;
+  mapBank();
+}
+
+// the current bank at 8000-bfff, its opcodes apart on MC-8123 sets
+void system1::mapBank() {
+  if (!bank || mainRomSize > BANK_BASE) {
+    return;
+  }
+
+  maps[MAIN_CPU].mapRead(BANK_BASE, ROM_END - 1, bank);
+  maps[MAIN_CPU].mapFetch(BANK_BASE, ROM_END - 1, bankOpcode ? bankOpcode : bank);
+}
+
+// VRAM_PAGED: the page pair port C selects, at e000-efff
+void system1::mapVram() {
+  if (!vramPages) {
+    return;
+  }
+
+  uint8_t *window = vramWindow();
+  maps[MAIN_CPU].mapRead(VRAM_BASE, COLLISION_BASE - 1, window);
+  maps[MAIN_CPU].mapWrite(VRAM_BASE, COLLISION_BASE - 1, window);
 }
 
 // VRAM_PAGED: page pair at e000-efff, MAME videoram_r/w
@@ -411,7 +478,7 @@ void system1::run_frame(void) {
 
     // sound CPU first: at power-on it must set SP before the main CPU's
     // PPI init raises the first sound NMI (Regulus crashed its sound CPU)
-    current_cpu = SOUND_CPU;
+    selectCpu(SOUND_CPU, maps[SOUND_CPU]);
     if (takeSoundNmi()) {
       IntZ80(&cpu[SOUND_CPU], INT_NMI);
     }
@@ -430,7 +497,7 @@ void system1::run_frame(void) {
 void GAME_IRAM system1::runSlice(uint8_t cpuIndex, int steps) {
   Z80 &z = cpu[cpuIndex];
   IdleLoop &loop = idle[cpuIndex];
-  current_cpu = cpuIndex;
+  selectCpu(cpuIndex, maps[cpuIndex]);
 
   while (steps > 0) {
     const uint16_t pc = z.PC.W;
@@ -448,6 +515,7 @@ void GAME_IRAM system1::runSlice(uint8_t cpuIndex, int steps) {
       steps -= blockCopy(z, loop, steps);
     }
   }
+  noteWrites(loop);
 }
 
 // LDIR copies one byte per step here (ICount is never refilled), so the
@@ -476,6 +544,7 @@ int GAME_IRAM system1::blockCopy(Z80 &z, IdleLoop &loop, int stepsLeft) {
 //   pass:  LD A,(flag) / OR A / JR Z,pass      3 instructions, 22 left
 //   skip:  7 passes = 21, step 1
 int GAME_IRAM system1::skipIdle(Z80 &z, IdleLoop &loop, int stepsLeft) {
+  noteWrites(loop);
   const bool same = !loop.touched && memcmp(loop.regs, &z, sizeof(loop.regs)) == 0;
   const int pass = loop.steps;
   const int cycles = loop.icount - z.ICount;  // StepZ80 counts prefixed opcodes
@@ -527,13 +596,15 @@ void system1::startVblank() {
 void system1::irqLines() {
   if (mainIrq && (cpu[MAIN_CPU].IFF & IFF_1)) {
     mainIrq = false;
-    current_cpu = MAIN_CPU;
+    selectMainCpu();
     IntZ80(&cpu[MAIN_CPU], INT_IRQ);
+    noteWrites(idle[MAIN_CPU]);
   }
   if (soundIrq && (cpu[SOUND_CPU].IFF & IFF_1)) {
     soundIrq = false;
-    current_cpu = SOUND_CPU;
+    selectCpu(SOUND_CPU, maps[SOUND_CPU]);
     IntZ80(&cpu[SOUND_CPU], INT_IRQ);
+    noteWrites(idle[SOUND_CPU]);
   }
 }
 

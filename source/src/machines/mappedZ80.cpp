@@ -15,6 +15,7 @@ HAL_FAST_CODE void mappedZ80::wrZ80(unsigned short addr, unsigned char value) {
   uint8_t *page = z80Map->writePage(addr);
   if (page) {
     page[Z80Map::offset(addr)] = value;
+    mappedWrite = true;
     return;
   }
   ioWrite(addr, value);

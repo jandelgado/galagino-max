@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 #include <cstddef>
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/any_asset.h"
 #include "../../emulation/sn76489.h"
 #include "../../emulation/seqlock.h"
@@ -23,7 +23,7 @@
 //   lookup PROM mixes layers read back by the game at 0xf000
 //
 // A game subclass supplies ROMs and DIP switches.
-class system1 : public machineBase {
+class system1 : public mappedZ80 {
 private:
   // ROM assets, unpacked into the Arena by the ctor (declared first: init order)
   AnyAsset<uint32_t[8]> tile_rom;
@@ -38,11 +38,9 @@ private:
 
 public:
   void reset() override;
+  void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
   unsigned char opPrefixZ80(unsigned short Addr) override { return opZ80(Addr); }
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -107,6 +105,13 @@ protected:
     Vram vram;          // omitted: VRAM_WINDOW
   };
   system1(const Roms &roms, const Config &config);
+
+  // the whole address space: pages the map leaves out, and every access
+  // before start() filled the map (Heavy Metal's reset())
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  unsigned char ioFetch(unsigned short Addr) override;
+  void selectMainCpu() { selectCpu(MAIN_CPU, maps[MAIN_CPU]); }
 
   virtual uint8_t dswA() = 0;  // port 0x0c: coinage
   virtual uint8_t dswB() = 0;  // ports 0x0d, 0x10: game options
@@ -177,6 +182,12 @@ private:
     bool touched;      // write or I/O since then
   };
 
+  // a write the map served belongs to the pass of the CPU that ran
+  void noteWrites(IdleLoop &loop) {
+    if (takeMappedWrite()) {
+      loop.touched = true;
+    }
+  }
   void runSlice(uint8_t cpuIndex, int steps);
   int skipIdle(Z80 &z, IdleLoop &loop, int stepsLeft);
   int blockCopy(Z80 &z, IdleLoop &loop, int stepsLeft);
@@ -193,6 +204,8 @@ private:
   bool muted() const;
   system1_video::VideoBoard videoBoard() const;
   void selectBank();
+  void mapBank();
+  void mapVram();
   uint8_t *vramWindow();
   const uint8_t *vramBase() const;
   uint8_t pageMask() const;
@@ -232,6 +245,7 @@ private:
   Ppi8255 ppi;
   Z80Pio pio;
   IdleLoop idle[2];
+  Z80Map maps[2];  // main, sound CPU
   bool mainIrq;              // HOLD_LINE: pending until the CPU enables interrupts
   bool soundIrq;
   uint16_t palette[PALETTE_USED];

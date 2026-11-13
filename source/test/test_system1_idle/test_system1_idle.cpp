@@ -37,6 +37,7 @@ static void countedStep(Z80 *z) {
 #define private public
 #define protected public
 #define StepZ80 countedStep
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/system1/system1.cpp"
 #undef StepZ80
 #include "../../src/machines/swat/swat.cpp"

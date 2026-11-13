@@ -37,6 +37,7 @@
 #include "../../src/emulation/sn76489.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/system1/system1.cpp"
 #include "../../src/machines/mrviking/mrviking.cpp"
 #ifdef ENABLE_IMSORRY
