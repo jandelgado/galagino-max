@@ -5,7 +5,7 @@
 #include "pbaction_logo.h"
 #include "pbaction_arena_plan.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 
 // ---------------------------------------------------------------------------
@@ -45,7 +45,7 @@
 #define PBACTION_WATCHDOG     0xe606  // R: watchdog   W: bg/fg scroll
 #define PBACTION_SOUND_CMD    0xe800  // W: sound command latch
 
-class pbaction : public machineBase
+class pbaction : public mappedZ80
 {
 protected:
   // ROM assets: flash or Arena block per layout in pbaction_arena_plan.h
@@ -64,9 +64,6 @@ public:
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
   signed char useVideoHalfRate() override { return 1; }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -79,6 +76,12 @@ public:
   static void menuLeds(CRGB *leds);
   void gameLeds(CRGB *leds) override;
 #endif
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  // fetches outside ROM and RAM read open bus
+  unsigned char ioFetch(unsigned short Addr) override { return 0xff; }
 
 private:
   void blit_tile_bg(short row, char col);
@@ -114,6 +117,7 @@ private:
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *rom_main_ptr = nullptr;
   const unsigned char *rom_audio_ptr = nullptr;
+  Z80Map maps[2];  // main, audio Z80
 
 private:
   static const uint8_t AY_INC = 8;

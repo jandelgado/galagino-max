@@ -85,37 +85,29 @@ void pbaction::reset() {
 // ---------------------------------------------------------------------------
 // CPU memory access
 // ---------------------------------------------------------------------------
+// ROMs, work RAM, video RAM and audio RAM through the maps; sprite RAM
+// (smaller than a page), palette and I/O are left for ioRead / ioWrite
 void pbaction::start(void) {
   rom_main_ptr = pbaction_main_rom.data();
   rom_audio_ptr = pbaction_audio_rom.data();
+
+  Z80Map &main = maps[0];
+  main.mapRead(0x0000, 0xbfff, rom_main_ptr);
+  main.mapRead(0xc000, 0xcfff, memory + PBACTION_WORK_RAM);
+  main.mapWrite(0xc000, 0xcfff, memory + PBACTION_WORK_RAM);
+  main.mapRead(0xd000, 0xdfff, memory + PBACTION_FG_VRAM);
+  main.mapWrite(0xd000, 0xdfff, memory + PBACTION_FG_VRAM);
+
+  Z80Map &audio = maps[1];
+  audio.mapRead(0x0000, 0x1fff, rom_audio_ptr);
+  audio.mapRead(0x4000, 0x47ff, memory + PBACTION_AUDIO_RAM);
+  audio.mapWrite(0x4000, 0x47ff, memory + PBACTION_AUDIO_RAM);
+
+  selectCpu(0, maps[0]);
 }
 
-unsigned char pbaction::opZ80(unsigned short Addr) {
+unsigned char pbaction::ioRead(unsigned short Addr) {
   if (current_cpu == 0) {
-    if (Addr < 0xc000)
-      return rom_main_ptr[Addr];
-    return 0xff;
-  }
-
-  if (Addr < 0x2000)
-    return rom_audio_ptr[Addr];
-  return 0xff;
-}
-
-unsigned char pbaction::rdZ80(unsigned short Addr) {
-  if (current_cpu == 0) {
-    // 0x0000-0xbfff : ROM
-    if (Addr < 0xc000)
-      return rom_main_ptr[Addr];
-
-    // 0xc000-0xcfff : work RAM
-    if (Addr < 0xd000)
-      return memory[PBACTION_WORK_RAM + (Addr - 0xc000)];
-
-    // 0xd000-0xdfff : fg/bg video + color RAM
-    if (Addr < 0xe000)
-      return memory[PBACTION_FG_VRAM + (Addr - 0xd000)];
-
     // 0xe000-0xe07f : sprite RAM
     if (Addr >= 0xe000 && Addr <= 0xe07f)
       return memory[PBACTION_SPRITE_RAM + (Addr - 0xe000)];
@@ -168,10 +160,6 @@ unsigned char pbaction::rdZ80(unsigned short Addr) {
   }
 
   // ---- audio CPU ----
-  if (Addr < 0x2000)
-    return rom_audio_ptr[Addr];
-  if (Addr >= 0x4000 && Addr <= 0x47ff)
-    return memory[PBACTION_AUDIO_RAM + (Addr - 0x4000)];
   if (Addr == 0x8000) {
     // read sound latch (ISR 0x0108) - the real HW clears the audio IRQ here
     return sound_latch;
@@ -179,17 +167,8 @@ unsigned char pbaction::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void pbaction::wrZ80(unsigned short Addr, unsigned char Value) {
+void pbaction::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 0) {
-    if (Addr >= 0xc000 && Addr <= 0xcfff) {
-      memory[PBACTION_WORK_RAM + (Addr - 0xc000)] = Value;
-      return;
-    }
-    // d000-dfff : fg vram / fg cram / bg vram / bg cram (contiguous in memory[])
-    if (Addr >= 0xd000 && Addr <= 0xdfff) {
-      memory[PBACTION_FG_VRAM + (Addr - 0xd000)] = Value;
-      return;
-    }
     if (Addr >= 0xe000 && Addr <= 0xe07f) {
       memory[PBACTION_SPRITE_RAM + (Addr - 0xe000)] = Value;
       return;
@@ -225,10 +204,6 @@ void pbaction::wrZ80(unsigned short Addr, unsigned char Value) {
   }
 
   // ---- audio CPU ----
-  if (Addr >= 0x4000 && Addr <= 0x47ff) {
-    memory[PBACTION_AUDIO_RAM + (Addr - 0x4000)] = Value;
-    return;
-  }
   // 0xffff : sound_irq_ack_w - nothing to do in this simplified model
 }
 
@@ -272,11 +247,11 @@ void pbaction::run_frame(void) {
   const int ctc_period = INST_PER_FRAME / PBACTION_CTC_TICKS_PER_FRAME;
 
   for (int i = 0; i < INST_PER_FRAME; i++) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     for (int s = 0; s < PBACTION_MAIN_STEPS; s++)
       StepZ80(&cpu[0]);
 
-    current_cpu = 1;
+    selectCpu(1, maps[1]);
     for (int s = 0; s < PBACTION_AUDIO_STEPS; s++)
       StepZ80(&cpu[1]);
 
@@ -294,14 +269,14 @@ void pbaction::run_frame(void) {
 
   // main CPU : vblank NMI, gated by nmi_mask
   if (m_nmi_mask) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     IntZ80(&cpu[0], INT_NMI);
   }
 
   if (coinFrameCounter > 0)
     coinFrameCounter--;
 
-  current_cpu = 0;   // leave dispatch coherent for hiscore access
+  selectCpu(0, maps[0]);   // leave dispatch coherent for hiscore access
 }
 
 // ---------------------------------------------------------------------------
