@@ -25,6 +25,7 @@ static void countedStep(Z80 *z) {
 }
 #define MRDO_Z80_TABLES_INCLUDED
 #define StepZ80 countedStep
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/mrdo/mrdo.cpp"
 #undef StepZ80
 #undef private

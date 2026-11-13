@@ -4,13 +4,13 @@
 #include "mrdo_dipswitches.h"
 #include "mrdo_logo.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 
 #define SPRITE_FLIP_X 0x01
 #define SPRITE_FLIP_Y 0x02
 
-class mrdo : public machineBase
+class mrdo : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -28,10 +28,6 @@ public:
   signed char videoFlipY() override { return 1; }
   signed char useVideoHalfRate() override { return 1; } 
 
-  unsigned char opZ80(unsigned short Addr) override; 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -43,6 +39,9 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   void blit_tile_bg(short logical_row);
   void blit_tile_fg(short row, char col);
   void blit_sprite(short row, unsigned char s_idx) override;
@@ -61,6 +60,7 @@ private:
 
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *rom_ptr = nullptr;
+  Z80Map map;
   const unsigned char (*bg_tiles)[8][8] = nullptr;
   const unsigned char (*fg_tiles)[8][8] = nullptr;
 

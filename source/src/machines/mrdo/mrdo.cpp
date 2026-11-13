@@ -42,33 +42,19 @@ void mrdo::start(void) {
 
   // rule D7: no first unpack after the emulation task started
   mrdo_sprites.data();
+
+  // ROM, tile RAM 8000-8fff and work RAM e000-efff; sprite RAM (256
+  // bytes), I/O and scroll registers stay with ioRead / ioWrite
+  static const uint16_t WORK_RAM = 0x1100;  // in `memory`
+  map.mapRead(0x0000, 0x7fff, rom_ptr);
+  map.mapRead(0x8000, 0x8fff, memory);
+  map.mapWrite(0x8000, 0x8fff, memory);
+  map.mapRead(0xe000, 0xefff, memory + WORK_RAM);
+  map.mapWrite(0xe000, 0xefff, memory + WORK_RAM);
+  selectCpu(0, map);
 }
 
-unsigned char mrdo::opZ80(unsigned short Addr) {
-  return rom_ptr[Addr];
-}
-
-unsigned char mrdo::rdZ80(unsigned short Addr) {
-  if (Addr < 0x8000)
-    return rom_ptr[Addr];
-
-  if (Addr >= 0x8000 && Addr <= 0x87FF) {
-    if (Addr < 0x8400)
-      return memory[Addr - 0x8000];
-    else
-      return memory[Addr - 0x8400 + 0x400];
-  }
-
-  if (Addr >= 0x8800 && Addr <= 0x8FFF) {
-    if (Addr < 0x8C00)
-      return memory[Addr - 0x8800 + 0x800];
-    else
-      return memory[Addr - 0x8C00 + 0xc00];
-  }
-
-  if (Addr >= 0xE000 && Addr <= 0xEFFF)
-    return memory[Addr - 0xE000 + 0x1100];
-
+unsigned char mrdo::ioRead(unsigned short Addr) {
   // Logica di gestione delle porte di input/registri
   switch (Addr) {
     case 0x9803: // --- PROTEZIONE MR. DO! ---
@@ -126,34 +112,9 @@ unsigned char mrdo::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void mrdo::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr >= 0x8000 && Addr <= 0x87FF) {
-    if (Addr < 0x8400) { // Indirizzi 0x8000-0x83FF -> bg_colorram
-      memory[Addr - 0x8000] = Value;
-    }
-    else { // Indirizzi 0x8400-0x87FF -> bg_videoram
-      memory[Addr - 0x8400 + 0x400] = Value;
-    }
-    return;
-  }
-
-  if (Addr >= 0x8800 && Addr <= 0x8FFF) {
-    if (Addr < 0x8C00) { // Indirizzi 0x8800-0x8BFF -> fg_colorram
-      memory[Addr - 0x8800 + 0x800] = Value;
-    }
-    else { // Indirizzi 0x8C00-0x8FFF -> fg_videoram
-      memory[Addr - 0x8C00 + 0xc00] = Value;
-    }
-    return;
-  }
-
+void mrdo::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr >= 0x9000 && Addr <= 0x90FF) {
     memory[Addr - 0x9000 + 0x1000] = Value;
-    return;
-  }
-
-  if (Addr >= 0xE000 && Addr <= 0xEFFF) {
-    memory[Addr - 0xE000 + 0x1100] = Value;
     return;
   }
 
