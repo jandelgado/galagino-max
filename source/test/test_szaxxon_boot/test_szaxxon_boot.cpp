@@ -14,6 +14,7 @@
 #include "../../src/cpus/z80/Z80.c"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/zaxxon/zaxxon.cpp"
 #include "../../src/machines/zaxxon/zaxxon_sound.cpp"
 #include "../../src/machines/szaxxon/szaxxon.cpp"

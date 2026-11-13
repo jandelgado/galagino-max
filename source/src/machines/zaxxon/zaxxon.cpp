@@ -100,33 +100,35 @@ void zaxxon::start(void) {
   work_ram = memory + WORK_RAM_OFFSET;
   video_ram = memory + VIDEORAM_OFFSET;
   sprite_ram = memory + SPRITERAM_OFFSET;
+
+  // ROM in whole pages (opcodes apart on Super Zaxxon), work RAM, video
+  // RAM. Sprite RAM (256 bytes) and I/O stay with ioRead / ioWrite.
+  const uint32_t size = zaxxon_rom_main.size();
+  const uint16_t romEnd = (size < ROM_DATA_END ? size : ROM_DATA_END) & ~(Z80Map::PAGE_BYTES - 1);
+  map.mapRead(0x0000, romEnd - 1, rom_main_ptr);
+  map.mapFetch(0x0000, romEnd - 1, rom_ops_ptr);
+  map.mapRead(0x6000, 0x6fff, work_ram);
+  map.mapWrite(0x6000, 0x6fff, work_ram);
+  map.mapRead(0x8000, 0x83ff, video_ram);
+  map.mapWrite(0x8000, 0x83ff, video_ram);
+  selectCpu(0, map);
 }
 
-unsigned char zaxxon::opZ80(unsigned short Addr) {
+unsigned char zaxxon::ioFetch(unsigned short Addr) {
   if (Addr < zaxxon_rom_main.size())
     return rom_ops_ptr[Addr];
   return 0xff;
 }
 
-unsigned char zaxxon::rdZ80(unsigned short Addr) {
+unsigned char zaxxon::ioRead(unsigned short Addr) {
   // ROM
   // 0000-1fff ROM 3
   // 2000-3fff ROM 2
   // 4000-4fff ROM 1
-  if (Addr <= 0x4fff && Addr < zaxxon_rom_main.size()) {
+  if (Addr < ROM_DATA_END && Addr < zaxxon_rom_main.size()) {
     return rom_main_ptr[Addr];
   }
 
-  // RAM
-  // 6000-67ff RAM 1
-  // 6800-6fff RAM 2
-  if ((Addr & 0xf000) == 0x6000) {
-    return work_ram[Addr - 0x6000];
-  }
-  // 8000-83ff Video RAM
-  if ((Addr & 0xfc00) == 0x8000) {
-    return video_ram[Addr - 0x8000];
-  }
   // a000-a0ff sprites
   if ((Addr & 0xff00) == 0xa000) {
     return sprite_ram[Addr - 0xa000];
@@ -181,19 +183,7 @@ unsigned char zaxxon::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void zaxxon::wrZ80(unsigned short Addr, unsigned char Value) {
-  // RAM
-  // 6000-67ff RAM 1
-  // 6800-6fff RAM 2
-  if ((Addr & 0xf000) == 0x6000) {
-    work_ram[Addr - 0x6000] = Value;
-    return;
-  }
-  // 8000-83ff Video RAM
-  if ((Addr & 0xfc00) == 0x8000) {
-    video_ram[Addr - 0x8000] = Value;
-    return;
-  }
+void zaxxon::ioWrite(unsigned short Addr, unsigned char Value) {
   // a000-a0ff sprites
   if ((Addr & 0xff00) == 0xa000) {
     sprite_ram[Addr - 0xa000] = Value;

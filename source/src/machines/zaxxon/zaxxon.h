@@ -9,7 +9,7 @@
 #include "zaxxon_tilemap.h"
 #include "zaxxon_palette.h"
 #include "zaxxon_logo.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "zaxxon_sound.h"
 #include "../../emulation/seqlock.h"
 
@@ -38,7 +38,7 @@ struct ZaxxonAssets {
   const decltype(zaxxon_tilemap_color_blob) &tilemap_color;
 };
 
-class zaxxon : public machineBase
+class zaxxon : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -64,9 +64,6 @@ public:
 
   static const Logo &logo() { return zaxxon_logo; }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
   unsigned char opPrefixZ80(unsigned short Addr) override { return opZ80(Addr); }
 
   void start(void) override;
@@ -83,6 +80,10 @@ public:
 protected:
   // rom_ops: decrypted opcode image, nullptr = opcodes from rom_main
   zaxxon(const ZaxxonAssets &assets, uint8_t dip_a, const uint8_t *rom_ops);
+
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  unsigned char ioFetch(unsigned short Addr) override;
 
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
@@ -120,9 +121,11 @@ private:
   static constexpr uint16_t MEM_FREE_ZAXXON  = SPRITERAM_OFFSET + SPRITERAM_SIZE;
   static_assert(MEM_FREE_ZAXXON <= RAMSIZE, "RAMSIZE too low for zaxxon");
 
-  // set in ctor: opZ80/rdZ80 skip Asset::data()'s unpack check
+  // set in ctor
   const uint8_t *rom_main_ptr = nullptr;
   const uint8_t *rom_ops_ptr = nullptr;
+  Z80Map map;
+  static constexpr uint16_t ROM_DATA_END = 0x5000;  // data reads: 0000-4fff
   const uint8_t dip_a;  // DSW02
   uint8_t *work_ram;
   uint8_t *video_ram;
