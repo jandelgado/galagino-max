@@ -20,6 +20,7 @@
 #define GORF_Z80_TABLES_INCLUDED
 #include "../../src/emulation/astrocade_sound.cpp"
 #include "../../src/emulation/votrax.cpp"
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/gorf/gorf.cpp"
 #endif
 

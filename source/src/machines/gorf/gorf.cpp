@@ -22,6 +22,7 @@ enum : uint16_t {
   ROM_EMPTY = 0xc000,    // 0xc000-0xcfff unpopulated ROM sockets
   RAM_BASE = 0xd000,     // 0xd000-0xd03f protected, 0xd040-0xdfff plain
   RAM_PLAIN = 0xd040,
+  RAM_PAGE_END = 0xd3ff, // last byte of the 1 KB map page holding the protected RAM
   UNMAPPED = 0xe000,
 };
 static const uint16_t VRAM_BYTES = 0x4000, ROM_HIGH_OFFSET = 0x4000;
@@ -149,32 +150,45 @@ void gorf::reset() {
   dc = DcBlock();
 }
 
-unsigned char GAME_IRAM gorf::opZ80(unsigned short Addr) {
-  if (Addr < VRAM_BASE) {
-    return rom[Addr];
+// ROM, VRAM and RAM. Writes below 0x4000 (funcgen) and to the page of the
+// protected RAM stay with ioWrite. That page holds the stack, so its reads
+// are mapped while the RAM is locked (a read then has no side effect);
+// unlockRam() takes them back until the next protected access.
+void gorf::start() {
+  map.mapRead(0x0000, VRAM_BASE - 1, rom);
+  map.mapRead(VRAM_BASE, ROM_HIGH - 1, vram);
+  map.mapWrite(VRAM_BASE, ROM_HIGH - 1, vram);
+  map.mapRead(ROM_HIGH, ROM_EMPTY - 1, rom + ROM_HIGH - ROM_HIGH_OFFSET);
+  map.mapRead(RAM_PAGE_END + 1, UNMAPPED - 1, memory + RAM_PAGE_END + 1 - RAM_BASE);
+  map.mapWrite(RAM_PAGE_END + 1, UNMAPPED - 1, memory + RAM_PAGE_END + 1 - RAM_BASE);
+  if (!ramWriteEnable) {
+    map.mapRead(RAM_BASE, RAM_PAGE_END, memory);
   }
-  if (Addr >= ROM_HIGH && Addr < ROM_EMPTY) {
-    return rom[Addr - ROM_HIGH_OFFSET];
-  }
-  return rdZ80(Addr);
+  selectCpu(0, map);
 }
 
-unsigned char GAME_IRAM gorf::rdZ80(unsigned short Addr) {
-  if (Addr < VRAM_BASE) {
-    return rom[Addr];
+// OUT to PORT_RAM_UNLOCK: the next protected access must reach the handlers
+void gorf::unlockRam() {
+  ramWriteEnable = true;
+  map.unmap(RAM_BASE, RAM_PAGE_END);
+}
+
+// any access to the protected RAM locks it again
+void gorf::lockRam() {
+  if (!ramWriteEnable) {
+    return;
   }
-  if (Addr < ROM_HIGH) {
-    return vram[Addr - VRAM_BASE];
-  }
-  if (Addr < ROM_EMPTY) {
-    return rom[Addr - ROM_HIGH_OFFSET];
-  }
+  ramWriteEnable = false;
+  map.mapRead(RAM_BASE, RAM_PAGE_END, memory);
+}
+
+// 0xc000 and up: the map serves everything below
+unsigned char gorf::ioRead(unsigned short Addr) {
   if (Addr < RAM_BASE) {
     return EMPTY_ROM;
   }
   if (Addr < RAM_PLAIN) {
-    // any access locks the protected RAM again
-    ramWriteEnable = false;
+    lockRam();
     return memory[Addr - RAM_BASE];
   }
   if (Addr < UNMAPPED) {
@@ -183,7 +197,7 @@ unsigned char GAME_IRAM gorf::rdZ80(unsigned short Addr) {
   return 0;
 }
 
-void GAME_IRAM gorf::wrZ80(unsigned short Addr, unsigned char Value) {
+void GAME_IRAM gorf::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr < VRAM_BASE) {
     // function generator: shift/rotate/expand, OR/XOR with the VRAM byte
     uint8_t *dst = &vram[Addr];
@@ -191,10 +205,6 @@ void GAME_IRAM gorf::wrZ80(unsigned short Addr, unsigned char Value) {
     if (funcgen.apply(Value, *dst, &out)) {
       *dst = out;
     }
-    return;
-  }
-  if (Addr < ROM_HIGH) {
-    vram[Addr - VRAM_BASE] = Value;
     return;
   }
   if (Addr < RAM_BASE) {
@@ -205,7 +215,7 @@ void GAME_IRAM gorf::wrZ80(unsigned short Addr, unsigned char Value) {
     if (ramWriteEnable) {
       memory[Addr - RAM_BASE] = Value;
     }
-    ramWriteEnable = false;
+    lockRam();
     return;
   }
   if (Addr < UNMAPPED) {
@@ -284,7 +294,7 @@ unsigned char gorf::inZ80(unsigned short Port) {
 
 void gorf::outZ80(unsigned short Port, unsigned char Value) {
   if (Port == PORT_RAM_UNLOCK) {
-    ramWriteEnable = true;
+    unlockRam();
     return;
   }
 
@@ -378,7 +388,7 @@ void gorf::runLine(void) {
       z.ICount -= IRQ_ACK_CYCLES;
     }
 
-    const uint8_t op = gorf::opZ80(z.PC.W);
+    const uint8_t op = mappedZ80::opZ80(z.PC.W);
     const int32_t left = z.ICount - Cycles[op];
     z.ICount = left;
     StepZ80(&z);

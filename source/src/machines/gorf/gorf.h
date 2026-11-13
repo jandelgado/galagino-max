@@ -5,7 +5,7 @@
 #include "gorf_dipswitches.h"
 #include "gorf_video.h"
 #include "astrocade_bus.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/speech_ring.h"
 #include "../../emulation/dc_block.h"
@@ -23,7 +23,7 @@
 //   Z80 per line, line/lightpen IRQ,           prepare_frame(): read VideoState
 //   votrax per line -> ring           ------>  renderAudio(): chips + ring
 //   publish VideoState at frame end            render_row(): bitmap + stars
-class gorf : public machineBase
+class gorf : public mappedZ80
 {
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> gorf_rom;
@@ -36,10 +36,8 @@ public:
   const int renderWidth() override { return gorf_video::OUT_W; }
   const int renderBuffer() override { return gorf_video::OUT_W * 2 * 8; }
   void reset() override;
+  void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -55,6 +53,9 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   // bitmap hardware, no tiles or sprites
   void blit_tile(short row, char col) override { }
   void blit_sprite(short row, unsigned char s) override { }
@@ -73,14 +74,16 @@ private:
   // pattern board bus: full program map, writes below 0x4000 hit the funcgen
   struct Bus {
     gorf *m;
-    uint8_t rd(uint16_t a) { return m->gorf::rdZ80(a); }
-    void wr(uint16_t a, uint8_t v) { m->gorf::wrZ80(a, v); }
+    uint8_t rd(uint16_t a) { return m->mappedZ80::rdZ80(a); }
+    void wr(uint16_t a, uint8_t v) { m->mappedZ80::wrZ80(a, v); }
   };
 
   void lineIrq(uint16_t line);
   void runLine(void);
   uint8_t readHandle(uint8_t port);
   void soundOut(uint8_t fn, uint8_t data);
+  void unlockRam(void);
+  void lockRam(void);
   void drawStars(int gameRow, int gameRow2, uint16_t *dst);
   uint8_t pixelAt(int gameRow, int col) const;
 
@@ -106,6 +109,7 @@ private:
   uint8_t vFeedback = 0, hFeedback = 0;
   int32_t cycleFrac = 0;  // Q8 CPU cycles owed to the next line
   bool ramWriteEnable = false;
+  Z80Map map;
 
   // outlatch (CD4099): q6 sound switch, q7 lamp
   bool soundSwitch = false, lamp = false;
