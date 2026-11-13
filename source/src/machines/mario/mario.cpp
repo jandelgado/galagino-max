@@ -63,11 +63,14 @@ void mario::reset() {
   sound_frac = 0;
 }
 
-unsigned char mario::opZ80(unsigned short Addr) {
-  if (Addr >= ROM_HIGH) {
-    return rom[Addr - ROM_HIGH + ROM_HIGH_OFS];
-  }
-  return rom[Addr];
+// ROM (0x0000-0x5fff, 0xf000-0xffff) and RAM through the map; I/O is left
+// for ioRead / ioWrite
+void mario::start() {
+  map.mapRead(0x0000, RAM_BASE - 1, rom);
+  map.mapRead(ROM_HIGH, 0xffff, rom + ROM_HIGH_OFS);
+  map.mapRead(RAM_BASE, RAM_END - 1, memory);
+  map.mapWrite(RAM_BASE, RAM_END - 1, memory);
+  selectCpu(0, map);
 }
 
 uint8_t mario::in0() {
@@ -89,13 +92,7 @@ uint8_t mario::in0() {
   return v;
 }
 
-unsigned char mario::rdZ80(unsigned short Addr) {
-  if (Addr < RAM_BASE || Addr >= ROM_HIGH) {
-    return opZ80(Addr);
-  }
-  if (Addr < RAM_END) {
-    return memory[Addr - RAM_BASE];
-  }
+unsigned char mario::ioRead(unsigned short Addr) {
   if (Addr == IN0_ADDR) {
     return in0();
   }
@@ -123,11 +120,7 @@ void mario::writeLatch(uint8_t bit, uint8_t value) {
   }
 }
 
-void mario::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr >= RAM_BASE && Addr < RAM_END) {
-    memory[Addr - RAM_BASE] = Value;
-    return;
-  }
+void mario::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr == WALK_MARIO_ADDR || Addr == WALK_LUIGI_ADDR) {
     if (Value == WALK_START) {
       playSample(Addr == WALK_MARIO_ADDR ? 0 : 1);
@@ -266,7 +259,7 @@ void mario::runZ80(int32_t cycles) {
 }
 
 void mario::run_frame(void) {
-  current_cpu = 0;
+  selectCpu(0, map);
   for (uint8_t i = 0; i < SLICES; i++) {
     runZ80(Z80_CYCLES_FRAME / SLICES);
     runSound(SAMPLES_FRAME / SLICES);

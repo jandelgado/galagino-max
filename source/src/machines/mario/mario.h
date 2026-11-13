@@ -3,7 +3,7 @@
 
 #include "mario_dipswitches.h"
 #include "mario_video.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/ima_adpcm.h"
 #include "../../hal/video_width.h"
@@ -30,7 +30,7 @@
 // upside down. 256 columns -> 240, see mario_video.h and config.h.
 // ============================================================
 
-class mario : public machineBase
+class mario : public mappedZ80
 {
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> mario_rom_main;
@@ -45,10 +45,7 @@ public:
 
   uint8_t machineType() override { return MCH_MARIO; }
   void reset() override;
-
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
+  void start() override;
 
   void wrI8048_port(struct i8048_state_S *state, unsigned char port, unsigned char pos) override;
   unsigned char rdI8048_port(struct i8048_state_S *state, unsigned char port) override;
@@ -68,6 +65,10 @@ public:
   static void menuLeds(CRGB *leds);
   void gameLeds(CRGB *leds) override;
 #endif
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
 #if defined(MARIO_SCROLL) + defined(MARIO_SCALE) + defined(MARIO_CROP) != 1
@@ -170,6 +171,7 @@ private:
   const uint32_t (*sprite_gfx)[32] = nullptr;
   const unsigned short *palette = nullptr;
   const unsigned char *sound_rom = nullptr;
+  Z80Map map;
 
   i8048_state_S snd;
   uint8_t p1 = 0;     // 8035 P1 latch, also written by 7f03-7f06

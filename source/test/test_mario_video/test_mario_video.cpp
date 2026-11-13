@@ -18,6 +18,7 @@
 #include "../../src/cpus/i8048/i8048.c"
 #define MARIO_Z80_TABLES_INCLUDED
 #define private public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/mario/mario.cpp"
 #undef private
 #include "mame_mario_frame.h"
