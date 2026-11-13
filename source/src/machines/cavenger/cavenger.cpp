@@ -49,16 +49,23 @@ void cavenger::reset() {
   coin_prev = 0;
 }
 
+// ROM, RAM, sprite and bg RAM through the map; inputs and sound chips
+// stay with ioRead / ioWrite
 void cavenger::start() {
   reset();
   game_started = 1;
+
+  map.mapRead(0x0000, 0x5fff, rom);
+  map.mapRead(0x6000, 0x6fff, memory + CAVENGER_RAM);
+  map.mapWrite(0x6000, 0x6fff, memory + CAVENGER_RAM);
+  map.mapRead(0x7000, 0x73ff, memory + CAVENGER_SPR);
+  map.mapWrite(0x7000, 0x73ff, memory + CAVENGER_SPR);
+  map.mapRead(0xd000, 0xd7ff, memory + CAVENGER_BG);
+  map.mapWrite(0xd000, 0xd7ff, memory + CAVENGER_BG);
+  selectCpu(0, map);
 }
 
 // ---- CPU ----
-
-unsigned char cavenger::opZ80(unsigned short Addr) {
-  return Addr < 0x6000 ? rom[Addr] : rdZ80(Addr);
-}
 
 // IN0 9000, IN1 9001 (vblank), DSW0 9002, DSW1 9003, IN2 E000 (button 2).
 // Coin 1 raises the NMI on its rising edge.
@@ -89,19 +96,12 @@ uint8_t cavenger::read_input(uint16_t addr) {
   return 0xFF;
 }
 
-unsigned char cavenger::rdZ80(unsigned short Addr) {
-  if (Addr < 0x6000) { return rom[Addr]; }
-  if ((Addr & 0xF000) == 0x6000) { return memory[CAVENGER_RAM + (Addr & 0xFFF)]; }
-  if ((Addr & 0xFC00) == 0x7000) { return memory[CAVENGER_SPR + (Addr & 0x3FF)]; }
-  if ((Addr & 0xF800) == 0xD000) { return memory[CAVENGER_BG + (Addr & 0x7FF)]; }
+unsigned char cavenger::ioRead(unsigned short Addr) {
   if ((Addr & 0xFFFC) == 0x9000 || Addr == 0xE000) { return read_input(Addr); }
   return 0xFF;
 }
 
-void cavenger::wrZ80(unsigned short Addr, unsigned char Value) {
-  if ((Addr & 0xF000) == 0x6000) { memory[CAVENGER_RAM + (Addr & 0xFFF)] = Value; return; }
-  if ((Addr & 0xFC00) == 0x7000) { memory[CAVENGER_SPR + (Addr & 0x3FF)] = Value; return; }
-  if ((Addr & 0xF800) == 0xD000) { memory[CAVENGER_BG + (Addr & 0x7FF)] = Value; return; }
+void cavenger::ioWrite(unsigned short Addr, unsigned char Value) {
   if ((Addr & 0xF000) == 0xB000) { sn[0].write(Value); return; }
   if ((Addr & 0xF000) == 0xC000) { sn[1].write(Value); return; }
   // 0xA000 flip (upright): ignored

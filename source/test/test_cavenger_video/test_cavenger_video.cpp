@@ -14,6 +14,7 @@
 #include "../../src/emulation/sn76489.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/cavenger/cavenger.cpp"
 #undef private
 #undef protected
@@ -63,7 +64,7 @@ static void boot(void) {
   machine = new cavenger();
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();
-  machine->game_started = 1;
+  machine->start();  // fills the memory map
 }
 
 enum SpriteRam { SPRITES_SAME_FRAME, SPRITES_PREV_FRAME };

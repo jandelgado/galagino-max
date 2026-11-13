@@ -1,7 +1,7 @@
 #ifndef CAVENGER_H
 #define CAVENGER_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 #include "../../emulation/seqlock.h"
 #include "cavenger_dipswitches.h"
@@ -19,7 +19,7 @@
 #define CAVENGER_RAM_END  0x1C00
 static_assert(CAVENGER_RAM_END <= RAMSIZE, "cavenger RAM exceeds memory[]");
 
-class cavenger : public machineBase {
+class cavenger : public mappedZ80 {
 protected:
   Asset<unsigned char, COMPRESSED> cavenger_rom;
   Asset<unsigned short[8], COMPRESSED> cavenger_chars;
@@ -40,10 +40,6 @@ public:
   void reset() override;
   void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -52,6 +48,10 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return cavenger_logo; }
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   struct VideoState {
@@ -71,6 +71,7 @@ private:
   uint8_t coin_prev = 0;
 
   const uint8_t *rom = nullptr;
+  Z80Map map;
   const uint16_t (*chars)[8] = nullptr;
   const uint32_t (*sprite_gfx)[16] = nullptr;
   const uint16_t (*small_gfx)[8] = nullptr;
