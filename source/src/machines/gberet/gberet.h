@@ -1,7 +1,7 @@
 #ifndef GBERET_H
 #define GBERET_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 #include "../../emulation/any_asset.h"
 
@@ -22,7 +22,7 @@
 #define GB_MEM_END    0x2040
 static_assert(GB_MEM_END <= RAMSIZE, "gberet RAM does not fit");
 
-class gberet : public machineBase
+class gberet : public mappedZ80
 {
 public:
   // Assets of one game on this board (gberet, mrgoemon)
@@ -39,6 +39,10 @@ public:
 
 protected:
   explicit gberet(const Assets &a);
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
+  Z80Map map;
 
 private:
   AnyAsset<unsigned char> rom_asset;
@@ -54,11 +58,8 @@ public:
   const int renderWidth()  override { return gberet_hw::OUT_WIDTH; }
   const int renderBuffer() override { return gberet_hw::OUT_WIDTH * 2 * 8; }
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void          wrZ80(unsigned short Addr, unsigned char Value) override;
-  unsigned char opZ80(unsigned short Addr) override;
-
   void reset() override;
+  void start() override;
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;

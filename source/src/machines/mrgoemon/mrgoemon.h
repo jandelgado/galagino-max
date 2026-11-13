@@ -17,13 +17,18 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
 
-  unsigned char rdZ80(unsigned short Addr) override;
-  void          wrZ80(unsigned short Addr, unsigned char Value) override;
   void reset() override;
+  void start() override;
+
+protected:
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
+  static const uint16_t BANK_WINDOW = 0xf800;  // 2 KB, two map pages
+
   // ROM offset of the f800 window: 0xc000 + bank * 0x800
   uint16_t bank_base = 0xc000;
+  void mapBank();
 };
 
 #endif

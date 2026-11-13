@@ -1,6 +1,5 @@
 // Mr. Goemon (Konami 1986), MAME konami/gberet.cpp mrgoemon_state.
 // Green Beret board plus 8 x 2 KB ROM banks at f800-ffff (ROM c000-ffff).
-// gberet::opZ80 falls through to the virtual rdZ80, which covers the window.
 #include "../../catalog.h"
 #ifdef GAME_MRGOEMON
 
@@ -19,20 +18,27 @@ mrgoemon::mrgoemon()
 
 void mrgoemon::reset() {
   bank_base = 0xc000;
+  mapBank();
   gberet::reset();
 }
 
-unsigned char mrgoemon::rdZ80(unsigned short Addr) {
-  if (Addr >= 0xf800) { return rom_ptr[bank_base + (Addr - 0xf800)]; }
-  return gberet::rdZ80(Addr);
+// the board's map plus the bank window
+void mrgoemon::start() {
+  gberet::start();
+  mapBank();
 }
 
-void mrgoemon::wrZ80(unsigned short Addr, unsigned char Value) {
+void mrgoemon::mapBank() {
+  map.mapRead(BANK_WINDOW, 0xffff, rom_ptr + bank_base);
+}
+
+void mrgoemon::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr == 0xf000) {
     bank_base = 0xc000 + (Value >> 5) * 0x800;  // b5-7 bank; b0-1 coin counters ignored
+    mapBank();
     return;
   }
-  gberet::wrZ80(Addr, Value);
+  gberet::ioWrite(Addr, Value);
 }
 
 const Logo &mrgoemon::logo(void) {

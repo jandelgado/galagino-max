@@ -14,6 +14,7 @@
 #include "../../src/emulation/sn76489.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/gberet/gberet.cpp"
 #include "../../src/machines/mrgoemon/mrgoemon.cpp"
 #undef private

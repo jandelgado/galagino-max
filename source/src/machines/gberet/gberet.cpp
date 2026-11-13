@@ -65,14 +65,16 @@ void gberet::reset() {
 
 // ── Z80 ──
 
-unsigned char gberet::opZ80(unsigned short Addr) {
-  if (Addr < 0xc000) { return rom_ptr[Addr]; }
-  return rdZ80(Addr);
+// ROM and RAM c000-dfff; the scroll RAM shares its page with the
+// interrupt registers and stays with ioRead / ioWrite, as does I/O
+void gberet::start() {
+  map.mapRead(0x0000, 0xbfff, rom_ptr);
+  map.mapRead(0xc000, 0xdfff, memory);
+  map.mapWrite(0xc000, 0xdfff, memory);
+  selectCpu(0, map);
 }
 
-unsigned char gberet::rdZ80(unsigned short Addr) {
-  if (Addr < 0xc000) { return rom_ptr[Addr]; }
-  if (Addr < 0xe000) { return memory[Addr - 0xc000]; }
+unsigned char gberet::ioRead(unsigned short Addr) {
   if (Addr < 0xe040) { return memory[GB_MEM_SCROLL + (Addr - 0xe000)]; }
   switch (Addr) {
     case 0xf200:
@@ -102,12 +104,8 @@ unsigned char gberet::rdZ80(unsigned short Addr) {
   }
 }
 
-void gberet::wrZ80(unsigned short Addr, unsigned char Value) {
-  if (Addr < 0xc000) { return; }
-  if (Addr < 0xe000) {
-    memory[Addr - 0xc000] = Value;
-    return;
-  }
+void gberet::ioWrite(unsigned short Addr, unsigned char Value) {
+  if (Addr < 0xe000) { return; }  // ROM
   if (Addr < 0xe040) {
     memory[GB_MEM_SCROLL + (Addr - 0xe000)] = Value;
     return;
@@ -141,7 +139,7 @@ void gberet::interrupt_tick() {
 }
 
 void gberet::run_frame(void) {
-  current_cpu = 0;
+  selectCpu(0, map);
   for (int t = 0; t < TICKS_PER_FRAME; t++) {
     if (t == VBLANK_TICK) {
       vblank.publish([this](VideoState &s) {
