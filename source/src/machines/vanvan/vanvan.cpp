@@ -21,27 +21,29 @@ void vanvan::reset() {
   startupFrameCount = 0;
 }
 
+// ROMs and RAM (mapRam()); I/O is left for ioRead / ioWrite
 void vanvan::start(void) {
   rom_ptr = vanvan_rom.data();
   rom2_ptr = vanvan_rom2.data();
+  map.mapRead(0x0000, 0x3fff, rom_ptr);
+  map.mapRead(0x8000, 0x8fff, rom2_ptr);
+  mapRam();
+  selectCpu(0, map);
 }
 
-unsigned char vanvan::opZ80(unsigned short Addr) {
-  if (Addr < 0x4000) return rom_ptr[Addr];
-  if (Addr >= 0x8000 && Addr < 0x9000) return rom2_ptr[Addr - 0x8000];
-  return rdZ80(Addr);
-}
-
-unsigned char vanvan::rdZ80(unsigned short Addr) {
-  if (Addr < 0x4000) return rom_ptr[Addr];
-  if (Addr >= 0x8000 && Addr < 0x9000) return rom2_ptr[Addr - 0x8000];
-
-  unsigned short a = Addr & 0x7fff;   // a15 don't-care for the RAM/IO region
-
-  if ((a & 0xf000) == 0x4000) {
-    // this includes spriteram
-    return memory[a - 0x4000];
+// RAM at 0x4000, read mirror at 0xc000 (writes there are dropped). Writes
+// at 0x4000 detect the boot, so they are mapped once the game has started.
+void vanvan::mapRam() {
+  map.unmap(0x4000, 0x4fff);
+  map.mapRead(0x4000, 0x4fff, memory);
+  map.mapRead(0xc000, 0xcfff, memory);
+  if (game_started) {
+    map.mapWrite(0x4000, 0x4fff, memory);
   }
+}
+
+unsigned char vanvan::ioRead(unsigned short Addr) {
+  unsigned short a = Addr & 0x7fff;   // a15 don't-care for the RAM/IO region
 
   if ((a & 0xf000) == 0x5000) {
     unsigned char keymask = input->buttons_get();
@@ -69,7 +71,7 @@ unsigned char vanvan::rdZ80(unsigned short Addr) {
   return 0xff;
 }
 
-void vanvan::wrZ80(unsigned short Addr, unsigned char Value) {
+void vanvan::ioWrite(unsigned short Addr, unsigned char Value) {
   // 0xb800-0xb87f: known-harmless leftover write (Sanritsu dev code writes a
   // color LUT copy here; MAME itself .nopw()'s it - real hardware has ROM
   // there). Silently ignore.
@@ -80,8 +82,10 @@ void vanvan::wrZ80(unsigned short Addr, unsigned char Value) {
   if ((a & 0xf000) == 0x4000) {
     memory[a - 0x4000] = Value;
 
-    if (!game_started && Value != 0 && startupFrameCount > 120)
+    if (!game_started && Value != 0 && startupFrameCount > 120) {
       game_started = 1;
+      mapRam();
+    }
     return;
   }
 

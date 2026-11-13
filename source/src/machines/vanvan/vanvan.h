@@ -4,7 +4,7 @@
 #include "vanvan_dipswitches.h"
 #include "vanvan_logo.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 
 // ============================================================
@@ -33,7 +33,7 @@
 // axis, col always 0-27) this means: no crop on col, crop row<2 || row>33.
 // ============================================================
 
-class vanvan : public machineBase
+class vanvan : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -50,9 +50,6 @@ public:
   void renderAudio(int16_t *out, int n) override { Sn76489::renderBank(sn, out, n); }
   signed char videoFlipY() override { return 1; }
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
   void run_frame(void) override;
@@ -66,6 +63,9 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
 
@@ -77,6 +77,9 @@ private:
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *rom_ptr = nullptr;
   const unsigned char *rom2_ptr = nullptr;
+  Z80Map map;
+
+  void mapRam();
 
 protected:
   Sn76489 sn[2] = {Sn76489(Sn76489::INC_4MHZ, Sn76489::HOLD_SHORT_NOTES), Sn76489(Sn76489::INC_4MHZ, Sn76489::HOLD_SHORT_NOTES)};
