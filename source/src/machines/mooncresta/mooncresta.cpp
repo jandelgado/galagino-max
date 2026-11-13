@@ -22,26 +22,18 @@ void mooncresta::start() {
   // rule D7: no first unpack after the emulation task started
   mooncresta_tilemap.data();
   mooncresta_spritemap.data();
+
+  // ROM, work and video RAM; sprite RAM (256 bytes) and I/O stay with
+  // ioRead / ioWrite
+  map.mapRead(0x0000, 0x3fff, rom_ptr);
+  map.mapRead(MC_BASE_WORKRAM, MC_BASE_WORKRAM + 0x03ff, memory + MC_OFF_WORKRAM);
+  map.mapWrite(MC_BASE_WORKRAM, MC_BASE_WORKRAM + 0x03ff, memory + MC_OFF_WORKRAM);
+  map.mapRead(MC_BASE_VIDEORAM, MC_BASE_VIDEORAM + 0x03ff, memory + MC_OFF_VIDEORAM);
+  map.mapWrite(MC_BASE_VIDEORAM, MC_BASE_VIDEORAM + 0x03ff, memory + MC_OFF_VIDEORAM);
+  selectCpu(0, map);
 }
 
-unsigned char mooncresta::opZ80(unsigned short Addr) {
-  if(Addr < 0x4000)
-    return rom_ptr[Addr];
-
-  return 0x00;
-}
-
-unsigned char mooncresta::rdZ80(unsigned short Addr) {
-
-  if (Addr < 0x4000)
-    return rom_ptr[Addr];
-
-  if (Addr >= MC_BASE_WORKRAM && Addr <= MC_BASE_WORKRAM + 0x03ff)
-    return memory[Addr - MC_BASE_WORKRAM + MC_OFF_WORKRAM];
-
-  if (Addr >= MC_BASE_VIDEORAM && Addr <= MC_BASE_VIDEORAM + 0x03ff)
-    return memory[Addr - MC_BASE_VIDEORAM + MC_OFF_VIDEORAM];
-
+unsigned char mooncresta::ioRead(unsigned short Addr) {
   if (Addr >= MC_BASE_SPRITERAM && Addr <= MC_BASE_SPRITERAM + 0x00ff)
     return memory[Addr - MC_BASE_SPRITERAM + MC_OFF_SPRITERAM];
 
@@ -75,17 +67,7 @@ unsigned char mooncresta::rdZ80(unsigned short Addr) {
   return 0x00;
 }
 
-void mooncresta::wrZ80(unsigned short Addr, unsigned char Value) {
-
-  if(Addr >= MC_BASE_WORKRAM && Addr <= MC_BASE_WORKRAM + 0x03ff) {
-    memory[(Addr & 0xfbff) - MC_BASE_WORKRAM + MC_OFF_WORKRAM] = Value;
-    return;
-  }
-  
-  if(Addr >= MC_BASE_VIDEORAM && Addr <= MC_BASE_VIDEORAM + 0x03ff) {
-    memory[(Addr & 0xfbff) - MC_BASE_VIDEORAM + MC_OFF_VIDEORAM] = Value;
-    return;
-  }
+void mooncresta::ioWrite(unsigned short Addr, unsigned char Value) {
 
   if(Addr >= MC_BASE_SPRITERAM && Addr <= MC_BASE_SPRITERAM + 0xff) {
     memory[(Addr & 0xf8ff) - MC_BASE_SPRITERAM + MC_OFF_SPRITERAM] = Value;

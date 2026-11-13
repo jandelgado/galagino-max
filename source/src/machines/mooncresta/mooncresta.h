@@ -4,7 +4,7 @@
 #include "mooncresta_logo.h"
 #include "mooncresta_dipswitches.h"
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../galaxian/galaxian_sound.h"
 
 // ============================================================
@@ -64,7 +64,7 @@
 // Starfield: max number of visible stars (LFSR generates ~252)
 #define GAL_MAX_STARS 256
 
-class mooncresta : public machineBase
+class mooncresta : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -77,9 +77,6 @@ public:
   uint8_t machineType() override { return MCH_MOONCRESTA; }
   void renderAudio(int16_t *out, int n) override { sound.render(soundregs, out, n); }
   void start() override;
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -91,6 +88,11 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  // unmapped pages fetch 0, as the old opZ80 did
+  unsigned char ioFetch(unsigned short Addr) override { return 0x00; }
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
   void blit_tile_scroll(short row, signed char col, unsigned char scroll);
@@ -117,6 +119,7 @@ private:
   unsigned char stars_toggle = 0;
 
   uint8_t gfx_bank[4] = {0x00,0x00,0x00,0x00};
+  Z80Map map;
   uint8_t gfx_scroll;
 
   // Cached: hot path reads these per access; data() checks the cache on every call.
