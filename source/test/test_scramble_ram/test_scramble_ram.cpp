@@ -20,6 +20,7 @@
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/machines/tileaddr.cpp"
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/scramble/scramble.cpp"
 #include "../../src/machines/supercobra/supercobra.cpp"
 #endif
@@ -59,7 +60,7 @@ static const uint8_t MARK = 0x5a;
 // selects the CPU whose bus wrZ80() serves
 template<typename T>
 struct Probe : T {
-  void cpu(uint8_t n) { this->current_cpu = n; }
+  void cpu(uint8_t n) { this->selectCpu(n, this->maps[n]); }
 };
 
 // T in a slot whose previous occupant had `stale` as RAM, then init(fresh)
@@ -77,6 +78,7 @@ static void checkWrites(const RamWrite *writes, size_t count) {
   machine = probe;
   machine->init(&input, frame_buffer, sprites, fresh);
   machine->reset();
+  machine->start();  // the sound RAM is reached through the map set up here
   memset(stale, 0, sizeof(stale));
 
   for (size_t i = 0; i < count; i++) {

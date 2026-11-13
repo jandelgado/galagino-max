@@ -14,6 +14,7 @@
 #include "../../src/machines/tileaddr.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/scramble/scramble.cpp"
 #undef private
 #undef protected

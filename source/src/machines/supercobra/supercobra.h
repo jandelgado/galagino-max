@@ -58,10 +58,7 @@ public:
   uint8_t machineType() override { return MCH_SUPERCOBRA; }
 
   void start(void) override;
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
   unsigned char inZ80(unsigned short Port) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
 
   void run_frame(void) override;
   void prepare_frame(void) override;
@@ -74,6 +71,9 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
   void blit_tile_scroll(short row, signed char col, unsigned char scroll);
@@ -142,9 +142,5 @@ private:
   static constexpr int AY2_DATA_PORT = 0x80;
   static constexpr int AY1_OFFSET = 0x00;
   static constexpr int AY2_OFFSET = 0x10;
-
-  // Cached: hot path reads these per access; data() checks the cache on every call.
-  const unsigned char *rom_main_ptr = nullptr;
-  const unsigned char *rom_audio_ptr = nullptr;
 };
 #endif

@@ -12,6 +12,7 @@
 #include "../../src/machines/tileaddr.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/scramble/scramble.cpp"
 #include "../../src/machines/supercobra/supercobra.cpp"
 #undef private
@@ -65,7 +66,7 @@ static int register_changes(int cmd, int frames) {
   int16_t out[AUDIO_CHUNK];
   for (int f = 0; f < frames; f++) {
     if (f == 20) {
-      m->current_cpu = 0;
+      m->selectCpu(0, m->maps[0]);
       m->wrZ80(SOUND_LATCH, cmd);
       m->wrZ80(SOUND_TRIGGER, 0);
       m->wrZ80(SOUND_TRIGGER, TRIGGER_IRQ);
@@ -101,7 +102,7 @@ static float helicopter_roughness(void) {
   int16_t out[AUDIO_CHUNK];
   for (int f = 0; f < 120; f++) {
     if (f == 20) {
-      m->current_cpu = 0;
+      m->selectCpu(0, m->maps[0]);
       m->wrZ80(SOUND_LATCH, 34);
       m->wrZ80(SOUND_TRIGGER, 0);
       m->wrZ80(SOUND_TRIGGER, TRIGGER_IRQ);

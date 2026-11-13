@@ -16,33 +16,22 @@ amidar::amidar()
     amidar_tilemap(amidar_tilemap_blob) {}
 
 // Amidar ROM is 20KB (0x0000-0x4FFF); reads above that return 0xFF.
-// wrZ80(), run_frame(), prepare_frame(), render_row() inherited from turtles.
+// ioWrite(), run_frame(), prepare_frame(), render_row() inherited from turtles.
 // inZ80(), outZ80() inherited from scramble (AY-3-8910 identical wiring).
 
-// amidar has its own ROMs; turtles::start() does not cache them.
+// amidar has its own ROMs: replaces turtles::start()'s map.
 void amidar::start(void) {
   turtles::start();
-  rom_main_ptr = amidar_main_rom.data();
-  rom_audio_ptr = amidar_audio_rom.data();
+  mapBoard(amidar_main_rom.data(), CPU1_ROM_SIZE, amidar_audio_rom.data(), memory + CPU2_RAM_OFFSET);
 
   // rule D7: no first unpack after the emulation task started
   amidar_tilemap.data();
   amidar_spritemap.data();
 }
 
-unsigned char amidar::opZ80(unsigned short Addr) {
-  if (current_cpu == 0 && Addr < CPU1_ROM_SIZE)
-    return rom_main_ptr[Addr];
-  if (current_cpu == 1 && Addr < CPU2_ROM_SIZE)
-    return rom_audio_ptr[Addr];
-  return 0x00;
-}
-
-unsigned char amidar::rdZ80(unsigned short Addr) {
+// main CPU: RAM and I/O; the audio CPU has nothing to read outside its map
+unsigned char amidar::ioRead(unsigned short Addr) {
   if (current_cpu == 0) {
-    if (Addr < CPU1_ROM_SIZE)
-      return rom_main_ptr[Addr];
-
     if (Addr >= CPU1_RAM_ADDR && Addr < CPU1_RAM_ADDR + CPU1_RAM_SIZE)
       return memory[Addr - CPU1_RAM_ADDR];
 
@@ -98,14 +87,6 @@ unsigned char amidar::rdZ80(unsigned short Addr) {
 
     if (Addr == 0xA800) // watchdog
       return 0xFF;
-  }
-  else {
-    // Audio CPU
-    if (Addr < CPU2_ROM_SIZE)
-      return rom_audio_ptr[Addr];
-
-    if (Addr >= CPU2_RAM_ADDR && Addr < CPU2_RAM_ADDR + CPU2_RAM_SIZE)
-      return memory[CPU2_RAM_OFFSET + Addr - CPU2_RAM_ADDR];
   }
   return 0xFF;
 }

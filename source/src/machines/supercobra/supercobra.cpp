@@ -16,11 +16,16 @@ supercobra::supercobra()
     supercobra_spritemap(supercobra_spritemap_blob),
     supercobra_tilemap(supercobra_tilemap_blob) {}
 
-// supercobra has its own ROMs; scramble::start() does not cache them.
+// supercobra has its own ROMs and RAM layout: replaces scramble::start()'s map.
 void supercobra::start(void) {
   scramble::start();
-  rom_main_ptr = supercobra_main_rom.data();
-  rom_audio_ptr = supercobra_audio_rom.data();
+  mapBoard(supercobra_main_rom.data(), CPU1_ROM_SIZE, supercobra_audio_rom.data(), cpu2_ram);
+
+  // RAM and both video RAMs fill the page at 0x8000 and are contiguous in `memory`
+  static_assert(CPU1_RAM_SIZE + CPU1_VRAM1_SIZE + CPU1_VRAM2_SIZE == Z80Map::PAGE_BYTES &&
+                CPU1_VRAM2_OFFSET + CPU1_VRAM2_SIZE == Z80Map::PAGE_BYTES, "main RAM is not one page");
+  maps[0].mapRead(CPU1_RAM_ADDR, CPU1_RAM_ADDR + Z80Map::PAGE_BYTES - 1, cpu_ram);
+  maps[0].mapWrite(CPU1_RAM_ADDR, CPU1_RAM_ADDR + Z80Map::PAGE_BYTES - 1, cpu_ram);
 
   // rule D7: no first unpack after the emulation task started
   supercobra_tilemap.data();
@@ -41,30 +46,11 @@ void supercobra::init(Input *input, unsigned short *framebuffer, sprite_S *sprit
   cpu2_ram      = memory + CPU2_RAM_OFFSET;
 }
 
-unsigned char supercobra::opZ80(unsigned short Addr) {
-  if (current_cpu == 0 && Addr < CPU1_ROM_SIZE)
-    return rom_main_ptr[Addr];
-  if (current_cpu == 1 && Addr < CPU2_ROM_SIZE)
-    return rom_audio_ptr[Addr];
-
-  return 0x00; // 0x00 - NOP 0xff RST38
-}
-
-unsigned char supercobra::rdZ80(unsigned short Addr) {
+// main CPU: object RAM and I/O at 0x9000; the audio CPU has nothing to read
+// outside its map
+unsigned char supercobra::ioRead(unsigned short Addr) {
 
   if(current_cpu == 0) {
-    if (Addr < CPU1_ROM_SIZE)
-      return rom_main_ptr[Addr];
-
-    if (Addr >= CPU1_RAM_ADDR && Addr < CPU1_RAM_ADDR + CPU1_RAM_SIZE)
-      return cpu_ram[Addr - CPU1_RAM_ADDR];
-
-    if (Addr >= CPU1_VRAM1_ADDR && Addr < CPU1_VRAM1_ADDR + CPU1_VRAM1_SIZE)
-      return video_ram1[Addr - CPU1_VRAM1_ADDR];
-
-    if (Addr >= CPU1_VRAM2_ADDR && Addr < CPU1_VRAM2_ADDR + CPU1_VRAM2_SIZE)
-      return video_ram2[Addr - CPU1_VRAM2_ADDR];
-
     //if (Addr >= CPU1_OBJRAM_ADDR && Addr < CPU1_OBJRAM_ADDR + CPU1_OBJRAM_SIZE)
     //  return obj_ram[Addr - CPU1_OBJRAM_ADDR];
 
@@ -125,34 +111,12 @@ unsigned char supercobra::rdZ80(unsigned short Addr) {
     }
 
   }
-  else {
-    if (Addr < CPU2_ROM_SIZE)
-      return rom_audio_ptr[Addr];
-
-    if (Addr >= CPU2_RAM_ADDR && Addr < CPU2_RAM_ADDR + CPU2_RAM_SIZE)
-      return cpu2_ram[Addr - CPU2_RAM_ADDR];
-  }
 
   return 0xff;
 }
 
-void supercobra::wrZ80(unsigned short Addr, unsigned char Value) {
+void supercobra::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 0) {
-    if (Addr >= CPU1_RAM_ADDR && Addr < CPU1_RAM_ADDR + CPU1_RAM_SIZE) {
-      cpu_ram[Addr - CPU1_RAM_ADDR] = Value;
-      return;
-    }
-
-    if (Addr >= CPU1_VRAM1_ADDR && Addr < CPU1_VRAM1_ADDR + CPU1_VRAM1_SIZE) {
-      video_ram1[Addr - CPU1_VRAM1_ADDR] = Value;
-      return;
-    }
-
-    if (Addr >= CPU1_VRAM2_ADDR && Addr < CPU1_VRAM2_ADDR + CPU1_VRAM2_SIZE) {
-      video_ram2[Addr - CPU1_VRAM2_ADDR] = Value;
-      return;
-    }
-
     //if (Addr >= CPU1_OBJRAM_ADDR && Addr < CPU1_OBJRAM_ADDR + CPU1_OBJRAM_SIZE) {
     //  obj_ram[Addr - CPU1_OBJRAM_ADDR] = Value;
     //  return;
@@ -234,10 +198,6 @@ void supercobra::wrZ80(unsigned short Addr, unsigned char Value) {
     }
   }
   else {
-    if (Addr >= CPU2_RAM_ADDR && Addr < CPU2_RAM_ADDR + CPU2_RAM_SIZE) {
-      cpu2_ram[Addr - CPU2_RAM_ADDR] = Value;
-      return;
-    }
     // this is memory mapped sound filters, not RAM
     if (Addr >= CPU2_FILTER_ADDR && Addr < CPU2_FILTER_ADDR + CPU2_FILTER_SIZE) {
       filterWrite(Addr - CPU2_FILTER_ADDR);
@@ -277,8 +237,8 @@ void supercobra::run_frame(void) {
   aylog.beginFrame(INST_PER_FRAME);
   for(int i= 0; i < INST_PER_FRAME; i++) {
     aylog.at(i);
-    current_cpu=0; StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    current_cpu=1; StepZ80(&cpu[1]); snd_icnt++; StepZ80(&cpu[1]); snd_icnt++;
+    selectCpu(0, maps[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
+    selectCpu(1, maps[1]); StepZ80(&cpu[1]); snd_icnt++; StepZ80(&cpu[1]); snd_icnt++;
 
     // "latch" IRQ: only deliver when sound CPU has interrupts enabled (EI)
     // Same pattern as Frogger — prevents lost IRQs during DI periods
@@ -298,7 +258,7 @@ void supercobra::run_frame(void) {
   });
 
   if(irq_enable[0]) {
-    current_cpu = 0;
+    selectCpu(0, maps[0]);
     IntZ80(&cpu[0], INT_NMI);
   }
 }

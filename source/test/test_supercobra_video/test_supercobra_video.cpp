@@ -14,6 +14,7 @@
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/machines/tileaddr.cpp"
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/scramble/scramble.cpp"
 #include "../../src/machines/supercobra/supercobra.cpp"
 #endif
@@ -55,7 +56,7 @@ static unsigned char ram[RAMSIZE];
 
 struct Probe : supercobra {
   void haltMain() { cpu[0].IFF |= IFF_HALT; }
-  void mainBus() { current_cpu = 0; }
+  void mainBus() { selectCpu(0, maps[0]); }
   int activeSprites() { return active_sprites; }
   short spriteX() { return sprite[0].x; }
   unsigned char bullets() { return bullet_active; }

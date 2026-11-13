@@ -47,10 +47,6 @@ public:
   uint8_t machineType() override { return MCH_TURTLES; }
   void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -62,6 +58,9 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
 
@@ -99,10 +98,6 @@ private:
   static constexpr unsigned short CPU2_ROM_SIZE = 0x2000;
 
   unsigned char bg_r = 0, bg_g = 0, bg_b = 0;
-
-  // Cached: hot path reads these per access; data() checks the cache on every call.
-  const unsigned char *rom_main_ptr = nullptr;
-  const unsigned char *rom_audio_ptr = nullptr;
 };
 
 #endif

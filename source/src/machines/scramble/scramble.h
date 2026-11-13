@@ -4,7 +4,7 @@
 #include "scramble_dipswitches.h"
 
 #include "../tileaddr.h"
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/ay_log.h"
 #include "../../emulation/seqlock.h"
@@ -45,7 +45,7 @@
 //
 // ============================================================
 
-class scramble : public machineBase
+class scramble : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -67,10 +67,7 @@ public:
   }
   void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
   unsigned char inZ80(unsigned short Port) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
   void run_frame(void) override;
@@ -84,6 +81,14 @@ public:
 #endif
 
 protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
+  unsigned char ioFetch(unsigned short Addr) override { return 0x00; }  // no opcode outside the ROM: NOP
+
+  void mapBoard(const unsigned char *mainRom, unsigned short mainRomSize, const unsigned char *audioRom,
+                unsigned char *audioRam);
+  Z80Map maps[2];  // main, audio CPU
+
   void blit_tile(short row, char col) override;
   void blit_sprite(short row, unsigned char s) override;
   void blit_tile_scroll(short row, signed char col, unsigned char scroll);
@@ -186,10 +191,6 @@ private:
   unsigned char *obj_ram;
 
   unsigned char *cpu2_ram;
-
-  // Cached: hot path reads these per access; data() checks the cache on every call.
-  const unsigned char *rom_main_ptr = nullptr;
-  const unsigned char *rom_audio_ptr = nullptr;
 
   static_assert(CPU2_MEM_FREE <= RAMSIZE, "RAMSIZE is too low");
 
