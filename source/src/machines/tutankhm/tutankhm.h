@@ -1,7 +1,7 @@
 #ifndef TUTANKHM_H
 #define TUTANKHM_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/ay_log.h"
 #include "../../emulation/seqlock.h"
@@ -23,7 +23,7 @@
 #define TUT_WORKRAM   0x0000
 #define TUT_PALETTE   0x0800
 
-class tutankhm : public machineBase
+class tutankhm : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -43,10 +43,6 @@ public:
       });
     }
 
-    unsigned char rdZ80(unsigned short Addr) override;
-    void wrZ80(unsigned short Addr, unsigned char Value) override;
-    unsigned char opZ80(unsigned short Addr) override;
-
     unsigned char m6809_read(m6809_state *s, uint16_t addr) override;
     void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
     unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
@@ -60,6 +56,13 @@ public:
     static void menuLeds(CRGB *leds);
     void gameLeds(CRGB *leds) override;
 #endif
+
+protected:
+    // sound Z80
+    unsigned char ioRead(unsigned short Addr) override;
+    void ioWrite(unsigned short Addr, unsigned char Value) override;
+    // unmapped pages fetch 0xff, as the old opZ80 did
+    unsigned char ioFetch(unsigned short Addr) override { return 0xff; }
 
 private:
     // Helper: convert palette byte to RGB565 (byte-swapped for SPI)
@@ -87,6 +90,7 @@ private:
     unsigned char ay_regs[2][16];
     unsigned long snd_icnt;
     unsigned char snd_irq_last;
+    Z80Map map;
 
     // ROM bank select
     unsigned char bank_select;

@@ -44,6 +44,12 @@ void tutankhm::start() {
   snd_irq_pending = 0;
   snd_irq_last = 0;
   snd_icnt = 0;
+
+  // sound Z80: ROM and RAM; the AY chips stay with ioRead / ioWrite
+  map.mapRead(0x0000, 0x1fff, snd_rom_ptr);
+  map.mapRead(0x3000, 0x33ff, snd_ram);
+  map.mapWrite(0x3000, 0x33ff, snd_ram);
+  selectCpu(0, map);
 }
 
 unsigned char tutankhm::m6809_read_opcode(m6809_state *s, uint16_t addr) {
@@ -208,21 +214,7 @@ unsigned short tutankhm::palette_to_rgb565(uint8_t val) {
     return ((rgb565 >> 8) & 0xFF) | ((rgb565 & 0xFF) << 8);
 }
 
-unsigned char tutankhm::opZ80(unsigned short Addr) {
-  if (Addr < 0x2000)
-    return snd_rom_ptr[Addr];
-
-  return 0xFF;
-}
-
-unsigned char tutankhm::rdZ80(unsigned short Addr) {
-  if (Addr < 0x2000)
-    return snd_rom_ptr[Addr];
-
-  // RAM 0x3000-0x3FFF (1KB mirrored)
-  if (Addr >= 0x3000 && Addr <= 0x33FF)
-    return snd_ram[Addr & 0x3FF];
-
+unsigned char tutankhm::ioRead(unsigned short Addr) {
   // AY#1 data read (0x4000)
   if ((Addr & 0xF000) == 0x4000) {
     unsigned char reg = ay_addr[0] & 0x0F;
@@ -247,13 +239,7 @@ unsigned char tutankhm::rdZ80(unsigned short Addr) {
   return 0x00;
 }
 
-void tutankhm::wrZ80(unsigned short Addr, unsigned char Value) {
-  // RAM 0x3000-0x3FFF
-  if (Addr >= 0x3000 && Addr <= 0x33FF) {
-    snd_ram[Addr & 0x3FF] = Value;
-    return;
-  }
-
+void tutankhm::ioWrite(unsigned short Addr, unsigned char Value) {
   // AY#1 data write (0x4000)
   if ((Addr & 0xF000) == 0x4000) {
     unsigned char reg = ay_addr[0] & 0x0F;
