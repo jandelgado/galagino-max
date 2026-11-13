@@ -1,7 +1,7 @@
 #ifndef ARKANOID_H
 #define ARKANOID_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/spinner.h"
@@ -24,7 +24,7 @@
 #define ARKANOID_RAM_END  0x1800
 static_assert(ARKANOID_RAM_END <= RAMSIZE, "arkanoid RAM exceeds memory[]");
 
-class arkanoid : public machineBase {
+class arkanoid : public mappedZ80 {
 protected:
   Asset<unsigned char, COMPRESSED> arkanoid_rom;
   Asset<uint32_t[8], COMPRESSED> arkanoid_tiles;
@@ -46,10 +46,6 @@ public:
   void reset() override;
   void start() override;
 
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
-
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
@@ -58,6 +54,10 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return arkanoid_logo; }
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   struct VideoState {
@@ -78,6 +78,7 @@ private:
   Spinner paddle{SPIN_MIN, SPIN_MAX, SPIN_ACCEL};
 
   const uint8_t *rom = nullptr;
+  Z80Map map;
   const uint32_t (*tiles)[8] = nullptr;
   const uint16_t *tile_map = nullptr;
   const uint16_t *rgb = nullptr;

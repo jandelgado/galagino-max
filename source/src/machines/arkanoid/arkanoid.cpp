@@ -40,21 +40,21 @@ void arkanoid::reset() {
   paddle = Spinner(SPIN_MIN, SPIN_MAX, SPIN_ACCEL);
 }
 
+// ROM, RAM and video RAM through the map; I/O is left for ioRead / ioWrite
 void arkanoid::start() {
   reset();
   game_started = 1;
+  map.mapRead(0x0000, ROM_END - 1, rom);
+  map.mapRead(0xC000, 0xC7FF, memory + ARKANOID_RAM);
+  map.mapWrite(0xC000, 0xC7FF, memory + ARKANOID_RAM);
+  map.mapRead(0xE000, 0xEFFF, memory + ARKANOID_VRAM);
+  map.mapWrite(0xE000, 0xEFFF, memory + ARKANOID_VRAM);
+  selectCpu(0, map);
 }
 
 // ---- CPU ----
 
-unsigned char arkanoid::opZ80(unsigned short Addr) {
-  return Addr < ROM_END ? rom[Addr] : rdZ80(Addr);
-}
-
-unsigned char arkanoid::rdZ80(unsigned short Addr) {
-  if (Addr < ROM_END) { return rom[Addr]; }
-  if ((Addr & 0xF800) == 0xC000) { return memory[ARKANOID_RAM + (Addr & 0x7FF)]; }
-  if ((Addr & 0xF000) == 0xE000) { return memory[ARKANOID_VRAM + (Addr & 0xFFF)]; }
+unsigned char arkanoid::ioRead(unsigned short Addr) {
   if (Addr >= 0xF000) { return 0x00; }   // MAME: reads 0, else instant death in the last level
 
   const unsigned int keys = input->buttons_get();
@@ -80,9 +80,7 @@ unsigned char arkanoid::rdZ80(unsigned short Addr) {
   return 0xFF;
 }
 
-void arkanoid::wrZ80(unsigned short Addr, unsigned char Value) {
-  if ((Addr & 0xF800) == 0xC000) { memory[ARKANOID_RAM + (Addr & 0x7FF)] = Value; return; }
-  if ((Addr & 0xF000) == 0xE000) { memory[ARKANOID_VRAM + (Addr & 0xFFF)] = Value; return; }
+void arkanoid::ioWrite(unsigned short Addr, unsigned char Value) {
   switch (Addr) {
     case 0xD000: ay_addr = Value & 0x0F; return;
     case 0xD001: soundregs[ay_addr] = Value; return;
