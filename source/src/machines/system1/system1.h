@@ -86,6 +86,16 @@ protected:
   static constexpr uint32_t PAGED_VRAM_BYTES = system1_video::SYS2_PAGES * system1_video::PAGE_BYTES;
   static constexpr uint32_t PAGED_SNAP_BYTES = system1_video::BG_PAGES * system1_video::PAGE_BYTES;
 
+  // The two Z80 maps live in the Arena: the machine object, in the system
+  // heap, set the ESP32 heap low water. ARENA_EXTRA[0] of every game, the
+  // size on 32 bit targets (host pointers are twice as big, its Arena is not
+  // planned).
+  struct CpuMaps {
+    Z80Map cpu[2];  // main, sound CPU
+  };
+  static constexpr uint32_t MAPS_BYTES = 1536;
+  static_assert(sizeof(void *) != 4 || sizeof(CpuMaps) == MAPS_BYTES, "update MAPS_BYTES");
+
   // main ROM banking at 8000-bfff: none, MAME bank44 (Heavy Metal):
   // bank = video mode bit 6, bit 2, or bank0c (Choplifter): bits 3, 2
   enum Bank : uint8_t { BANK_NONE, BANK_44, BANK_0C };
@@ -245,7 +255,7 @@ private:
   Ppi8255 ppi;
   Z80Pio pio;
   IdleLoop idle[2];
-  Z80Map maps[2];  // main, sound CPU
+  Z80Map (&maps)[2];  // CpuMaps in the Arena
   bool mainIrq;              // HOLD_LINE: pending until the CPU enables interrupts
   bool soundIrq;
   uint16_t palette[PALETTE_USED];

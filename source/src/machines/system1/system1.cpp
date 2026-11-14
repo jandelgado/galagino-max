@@ -81,7 +81,7 @@ constexpr unsigned int START_KEY = BUTTON_EXTRA;
 system1::system1(const Roms &r, const Config &c)
     : tile_rom(r.tiles), tile_map(r.tileMap), main_rom(r.main_cpu), sprite_rom(r.sprites),
       sound_rom(r.sound_cpu), lookup_prom(r.lookup), opcode_rom(r.opcodes), bank_rom(r.banks),
-      bank_opcode_rom(r.bankOpcodes), config(c) {
+      bank_opcode_rom(r.bankOpcodes), config(c), maps(Arena::create<CpuMaps>()->cpu) {
   // eager: blocks come from romconv (<game>_arena_plan.h), any order fits
   spriteRom = sprite_rom.data();
   tiles.gfx = tile_rom.data();
@@ -95,7 +95,7 @@ system1::system1(const Roms &r, const Config &c)
   bankOps = config.bank == BANK_NONE ? nullptr : bank_opcode_rom.data();
   bankOpcode = nullptr;
 
-  // ARENA_EXTRA of the game, first fit below the reservation
+  // ARENA_EXTRA of the game after MAPS_BYTES, first fit below the reservation
   vramPages = nullptr;
   snapPublished = nullptr;
   snapRender = nullptr;
