@@ -4,7 +4,7 @@
 #include <unity.h>
 
 // Boots Gyruss on the host through the machine class (main Z80, sub 6809,
-// 8039 drums; the audio Z80 task is not started) and checks that the main
+// audio Z80, 8039 drums) and checks that the main
 // CPU's task queue wait loop is skipped, not stepped. ROM headers come
 // from romconv (./convert.sh gyruss); without them the test is skipped.
 #if __has_include("../../src/machines/gyruss/gyruss_rom_main.h")
@@ -18,6 +18,7 @@
 #include "../../src/emulation/ay8910.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/gyruss/gyruss.cpp"
 #undef private
 #undef protected
@@ -41,8 +42,10 @@ static uint32_t idleFetches, mainFetches;
 
 extern "C" {
 unsigned char OpZ80_INL(unsigned short a) {
-  idleFetches += a == IDLE_PC;
-  mainFetches++;
+  if (machine->current_cpu == 0) {
+    idleFetches += a == IDLE_PC;
+    mainFetches++;
+  }
   return machine->opZ80(a);
 }
 unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opZ80(a); }
@@ -79,6 +82,7 @@ static void test_idle_loop_skipped(void) {
   machine = new gyruss();
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();
+  machine->start();
   for (uint32_t f = 0; f < ATTRACT_FRAMES; f++) {
     machine->run_frame();
   }
@@ -86,7 +90,7 @@ static void test_idle_loop_skipped(void) {
   for (uint32_t f = 0; f < FRAMES; f++) {
     machine->run_frame();
   }
-  const uint32_t vram = nonZero(&memory[GYR_VRAM_OFF], 0x400);
+  const uint32_t vram = nonZero(&memory[gyruss::VRAM], 0x400);
   printf("idle fetches per frame %u, main instructions per frame %u, vram %u\n", idleFetches / FRAMES,
          mainFetches / FRAMES, vram);
   TEST_ASSERT_LESS_THAN_UINT32(10 * FRAMES, idleFetches);
