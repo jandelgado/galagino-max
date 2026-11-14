@@ -124,7 +124,8 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
     h = hash(h, &machine->cpu[c], offsetof(Z80, R) + 1);
   }
   h = hash(h, memory, sizeof(memory));
-  h = hash(h, &m->cpu_8048, sizeof(m->cpu_8048));
+  // emulated state only: rom_direct is a host pointer
+  h = hash(h, &m->cpu_8048, offsetof(i8048_state_S, rom_direct));
   h = hash(h, m->dkong_audio_transfer_buffer, sizeof(m->dkong_audio_transfer_buffer));
   const uint8_t state[] = {m->dkong_sfx_index, m->dkong_audio_wptr, m->irq_enable[0]};
   h = hash(h, state, sizeof(state));
@@ -163,13 +164,13 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_dkong(void) {
-  check<dkong>("dkong", nullptr, 6000, false, 0x77e2df3f);
-  check<dkong>("dkong", nullptr, 12000, true, 0xda8b73a7);
+  check<dkong>("dkong", nullptr, 6000, false, 0x15bc5a7f);
+  check<dkong>("dkong", nullptr, 12000, true, 0xfe86c0e7);
 }
 
 static void test_dkongjr(void) {
-  check<dkongjr>("dkongjr", nullptr, 6000, false, 0x69607b16);
-  check<dkongjr>("dkongjr", nullptr, 12000, true, 0x26fa60b6);
+  check<dkongjr>("dkongjr", nullptr, 6000, false, 0x636fdf96);
+  check<dkongjr>("dkongjr", nullptr, 12000, true, 0xb40f1d36);
 }
 
 #endif

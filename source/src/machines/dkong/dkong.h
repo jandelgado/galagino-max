@@ -50,6 +50,7 @@ protected:
 	unsigned char ioRead(unsigned short Addr) override;
 	void ioWrite(unsigned short Addr, unsigned char Value) override;
 	void mapBoard(const unsigned char *rom, uint16_t romSize);
+	void attachSoundRom(const unsigned char *rom);
 
  	void blit_tile(short row, char col) override;
 	void blit_sprite(short row, unsigned char s) override;
@@ -64,6 +65,10 @@ protected:
 
 	// the audio cpu is a mb8884 which in turn is 8048/49 compatible
 	unsigned char dkong_audio_assembly_buffer[64];
+
+	// sound CPU program (0x000-0x7ff) and its MOVX sound tables (0x800-0xfff)
+	static const uint16_t SOUND_ROM_SIZE = 0x1000;
+	const unsigned char *sound_rom = nullptr;
 
 private:
 	// special variables for dkong

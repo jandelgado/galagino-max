@@ -36,11 +36,7 @@ unsigned char dkongjr::rdI8048_xdm(struct i8048_state_S *state, unsigned char ad
   if(state->p2_state & 0x40)
     return dkong_sfx_index;
 
-  return dkongjr_rom2[2048 + addr + 256 * (state->p2_state & 7)];
-}
-
-unsigned char dkongjr::rdI8048_rom(struct i8048_state_S *state, unsigned short addr) {
-  return dkongjr_rom2[addr];
+  return sound_rom[2048 + addr + 256 * (state->p2_state & 7)];
 }
 
 void dkongjr::start(void) {
@@ -49,8 +45,9 @@ void dkongjr::start(void) {
   rom_ptr = dkongjr_rom1.data();
   mapBoard(rom_ptr, ROM_SIZE);
 
+  attachSoundRom(dkongjr_rom2.data());
+
   // rule D7: no first unpack after the emulation task started
-  dkongjr_rom2.data();
   dkongjr_colormap.data();
   dkongjr_tilemap.data();
   dkongjr_sprites.data();

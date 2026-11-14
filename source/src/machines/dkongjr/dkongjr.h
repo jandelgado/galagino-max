@@ -24,7 +24,6 @@ public:
 
 	unsigned char rdI8048_port(struct i8048_state_S *state, unsigned char port) override;
 	unsigned char rdI8048_xdm(struct i8048_state_S *state, unsigned char addr) override;
-	unsigned char rdI8048_rom(struct i8048_state_S *state, unsigned short addr) override;
 
 	void prepare_frame(void) override;
 	static const Logo &logo(void);

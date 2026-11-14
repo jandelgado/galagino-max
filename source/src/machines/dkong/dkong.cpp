@@ -33,7 +33,16 @@ dkong::dkong()
 void dkong::reset() {
   machineBase::reset();
   i8048_reset(&cpu_8048);
+  attachSoundRom(sound_rom);  // i8048_reset clears rom_direct
 	memset(dkong_audio_transfer_buffer, 0, sizeof(dkong_audio_transfer_buffer)); 
+}
+
+// The sound CPU fetches its opcodes straight from the ROM, no virtual call per byte.
+// nullptr before the first start(): reset() runs first, the CPU only after start().
+void dkong::attachSoundRom(const unsigned char *rom) {
+  sound_rom = rom;
+  cpu_8048.rom_direct = rom;
+  cpu_8048.rom_mask = SOUND_ROM_SIZE - 1;
 }
 
 void dkong::wrI8048_port(struct i8048_state_S *state, unsigned char port, unsigned char pos) {
@@ -74,11 +83,12 @@ unsigned char dkong::rdI8048_xdm(struct i8048_state_S *state, unsigned char addr
   if(state->p2_state & 0x40)
     return dkong_sfx_index ^ 0x0f;
   
-  return dkong_rom_cpu2[2048 + addr + 256 * (state->p2_state & 7)];
+  return sound_rom[2048 + addr + 256 * (state->p2_state & 7)];
 }
 
+// MOVP / MOVP3 / JMPP table reads; opcode fetches use rom_direct
 unsigned char dkong::rdI8048_rom(struct i8048_state_S *state, unsigned short addr) {
-  return dkong_rom_cpu2[addr];
+  return sound_rom[addr & (SOUND_ROM_SIZE - 1)];
 }
 
 // ROM and RAM 0x6000-0x77ff; I/O and the DMA registers stay with ioRead / ioWrite
@@ -95,8 +105,9 @@ void dkong::start(void) {
   rom_cpu1_ptr = dkong_rom_cpu1.data();
   mapBoard(rom_cpu1_ptr, ROM_SIZE);
 
+  attachSoundRom(dkong_rom_cpu2.data());
+
   // rule D7: no first unpack after the emulation task started
-  dkong_rom_cpu2.data();
   dkong_colormap.data();
   dkong_tilemap.data();
   dkong_sprites.data();
