@@ -24,7 +24,8 @@
 #define HAL_FAST_DATA __attribute__((section(".data.galagino")))
 #define HAL_HOT_CODE HAL_FAST_CODE
 #define HAL_HOT_DATA HAL_FAST_DATA
-#define HAL_RETAINED
+// pico-sdk NOLOAD section: crt0 neither zeroes nor loads it
+#define HAL_RETAINED __attribute__((section(".uninitialized_data.galagino")))
 #else
 #define HAL_FAST_CODE
 #define HAL_FAST_DATA
