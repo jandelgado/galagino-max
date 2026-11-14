@@ -59,6 +59,7 @@ private:
 
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *rom_ptr = nullptr;
+  const unsigned char *sound_rom_ptr = nullptr;  // read per audio sample
   Snk6502Sound sound;
 };
 

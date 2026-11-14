@@ -33,7 +33,7 @@ static void set_cols(uint16_t *cols, uint16_t offset, uint8_t value) {
 }
 
 uint8_t vanguard::soundRom(uint16_t addr) {
-  return vanguard_sound_rom[addr & 0x0fff];
+  return sound_rom_ptr[addr & 0x0fff];
 }
 
 const signed char *vanguard::sample(uint8_t index) {
@@ -71,6 +71,9 @@ void vanguard::start() {
       set_cols(bg_cols, i, gfx[i]);
     }
   }
+
+  // rule D7; last, where the late unpack was: same first-fit Arena order
+  sound_rom_ptr = vanguard_sound_rom.data();
   reset();
 }
 

@@ -36,7 +36,7 @@ nibbler::nibbler()
     sound(*this, Snk6502Sound::FANTASY) { memset(&m_cpu,0,sizeof(m_cpu)); }
 
 uint8_t nibbler::soundRom(uint16_t addr) {
-  return addr < nibbler_sound_rom.size() ? nibbler_sound_rom[addr] : 0xff;
+  return addr < nibbler_sound_rom.size() ? sound_rom_ptr[addr] : 0xff;
 }
 
 uint16_t nibbler::pen(unsigned char p) const {
@@ -54,7 +54,7 @@ void nibbler::start() {
   rom_ptr = nibbler_rom.data();
 
   // rule D7: no first unpack after the emulation task started
-  nibbler_sound_rom.data();
+  sound_rom_ptr = nibbler_sound_rom.data();
 
   // start() runs twice: decode the ROM tiles once
   if(!bg_tiles) {

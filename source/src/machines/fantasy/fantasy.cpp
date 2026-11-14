@@ -43,7 +43,7 @@ fantasy::fantasy()
 static_assert(FANTASY_SAMPLE_COUNT == 12, "Unexpected Fantasy sample count");
 
 uint8_t fantasy::soundRom(uint16_t addr) {
-  return addr < fantasy_sound_rom.size() ? fantasy_sound_rom[addr] : 0xff;
+  return addr < fantasy_sound_rom.size() ? sound_rom_ptr[addr] : 0xff;
 }
 
 const signed char *fantasy::sample(uint8_t index) {
@@ -84,6 +84,9 @@ void fantasy::start() {
     }
   }
   memset((void *)fg_dirty, 1, sizeof(fg_dirty));
+
+  // rule D7; last, where the late unpack was: same first-fit Arena order
+  sound_rom_ptr = fantasy_sound_rom.data();
   reset();
 }
 

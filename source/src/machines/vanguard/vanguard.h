@@ -63,6 +63,7 @@ private:
 
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *rom_ptr = nullptr;
+  const unsigned char *sound_rom_ptr = nullptr;  // read per audio sample
 
   // Scroll, screen registers and tile RAM as of the vblank IRQ, handed to
   // the video core via Seqlock (see seqlock.h). render_row() reads video.*,
