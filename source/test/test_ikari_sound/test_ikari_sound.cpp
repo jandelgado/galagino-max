@@ -18,6 +18,7 @@
 #include "../../src/emulation/ym3526.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/snk/snk_board.cpp"
 #include "../../src/machines/ikari/ikari.cpp"
 #undef private
@@ -146,12 +147,12 @@ static void runTo(uint32_t last) {
 static void test_status_irq_line(void) {
   boot();
   ikari &m = *machine;
-  m.current_cpu = ikari::CPU_A;
+  m.selectCpu(ikari::CPU_A, m.maps[ikari::CPU_A]);
   m.wrZ80(0xc400, 0x12);
   TEST_ASSERT_EQUAL_HEX8(0x0c, m.sound_status);
   TEST_ASSERT_TRUE(m.soundIrq());
 
-  m.current_cpu = ikari::CPU_SOUND;
+  m.selectCpu(ikari::CPU_SOUND, m.maps[ikari::CPU_SOUND]);
   m.wrZ80(0xf800, 0x7f); // b7 low: command acked
   TEST_ASSERT_EQUAL_HEX8(0x04, m.sound_status);
   TEST_ASSERT_FALSE(m.soundIrq());
@@ -179,7 +180,7 @@ static void test_busy_cleared_by_sound_cpu(void) {
   runTo(300);
   TEST_ASSERT_GREATER_THAN_INT(0, writes);
   for (int i = 0; i < 64; i++) {
-    machine->current_cpu = ikari::CPU_A;
+    machine->selectCpu(ikari::CPU_A, machine->maps[ikari::CPU_A]);
     machine->wrZ80(0xc400, 0x00); // no-op command
     runFrame();
     runFrame();

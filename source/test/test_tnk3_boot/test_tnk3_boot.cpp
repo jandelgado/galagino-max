@@ -18,6 +18,7 @@
 #include "../../src/emulation/ym3526.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/snk/snk_board.cpp"
 #include "../../src/machines/tnk3/tnk3.cpp"
 #undef private
@@ -122,7 +123,7 @@ static void test_in1_directions(void) {
 // continue on, demo sounds per the menu setting
 static void test_dips(void) {
   boot();
-  machine->current_cpu = tnk3::CPU_A;
+  machine->selectCpu(tnk3::CPU_A, machine->maps[tnk3::CPU_A]);
   TEST_ASSERT_EQUAL_HEX8(0xfd, machine->rdZ80(0xc500));
   demo_sounds_off = false;
   TEST_ASSERT_EQUAL_HEX8(0x75, machine->rdZ80(0xc600));

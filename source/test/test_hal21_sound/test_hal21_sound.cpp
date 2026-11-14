@@ -20,6 +20,7 @@
 #include "../../src/emulation/ym3526.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/snk/snk_board.cpp"
 #include "../../src/machines/hal21/hal21.cpp"
 #undef private
@@ -224,8 +225,7 @@ static void test_scheduler_matches_rom(void) {
   Z80 &z = machine->cpu[hal21::CPU_SOUND];
   uint32_t types[TYPES] = {};
   for (uint32_t f = 0; f < CMD_COUNT * CMD_FRAMES; f++) {
-    machine->current_cpu = hal21::CPU_SOUND;
-    machine->cur_rom = machine->rom_snd;
+    machine->selectCpu(hal21::CPU_SOUND, machine->maps[hal21::CPU_SOUND]);
     for (int k = 0; k < CHECKS_PER_FRAME; k++) {
       stepSoundTo(ROM_SCHED_PC);
       TEST_ASSERT_EQUAL_HEX16(ROM_SCHED_PC, z.PC.W);
@@ -239,7 +239,7 @@ static void test_scheduler_matches_rom(void) {
     }
     // every sound command once, as CPU A sends it
     if (f % CMD_FRAMES == 0) {
-      machine->current_cpu = hal21::CPU_A;
+      machine->selectCpu(hal21::CPU_A, machine->maps[hal21::CPU_A]);
       machine->wrZ80(SOUND_CMD, f / CMD_FRAMES);
     }
     runFrame();
@@ -283,7 +283,7 @@ static void test_sound_command_order(void) {
 // leaves the sound CPU inside its NMI handler.
 static void test_command_nmi(void) {
   boot();
-  machine->current_cpu = hal21::CPU_A;
+  machine->selectCpu(hal21::CPU_A, machine->maps[hal21::CPU_A]);
   machine->wrZ80(0xc300, 0x42);
   TEST_ASSERT_EQUAL_HEX8(hal21::SND_CMD | hal21::SND_BUSY, machine->sound_status & (hal21::SND_CMD | hal21::SND_BUSY));
 
@@ -292,13 +292,13 @@ static void test_command_nmi(void) {
   nmis = 0;
   machine->snd_budget = 0;
   machine->runSound(1);
-  machine->current_cpu = hal21::CPU_A;
+  machine->selectCpu(hal21::CPU_A, machine->maps[hal21::CPU_A]);
   machine->wrZ80(0xc300, 0x43);
   machine->snd_budget = 0;
   machine->runSound(1);
   TEST_ASSERT_EQUAL_UINT32(1, nmis);
 
-  machine->current_cpu = hal21::CPU_SOUND;
+  machine->selectCpu(hal21::CPU_SOUND, machine->maps[hal21::CPU_SOUND]);
   TEST_ASSERT_EQUAL_HEX8(0x43, machine->rdZ80(0xa000));
   TEST_ASSERT_EQUAL_HEX8(0, machine->sound_status & hal21::SND_BUSY);
   machine->rdZ80(0xc000);

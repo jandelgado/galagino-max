@@ -32,9 +32,7 @@ public:
   tnk3();
   uint8_t machineType() override { return MCH_TNK3; }
   void reset() override;
-  unsigned char opZ80(unsigned short Addr) override;
-  unsigned char rdZ80(unsigned short Addr) override;
-  void wrZ80(unsigned short Addr, unsigned char Value) override;
+  void start() override;
   void run_frame() override;
   void prepare_frame() override;
   void render_row(short row) override;
@@ -43,6 +41,10 @@ public:
   static void menuLeds(CRGB *leds);
   void gameLeds(CRGB *leds) override;
 #endif
+
+protected:
+  unsigned char ioRead(unsigned short Addr) override;
+  void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
   // memory[] layout

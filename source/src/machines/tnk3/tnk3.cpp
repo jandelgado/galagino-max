@@ -107,7 +107,6 @@ tnk3::tnk3()
     tnk3_sprite_shadow(tnk3_sprite_shadow_blob),
     tnk3_bg_shadow(tnk3_bg_shadow_blob) {
   rom_a = tnk3_rom_a.data();
-  cur_rom = rom_a;
   rom_b = tnk3_rom_b.data();
   rom_snd = tnk3_rom_snd.data();
   chars = tnk3_chars.data();
@@ -126,42 +125,48 @@ void tnk3::reset() {
   resetBoard();
 }
 
-unsigned char GAME_IRAM HAL_HOT_CODE tnk3::opZ80(unsigned short Addr) {
-  if (Addr < (current_cpu == CPU_SOUND ? SOUND_ROM_END : ROM_END)) {
-    return cur_rom[Addr];
-  }
-  return rdZ80(Addr);
+// CPU A: ROM and its RAM view (sprites, bg, text) through the map; CPU B:
+// ROM, the shared RAM, its own RAM and the text RAM; sound CPU: ROM and RAM.
+// Ports are left for ioRead / ioWrite.
+void tnk3::start() {
+  Z80Map &a = maps[CPU_A];
+  a.mapRead(0x0000, ROM_END - 1, rom_a);
+  a.mapRead(A_RAM_START, 0xffff, memory);
+  a.mapWrite(A_RAM_START, 0xffff, memory);
+
+  Z80Map &b = maps[CPU_B];
+  b.mapRead(0x0000, ROM_END - 1, rom_b);
+  b.mapRead(B_RAM_START, B_OWN_START - 1, memory);
+  b.mapWrite(B_RAM_START, B_OWN_START - 1, memory);
+  b.mapRead(B_OWN_START, TX_START - 1, memory + B_RAM);
+  b.mapWrite(B_OWN_START, TX_START - 1, memory + B_RAM);
+  b.mapRead(TX_START, 0xffff, memory + TX_RAM);
+  b.mapWrite(TX_START, 0xffff, memory + TX_RAM);
+
+  Z80Map &sound = maps[CPU_SOUND];
+  sound.mapRead(0x0000, SOUND_ROM_END - 1, rom_snd);
+  sound.mapRead(SOUND_RAM_START, SOUND_RAM_END - 1, memory + SOUND_RAM);
+  sound.mapWrite(SOUND_RAM_START, SOUND_RAM_END - 1, memory + SOUND_RAM);
+
+  selectCpu(CPU_A, maps[CPU_A]);
 }
 
-unsigned char GAME_IRAM HAL_HOT_CODE tnk3::rdZ80(unsigned short Addr) {
+unsigned char tnk3::ioRead(unsigned short Addr) {
   if (current_cpu == CPU_SOUND) {
     return rdSound(Addr);
   }
-  if (Addr < ROM_END) {
-    return (current_cpu == CPU_A ? rom_a : rom_b)[Addr];
-  }
-
   if (current_cpu == CPU_A) {
-    return Addr >= A_RAM_START ? memory[Addr - A_RAM_START] : rdA(Addr);
+    return rdA(Addr);
   }
 
   // CPU B
-  if (Addr >= TX_START) {
-    return memory[TX_RAM + Addr - TX_START];
-  }
-  if (Addr >= B_OWN_START) {
-    return memory[B_RAM + Addr - B_OWN_START];
-  }
-  if (Addr >= B_RAM_START) {
-    return memory[Addr - B_RAM_START];
-  }
   if (Addr == 0xc000) {
     assertNmi(CPU_A);
   }
   return IN_IDLE;
 }
 
-void GAME_IRAM HAL_HOT_CODE tnk3::wrZ80(unsigned short Addr, unsigned char Value) {
+void tnk3::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == CPU_SOUND) {
     wrSound(Addr, Value);
     return;
@@ -169,29 +174,12 @@ void GAME_IRAM HAL_HOT_CODE tnk3::wrZ80(unsigned short Addr, unsigned char Value
   if (Addr < ROM_END) {
     return;
   }
-
   if (current_cpu == CPU_A) {
-    if (Addr >= A_RAM_START) {
-      memory[Addr - A_RAM_START] = Value;
-      return;
-    }
     wrA(Addr, Value);
     return;
   }
 
   // CPU B
-  if (Addr >= TX_START) {
-    memory[TX_RAM + Addr - TX_START] = Value;
-    return;
-  }
-  if (Addr >= B_OWN_START) {
-    memory[B_RAM + Addr - B_OWN_START] = Value;
-    return;
-  }
-  if (Addr >= B_RAM_START) {
-    memory[Addr - B_RAM_START] = Value;
-    return;
-  }
   if (Addr == 0xc000) {
     ackNmi(CPU_B);
   }
@@ -257,13 +245,7 @@ void tnk3::wrA(uint16_t Addr, uint8_t Value) {
 
 // MAME tnk3: c000 clears busy and the latch, e004 acks the command IRQ,
 // e006 the YM IRQ
-uint8_t GAME_IRAM tnk3::rdSound(uint16_t Addr) {
-  if (Addr < SOUND_ROM_END) {
-    return rom_snd[Addr];
-  }
-  if (Addr < SOUND_RAM_END) {
-    return memory[SOUND_RAM + Addr - SOUND_RAM_START];
-  }
+uint8_t tnk3::rdSound(uint16_t Addr) {
   switch (Addr) {
     case 0xa000:
       return sound_latch;
@@ -283,11 +265,7 @@ uint8_t GAME_IRAM tnk3::rdSound(uint16_t Addr) {
   return IN_IDLE;
 }
 
-void GAME_IRAM tnk3::wrSound(uint16_t Addr, uint8_t Value) {
-  if (Addr >= SOUND_RAM_START && Addr < SOUND_RAM_END) {
-    memory[SOUND_RAM + Addr - SOUND_RAM_START] = Value;
-    return;
-  }
+void tnk3::wrSound(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xe000:
       ymAddress(0, Value);

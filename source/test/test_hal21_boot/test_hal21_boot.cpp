@@ -19,6 +19,7 @@
 #include "../../src/emulation/ym3526.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/snk/snk_board.cpp"
 #include "../../src/machines/hal21/hal21.cpp"
 #undef private
@@ -124,7 +125,7 @@ static void test_in1(void) {
 // continue on, demo sounds per the menu setting
 static void test_dips(void) {
   boot();
-  machine->current_cpu = hal21::CPU_A;
+  machine->selectCpu(hal21::CPU_A, machine->maps[hal21::CPU_A]);
   TEST_ASSERT_EQUAL_HEX8(0xff, machine->rdZ80(0xc400));
   demo_sounds_off = false;
   TEST_ASSERT_EQUAL_HEX8(0x75, machine->rdZ80(0xc500));
@@ -136,7 +137,7 @@ static void test_dips(void) {
 // CPU A has 32 KB of ROM: 8000-bfff is unmapped, not past the ROM asset
 static void test_unmapped_a(void) {
   boot();
-  machine->current_cpu = hal21::CPU_A;
+  machine->selectCpu(hal21::CPU_A, machine->maps[hal21::CPU_A]);
   TEST_ASSERT_EQUAL_HEX8(hal21::IN_IDLE, machine->rdZ80(0x9000));
   TEST_ASSERT_EQUAL_HEX8(hal21::IN_IDLE, machine->opZ80(0x9000));
 }

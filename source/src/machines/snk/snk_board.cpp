@@ -162,10 +162,9 @@ int GAME_IRAM snkBoard::stepCpu(Z80 &z, int32_t limit, const uint8_t *rom, uint1
 // The overshoot is carried to the next slice. A wait loop for the vblank
 // IRQ handler (no IRQ or NMI pending) ends the slice: the rest is dropped.
 void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
-  current_cpu = c;
+  selectCpu(c, maps[c]);
   const uint8_t *rom = c == CPU_A ? rom_a : rom_b;
   const uint16_t end = rom_end[c];
-  cur_rom = rom;
   Z80 &z = cpu[c];
   int32_t left = budget[c] + cycles;
   const uint16_t idle_pc = idle[c].pc;
@@ -233,7 +232,7 @@ void GAME_IRAM snkBoard::tickYm(uint32_t cycles) {
 // steps the sound CPU in chunks that end at the next timer overflow, so a
 // timer IRQ lands within one instruction; the overshoot is carried
 void GAME_IRAM snkBoard::runSound(int32_t cycles) {
-  current_cpu = CPU_SOUND;
+  selectCpu(CPU_SOUND, maps[CPU_SOUND]);
   const uint8_t *rom = rom_snd;
   const uint16_t rom_end = snd_rom_end;
   const uint16_t idle_pc = idle_snd.pc;
@@ -242,7 +241,6 @@ void GAME_IRAM snkBoard::runSound(int32_t cycles) {
   const uint8_t idle_mask = idle_snd.mask;
   const uint16_t loop_pc0 = idle_snd.loop_pc[0];
   const uint16_t loop_pc1 = idle_snd.loop_pc[1];
-  cur_rom = rom;
   Z80 &z = cpu[CPU_SOUND];
   sound_budget += cycles;
   while (sound_budget > 0) {
@@ -340,8 +338,7 @@ void snkBoard::runSlices(int32_t main_cycles, int32_t sound_cycles) {
       }
     }
   }
-  current_cpu = CPU_A;
-  cur_rom = rom_a;
+  selectCpu(CPU_A, maps[CPU_A]);
 
   latchVideo();
   irq_pending[CPU_A] = true;

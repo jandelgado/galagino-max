@@ -102,7 +102,6 @@ ikari::ikari()
     ikari_sp16(ikari_sp16_blob),
     ikari_sp32(ikari_sp32_blob) {
   rom_a = ikari_rom_a.data();
-  cur_rom = rom_a;
   rom_b = ikari_rom_b.data();
   rom_snd = ikari_rom_snd.data();
   chars = ikari_chars.data();
@@ -155,45 +154,41 @@ uint8_t ikari::hardflags7() const {
   return a | (b << 1) | (a << 4) | (b << 5);
 }
 
-// The Z80 handlers and the main CPU loop stay in RAM on the RP2350 remote
-// build (HAL_HOT_CODE): from flash they cost 3 ms a frame
-unsigned char GAME_IRAM HAL_HOT_CODE ikari::opZ80(unsigned short Addr) {
-  if (Addr < ROM_END) {
-    return cur_rom[Addr];
+// CPU A and B: own ROM, the shared bg RAM (with its mirror) and RAM through
+// the maps; sound CPU: ROM and RAM. Ports are left for ioRead / ioWrite.
+void ikari::start() {
+  for (uint8_t c = CPU_A; c < MAIN_CPUS; c++) {
+    Z80Map &map = maps[c];
+    map.mapRead(0x0000, ROM_END - 1, c == CPU_A ? rom_a : rom_b);
+    for (uint32_t a = BG_START; a < RAM_START; a += BG_MASK + 1) {
+      map.mapRead(a, a + BG_MASK, memory + BG_RAM);
+      map.mapWrite(a, a + BG_MASK, memory + BG_RAM);
+    }
+    map.mapRead(RAM_START, 0xffff, memory + RAM_E000);
+    map.mapWrite(RAM_START, 0xffff, memory + RAM_E000);
   }
-  return rdZ80(Addr);
+
+  Z80Map &sound = maps[CPU_SOUND];
+  sound.mapRead(0x0000, ROM_END - 1, rom_snd);
+  sound.mapRead(SOUND_RAM_START, SOUND_RAM_END - 1, memory + SOUND_RAM);
+  sound.mapWrite(SOUND_RAM_START, SOUND_RAM_END - 1, memory + SOUND_RAM);
+
+  selectCpu(CPU_A, maps[CPU_A]);
 }
 
-unsigned char GAME_IRAM HAL_HOT_CODE ikari::rdZ80(unsigned short Addr) {
+unsigned char ikari::ioRead(unsigned short Addr) {
   if (current_cpu == CPU_SOUND) {
     return rdSound(Addr);
-  }
-  if (Addr < ROM_END) {
-    return (current_cpu == CPU_A ? rom_a : rom_b)[Addr];
-  }
-  if (Addr >= RAM_START) {
-    return memory[RAM_E000 + Addr - RAM_START];
-  }
-  if (Addr >= BG_START) {
-    return memory[BG_RAM + (Addr & BG_MASK)];
   }
   return current_cpu == CPU_A ? rdA(Addr) : rdB(Addr);
 }
 
-void GAME_IRAM HAL_HOT_CODE ikari::wrZ80(unsigned short Addr, unsigned char Value) {
+void ikari::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == CPU_SOUND) {
     wrSound(Addr, Value);
     return;
   }
   if (Addr < ROM_END) {
-    return;
-  }
-  if (Addr >= RAM_START) {
-    memory[RAM_E000 + Addr - RAM_START] = Value;
-    return;
-  }
-  if (Addr >= BG_START) {
-    memory[BG_RAM + (Addr & BG_MASK)] = Value;
     return;
   }
   if (current_cpu == CPU_A) {
@@ -323,13 +318,7 @@ void ikari::wrB(uint16_t Addr, uint8_t Value) {
   wrCommon(Addr, Value);
 }
 
-uint8_t GAME_IRAM ikari::rdSound(uint16_t Addr) {
-  if (Addr < ROM_END) {
-    return rom_snd[Addr];
-  }
-  if (Addr >= SOUND_RAM_START && Addr < SOUND_RAM_END) {
-    return memory[SOUND_RAM + Addr - SOUND_RAM_START];
-  }
+uint8_t ikari::rdSound(uint16_t Addr) {
   switch (Addr) {
     case 0xe000:
       return sound_latch;
@@ -344,11 +333,7 @@ uint8_t GAME_IRAM ikari::rdSound(uint16_t Addr) {
 }
 
 // $F800: a low bit 4..7 acks YM1 IRQ, YM2 IRQ, busy, command
-void GAME_IRAM ikari::wrSound(uint16_t Addr, uint8_t Value) {
-  if (Addr >= SOUND_RAM_START && Addr < SOUND_RAM_END) {
-    memory[SOUND_RAM + Addr - SOUND_RAM_START] = Value;
-    return;
-  }
+void ikari::wrSound(uint16_t Addr, uint8_t Value) {
   switch (Addr) {
     case 0xe800:
       ymAddress(0, Value);

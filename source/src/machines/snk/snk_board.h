@@ -1,7 +1,7 @@
 #ifndef SNK_BOARD_H
 #define SNK_BOARD_H
 
-#include "../machineBase.h"
+#include "../mappedZ80.h"
 #include "../../emulation/ym3526.h"
 #include "../../emulation/ym3526fm.h"
 
@@ -21,7 +21,7 @@
 // ROT270 onto the panel, 216 columns centered in a 224 column viewport:
 //   native x' (0..287) -> panel row 287 - x'
 //   native y' (8..223) -> panel column y' - 8
-class snkBoard : public machineBase {
+class snkBoard : public mappedZ80 {
 public:
   const int renderWidth() override { return OUT_W; }
   const int renderBuffer() override { return OUT_W * 2 * 8; }
@@ -140,7 +140,8 @@ protected:
   const uint8_t *rom_a = nullptr;
   const uint8_t *rom_b = nullptr;
   const uint8_t *rom_snd = nullptr;
-  const uint8_t *cur_rom = nullptr; // ROM of current_cpu
+  // memory maps of CPU A, B and the sound CPU, filled by the game's start()
+  Z80Map maps[MAIN_CPUS + 1];
   const uint32_t (*chars)[8] = nullptr;
   const unsigned short *palette = nullptr;
   const unsigned short *bg_shadow = nullptr;

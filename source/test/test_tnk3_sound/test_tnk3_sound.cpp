@@ -19,6 +19,7 @@
 #include "../../src/emulation/ym3526.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/snk/snk_board.cpp"
 #include "../../src/machines/tnk3/tnk3.cpp"
 #undef private
@@ -155,12 +156,12 @@ static void runTo(uint32_t last) {
 static void test_status_irq_line(void) {
   boot();
   tnk3 &m = *machine;
-  m.current_cpu = tnk3::CPU_A;
+  m.selectCpu(tnk3::CPU_A, m.maps[tnk3::CPU_A]);
   m.wrZ80(0xc400, 0x12);
   TEST_ASSERT_EQUAL_HEX8(0x0c, m.sound_status);
   TEST_ASSERT_TRUE(m.soundIrq());
 
-  m.current_cpu = tnk3::CPU_SOUND;
+  m.selectCpu(tnk3::CPU_SOUND, m.maps[tnk3::CPU_SOUND]);
   m.rdZ80(0xe004);
   TEST_ASSERT_EQUAL_HEX8(0x04, m.sound_status);
   TEST_ASSERT_FALSE(m.soundIrq());
@@ -184,9 +185,9 @@ static void test_status_irq_line(void) {
 static void test_busy_clear_clears_latch(void) {
   boot();
   tnk3 &m = *machine;
-  m.current_cpu = tnk3::CPU_A;
+  m.selectCpu(tnk3::CPU_A, m.maps[tnk3::CPU_A]);
   m.wrZ80(0xc400, 0x5a);
-  m.current_cpu = tnk3::CPU_SOUND;
+  m.selectCpu(tnk3::CPU_SOUND, m.maps[tnk3::CPU_SOUND]);
   TEST_ASSERT_EQUAL_HEX8(0x5a, m.rdZ80(0xa000));
   m.rdZ80(0xc000);
   TEST_ASSERT_FALSE(m.sound_status & 0x04);
@@ -248,7 +249,7 @@ static void test_zero_command_keeps_stack(void) {
   static const uint32_t STORM_FRAMES = 30;
   boot();
   runTo(PLAY_FRAMES);
-  machine->current_cpu = tnk3::CPU_A;
+  machine->selectCpu(tnk3::CPU_A, machine->maps[tnk3::CPU_A]);
   machine->wrZ80(0xc400, 0x00);
   runTo(frame + STORM_FRAMES);
   const uint16_t sp = machine->cpu[tnk3::CPU_SOUND].SP.W;

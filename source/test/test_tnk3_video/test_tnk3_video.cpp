@@ -20,6 +20,7 @@
 #include "../../src/emulation/ym3526.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/snk/snk_board.cpp"
 #include "../../src/machines/tnk3/tnk3.cpp"
 #undef private
@@ -82,7 +83,7 @@ static void load(const MameFrame &m) {
   memcpy(memory + tnk3::SPR_RAM, m.spr, sizeof(m.spr));
   memcpy(memory + tnk3::BG_RAM, m.bg, sizeof(m.bg));
   memcpy(memory + tnk3::TX_RAM, m.tx, sizeof(m.tx));
-  machine->current_cpu = tnk3::CPU_A;
+  machine->selectCpu(tnk3::CPU_A, machine->maps[tnk3::CPU_A]);
   for (int r = 0; r < 5; r++) {
     machine->wrZ80(REG_ADDR[r], m.regs[r]);
   }

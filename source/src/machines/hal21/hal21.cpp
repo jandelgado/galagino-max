@@ -147,7 +147,6 @@ hal21::hal21()
     hal21_sprite_shadow(hal21_sprite_shadow_blob),
     hal21_bg_shadow(hal21_bg_shadow_blob) {
   rom_a = hal21_rom_a.data();
-  cur_rom = rom_a;
   rom_b = hal21_rom_b.data();
   rom_snd = hal21_rom_snd.data();
   chars = hal21_chars.data();
@@ -198,70 +197,52 @@ uint8_t hal21::readIn1(unsigned keys) {
   return v;
 }
 
-unsigned char GAME_IRAM HAL_HOT_CODE hal21::opZ80(unsigned short Addr) {
-  const uint16_t end = current_cpu == CPU_SOUND ? SOUND_ROM_END : current_cpu == CPU_A ? A_ROM_END : B_ROM_END;
-  if (Addr < end) {
-    return cur_rom[Addr];
-  }
-  return rdZ80(Addr);
+// CPU A: ROM and RAM through the map; CPU B: ROM, sprite, bg and text RAM;
+// sound CPU: ROM and RAM. Ports are left for ioRead / ioWrite.
+void hal21::start() {
+  Z80Map &a = maps[CPU_A];
+  a.mapRead(0x0000, A_ROM_END - 1, rom_a);
+  a.mapRead(A_RAM_START, 0xffff, memory);
+  a.mapWrite(A_RAM_START, 0xffff, memory);
+
+  Z80Map &b = maps[CPU_B];
+  b.mapRead(0x0000, B_ROM_END - 1, rom_b);
+  b.mapRead(B_SPR_START, B_SPR_END - 1, memory + SPR_RAM);
+  b.mapWrite(B_SPR_START, B_SPR_END - 1, memory + SPR_RAM);
+  b.mapRead(B_BG_START, B_BG_END - 1, memory + BG_RAM);
+  b.mapWrite(B_BG_START, B_BG_END - 1, memory + BG_RAM);
+  b.mapRead(B_TX_START, B_TX_END - 1, memory + TX_RAM);
+  b.mapWrite(B_TX_START, B_TX_END - 1, memory + TX_RAM);
+
+  Z80Map &sound = maps[CPU_SOUND];
+  sound.mapRead(0x0000, SOUND_ROM_END - 1, rom_snd);
+  sound.mapRead(SOUND_RAM_START, SOUND_RAM_END - 1, memory + SOUND_RAM);
+  sound.mapWrite(SOUND_RAM_START, SOUND_RAM_END - 1, memory + SOUND_RAM);
+
+  selectCpu(CPU_A, maps[CPU_A]);
 }
 
-unsigned char GAME_IRAM HAL_HOT_CODE hal21::rdZ80(unsigned short Addr) {
+unsigned char hal21::ioRead(unsigned short Addr) {
   if (current_cpu == CPU_SOUND) {
     return rdSound(Addr);
   }
-
   if (current_cpu == CPU_A) {
-    if (Addr < A_ROM_END) {
-      return rom_a[Addr];
-    }
-    return Addr >= A_RAM_START ? memory[Addr - A_RAM_START] : rdA(Addr);
+    return rdA(Addr);
   }
-
-  // CPU B
-  if (Addr < B_ROM_END) {
-    return rom_b[Addr];
-  }
-  if (Addr >= B_SPR_START && Addr < B_SPR_END) {
-    return memory[SPR_RAM + Addr - B_SPR_START];
-  }
-  if (Addr >= B_BG_START && Addr < B_BG_END) {
-    return memory[BG_RAM + Addr - B_BG_START];
-  }
-  if (Addr >= B_TX_START && Addr < B_TX_END) {
-    return memory[TX_RAM + Addr - B_TX_START];
-  }
-  return IN_IDLE;
+  return IN_IDLE;  // CPU B
 }
 
-void GAME_IRAM HAL_HOT_CODE hal21::wrZ80(unsigned short Addr, unsigned char Value) {
+void hal21::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == CPU_SOUND) {
     wrSound(Addr, Value);
     return;
   }
-
   if (current_cpu == CPU_A) {
-    if (Addr >= A_RAM_START) {
-      memory[Addr - A_RAM_START] = Value;
-      return;
-    }
     wrA(Addr, Value);
     return;
   }
 
   // CPU B
-  if (Addr >= B_SPR_START && Addr < B_SPR_END) {
-    memory[SPR_RAM + Addr - B_SPR_START] = Value;
-    return;
-  }
-  if (Addr >= B_BG_START && Addr < B_BG_END) {
-    memory[BG_RAM + Addr - B_BG_START] = Value;
-    return;
-  }
-  if (Addr >= B_TX_START && Addr < B_TX_END) {
-    memory[TX_RAM + Addr - B_TX_START] = Value;
-    return;
-  }
   if (Addr == 0xa000) {
     ackNmi(CPU_B);
   }
@@ -327,13 +308,7 @@ void hal21::wrA(uint16_t Addr, uint8_t Value) {
 
 // MAME sgladiat: a000 reads the latch and clears busy, c000 acks the
 // command NMI
-uint8_t GAME_IRAM hal21::rdSound(uint16_t Addr) {
-  if (Addr < SOUND_ROM_END) {
-    return rom_snd[Addr];
-  }
-  if (Addr >= SOUND_RAM_START && Addr < SOUND_RAM_END) {
-    return memory[SOUND_RAM + Addr - SOUND_RAM_START];
-  }
+uint8_t hal21::rdSound(uint16_t Addr) {
   switch (Addr) {
     case 0xa000:
       soundClear(SND_BUSY);
@@ -346,11 +321,7 @@ uint8_t GAME_IRAM hal21::rdSound(uint16_t Addr) {
 }
 
 // e000/e001 AY1 address/data, e008/e009 AY2; e002 unknown (MAME: ignored)
-void GAME_IRAM hal21::wrSound(uint16_t Addr, uint8_t Value) {
-  if (Addr >= SOUND_RAM_START && Addr < SOUND_RAM_END) {
-    memory[SOUND_RAM + Addr - SOUND_RAM_START] = Value;
-    return;
-  }
+void hal21::wrSound(uint16_t Addr, uint8_t Value) {
   uint8_t chip;
   switch (Addr & ~1) {
     case 0xe000:
@@ -370,12 +341,12 @@ void GAME_IRAM hal21::wrSound(uint16_t Addr, uint8_t Value) {
 }
 
 uint16_t GAME_IRAM hal21::soundRd16(uint16_t addr) {
-  return rdSound(addr) | rdSound(addr + 1) << 8;
+  return rdZ80(addr) | rdZ80(addr + 1) << 8;  // the sound CPU's map
 }
 
 void GAME_IRAM hal21::soundWr16(uint16_t addr, uint16_t value) {
-  wrSound(addr, value);
-  wrSound(addr + 1, value >> 8);
+  wrZ80(addr, value);
+  wrZ80(addr + 1, value >> 8);
 }
 
 uint16_t GAME_IRAM hal21::soundPop(Z80 &z) {
@@ -401,6 +372,7 @@ void GAME_IRAM hal21::soundAdvance(uint16_t task) {
 // cycles late. Its own stack writes below $87F0 are left out (no live
 // data). Yield types: 1 start a task, 2 restart a task, 3 wait, else
 // wake the argument task (0: stay ready); 1 and 2 resume the caller.
+// Memory goes through the sound CPU's map: runSound selected it.
 int32_t GAME_IRAM hal21::soundSchedule(Z80 &z) {
   soundPush(z, z.AF.W);
   soundPush(z, z.BC.W);
@@ -411,8 +383,8 @@ int32_t GAME_IRAM hal21::soundSchedule(Z80 &z) {
   uint16_t task = soundRd16(SCHED_TASK);
   soundWr16(task + TASK_SP, z.SP.W);
   const uint16_t at = soundRd16(z.SP.W + SAVED_REGS);
-  const uint8_t type = rdSound(at);
-  wrSound(SCHED_TYPE, type);
+  const uint8_t type = rdZ80(at);
+  wrZ80(SCHED_TYPE, type);
   soundWr16(SCHED_ARG, at + 1);
   const uint16_t arg = soundRd16(at + 1);
   int32_t cycles = CYC_ENTRY;
@@ -421,26 +393,26 @@ int32_t GAME_IRAM hal21::soundSchedule(Z80 &z) {
   switch (type & 7) {
     case 1: {
       const uint16_t entry = soundRd16(arg);
-      wrSound(entry, rdSound(arg + 2));
-      wrSound(entry + 1, rdSound(arg + 3));
-      wrSound(entry + TASK_START, rdSound(arg + TASK_START));
-      wrSound(entry + TASK_START + 1, rdSound(arg + TASK_START + 1));
+      wrZ80(entry, rdZ80(arg + 2));
+      wrZ80(entry + 1, rdZ80(arg + 3));
+      wrZ80(entry + TASK_START, rdZ80(arg + TASK_START));
+      wrZ80(entry + TASK_START + 1, rdZ80(arg + TASK_START + 1));
       soundWr16(entry + TASK_SP, soundRd16(arg + TASK_SP) - SPAWN_SP);
       cycles += CYC_SPAWN;
       scan = false;
       break;
     }
     case 2: {
-      wrSound(arg, TASK_READY);
+      wrZ80(arg, TASK_READY);
       const uint16_t ret = soundRd16(arg + TASK_SP) + SAVED_REGS;
-      wrSound(ret, rdSound(arg + TASK_START));
-      wrSound(ret + 1, rdSound(arg + TASK_START + 1));
+      wrZ80(ret, rdZ80(arg + TASK_START));
+      wrZ80(ret + 1, rdZ80(arg + TASK_START + 1));
       cycles += CYC_RESTART;
       scan = false;
       break;
     }
     case 3:
-      wrSound(task, TASK_WAITING);
+      wrZ80(task, TASK_WAITING);
       cycles += CYC_WAIT;
       break;
     case 6:
@@ -448,10 +420,10 @@ int32_t GAME_IRAM hal21::soundSchedule(Z80 &z) {
       // fall through
     default:
       if (arg) {
-        wrSound(arg, TASK_READY);
+        wrZ80(arg, TASK_READY);
         cycles += CYC_WAKE;
       } else {
-        wrSound(task, TASK_READY);
+        wrZ80(task, TASK_READY);
         cycles += CYC_READY;
       }
       break;
@@ -476,7 +448,7 @@ int32_t GAME_IRAM hal21::soundSchedule(Z80 &z) {
       } else {
         cycles += CYC_NO_WRAP;
       }
-      found = rdSound(task) == TASK_READY;
+      found = rdZ80(task) == TASK_READY;
       cycles += found ? CYC_FOUND : i + 1 < TASKS ? CYC_NEXT : CYC_LAST;
     }
     if (found) {
@@ -492,7 +464,7 @@ int32_t GAME_IRAM hal21::soundSchedule(Z80 &z) {
     }
   }
   if (run) {
-    wrSound(task, TASK_RUNNING);
+    wrZ80(task, TASK_RUNNING);
     cycles += CYC_RUN;
   }
 
@@ -512,8 +484,7 @@ int32_t GAME_IRAM hal21::soundSchedule(Z80 &z) {
 // One slice of the sound CPU: NMI on the rising edge of the command bit,
 // IRQ0 every 1/220 s held until the CPU takes it (irq0_line_hold)
 void GAME_IRAM hal21::runSound(int32_t cycles) {
-  current_cpu = CPU_SOUND;
-  cur_rom = rom_snd;
+  selectCpu(CPU_SOUND, maps[CPU_SOUND]);
   Z80 &z = cpu[CPU_SOUND];
   snd_budget += cycles;
   while (snd_budget > 0) {

@@ -20,6 +20,7 @@
 #include "../../src/emulation/ym3526.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/snk/snk_board.cpp"
 #include "../../src/machines/ikari/ikari.cpp"
 #undef private
@@ -83,7 +84,7 @@ static void load(const MameFrame &m) {
   memcpy(memory + ikari::RAM_E000, m.sp32, sizeof(m.sp32));
   memcpy(memory + ikari::RAM_E000 + 0x800, m.sp16, sizeof(m.sp16));
   memcpy(memory + ikari::RAM_E000 + 0x1800, m.tx, sizeof(m.tx));
-  machine->current_cpu = ikari::CPU_A;
+  machine->selectCpu(ikari::CPU_A, machine->maps[ikari::CPU_A]);
   for (int r = 0; r < 9; r++) {
     machine->wrZ80(REG_ADDR[r], m.regs[r]);
   }
