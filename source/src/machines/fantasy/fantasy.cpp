@@ -90,20 +90,30 @@ void fantasy::start() {
   reset();
 }
 
+// RAM and ROM in the 6502's map. Char RAM (0x1000) is mapped for reads
+// only: its writes go to main_write, which marks the char for decode.
+void fantasy::mapMemory() {
+  map.mapRead(0x0000, 0x1fff, memory);
+  map.mapWrite(0x0000, 0x0fff, memory);
+  map.mapRead(0x3000, 0xbfff, rom_ptr);
+  map.mapRead(0xf000, 0xffff, rom_ptr + 0x5000);  // mirror of 0x8000
+  m_cpu.map = map.pages();
+}
+
 void fantasy::reset() {
   machineBase::reset();
   fg_ram=memory+0x400; bg_ram=memory+0x800; color_ram=memory+0xc00; char_ram=memory+0x1000;
   scroll_x=scroll_y=backcolor=flip_screen=0; charbank=1; coin_down=false;
   music_muted[0]=music_muted[1]=music_muted[2]=true;
   speech_cmd=speech_data_bytes=0; speech_addr=0;
-  if(m_cpu.read) m6502_reset(&m_cpu);
+  if(m_cpu.read) {
+    mapMemory();  // before the reset vector is read
+    m6502_reset(&m_cpu);
+  }
 }
 
 uint8_t fantasy::main_read(m6502_t *cpu, uint16_t a) {
   fantasy *s=static_cast<fantasy *>(cpu->user);
-  if(a<0x2000) return s->memory[a];
-  if(a>=0x3000 && a<0xc000) return s->rom_ptr[a-0x3000];
-  if(a>=0xf000) return s->rom_ptr[0x5000+(a&0x0fff)];
   unsigned char k=s->input->buttons_get();
   if(a==0x2104){
     unsigned char v=0;
@@ -149,11 +159,9 @@ void fantasy::speech_write(unsigned char v) {
 
 void fantasy::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   fantasy *s=static_cast<fantasy *>(cpu->user);
-  if(a<0x2000){
+  if(a>=0x1000 && a<0x2000){
     s->memory[a]=v;
-    if(a>=0x1000){
-      s->fg_dirty[(a>>3)&0xff]=1;
-    }
+    s->fg_dirty[(a>>3)&0xff]=1;
     return;
   }
   if(a>=0x2100 && a<=0x2102){

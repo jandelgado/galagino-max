@@ -4,6 +4,7 @@
 #include "nibbler_logo.h"
 #include "nibbler_dipswitches.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../machineBase.h"
 #include "../vanguard/snk6502_sound.h"
 
@@ -33,12 +34,14 @@ private:
   uint8_t soundRom(uint16_t addr) override;
   bool musicMuted(int ch) override { return music_muted[ch]; }
 
+  void mapMemory();
   static uint8_t main_read(m6502_t *,uint16_t);
   static void main_write(m6502_t *,uint16_t,uint8_t);
   void set_music_level(unsigned char channel,bool enabled);
   uint16_t pen(unsigned char prom) const;
 
   m6502_t m_cpu;
+  MemMap map;  // RAM and ROM pages of m_cpu
   unsigned char *fg_ram=nullptr,*bg_ram=nullptr,*color_ram=nullptr,*char_ram=nullptr;
   unsigned short palette[64]={};
   unsigned char scroll_x=0,scroll_y=0,backcolor=0,charbank=0,flip_screen=0;

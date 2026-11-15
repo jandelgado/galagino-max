@@ -77,13 +77,26 @@ void vanguard::start() {
   reset();
 }
 
+// RAM and ROM in the 6502's map. Char RAM (0x1000) is mapped for reads
+// only: its writes go to main_write, which decodes them into fg_cols.
+void vanguard::mapMemory() {
+  map.mapRead(0x0000, 0x1fff, memory);
+  map.mapWrite(0x0000, 0x0fff, memory);
+  map.mapRead(0x4000, 0xbfff, rom_ptr);
+  map.mapRead(0xf000, 0xffff, rom_ptr + 0x4000);  // mirror of 0x8000
+  m_cpu.map = map.pages();
+}
+
 void vanguard::reset() {
   machineBase::reset();
   work_ram=memory; char_ram=memory+0x1000;
   scroll_x=scroll_y=backcolor=flip_screen=0; charbank=1; fire_direction=0; coin_down=false;
   music0_muted=music1_muted=true;
   speech_cmd=speech_data_bytes=0; speech_addr=0;
-  if (m_cpu.read) m6502_reset(&m_cpu);
+  if (m_cpu.read) {
+    mapMemory();  // before the reset vector is read
+    m6502_reset(&m_cpu);
+  }
 
   // char RAM was just cleared
   if (fg_cols) {
@@ -101,9 +114,6 @@ void vanguard::char_write(uint16_t offset, uint8_t value) {
 
 uint8_t vanguard::main_read(m6502_t *cpu, uint16_t a) {
   vanguard *s=static_cast<vanguard*>(cpu->user);
-  if (a<0x2000) return s->memory[a];
-  if (a>=0x4000 && a<0xc000) return s->rom_ptr[a-0x4000];
-  if (a>=0xf000) return s->rom_ptr[0x4000+(a&0xfff)];
   unsigned char k=s->input->buttons_get();
   if (a==0x3104) {
     unsigned char v=0;
@@ -124,7 +134,6 @@ uint8_t vanguard::main_read(m6502_t *cpu, uint16_t a) {
 void vanguard::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   vanguard *s=static_cast<vanguard*>(cpu->user);
   if(a>=0x1000&&a<0x2000){s->char_write(a-0x1000,v);return;}
-  if(a<0x2000){s->memory[a]=v;return;}
   if(a>=0x3100&&a<=0x3102){
     s->soundregs[a-0x3100]=v;
     s->soundregs[5+(a-0x3100)]++; // preserve write strobes for the asynchronous audio task

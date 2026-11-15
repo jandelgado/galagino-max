@@ -4,6 +4,7 @@
 #include "vanguard_logo.h"
 #include "vanguard_dipswitches.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../machineBase.h"
 #include "snk6502_sound.h"
 #include "../../emulation/seqlock.h"
@@ -39,6 +40,7 @@ private:
   uint32_t sampleLength(uint8_t index) override;
   uint8_t sampleDivider(uint8_t index) override;
 
+  void mapMemory();
   static uint8_t main_read(m6502_t *, uint16_t);
   static void main_write(m6502_t *, uint16_t, uint8_t);
   uint16_t pen(unsigned char prom) const;
@@ -52,6 +54,7 @@ private:
   uint16_t *bg_cols = nullptr, *fg_cols = nullptr;
 
   m6502_t m_cpu;
+  MemMap map;  // RAM and ROM pages of m_cpu
   unsigned char *work_ram = nullptr, *char_ram = nullptr;
   unsigned short palette[64] = {};
   unsigned char scroll_x = 0, scroll_y = 0, backcolor = 0, charbank = 0, flip_screen = 0;
