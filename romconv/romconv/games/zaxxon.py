@@ -15,6 +15,7 @@ from romconv.core.errors import ConversionError
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed, emit_plain
 from romconv.gfx.adpcm import ima_encode
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, rot_galagino
 from romconv.hw import segacrpt
@@ -227,25 +228,23 @@ def _write_char_tiles(ctx, prefix, tiles):
     with ctx.header(f"{prefix}_chartiles.h") as f:
         print("// Zaxxon foreground char set (gfx_tx). 256 tile 8x8 2bpp", file=f)
         print("// (pixel values 0-3). Color group comes from the prom_fgsel", file=f)
-        print(f"// lookup table ({prefix}_fgcolor_codes), not from tile data.", file=f)
-        body = ",\n".join("{" + ",".join("{" + ",".join(str(v) for v in t[y]) + "}" for y in range(8)) + "}"
-                           for t in tiles)
-        emit_plain(f, f"{prefix}_chartiles", "unsigned char", "[8][8]", len(tiles), body)
+        print(f"// lookup table ({prefix}_fgcolor_codes), not from tile data. Cells.", file=f)
+        emit_cells(f, f"{prefix}_chartiles", tiles, 2, plain=True)
 
 def _write_bg_tiles(ctx, prefix, tiles):
     with ctx.header(f"{prefix}_bgtiles.h") as f:
         print("// Zaxxon background tile graphics (gfx_bg). 1024 tile 8x8", file=f)
         print("// 3bpp (pixel values 0-7). Which tile/color goes where on the", file=f)
         print(f"// 32x512 playfield comes from {prefix}_tilemap.h, not here.", file=f)
-        flat = [v for t in tiles for y in range(8) for v in t[y]]
-        emit_compressed(f, f"{prefix}_bgtiles", "unsigned char", "[8][8]", len(tiles), flat)
+        print("// Cells of the transposed tile: a word is one panel column (8 lines), as", file=f)
+        print("// zaxxon::blit_bg_row reads the skewed background column by column.", file=f)
+        emit_cells(f, f"{prefix}_bgtiles", [[list(c) for c in zip(*t)] for t in tiles], 3)
 
 def _write_sprite_tiles(ctx, prefix, tiles):
     with ctx.header(f"{prefix}_spritetiles.h") as f:
         print("// Zaxxon sprites (gfx_spr). 64 sprite 32x32 3bpp (pixel", file=f)
-        print("// values 0-7).", file=f)
-        flat = [v for t in tiles for y in range(32) for v in t[y]]
-        emit_compressed(f, f"{prefix}_spritetiles", "unsigned char", "[32][32]", len(tiles), flat)
+        print("// values 0-7). Cells.", file=f)
+        emit_cells(f, f"{prefix}_spritetiles", tiles, 3)
 
 def _plain_hex_block(values, per_line=32):
     hexs = ["0x{:02X}".format(v) for v in values]

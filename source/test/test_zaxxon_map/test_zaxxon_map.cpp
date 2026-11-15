@@ -14,6 +14,7 @@
 #define ENABLE_SZAXXON
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/machines/zaxxon/zaxxon_sound.cpp"
 #define private public
@@ -162,6 +163,74 @@ static void test_szaxxon(void) {
   check<szaxxon>("szaxxon", &szaxxon_arena_plan, 12000, true, 0xbed621ca);
 }
 
+// One strip of a sprite as the per-pixel code before blit drew it:
+// MAME's copies 256 earlier on both axes (find_minimum_x/y wrap negative
+// positions into 0-255), the dst_x copy only where the first is off screen.
+static void refSprite(const sprite_S &spr, short row, const uint32_t *cells,
+                      const uint16_t *colors, uint16_t *out) {
+  static const int16_t WRAP[2] = {0, -256};
+  const int16_t band_start = (row - 2) * 8;
+  for (uint8_t w = 0; w < 2; w++) {
+    const int16_t y0 = (int16_t)spr.y + WRAP[w];
+    for (int16_t ox = 0; ox < 32; ox++) {
+      if (y0 + ox < band_start || y0 + ox >= band_start + 8) {
+        continue;
+      }
+      const uint8_t sub_x = spr.flip_x ? 31 - ox : ox;
+      for (uint8_t oy = 0; oy < 32; oy++) {
+        int16_t dst_x = -1;
+        for (uint8_t v = 0; v < 2 && dst_x < 0; v++) {
+          const int16_t d = 239 - ((int16_t)spr.x + WRAP[v] + oy);
+          dst_x = d >= 0 && d < 224 ? d : -1;
+        }
+        const uint8_t c = spr.flip_y ? oy : 31 - oy;
+        const uint8_t pen = (cells[sub_x * 4 + c / 8] >> (4 * (c % 8))) & 15;
+        if (dst_x >= 0 && pen) {
+          out[(y0 + ox - band_start) * 224 + dst_x] = colors[pen];
+        }
+      }
+    }
+  }
+}
+
+// sprites at and across both wrap edges, every flip, against the reference
+static void test_sprite_wrap(void) {
+  static const uint8_t POS[] = {0, 16, 200, 220, 225, 240, 245, 250, 255};
+  static uint16_t expect[224 * 8];
+  zaxxon *m = boot<zaxxon>(&zaxxon_arena_plan);
+  uint8_t code = 0;
+  while (m->sprite_blank[code]) {
+    code++;
+  }
+
+  int drawn = 0;
+  for (uint8_t x : POS) {
+    for (uint8_t y : POS) {
+      for (uint8_t flip = 0; flip < 4; flip++) {
+        sprite_S &spr = m->sprite[0];
+        spr.x = x;
+        spr.y = y;
+        spr.code = code;
+        spr.color = 3;
+        spr.flip_x = flip & 1;
+        spr.flip_y = flip >> 1;
+        for (short row = 2; row < 34; row++) {
+          memset(frame_buffer, 0, 224 * 8 * 2);
+          memset(expect, 0, sizeof(expect));
+          m->blit_sprite(row, 0);
+          refSprite(spr, row, m->zaxxon_spritetiles[code], m->zaxxon_palette.data() + 3 * 8,
+                    expect);
+          TEST_ASSERT_EQUAL_MEMORY(expect, frame_buffer, sizeof(expect));
+          for (uint16_t i = 0; i < 224 * 8; i++) {
+            drawn += expect[i] != 0;
+          }
+        }
+      }
+    }
+  }
+  TEST_ASSERT_TRUE(drawn > 0);
+}
+
 #include "../frame_trace.h"
 
 // rendered frames, recorded before the cells
@@ -189,6 +258,7 @@ int main(int, char **) {
   RUN_TEST(test_zaxxon);
   RUN_TEST(test_szaxxon);
   RUN_TEST(test_frames);
+  RUN_TEST(test_sprite_wrap);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

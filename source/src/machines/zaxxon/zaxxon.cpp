@@ -3,7 +3,9 @@
 
 #include "zaxxon.h"
 #include "zaxxon_dipswitches.h"
-#include "zaxxon_sprite_geom.h"
+#include "../../emulation/blit.h"
+
+static const int16_t ZAXXON_STRIP_W = 224;
 
 // ZAXXON
 // see https://github.com/mamedev/mame/blob/master/src/mame/sega/zaxxon.cpp
@@ -435,21 +437,20 @@ void zaxxon::blit_bg_row(uint8_t row) {
     const uint8_t y = sub_bg_y[j];
     uint16_t *dst = ptr + j;
 
-    // bg tiles are pre-rotated 90deg for the portrait framebuffer, same as
-    // fg/sprite tiles (rot_galagino in romconv/romconv/gfx/gfxutil.py): undo it with
-    // transposed+mirrored indices instead of the raw sub-tile offsets.
+    // bg cells are transposed (romconv): word y is the tile's panel
+    // column, pixel x of it the strip line
     uint16_t cell = cell_base[j] + tile_col;
-    const uint8_t *src = &bgtiles[code[cell]][sub_bg_x][y];
+    uint32_t column = bgtiles[code[cell]][y] >> (4 * sub_bg_x);
     const uint16_t *colors = palette + pal[cell];
-    for (uint8_t x = sub_bg_x; x < 8; x++, src += 8, dst += 224) {
-      *dst = colors[*src];
+    for (uint8_t x = sub_bg_x; x < 8; x++, column >>= 4, dst += 224) {
+      *dst = colors[column & 15];
     }
 
     cell = cell_base[j] + ((tile_col + 1) & 31);
-    src = &bgtiles[code[cell]][0][y];
+    column = bgtiles[code[cell]][y];
     colors = palette + pal[cell];
-    for (uint8_t x = 0; x < sub_bg_x; x++, src += 8, dst += 224) {
-      *dst = colors[*src];
+    for (uint8_t x = 0; x < sub_bg_x; x++, column >>= 4, dst += 224) {
+      *dst = colors[column & 15];
     }
   }
 }
@@ -471,81 +472,41 @@ void zaxxon::blit_tile(short row, char col) {
   const uint8_t group = zaxxon_fgcolor_codes[col + 32 * (row / 4)] & 0x0f;
   const uint16_t *colors = zaxxon_palette.data() + group * 8;
 
-  const unsigned char (*tile)[8] = zaxxon_chartiles[code];
-  const uint8_t dst_x =
-      232 - row * 8; // trow 2..29 -> dst_x 216..0, 8px per tile
-  uint16_t *ptr = frame_buffer + dst_x;
-
-  for (uint8_t r = 0; r < 8; r++, ptr += (224 - 8)) {
-    for (uint8_t c = 0; c < 8; c++, ptr++) {
-      const uint8_t pix = tile[r][c];
-      if (pix) {
-        *ptr = colors[pix];
-      }
-    }
-  }
+  // trow 2..29 -> x 216..0, 8px per tile; the band is tcol + 2
+  const int16_t band = 8 * (col + 2);
+  const blit::Strip strip = {frame_buffer, ZAXXON_STRIP_W, band};
+  const blit::Cells<uint16_t> tile = {zaxxon_chartiles[code], 8, 8};
+  blit::draw(strip, tile, 232 - row * 8, band, FLIP_NONE, colors, blit::SKIP_PEN0);
 }
 
 // MAME zaxxon_state::draw_sprites (zaxxon_v.cpp): 32x32 3bpp sprites, drawn
 // between the background and the fg tilemap. Raw X (MAME sx, spr.y here) is
 // the band axis -- direct, like blit_bg_row's rx; raw Y (MAME sy, spr.x
-// here) is the dst_x axis -- reversed, like blit_bg_row's ry. Sprite tiles
-// are pre-rotated the same way as bg/fg tiles (rot_galagino), so the tile
-// lookup mirrors zaxxon_bgtiles' [x][7-y] convention, scaled to 32x32.
+// here) is the dst_x axis -- reversed, like blit_bg_row's ry. Sprite cells
+// are rotated by romconv (rot_galagino) into panel orientation.
+//
+// MAME draws every sprite 4x, at (sx, sy), (sx, sy - 0x100), (sx - 0x100,
+// sy) and (sx - 0x100, sy - 0x100): find_minimum_x/y wrap negative positions
+// into 0-255, so a sprite just off one edge comes back near 255 and only
+// the wrapped copy is visible. The copies here are the same 4.
 void zaxxon::blit_sprite(short row, unsigned char s) {
-  // Band axis (raw X) is fully visible, 0-255, with no hardware crop (see
-  // render_row comment) -- unlike dst_x, which is a real VBLANK crop. A
-  // sprite near the 256px seam (spr.y > 224) therefore wraps its tail back
-  // to raw X 0, same as MAME's extra draw_sprites copies at sx-0x100
-  // (zaxxon_v.cpp): try the sprite at its raw position and 256px earlier,
-  // whichever overlaps the current band actually draws.
-  static const int16_t BAND_WRAP_OFFSETS[2] = {0, -256};
-
   const sprite_S &spr = sprite[s];
   if (sprite_blank[spr.code]) {
     return;
   }
-  const int16_t band_start = (row - 2) * 8;
+
+  const blit::Strip strip = {frame_buffer, ZAXXON_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint32_t> tile = {zaxxon_spritetiles[spr.code], 32, 32};
   const uint16_t *colors = zaxxon_palette.data() + spr.color * 8;
-  const unsigned char (*tile)[32] = zaxxon_spritetiles[spr.code];
+  const uint8_t flip = (spr.flip_x ? FLIP_ROWS : 0) | (spr.flip_y ? FLIP_PIXELS : 0);
 
-  int16_t dst_x[32];
-  bool dst_x_ready = false;
-
-  for (uint8_t w = 0; w < 2; w++) {
-    const int16_t y0 = (int16_t)spr.y + BAND_WRAP_OFFSETS[w];
-
-    const int16_t ox0 = (y0 < band_start) ? (band_start - y0) : 0;
-    const int16_t ox1 = (y0 + 32 > band_start + 8) ? (band_start + 8 - y0) : 32;
-    if (ox0 >= ox1) {
-      continue;
-    }
-
-    // dst_x axis needs the same {0,-256} wrap MAME's draw_sprites draws
-    // for sy -- see zaxxon_sprite_geom.h. Same for every ox: once per band.
-    if (!dst_x_ready) {
-      for (uint8_t oy = 0; oy < 32; oy++) {
-        dst_x[oy] = zaxxon_resolve_sprite_dst_x(spr.x, oy, 224);
-      }
-      dst_x_ready = true;
-    }
-
-    for (int16_t ox = ox0; ox < ox1; ox++) {
-      const uint8_t band_local = (y0 + ox) - band_start;
-      const uint8_t sub_x = spr.flip_x ? (31 - ox) : ox;
-      const unsigned char *column = tile[sub_x];
-      uint16_t *const ptr = frame_buffer + band_local * 224;
-
-      for (uint8_t oy = 0; oy < 32; oy++) {
-        if (dst_x[oy] < 0) {
-          continue;
-        }
-
-        const uint8_t pix = column[spr.flip_y ? oy : 31 - oy];
-        if (pix) {
-          ptr[dst_x[oy]] = colors[pix];
-        }
-      }
+  // band axis: raw X + the 2 letterbox bands; dst_x axis: 239 - raw Y, the
+  // left edge 31 pixels before it
+  const int x = 239 - 31 - spr.x;
+  const int y = spr.y + 16;
+  for (int wy = 0; wy <= 256; wy += 256) {
+    for (int wx = 0; wx <= 256; wx += 256) {
+      blit::draw(strip, tile, x + wx, y - wy, flip, colors, blit::SKIP_PEN0);
     }
   }
 }
