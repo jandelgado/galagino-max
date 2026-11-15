@@ -166,6 +166,8 @@ void cbdash::boot() {
   tick_frames = 0xff;
   stopMusic();
 
+  mapMemory();  // before the reset vectors are read
+
   cpu_main.read = main_read;
   cpu_main.write = main_write;
   cpu_main.fetch = main_fetch;
@@ -180,6 +182,27 @@ void cbdash::boot() {
   cpu_audio.user = this;
   m6502_reset(&cpu_audio);
   cpu_audio.pc = SOUND_ENTRY;
+}
+
+// Plain RAM and ROM of both CPUs. Unmapped: main writes to page 0
+// (ZP_DRAW_ROWS starts a redraw), the row/column swapped mirrors
+// c800-cfff, palette and I/O pages, the sound CPU's latch pages.
+void cbdash::mapMemory() {
+  main_map.mapRead(0x0000, MAIN_RAM_SIZE - 1, main_ram);
+  main_map.mapWrite(MAIN_PAGE1, MAIN_RAM_SIZE - 1, main_ram + MAIN_PAGE1);
+  main_map.mapRead(FG_RAM_ADDR, FG_RAM_ADDR + 0x3ff, memory + FG_RAM_OFFSET);
+  main_map.mapWrite(FG_RAM_ADDR, FG_RAM_ADDR + 0x3ff, memory + FG_RAM_OFFSET);
+  main_map.mapRead(COLOR_RAM_ADDR, COLOR_RAM_ADDR + 0x3ff, memory + COLOR_RAM_OFFSET);
+  main_map.mapWrite(COLOR_RAM_ADDR, COLOR_RAM_ADDR + 0x3ff, memory + COLOR_RAM_OFFSET);
+  main_map.mapRead(TILE_RAM_ADDR, TILE_RAM_END - 1, memory + TILE_RAM_OFFSET);
+  main_map.mapWrite(TILE_RAM_ADDR, TILE_RAM_END - 1, memory + TILE_RAM_OFFSET);
+  main_map.mapRead(BIOS_ADDR, 0xffff, rom_bios);
+  cpu_main.map = main_map.pages();
+
+  audio_map.mapRead(0x0000, SOUND_RAM_SIZE - 1, memory + SOUND_RAM_OFFSET);
+  audio_map.mapWrite(0x0000, SOUND_RAM_SIZE - 1, memory + SOUND_RAM_OFFSET);
+  audio_map.mapRead(AUDIO_ROM_ADDR, 0xffff, rom_audio);
+  cpu_audio.map = audio_map.pages();
 }
 
 // IN0, active high
@@ -216,19 +239,16 @@ uint8_t cbdash::in2() {
 // Main CPU
 // ---------------------------------------------------------------------------
 uint8_t cbdash::main_fetch(m6502_t *cpu, uint16_t addr) {
-  return deco222(main_read(cpu, addr));
+  const uint8_t *page = ((cbdash *)cpu->user)->main_map.readPage(addr);
+  return deco222(page ? page[MemMap::offset(addr)] : main_read(cpu, addr));
 }
 
 uint8_t cbdash::main_read(m6502_t *cpu, uint16_t addr) {
   cbdash *s = (cbdash *)cpu->user;
 
-  if (addr < 0xc000) { return s->main_ram[addr]; }
-  if (addr >= 0xf000) { return s->rom_bios[addr & 0x0fff]; }
-  if (addr < 0xc400) { return s->memory[FG_RAM_OFFSET + (addr & 0x3ff)]; }
-  if (addr < 0xc800) { return s->memory[COLOR_RAM_OFFSET + (addr & 0x3ff)]; }
-  if (addr < 0xcc00) { return s->memory[FG_RAM_OFFSET + mirror(addr & 0x3ff)]; }
-  if (addr < 0xd000) { return s->memory[COLOR_RAM_OFFSET + mirror(addr & 0x3ff)]; }
-  if (addr < 0xdc00) { return s->memory[TILE_RAM_OFFSET + (addr - 0xd000)]; }
+  // RAM and ROM: main_map
+  if (addr >= 0xc800 && addr < 0xcc00) { return s->memory[FG_RAM_OFFSET + mirror(addr & 0x3ff)]; }
+  if (addr >= 0xcc00 && addr < 0xd000) { return s->memory[COLOR_RAM_OFFSET + mirror(addr & 0x3ff)]; }
   if (addr >= 0xe000 && addr < 0xe100) { return s->palette_ram[addr & 0x1f]; }
 
   switch (addr) {
@@ -248,18 +268,16 @@ uint8_t cbdash::main_read(m6502_t *cpu, uint16_t addr) {
 void cbdash::main_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
   cbdash *s = (cbdash *)cpu->user;
 
-  if (addr < 0xc000) {
+  // page 0 here, the rest of the RAM: main_map
+  if (addr < MAIN_PAGE1) {
     if (addr == ZP_DRAW_ROWS) {
       s->drawRows(val);
     }
     s->main_ram[addr] = val;
     return;
   }
-  if (addr < 0xc400) { s->memory[FG_RAM_OFFSET + (addr & 0x3ff)] = val; return; }
-  if (addr < 0xc800) { s->memory[COLOR_RAM_OFFSET + (addr & 0x3ff)] = val; return; }
-  if (addr < 0xcc00) { s->memory[FG_RAM_OFFSET + mirror(addr & 0x3ff)] = val; return; }
-  if (addr < 0xd000) { s->memory[COLOR_RAM_OFFSET + mirror(addr & 0x3ff)] = val; return; }
-  if (addr < 0xdc00) { s->memory[TILE_RAM_OFFSET + (addr - 0xd000)] = val; return; }
+  if (addr >= 0xc800 && addr < 0xcc00) { s->memory[FG_RAM_OFFSET + mirror(addr & 0x3ff)] = val; return; }
+  if (addr >= 0xcc00 && addr < 0xd000) { s->memory[COLOR_RAM_OFFSET + mirror(addr & 0x3ff)] = val; return; }
   if (addr >= 0xe000 && addr < 0xe100) { s->palette_ram[addr & 0x1f] = val; return; }
 
   switch (addr) {
@@ -358,9 +376,7 @@ void cbdash::renderSid(int16_t *out, int n) {
 uint8_t cbdash::audio_read(m6502_t *cpu, uint16_t addr) {
   cbdash *s = (cbdash *)cpu->user;
 
-  if (addr < 0x1000) { return s->memory[SOUND_RAM_OFFSET + addr]; }
-  if (addr >= 0xf800) { return s->rom_audio[addr & 0x07ff]; }
-
+  // RAM and ROM: audio_map
   if (addr < 0x1800) { // reading enables the NMI too
     s->audio_nmi_enable = true;
     return 0xff;
@@ -380,7 +396,7 @@ uint8_t cbdash::audio_read(m6502_t *cpu, uint16_t addr) {
 void cbdash::audio_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
   cbdash *s = (cbdash *)cpu->user;
 
-  if (addr < 0x1000) { s->memory[SOUND_RAM_OFFSET + addr] = val; return; }
+  // RAM: audio_map
   if (addr < 0x1800) { s->audio_nmi_enable = true; return; }
   if (addr < 0x2000) { s->sound_ack &= ~SOUND_ACK_DATA; return; }
 

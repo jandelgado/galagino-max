@@ -4,6 +4,7 @@
 #include "../machineBase.h"
 #include "../../emulation/ay8910.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/sidplayer.h"
 #include "cbdash_video.h"
@@ -47,8 +48,18 @@ private:
   static constexpr uint16_t TILE_RAM_OFFSET = 0x1800;   // d000-dbff, unused by cbdash
   static constexpr uint16_t MEM_END = TILE_RAM_OFFSET + 0x0c00;
   static_assert(MEM_END <= RAMSIZE, "RAMSIZE too low for cbdash");
+  static constexpr uint16_t SOUND_RAM_SIZE = 0x1000;
+  // CPU addresses of the mapped pages
+  static constexpr uint16_t MAIN_PAGE1 = 0x0400;      // main RAM above page 0
+  static constexpr uint16_t FG_RAM_ADDR = 0xc000;
+  static constexpr uint16_t COLOR_RAM_ADDR = 0xc400;
+  static constexpr uint16_t TILE_RAM_ADDR = 0xd000;
+  static constexpr uint16_t TILE_RAM_END = 0xdc00;
+  static constexpr uint16_t BIOS_ADDR = 0xf000;
+  static constexpr uint16_t AUDIO_ROM_ADDR = 0xf800;
 
   m6502_t cpu_main, cpu_audio;
+  MemMap main_map, audio_map;  // RAM and ROM pages of each CPU
   uint8_t *main_ram = nullptr;
   const uint8_t *rom_bios = nullptr;
   const uint8_t *rom_audio = nullptr;
@@ -91,6 +102,7 @@ private:
   bool tune_ok = false;
 
   void boot();
+  void mapMemory();
   bool cueMusic(uint8_t cmd);
   void stopMusic();
   void publishVideo();
