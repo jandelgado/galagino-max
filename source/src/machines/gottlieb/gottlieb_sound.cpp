@@ -39,7 +39,6 @@ static uint32_t speechClock(uint8_t v) {
 
 void GottliebSound::attach(const Config &c) {
   cfg = c;
-  rom = c.rom;
   hasSpeech = c.sc01a != nullptr;
   if (hasSpeech) {
     speech.init(c.sc01a, c.table);
@@ -63,6 +62,13 @@ void GottliebSound::reset() {
   outPhase = 0;
   area = 0;
   wr = rd = 0;
+
+  // ROM in the map, in both halves of the bus (A15 not decoded); RIOT RAM
+  // (128 bytes, mirrored), I/O and devices go to read / write
+  map.unmap(0, 0xffff);  // attach() may have moved romBase
+  map.mapRead(cfg.romBase, ADDR_MASK, cfg.rom);
+  map.mapRead(ADDR_MASK + 1 + cfg.romBase, 0xffff, cfg.rom);
+  cpu.map = map.pages();
   m6502_reset(&cpu);
   nmiLine = hasSpeech;   // the Votrax request is high from power on: no NMI edge at reset (as MAME)
   updateNmi();
@@ -210,9 +216,6 @@ uint8_t GottliebSound::read(m6502_t *c, uint16_t addr) {
       return s.riot.ram_read(addr);
     }
     return s.riot.io_read(addr & 0x1f, s.paIn(), s.pbIn(), s.now);
-  }
-  if (addr >= s.cfg.romBase) {
-    return s.rom[addr - s.cfg.romBase];
   }
   return addr >= ROM_BASE ? 0 : 0xff;   // empty ROM socket reads 0, open bus 0xff
 }

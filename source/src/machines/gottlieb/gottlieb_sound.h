@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/riot6532.h"
 #include "../../emulation/votrax.h"
 
@@ -73,10 +74,10 @@ private:
   static void write(m6502_t *cpu, uint16_t addr, uint8_t val);
 
   m6502_t cpu = {};
+  MemMap map;  // ROM pages of cpu
   Riot6532 riot;
   VotraxSc01 speech;
   Hold speechOut;
-  const uint8_t *rom = nullptr;
   Config cfg = {};
   bool hasSpeech = false;
   uint32_t now = 0;           // 6502 cycles since reset (RIOT time base)

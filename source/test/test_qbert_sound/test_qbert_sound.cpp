@@ -46,7 +46,9 @@ static uint32_t idleFetches, irqEntries;
 static uint8_t countFetch(m6502_t *c, uint16_t a) {
   idleFetches += (a & 0x7fff) == 0x7035;
   irqEntries += (a & 0x7fff) == 0x7089;
-  return GottliebSound::read(c, a);
+  // opcodes from the ROM pages of the map, as without this hook
+  const uint8_t *page = c->map->fetch[a >> MEM_PAGE_SHIFT];
+  return page ? page[a & MEM_PAGE_MASK] : GottliebSound::read(c, a);
 }
 
 static void test_writes_match_mame(void) {
