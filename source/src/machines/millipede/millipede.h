@@ -4,6 +4,7 @@
 #include "millipede_logo.h"
 #include "millipede_dipswitches.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../machineBase.h"
 #include "../../emulation/pokey.h"
 #include "../../emulation/seqlock.h"
@@ -38,6 +39,7 @@ public:
 #endif
 
 private:
+  void mapMemory();
   static uint8_t main_read(m6502_t *, uint16_t);
   static void main_write(m6502_t *, uint16_t, uint8_t);
   void run_until(uint32_t cycle);
@@ -54,6 +56,7 @@ private:
   static const int LINES = 263;
 
   m6502_t m_cpu;
+  MemMap map;  // RAM and ROM pages of m_cpu
   const unsigned char *rom = nullptr, *gfx = nullptr;
   uint32_t frame_cycles = 0;     // cycles run in the current frame
   uint32_t total_cycles = 0;     // cycles of all finished frames (POKEY clock)

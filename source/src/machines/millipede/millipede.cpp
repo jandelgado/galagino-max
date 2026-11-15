@@ -128,6 +128,20 @@ void millipede::start() {
   }
 }
 
+// work RAM, video RAM and ROM in the 6502's map, in both mirrors of the 15
+// bit bus; the I/O pages between them go to main_read / main_write
+void millipede::mapMemory() {
+  static const uint32_t MIRROR = ADDR_MASK + 1;
+  for (uint32_t base = 0; base < 0x10000; base += MIRROR) {
+    map.mapRead(base, base + WORK_END - 1, memory);
+    map.mapWrite(base, base + WORK_END - 1, memory);
+    map.mapRead(base + VIDEO_BASE, base + VIDEO_END - 1, memory + VIDEO_RAM);
+    map.mapWrite(base + VIDEO_BASE, base + VIDEO_END - 1, memory + VIDEO_RAM);
+    map.mapRead(base + ROM_BASE, base + ADDR_MASK, rom);
+  }
+  m_cpu.map = map.pages();
+}
+
 void millipede::reset() {
   machineBase::reset();
   frame_cycles = total_cycles = 0;
@@ -138,6 +152,7 @@ void millipede::reset() {
   coin_leds = 0;
   memset(palette_ram, 0, sizeof(palette_ram));
   earom.reset();
+  mapMemory();  // before the reset vector is read
   m6502_reset(&m_cpu);
 }
 
@@ -217,15 +232,6 @@ void millipede::pokey_write(int n, uint8_t reg, uint8_t v) {
 uint8_t millipede::main_read(m6502_t *cpu, uint16_t a) {
   millipede *s = static_cast<millipede *>(cpu->user);
   a &= ADDR_MASK;
-  if (a >= ROM_BASE) {
-    return s->rom[a - ROM_BASE];
-  }
-  if (a < WORK_END) {
-    return s->memory[a];
-  }
-  if (a >= VIDEO_BASE && a < VIDEO_END) {
-    return s->memory[VIDEO_RAM + (a - VIDEO_BASE)];
-  }
   switch (a & REG_BLOCK_MASK) {
     case POKEY1: return s->pokey_read(0, a & 0x0f);
     case POKEY2: return s->pokey_read(1, a & 0x0f);
@@ -244,14 +250,6 @@ uint8_t millipede::main_read(m6502_t *cpu, uint16_t a) {
 void millipede::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   millipede *s = static_cast<millipede *>(cpu->user);
   a &= ADDR_MASK;
-  if (a < WORK_END) {
-    s->memory[a] = v;
-    return;
-  }
-  if (a >= VIDEO_BASE && a < VIDEO_END) {
-    s->memory[VIDEO_RAM + (a - VIDEO_BASE)] = v;
-    return;
-  }
   switch (a & REG_BLOCK_MASK) {
     case POKEY1: s->pokey_write(0, a & 0x0f, v); return;
     case POKEY2: s->pokey_write(1, a & 0x0f, v); return;
