@@ -90,6 +90,13 @@ private:
 
   unsigned char *bg_ram;
 
+  // main CPU addresses that differ from burgertime
+  static constexpr unsigned short VIDEORAM_ADDR_BNJ = 0x4000;
+  static constexpr unsigned short COLORRAM_ADDR_BNJ = 0x4400;
+  static constexpr unsigned short BGRAM_ADDR = 0x5000;
+  static constexpr unsigned short MAIN_ROM_ADDR = 0xa000;
+  void mapMain();
+
   // --- CPU 6502 principale (DECO C10707 cifrata STATICA) ---
   static uint8_t  main_read (m6502_t *cpu, uint16_t addr);
   static void     main_write(m6502_t *cpu, uint16_t addr, uint8_t val);

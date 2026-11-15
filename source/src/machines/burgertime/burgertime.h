@@ -4,6 +4,7 @@
 #include "burgertime_arena_plan.h"
 #include "burgertime_dipswitches.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../machineBase.h"
 #include "../../emulation/ay8910.h"
 
@@ -76,6 +77,9 @@ protected:
   static constexpr unsigned short COLORRAM_ADDR  = 0x1400;
   static constexpr unsigned short COLORRAM_SIZE  = 0x0400;
   static constexpr unsigned short AUDIORAM_SIZE  = 0x0400; // RAM CPU audio (1KB fisici, mirror ogni 0x400 in 0x0000-0x1fff)
+  static constexpr uint32_t AUDIO_RAM_END = 0x2000;  // audio CPU: RAM mirrors end
+  static constexpr uint32_t AUDIO_ROM_ADDR = 0xe000; // audio CPU: ROM, 2 mirrors
+  static constexpr uint32_t AUDIO_ROM_SIZE = 0x1000;
 
   static constexpr unsigned short WORK_RAM_OFFSET  = 0x0000;
   static constexpr unsigned short VIDEORAM_OFFSET  = WORK_RAM_OFFSET + WORK_RAM_SIZE;
@@ -125,6 +129,10 @@ protected:
   // btime.cpp: bnj() eredita m_audiocpu/audio_map da btime() senza
   // sovrascriverli), quindi bnj RIUSA audio_read/audio_write invariati ---
   m6502_t cpu_audio;
+  // RAM and ROM pages of each CPU, filled in start() (bnj too)
+  MemMap main_map;
+  MemMap audio_map;
+  void mapAudio(const unsigned char *rom);
   unsigned char ay_port[2] = {0, 0};
   static uint8_t  audio_read (m6502_t *cpu, uint16_t addr);
   static void     audio_write(m6502_t *cpu, uint16_t addr, uint8_t val);
@@ -140,6 +148,8 @@ private:
   // --- CPU 6502 principale: fetch cifrato CPU-7 (SOLO Burger Time, bnj
   // usa un fetch statico diverso, vedi bnj.h) ---
   bool cpu7_had_written = false;
+  static constexpr unsigned short MAIN_ROM_ADDR = 0xb000;
+  void mapMain();
   static uint8_t  main_read (m6502_t *cpu, uint16_t addr);
   static void     main_write(m6502_t *cpu, uint16_t addr, uint8_t val);
   static uint8_t  main_fetch(m6502_t *cpu, uint16_t addr);

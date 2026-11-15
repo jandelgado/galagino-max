@@ -59,6 +59,11 @@ void burgertime::start() {
   memset(memory, 0, MEM_FREE);
   memset(palette, 0, sizeof(palette));
 
+  // maps here, not in reset(): the ROM pointers are set above, and both
+  // reset vectors are read through the maps
+  mapMain();
+  mapAudio(rom_audio_ptr);
+
   cpu_main.read  = main_read;
   cpu_main.write = main_write;
   cpu_main.fetch = main_fetch;
@@ -70,6 +75,28 @@ void burgertime::start() {
   cpu_audio.fetch = 0; // non cifrata: fetch == read
   cpu_audio.user  = this;
   m6502_reset(&cpu_audio);
+}
+
+// RAM and ROM reads of the main CPU. Writes stay with main_write: each one
+// arms the CPU-7 decrypt (cpu7_had_written). xy_swap mirrors stay unmapped.
+void burgertime::mapMain() {
+  main_map.mapRead(WORK_RAM_ADDR, WORK_RAM_ADDR + WORK_RAM_SIZE - 1, work_ram);
+  main_map.mapRead(VIDEORAM_ADDR, VIDEORAM_ADDR + VIDEORAM_SIZE - 1, video_ram);
+  main_map.mapRead(COLORRAM_ADDR, COLORRAM_ADDR + COLORRAM_SIZE - 1, color_ram);
+  main_map.mapRead(MAIN_ROM_ADDR, 0xffff, rom_main_ptr);
+  cpu_main.map = main_map.pages();
+}
+
+// audio CPU, same board on bnj: 1 KB RAM in 8 mirrors, 4 KB ROM in 2
+void burgertime::mapAudio(const unsigned char *rom) {
+  for (uint32_t a = 0; a < AUDIO_RAM_END; a += AUDIORAM_SIZE) {
+    audio_map.mapRead(a, a + AUDIORAM_SIZE - 1, audio_ram);
+    audio_map.mapWrite(a, a + AUDIORAM_SIZE - 1, audio_ram);
+  }
+  for (uint32_t a = AUDIO_ROM_ADDR; a < 0x10000; a += AUDIO_ROM_SIZE) {
+    audio_map.mapRead(a, a + AUDIO_ROM_SIZE - 1, rom);
+  }
+  cpu_audio.map = audio_map.pages();
 }
 
 void burgertime::reset() {
@@ -122,17 +149,7 @@ void burgertime::palette_write(unsigned char index, unsigned char value) {
 uint8_t burgertime::main_read(m6502_t *cpu, uint16_t addr) {
   burgertime *s = (burgertime*)cpu->user;
 
-  // ROM controllata per PRIMA: e' il caso di gran lunga piu' frequente
-  // (ogni fetch di opcode + gran parte delle letture dati passa da qui,
-  // dato che il programma vive quasi tutto in 0xc000-0xffff) -- prima
-  // versione controllava RAM/video/color PRIMA della ROM, penalizzando
-  // il percorso piu' caldo ad ogni singola istruzione eseguita (misurato
-  // con DEBUG_TIMING: CPU quasi al 100% del budget per frame).
-  if (addr >= 0xb000) return s->rom_main_ptr[addr - 0xb000];
-
-  if (addr < 0x0800) return s->work_ram[addr];
-  if (addr >= 0x1000 && addr < 0x1400) return s->video_ram[addr - 0x1000];
-  if (addr >= 0x1400 && addr < 0x1800) return s->color_ram[addr - 0x1400];
+  // RAM and ROM: main_map
   if (addr >= 0x1800 && addr < 0x1c00) return s->video_ram[xy_swap(addr - 0x1800)];
   if (addr >= 0x1c00 && addr < 0x2000) return s->color_ram[xy_swap(addr - 0x1c00)];
 
@@ -184,8 +201,9 @@ void burgertime::main_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
 }
 
 uint8_t burgertime::main_fetch(m6502_t *cpu, uint16_t addr) {
-  uint8_t raw = burgertime::main_read(cpu, addr);
   burgertime *s = (burgertime*)cpu->user;
+  const uint8_t *page = s->main_map.readPage(addr);
+  uint8_t raw = page ? page[MemMap::offset(addr)] : main_read(cpu, addr);
   if (s->cpu7_had_written) {
     s->cpu7_had_written = false;
     if ((addr & 0x104) == 0x104)
@@ -199,7 +217,7 @@ uint8_t burgertime::main_fetch(m6502_t *cpu, uint16_t addr) {
 // ---------------------------------------------------------------------------
 uint8_t burgertime::audio_read(m6502_t *cpu, uint16_t addr) {
   burgertime *s = (burgertime*)cpu->user;
-  if (addr < 0x2000) return s->audio_ram[addr & 0x3ff];
+  // RAM and ROM: audio_map
   if (addr >= 0xa000 && addr < 0xc000) {
     // GENERIC_LATCH_8 + data_pending_callback->set_inputline(m_audiocpu,0)
     // (btime.cpp righe 2307/2321-2322, MAI implementato prima d'ora): ogni
@@ -211,13 +229,12 @@ uint8_t burgertime::audio_read(m6502_t *cpu, uint16_t addr) {
     cpu->irq = 0;
     return s->sound_latch;
   }
-  if (addr >= 0xe000) return s->rom_audio_ptr[addr & 0x0fff];
   return 0xff;
 }
 
 void burgertime::audio_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
   burgertime *s = (burgertime*)cpu->user;
-  if (addr < 0x2000) { s->audio_ram[addr & 0x3ff] = val; return; }
+  // RAM: audio_map
   if (addr >= 0x2000 && addr < 0x4000) { if (s->ay_port[0] < 14) s->soundregs[0x00 + s->ay_port[0]] = val; return; }
   if (addr >= 0x4000 && addr < 0x6000) { s->ay_port[0] = val & 0x0f; return; }
   if (addr >= 0x6000 && addr < 0x8000) { if (s->ay_port[1] < 14) s->soundregs[0x10 + s->ay_port[1]] = val; return; }

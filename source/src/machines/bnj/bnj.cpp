@@ -52,6 +52,11 @@ void bnj::start() {
   memset(memory, 0, MEM_FREE_BNJ);
   memset(palette, 0, sizeof(palette));
 
+  // maps here, not in reset(): the ROM pointers are set above, and both
+  // reset vectors are read through the maps
+  mapMain();
+  mapAudio(rom_audio_ptr);
+
   cpu_main.read  = main_read;
   cpu_main.write = main_write;
   cpu_main.fetch = main_fetch;
@@ -67,6 +72,20 @@ void bnj::start() {
   cpu_audio.fetch = 0; // non cifrata: fetch == read
   cpu_audio.user  = this;
   m6502_reset(&cpu_audio);
+}
+
+// RAM and ROM of the main CPU; xy_swap mirrors stay unmapped
+void bnj::mapMain() {
+  main_map.mapRead(WORK_RAM_ADDR, WORK_RAM_ADDR + WORK_RAM_SIZE - 1, work_ram);
+  main_map.mapWrite(WORK_RAM_ADDR, WORK_RAM_ADDR + WORK_RAM_SIZE - 1, work_ram);
+  main_map.mapRead(VIDEORAM_ADDR_BNJ, VIDEORAM_ADDR_BNJ + VIDEORAM_SIZE - 1, video_ram);
+  main_map.mapWrite(VIDEORAM_ADDR_BNJ, VIDEORAM_ADDR_BNJ + VIDEORAM_SIZE - 1, video_ram);
+  main_map.mapRead(COLORRAM_ADDR_BNJ, COLORRAM_ADDR_BNJ + COLORRAM_SIZE - 1, color_ram);
+  main_map.mapWrite(COLORRAM_ADDR_BNJ, COLORRAM_ADDR_BNJ + COLORRAM_SIZE - 1, color_ram);
+  main_map.mapRead(BGRAM_ADDR, BGRAM_ADDR + BGRAM_SIZE - 1, bg_ram);
+  main_map.mapWrite(BGRAM_ADDR, BGRAM_ADDR + BGRAM_SIZE - 1, bg_ram);
+  main_map.mapRead(MAIN_ROM_ADDR, 0xffff, rom_main_ptr);
+  cpu_main.map = main_map.pages();
 }
 
 void bnj::reset() {
@@ -100,12 +119,7 @@ void bnj::reset() {
 uint8_t bnj::main_read(m6502_t *cpu, uint16_t addr) {
   bnj *s = (bnj*)cpu->user;
 
-  // ROM controllata per PRIMA (stesso motivo/fix performance di Burger Time:
-  // e' il path piu' frequente ad ogni singola istruzione).
-  if (addr >= 0xa000) return s->rom_main_ptr[addr - 0xa000];
-
-  if (addr < 0x0800) return s->work_ram[addr];
-
+  // RAM and ROM: main_map
   if (addr == 0x1000) return (unsigned char)(BNJ_DSW1 | (s->vblank_bit << 7));
   if (addr == 0x1001) return BNJ_DSW2;
   if (addr == 0x1002) { // P1
@@ -127,11 +141,8 @@ uint8_t bnj::main_read(m6502_t *cpu, uint16_t addr) {
     return r;
   }
 
-  if (addr >= 0x4000 && addr < 0x4400) return s->video_ram[addr - 0x4000];
-  if (addr >= 0x4400 && addr < 0x4800) return s->color_ram[addr - 0x4400];
   if (addr >= 0x4800 && addr < 0x4c00) return s->video_ram[xy_swap(addr - 0x4800)];
   if (addr >= 0x4c00 && addr < 0x5000) return s->color_ram[xy_swap(addr - 0x4c00)];
-  if (addr >= 0x5000 && addr < 0x5400) return s->bg_ram[addr - 0x5000];
 
   return 0xff;
 }
@@ -139,8 +150,7 @@ uint8_t bnj::main_read(m6502_t *cpu, uint16_t addr) {
 void bnj::main_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
   bnj *s = (bnj*)cpu->user;
 
-  if (addr < 0x0800) { s->work_ram[addr] = val; return; }
-
+  // RAM: main_map
   // bnj_video_control_w: nel sorgente reale imposta flip_screen SOLO in
   // modalita' cocktail (DSW1 bit6) -- BNJ_DSW1 fissa bit6=0 (upright),
   // quindi questa scrittura e' sempre un no-op per noi (stesso schema di
@@ -155,11 +165,8 @@ void bnj::main_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
     return;
   }
 
-  if (addr >= 0x4000 && addr < 0x4400) { s->video_ram[addr - 0x4000] = val; return; }
-  if (addr >= 0x4400 && addr < 0x4800) { s->color_ram[addr - 0x4400] = val; return; }
   if (addr >= 0x4800 && addr < 0x4c00) { s->video_ram[xy_swap(addr - 0x4800)] = val; return; }
   if (addr >= 0x4c00 && addr < 0x5000) { s->color_ram[xy_swap(addr - 0x4c00)] = val; return; }
-  if (addr >= 0x5000 && addr < 0x5400) { s->bg_ram[addr - 0x5000] = val; return; }
 
   if (addr == 0x5400) { s->bnj_scroll[0] = val; return; }
   if (addr == 0x5800) { s->bnj_scroll[1] = val; return; }
@@ -167,7 +174,8 @@ void bnj::main_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
 }
 
 uint8_t bnj::main_fetch(m6502_t *cpu, uint16_t addr) {
-  return deco_c10707_bitswap(bnj::main_read(cpu, addr));
+  const uint8_t *page = ((bnj*)cpu->user)->main_map.readPage(addr);
+  return deco_c10707_bitswap(page ? page[MemMap::offset(addr)] : bnj::main_read(cpu, addr));
 }
 
 // ---------------------------------------------------------------------------
@@ -179,12 +187,11 @@ uint8_t bnj::main_fetch(m6502_t *cpu, uint16_t addr) {
 // ---------------------------------------------------------------------------
 uint8_t bnj::audio_read(m6502_t *cpu, uint16_t addr) {
   bnj *s = (bnj*)cpu->user;
-  if (addr < 0x2000) return s->audio_ram[addr & 0x3ff];
+  // RAM and ROM: audio_map
   if (addr >= 0xa000 && addr < 0xc000) {
     cpu->irq = 0; // ack-on-read (stesso schema di btime, non separate_acknowledge)
     return s->sound_latch;
   }
-  if (addr >= 0xe000) return s->rom_audio_ptr[addr & 0x0fff];
   return 0xff;
 }
 
