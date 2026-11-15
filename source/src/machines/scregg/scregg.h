@@ -5,6 +5,7 @@
 #include "scregg_logo.h"
 #include "scregg_dipswitches.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../machineBase.h"
 #include "../../emulation/ay8910.h"
 
@@ -36,6 +37,7 @@ private:
   static constexpr unsigned short MEM_FREE = 0x1000;
   static_assert(MEM_FREE <= RAMSIZE, "RAMSIZE too low for scregg");
 
+  void mapMemory();
   static uint8_t main_read(m6502_t *cpu, uint16_t addr);
   static void main_write(m6502_t *cpu, uint16_t addr, uint8_t value);
   static unsigned short xy_swap(unsigned short offset);
@@ -44,6 +46,7 @@ private:
   void blit_sprite(short row, unsigned char index) override;
 
   m6502_t m_cpu;
+  MemMap map;  // RAM and ROM pages of m_cpu
   unsigned char *work_ram = nullptr;
   unsigned char *video_ram = nullptr;
   unsigned char *color_ram = nullptr;

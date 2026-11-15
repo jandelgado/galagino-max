@@ -42,7 +42,21 @@ void scregg::start() {
   // draw used to unpack them on the video core mid-frame
   scregg_chartiles.data();
   scregg_spritetiles.data();
+  mapMemory();  // before the reset vector is read
   m6502_reset(&m_cpu);
+}
+
+// RAM and ROM in the 6502's map. The xy-swapped views of video and color
+// RAM (0x1800) and the I/O page go to main_read / main_write.
+void scregg::mapMemory() {
+  static_assert(COLOR_RAM_OFFSET == VIDEO_RAM_OFFSET + 0x400, "color RAM must follow video RAM");
+  map.mapRead(0x0000, 0x07ff, work_ram);
+  map.mapWrite(0x0000, 0x07ff, work_ram);
+  map.mapRead(0x1000, 0x17ff, video_ram);  // color RAM follows video RAM
+  map.mapWrite(0x1000, 0x17ff, video_ram);
+  map.mapRead(0x3000, 0x7fff, rom_ptr);
+  map.mapRead(0xf000, 0xffff, rom_ptr + 0x4000);  // mirror of 0x7000
+  m_cpu.map = map.pages();
 }
 
 void scregg::reset() {
@@ -57,16 +71,14 @@ void scregg::reset() {
   coin_pulse_until = 0;
   sprite_count = 0;
   build_palette();
-  if (m_cpu.read) m6502_reset(&m_cpu);
+  if (m_cpu.read) {
+    mapMemory();
+    m6502_reset(&m_cpu);
+  }
 }
 
 uint8_t scregg::main_read(m6502_t *cpu, uint16_t addr) {
   scregg *s = static_cast<scregg *>(cpu->user);
-  if (addr >= 0x3000 && addr < 0x8000) return s->rom_ptr[addr - 0x3000];
-  if (addr >= 0xf000) return s->rom_ptr[0x4000 + (addr & 0x0fff)];
-  if (addr < 0x0800) return s->work_ram[addr];
-  if (addr >= 0x1000 && addr < 0x1400) return s->video_ram[addr - 0x1000];
-  if (addr >= 0x1400 && addr < 0x1800) return s->color_ram[addr - 0x1400];
   if (addr >= 0x1800 && addr < 0x1c00) return s->video_ram[xy_swap(addr - 0x1800)];
   if (addr >= 0x1c00 && addr < 0x2000) return s->color_ram[xy_swap(addr - 0x1c00)];
 
@@ -110,9 +122,6 @@ uint8_t scregg::main_read(m6502_t *cpu, uint16_t addr) {
 
 void scregg::main_write(m6502_t *cpu, uint16_t addr, uint8_t value) {
   scregg *s = static_cast<scregg *>(cpu->user);
-  if (addr < 0x0800) { s->work_ram[addr] = value; return; }
-  if (addr >= 0x1000 && addr < 0x1400) { s->video_ram[addr - 0x1000] = value; return; }
-  if (addr >= 0x1400 && addr < 0x1800) { s->color_ram[addr - 0x1400] = value; return; }
   if (addr >= 0x1800 && addr < 0x1c00) { s->video_ram[xy_swap(addr - 0x1800)] = value; return; }
   if (addr >= 0x1c00 && addr < 0x2000) { s->color_ram[xy_swap(addr - 0x1c00)] = value; return; }
   if (addr == 0x2000) { s->flip_screen = value & 1; return; }
