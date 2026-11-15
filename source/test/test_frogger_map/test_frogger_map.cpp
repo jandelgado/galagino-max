@@ -143,6 +143,16 @@ static void test_anteater(void) {
   check<anteater>("anteater", 12000, true, 0xd304477d);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells
+static void test_frames(void) {
+  boot<frogger>();
+  checkFrames("frogger", machine, frame_buffer, keys, 0xa298cc54);
+  boot<anteater>();
+  checkFrames("anteater", machine, frame_buffer, keys, 0xe2d0ce39);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -161,6 +171,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_frogger);
   RUN_TEST(test_anteater);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

@@ -157,6 +157,14 @@ static void test_mooncresta(void) {
   check<mooncresta>("mooncresta", nullptr, 12000, true, 0xc2676711);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells
+static void test_frames(void) {
+  boot<mooncresta>(nullptr);
+  checkFrames("mooncresta", machine, frame_buffer, keys, 0x37e28aea);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -172,6 +180,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_mooncresta);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
