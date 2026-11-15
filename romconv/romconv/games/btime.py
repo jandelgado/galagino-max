@@ -36,18 +36,6 @@ def _write_char_tiles(ctx, tiles):
         emit_compressed(f, "burgertime_chartiles", "unsigned char", "[8][8]", len(tiles), flat)
 
 
-def _write_sprite_tiles(ctx, tiles):
-    with ctx.header("burgertime_spritetiles.h") as f:
-        print("// Burger Time sprites (STESSA ROM del char set #1, gfx1, granularita'", file=f)
-        print("// 16x16 invece di 8x8 -- tile16layout). 256 sprite 16x16 3bpp.", file=f)
-        print("// pen0 = trasparente (transpen ultimo parametro 0 in btime.cpp).", file=f)
-        print("// Colore SEMPRE fisso a palette RAM[0..7] (color group 0).", file=f)
-        print("// COMPRESSED: fits Arena alongside burgertime_chartiles/rom_main/", file=f)
-        print("// bgtiles/bgmap/rom_audio -- see ARENA BUDGET note in burgertime.cpp.", file=f)
-        flat = [v for t in tiles for y in range(16) for v in t[y]]
-        emit_compressed(f, "burgertime_spritetiles", "unsigned char", "[16][16]", len(tiles), flat)
-
-
 def _write_bg_tiles(ctx, tiles):
     with ctx.header("burgertime_bgtiles.h") as f:
         print("// Burger Time sfondo (ab00.1b+ab01.3b+ab02.4b, gfx2, tile16layout).", file=f)
@@ -80,9 +68,7 @@ def _convert(ctx: Context) -> None:
     _write_char_tiles(ctx, char_tiles)
     ctx.log.info(f"char tiles: {char_count}")
 
-    sprite_tiles, sprite_count = decode_tiles16(gfx1)
-    _write_sprite_tiles(ctx, sprite_tiles)
-    ctx.log.info(f"sprite tiles: {sprite_count}")
+    # sprites: chars 4n..4n+3 of the same ROM (burgertime.cpp blit_sprite), no own asset
 
     # --- gfx2 (background): 3 files = 0x1800 byte ---
     gfx2 = bytearray().join(gfx2_files)
@@ -110,4 +96,4 @@ def _convert(ctx: Context) -> None:
     ctx.log.info("Burger Time conversion finished.")
 
 
-JOB = Job(name="btime", convert=_convert, machine="burgertime", zips=("btime.zip",))
+JOB = Job(name="btime", convert=_convert, machine="burgertime", zips=("btime.zip",), plan=True)

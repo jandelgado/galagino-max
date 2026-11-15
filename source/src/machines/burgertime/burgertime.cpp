@@ -5,7 +5,6 @@
 #include "burgertime_rom_main.h"
 #include "burgertime_rom_audio.h"
 #include "burgertime_chartiles.h"
-#include "burgertime_spritetiles.h"
 #include "burgertime_bgtiles.h"
 #include "burgertime_bgmap.h"
 #include "burgertime_logo.h"
@@ -15,8 +14,7 @@ burgertime::burgertime()
     burgertime_bgtiles(burgertime_bgtiles_blob),
     burgertime_chartiles(burgertime_chartiles_blob),
     burgertime_rom_audio(burgertime_rom_audio_blob),
-    burgertime_rom_main(burgertime_rom_main_blob),
-    burgertime_spritetiles(burgertime_spritetiles_blob) {
+    burgertime_rom_main(burgertime_rom_main_blob) {
   memset(&cpu_main, 0, sizeof(cpu_main));
   memset(&cpu_audio, 0, sizeof(cpu_audio));
 }
@@ -42,11 +40,10 @@ static inline unsigned short xy_swap(unsigned short local_offset) {
   return 32 * y + x;
 }
 
-// Unpack eagerly, largest first: not every order fits Arena's two blocks.
+// Planned assets: unpack here, before the emulation task (D7).
 // In start(), not ctor: bnj inherits the ctor but replaces start().
 void burgertime::start() {
   burgertime_chartiles.data();
-  burgertime_spritetiles.data();
   burgertime_rom_main.data();
   burgertime_bgtiles.data();
   burgertime_rom_audio.data();
@@ -346,7 +343,9 @@ void burgertime::prepare_frame(void) {
 void burgertime::blit_sprite(short row, unsigned char s) {
   const burgertime_sprite_s &sp = spr_list[s];
   short band_y0 = row * 8;
-  const unsigned char (*tile)[16] = burgertime_spritetiles[sp.code];
+  // A 16x16 sprite is chars 4 * code .. 4 * code + 3 of the same ROM
+  // (MAME tile16layout): no sprite copy in the Arena (64 KB)
+  const unsigned char (*quad)[8][8] = burgertime_chartiles.data() + 4 * sp.code;
 
   // clip to band and screen once, not per pixel
   const int ly0 = sp.y < band_y0 ? band_y0 - sp.y : 0;
@@ -372,10 +371,13 @@ void burgertime::blit_sprite(short row, unsigned char s) {
     // mentre char/sfondo (che usano solo flip_screen globale, sempre 0)
     // erano gia' corretti dal fix precedente.
     int sy = sp.flip_x ? ly : (15 - ly);
+    // sprite pixel (sy, sx) = char 3 - 2 * (sy / 8) - sx / 8 of the quad
+    const unsigned char *left = quad[3 - 2 * (sy >> 3)][sy & 7];
+    const unsigned char *right = quad[2 - 2 * (sy >> 3)][sy & 7];
     unsigned short *ptr = frame_buffer + local_row * 224 + sp.x;
     for (int lx = lx0; lx < lx1; lx++) {
       int sx = sp.flip_y ? lx : (15 - lx);
-      unsigned char pixel = tile[sy][sx];
+      unsigned char pixel = sx < 8 ? left[sx] : right[sx - 8];
       if (pixel) {
         ptr[lx] = palette[pixel];
       }

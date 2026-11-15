@@ -1,6 +1,7 @@
 #ifndef BTIME_H
 #define BTIME_H
 
+#include "burgertime_arena_plan.h"
 #include "burgertime_dipswitches.h"
 #include "../../cpus/m6502/m6502.h"
 #include "../machineBase.h"
@@ -42,13 +43,12 @@
 class burgertime : public machineBase
 {
 protected:
-  // ROM assets, unpacked into the Arena on first data()
-  Asset<unsigned char, COMPRESSED> burgertime_bgmap;
-  Asset<unsigned char[16][16], COMPRESSED> burgertime_bgtiles;
-  Asset<unsigned char[8][8], COMPRESSED> burgertime_chartiles;
-  Asset<unsigned char, COMPRESSED> burgertime_rom_audio;
-  Asset<unsigned char, COMPRESSED> burgertime_rom_main;
-  Asset<unsigned char[16][16], COMPRESSED> burgertime_spritetiles;
+  // ROM assets: flash or Arena block per layout in burgertime_arena_plan.h
+  burgertime_bgmap_asset burgertime_bgmap;
+  burgertime_bgtiles_asset burgertime_bgtiles;
+  burgertime_chartiles_asset burgertime_chartiles;
+  burgertime_rom_audio_asset burgertime_rom_audio;
+  burgertime_rom_main_asset burgertime_rom_main;
 public:
   burgertime();
 

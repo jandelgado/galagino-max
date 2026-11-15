@@ -1092,7 +1092,7 @@ constexpr machineInfo machines[] = {
 #ifdef LED_PIN
     machineBase::defaultMenuLeds,
 #endif
-    MCH_BURGERTIME, nullptr BUNDLE_REF(burgertime_bundle_ref) },
+    MCH_BURGERTIME, &burgertime_arena_plan BUNDLE_REF(burgertime_bundle_ref) },
 #endif
 #ifdef GAME_XEVIOUS
   { createMachine<xevious>, xevious::logo,
