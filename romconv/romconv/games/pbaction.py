@@ -24,11 +24,11 @@
 # OUTPUT HEADERS  (written to OUTDIR)
 #     pbaction_main_rom.h    const unsigned char pbaction_main_rom[0xc000]
 #     pbaction_audio_rom.h   const unsigned char pbaction_audio_rom[0x2000]
-#     pbaction_fg_tiles.h    const unsigned char pbaction_fg_tiles[1024][8][8]   (pen 0-7)
+#     pbaction_fg_tiles.h    const uint32_t pbaction_fg_tiles[1024][8]       (pen 0-7)
 #     pbaction_bg_tiles.h    const uint32_t pbaction_bg_tiles[2048][8]       (pen 0-15)
 #     pbaction_sprites16.h   const uint32_t pbaction_sprites16[256][16][2]   (pen 0-7)
 #
-# bg tiles and sprites hold 8 pixels per uint32_t, pixel i in bits 4*i..4*i+3.
+# fg, bg tiles and sprites hold 8 pixels per uint32_t, pixel i in bits 4*i..4*i+3.
 # The 32x32 sprites are not emitted: each is four 16x16 sprites (see
 # check_sprites32), composed by pbaction::blit_sprite.
 #
@@ -54,6 +54,7 @@ from types import MappingProxyType
 from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed, emit_plain
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.gfxutil import mame_decode, rot_galagino
 
 
@@ -219,26 +220,6 @@ def _write_bytes_header(ctx: Context, filename: str, guard: str, sym: str, data:
     ctx.log.info(f"  wrote {filename} {len(data):#8x} bytes")
 
 
-def _write_tiles_header(ctx: Context, filename: str, guard: str, sym: str, tiles: list, dim: int, note: str,
-                       compress: bool = True) -> None:
-    with ctx.header(filename) as f:
-        f.write(f"#ifndef {guard}\n#define {guard}\n\n")
-        f.write(_BANNER)
-        f.write(f"// {note}\n")
-        f.write(f"// {len(tiles)} tiles, {dim}x{dim} pixels, rotated 90 deg CW (ROT90).\n\n")
-        flat = [v for t in tiles for y in range(dim) for v in t[y]]
-        if compress:
-            emit_compressed(f, sym, "unsigned char", "[%d][%d]" % (dim, dim), len(tiles), flat)
-        else:
-            body_rows = []
-            for i, t in enumerate(tiles):
-                rows = ["{" + ",".join(str(v) for v in t[y]) + "}" for y in range(dim)]
-                body_rows.append("  {" + ",".join(rows) + "}")
-            emit_plain(f, sym, "unsigned char", "[%d][%d]" % (dim, dim), len(tiles), ",\n".join(body_rows))
-        f.write("\n#endif\n")
-    ctx.log.info(f"  wrote {filename} {len(tiles)} tiles ({dim}x{dim})")
-
-
 def _write_packed_header(ctx: Context, filename: str, guard: str, sym: str, tiles: list, dim: int, note: str,
                         compress: bool) -> None:
     """tiles[i][y][x] (pen < 16) as uint32_t[dim][dim/8], 8 pixels per word."""
@@ -292,10 +273,13 @@ def _convert(ctx: Context) -> None:
     s16 = [rot_galagino(t) for t in _build_sprites16(ctx)]
     s32 = [rot_galagino(t) for t in _build_sprites32(ctx)]
 
-    _write_tiles_header(ctx, "pbaction_fg_tiles.h", "PBACTION_FG_TILES_H",
-                       "pbaction_fg_tiles", fg, 8,
-                       "Foreground chars (a-s6/s7/s8), charlayout1, 3bpp (pen 0-7). "
-                       "gfx[0]: color = attr&0x0f, transparent pen 0.")
+    with ctx.header("pbaction_fg_tiles.h") as f:
+        f.write("#ifndef PBACTION_FG_TILES_H\n#define PBACTION_FG_TILES_H\n\n#include <stdint.h>\n\n")
+        f.write(_BANNER)
+        f.write("// Foreground chars (a-s6/s7/s8), charlayout1, 3bpp (pen 0-7), cells. "
+                "gfx[0]: color = attr&0x0f, transparent pen 0.\n\n")
+        emit_cells(f, "pbaction_fg_tiles", fg, 3)
+        f.write("\n#endif\n")
     _write_packed_header(ctx, "pbaction_bg_tiles.h", "PBACTION_BG_TILES_H",
                         "pbaction_bg_tiles", bg, 8,
                         "Background chars (a-j5/j6/j7/j8), charlayout2, 4bpp (pen 0-15). "

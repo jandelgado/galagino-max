@@ -7,6 +7,9 @@
 #include "pbaction_fg_tiles.h"
 #include "pbaction_bg_tiles.h"
 #include "pbaction_sprites16.h"
+#include "../../emulation/blit.h"
+
+static const int16_t PBACTION_STRIP_W = 224;
 
 // Unpack eagerly: the first data() must come before the emulation task (D7).
 pbaction::pbaction()
@@ -437,11 +440,15 @@ void pbaction::blit_tile_bg(short row, char col) {
   }
 }
 
+// fg attr bit 6 mirrors the port lines, bit 7 the port columns
+static inline uint8_t pbactionFgFlip(unsigned char attr) {
+  return ((attr & 0x40) ? FLIP_ROWS : 0) | ((attr & 0x80) ? FLIP_PIXELS : 0);
+}
+
 void pbaction::blit_tile_fg(short row, char col) {
   int base_idx = tileaddr[row][col];
   int map_y32  = base_idx & ~31;
-
-  unsigned short *ptr = frame_buffer + col * 8;
+  const blit::Strip strip = {frame_buffer, PBACTION_STRIP_W, (int16_t)(8 * row)};
 
   if (m_scroll == 0) {
     // fast path: one fg cell for the whole strip.  Skip blank cells entirely
@@ -453,29 +460,13 @@ void pbaction::blit_tile_fg(short row, char col) {
     unsigned char attr = memory[PBACTION_FG_CRAM + idx];
     unsigned int  tile_id = (chr + 0x10 * (attr & 0x30)) & 1023;
     const unsigned short *colors = &pbaction_palette[(attr & 0x0f) << 3];
-    const unsigned char (*tile)[8] = pbaction_fg_tiles[tile_id];
-    const int flipx = (attr & 0x40);              // -> port line
-    const int flipc = (attr & 0x80);              // -> port column
-
-    for (int r = 0; r < 8; r++, ptr += 224) {
-      const unsigned char *g = tile[flipx ? (7 - r) : r];
-      if (!flipc) {
-        if (g[0]) ptr[0] = colors[g[0]];  if (g[1]) ptr[1] = colors[g[1]];
-        if (g[2]) ptr[2] = colors[g[2]];  if (g[3]) ptr[3] = colors[g[3]];
-        if (g[4]) ptr[4] = colors[g[4]];  if (g[5]) ptr[5] = colors[g[5]];
-        if (g[6]) ptr[6] = colors[g[6]];  if (g[7]) ptr[7] = colors[g[7]];
-      } else {
-        if (g[0]) ptr[7] = colors[g[0]];  if (g[1]) ptr[6] = colors[g[1]];
-        if (g[2]) ptr[5] = colors[g[2]];  if (g[3]) ptr[4] = colors[g[3]];
-        if (g[4]) ptr[3] = colors[g[4]];  if (g[5]) ptr[2] = colors[g[5]];
-        if (g[6]) ptr[1] = colors[g[6]];  if (g[7]) ptr[0] = colors[g[7]];
-      }
-    }
+    const blit::Cells<uint32_t> tile = {pbaction_fg_tiles[tile_id], 8, 8};
+    blit::draw(strip, tile, col * 8, row * 8, pbactionFgFlip(attr), colors, blit::SKIP_PEN0);
     return;
   }
 
   // general (scrolled) path
-  for (int r = 0; r < 8; r++, ptr += 224) {
+  for (int r = 0; r < 8; r++) {
     int mame_x = ((row - 2) * 8 + r + m_scroll) & 0xff;
     int map_x  = mame_x >> 3;
     int line   = mame_x & 7;
@@ -488,21 +479,8 @@ void pbaction::blit_tile_fg(short row, char col) {
 
     unsigned int  tile_id = (chr + 0x10 * (attr & 0x30)) & 1023;
     const unsigned short *colors = &pbaction_palette[(attr & 0x0f) << 3];
-    int src_line = (attr & 0x40) ? (7 - line) : line;
-    bool flipc   = (attr & 0x80);
-    const unsigned char *g = pbaction_fg_tiles[tile_id][src_line];
-
-    if (!flipc) {
-      if (g[0]) ptr[0] = colors[g[0]];  if (g[1]) ptr[1] = colors[g[1]];
-      if (g[2]) ptr[2] = colors[g[2]];  if (g[3]) ptr[3] = colors[g[3]];
-      if (g[4]) ptr[4] = colors[g[4]];  if (g[5]) ptr[5] = colors[g[5]];
-      if (g[6]) ptr[6] = colors[g[6]];  if (g[7]) ptr[7] = colors[g[7]];
-    } else {
-      if (g[0]) ptr[7] = colors[g[0]];  if (g[1]) ptr[6] = colors[g[1]];
-      if (g[2]) ptr[5] = colors[g[2]];  if (g[3]) ptr[4] = colors[g[3]];
-      if (g[4]) ptr[3] = colors[g[4]];  if (g[5]) ptr[2] = colors[g[5]];
-      if (g[6]) ptr[1] = colors[g[6]];  if (g[7]) ptr[0] = colors[g[7]];
-    }
+    const blit::Cells<uint32_t> tile = {pbaction_fg_tiles[tile_id], 8, 8};
+    blit::rows(strip, tile, col * 8, r, line, 1, pbactionFgFlip(attr), colors, blit::SKIP_PEN0);
   }
 }
 
