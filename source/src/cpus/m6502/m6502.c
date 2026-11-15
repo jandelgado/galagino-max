@@ -9,14 +9,16 @@
 #define FV M6502_FV
 #define FN M6502_FN
 
+const MemPages m6502_no_map = {{0}};
+
 // mapped page: the byte itself, else the machine's hook
 static inline __attribute__((always_inline)) uint8_t m6502_rd(m6502_t *cpu, uint16_t a) {
-    const uint8_t *page = cpu->map ? cpu->map->read[a >> MEM_PAGE_SHIFT] : 0;
+    const uint8_t *page = cpu->map->read[a >> MEM_PAGE_SHIFT];
     return page ? page[a & MEM_PAGE_MASK] : cpu->read(cpu, a);
 }
 
 static inline __attribute__((always_inline)) void m6502_wr(m6502_t *cpu, uint16_t a, uint8_t v) {
-    uint8_t *page = cpu->map ? cpu->map->write[a >> MEM_PAGE_SHIFT] : 0;
+    uint8_t *page = cpu->map->write[a >> MEM_PAGE_SHIFT];
     if (page) {
         page[a & MEM_PAGE_MASK] = v;
         return;
@@ -29,7 +31,7 @@ static inline __attribute__((always_inline)) uint8_t m6502_fetch(m6502_t *cpu, u
     if (cpu->fetch) {
         return cpu->fetch(cpu, a);
     }
-    const uint8_t *page = cpu->map ? cpu->map->fetch[a >> MEM_PAGE_SHIFT] : 0;
+    const uint8_t *page = cpu->map->fetch[a >> MEM_PAGE_SHIFT];
     return page ? page[a & MEM_PAGE_MASK] : cpu->read(cpu, a);
 }
 
@@ -158,6 +160,9 @@ static int branch(m6502_t *cpu, int cond) {
 }
 
 void m6502_reset(m6502_t *cpu) {
+    if (!cpu->map) {
+        cpu->map = &m6502_no_map;
+    }
     cpu->pc = rd16(cpu, 0xFFFC);
     cpu->sp = 0xFD;
     cpu->p  = FI | FU;
