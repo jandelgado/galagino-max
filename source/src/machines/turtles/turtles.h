@@ -61,9 +61,7 @@ protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
   void mapRam();
-
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
+  void startBoard(const unsigned char *mainRom, unsigned short mainRomSize, const unsigned char *audioRom);
 
   // Shared memory map (Turtles hardware = Amidar hardware)
   static constexpr unsigned short CPU1_RAM_ADDR    = 0x8000;

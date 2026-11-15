@@ -3,15 +3,12 @@
 
 #include "galaxian_logo.h"
 #include "galaxian_dipswitches.h"
-#include "../tileaddr.h"
-#include "../mappedZ80.h"
+#include "../galaxianboard/galaxian_board.h"
+#include "../galaxianboard/galaxian_stars.h"
 #include "galaxian_sound.h"
 #include "../../emulation/seqlock.h"
 
-// Starfield: max number of visible stars (LFSR generates ~252)
-#define GAL_MAX_STARS 256
-
-class galaxian : public mappedZ80
+class galaxian : public galaxianBoard
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -40,28 +37,13 @@ protected:
   void ioWrite(unsigned short Addr, unsigned char Value) override;
   unsigned char ioFetch(unsigned short Addr) override { return 0xff; }  // no opcode outside the ROM
 
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
-
-  void blit_tile_scroll(short row, signed char col, unsigned char scroll);
-
 private:
-  // Bullet rendering (8 bullets: 7 enemy shells + 1 player missile)
-  short bullet_x[8], bullet_y[8];
-  unsigned char bullet_active;  // bitmask of active bullets
+  // bullet line: (255 - x) + 15 - 4 (bullet width)
+  static const int16_t BULLET_Y = 266;
 
-  // Starfield
-  struct star_entry {
-    unsigned char x;       // 0-255 horizontal position (landscape)
-    unsigned char y;       // 0-255 vertical position (landscape)
-    unsigned short color;  // RGB565 byte-swapped
-  };
-  star_entry stars[GAL_MAX_STARS];
-  int star_count = 0;
+  GalaxianStars stars;
   uint16_t star_scroll_offset = 0;   // run_frame() scrolls +1 each frame
   bool stars_enabled = false;
-  bool stars_initialized = false;
-  void stars_init();
 
   Z80Map map;
 

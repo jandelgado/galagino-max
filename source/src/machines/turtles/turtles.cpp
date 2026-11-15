@@ -8,10 +8,6 @@
 #include "turtles_spritemap.h"
 #include "turtles_tilemap.h"
 #include "turtles_cmap.h"
-#include "../../emulation/blit.h"
-
-// render strip width (renderWidth())
-static const int16_t TURTLES_STRIP_W = 224;
 
 turtles::turtles()
   : turtles_audio_rom(turtles_audio_rom_blob),
@@ -20,10 +16,20 @@ turtles::turtles()
     turtles_tilemap(turtles_tilemap_blob) {}
 
 void turtles::start() {
+  startBoard(turtles_main_rom.data(), CPU1_ROM_SIZE, turtles_audio_rom.data());
+
+  // rule D7: no first unpack after the emulation task started
+  setBoard({turtles_tilemap.data(), turtles_spritemap.data(), turtles_colormap,
+            memory + CPU1_VRAM_OFFSET, memory + CPU1_ATTR_OFFSET, COLOR_DIRECT, SCROLL_NONE});
+}
+
+// What turtles and amidar start alike: their ROMs, RAM and inputs
+void turtles::startBoard(const unsigned char *mainRom, unsigned short mainRomSize,
+                         const unsigned char *audioRom) {
   ignoreFireButton = 1;
   game_started = 1;
 
-  mapBoard(turtles_main_rom.data(), CPU1_ROM_SIZE, turtles_audio_rom.data(), memory + CPU2_RAM_OFFSET);
+  mapBoard(mainRom, mainRomSize, audioRom, memory + CPU2_RAM_OFFSET);
   mapRam();
 }
 
@@ -162,42 +168,7 @@ void turtles::ioWrite(unsigned short Addr, unsigned char Value) {
 }
 
 void turtles::prepare_frame(void) {
-  active_sprites = 0;
-
-  // Sprite data at 0x9840, 4 bytes per sprite (8 sprites)
-  // base[0]=Y  base[1]=code|flipx|flipy  base[2]=color  base[3]=X
-  for (int idx = 7; idx >= 0 && active_sprites < 128; idx--) {
-    unsigned char *base = memory + CPU1_SPRITE_OFFSET + idx * 4;
-
-    struct sprite_S spr;
-    spr.code  = base[1] & 0x3f;
-    spr.flags = (base[1] >> 6) & 3;
-    spr.color = base[2] & 7;
-
-    // 90° rotation: portrait X = landscape Y, portrait Y = landscape X
-    spr.x = base[0] - 16;
-    spr.y = base[3] + 16;
-
-    if (base[3] && (spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224))
-      sprite[active_sprites++] = spr;
-  }
-}
-
-void turtles::blit_tile(short row, char col) {
-  if ((row < 2) || (row >= 34)) return;
-
-  unsigned short addr = tileaddr[row][col];
-  const blit::Strip strip = {frame_buffer, TURTLES_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> tile = {turtles_tilemap[memory[CPU1_VRAM_OFFSET + addr]], 8, 8};
-  const unsigned short *colors = turtles_colormap[memory[CPU1_ATTR_OFFSET + 2 * (addr & 31) + 1] & 7];
-  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
-}
-
-void turtles::blit_sprite(short row, unsigned char s) {
-  const blit::Strip strip = {frame_buffer, TURTLES_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> spr = {(const uint16_t *)turtles_spritemap[sprite[s].code], 16, 16};
-  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3,
-             turtles_colormap[sprite[s].color], blit::SKIP_PEN0);
+  scanSprites(memory + CPU1_SPRITE_OFFSET);
 }
 
 void turtles::render_row(short row) {
@@ -212,13 +183,8 @@ void turtles::render_row(short row) {
     for (int i = 0; i < 224 * 8; i++) frame_buffer[i] = color;
   }
 
-  for (char col = 0; col < 28; col++)
-    blit_tile(row, col);
-
-  for (unsigned char s = 0; s < active_sprites; s++) {
-    if ((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
-  }
+  drawTiles(row);
+  drawSprites(row);
 }
 
 const Logo &turtles::logo(void) {

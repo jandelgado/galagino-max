@@ -19,6 +19,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/galaxianboard/galaxian_board.cpp"
+#include "../../src/machines/galaxianboard/galaxian_stars.cpp"
 #include "../../src/machines/mooncresta/mooncresta.cpp"
 #undef private
 #undef protected

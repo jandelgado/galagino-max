@@ -42,9 +42,6 @@ public:
 protected:
   unsigned char ioRead(unsigned short Addr) override;
 
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
-
 private:
   /*
   static constexpr unsigned short CPU1_ROM_SIZE = 0x4000;  // 4 x 4KB (amidar1 set)

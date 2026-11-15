@@ -3,8 +3,8 @@
 
 #include "mooncresta_logo.h"
 #include "mooncresta_dipswitches.h"
-#include "../tileaddr.h"
-#include "../mappedZ80.h"
+#include "../galaxianboard/galaxian_board.h"
+#include "../galaxianboard/galaxian_stars.h"
 #include "../galaxian/galaxian_sound.h"
 
 // ============================================================
@@ -61,10 +61,7 @@
 #define MC_IN1 0xa800
 #define MC_IN2 0xb000
 
-// Starfield: max number of visible stars (LFSR generates ~252)
-#define GAL_MAX_STARS 256
-
-class mooncresta : public mappedZ80
+class mooncresta : public galaxianBoard
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -92,30 +89,12 @@ protected:
   void ioWrite(unsigned short Addr, unsigned char Value) override;
   // unmapped pages fetch 0, as the old opZ80 did
   unsigned char ioFetch(unsigned short Addr) override { return 0x00; }
-
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
-  void blit_tile_scroll(short row, signed char col, unsigned char scroll);
   
 private:
-  void draw_tile(short row, unsigned short addr, int x);
+  // bullet line: (255 - x) + 15 - 4 (bullet width)
+  static const int16_t BULLET_Y = 266;
 
-  // Bullet rendering (8 bullets: 7 enemy shells + 1 player missile)
-  short bullet_x[8], bullet_y[8];
-  unsigned char bullet_active;  // bitmask of active bullets
-
-  // Starfield
-  void stars_init(void);
-  unsigned short rgb_to_swapped565(unsigned char r, unsigned char g, unsigned char b);
-
-  struct star_entry {
-    unsigned char x;       // 0-255 horizontal position (landscape)
-    unsigned char y;       // 0-255 vertical position (landscape)
-    unsigned short color;  // RGB565 byte-swapped
-  };
-  star_entry stars[GAL_MAX_STARS];
-
-  int star_count = 0;
+  GalaxianStars stars;
   int star_scroll_offset = 0;   // scrolls +1 each frame
   unsigned char stars_enabled = 0;
   unsigned char stars_toggle = 0;

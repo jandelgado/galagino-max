@@ -8,10 +8,9 @@
 #include "frogger_tilemap.h"
 #include "frogger_spritemap.h"
 #include "frogger_cmap.h"
-#include "../../emulation/blit.h"
 
-// render strip width (renderWidth())
-static const int16_t FROGGER_STRIP_W = 224;
+// palette of a tile color: frogger has a very reduced color handling
+static const uint8_t FROGGER_TILE_COLORS[8] = {0, 4, 1, 5, 2, 6, 3, 7};
 
 frogger::frogger()
   : frogger_rom_cpu1(frogger_rom_cpu1_blob),
@@ -31,8 +30,8 @@ void frogger::start(void) {
   selectCpu(0, maps[0]);
 
   // rule D7: no first unpack after the emulation task started
-  frogger_tilemap.data();
-  frogger_sprites.data();
+  setBoard({frogger_tilemap.data(), frogger_sprites.data(), frogger_colormap, memory + 0x0800,
+            memory + 0x0c00, FROGGER_TILE_COLORS, SCROLL_NIBBLES});
 }
 
 // main CPU: I/O; the audio CPU has nothing to read outside its map
@@ -230,46 +229,6 @@ void frogger::prepare_frame(void) {
   }
 }
 
-// draw a single 8x8 tile
-void frogger::blit_tile(short row, char col) {
-  if((row < 2) || (row >= 34))
-    return;
-
-  unsigned short addr = tileaddr[row][col];
-  const blit::Strip strip = {frame_buffer, FROGGER_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> tile = {tileRom(memory[0x0800 + addr]), 8, 8};
-  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, tileColors(addr), blit::SKIP_PEN0);
-}
-
-// frogger can scroll single lines. col -1 is the tile entering at the left
-// edge; the strip clips both edges.
-void frogger::blit_tile_scroll(short row, signed char col, short scroll) {
-  if((row < 2) || (row >= 34))
-    return;
-
-  // one tile (8 pixels) further is an address offset of 32
-  const unsigned short first = col >= 0 ? tileaddr[row][col] : tileaddr[row][0] + 32;
-  const unsigned short addr = (first + ((scroll & ~7) << 2)) & 1023;
-
-  const blit::Strip strip = {frame_buffer, FROGGER_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> tile = {tileRom(memory[0x0800 + addr]), 8, 8};
-  blit::draw(strip, tile, 8 * col + (scroll & 7), 8 * row, FLIP_NONE, tileColors(addr),
-             blit::SKIP_PEN0);
-}
-
-// frogger has a very reduced color handling
-const unsigned short *frogger::tileColors(unsigned short addr) {
-  const int c = memory[0xc00 + 2 * (addr & 31) + 1] & 7;
-  return colorRom(((c >> 1) & 0x03) | ((c << 2) & 0x04));
-}
-
-void frogger::blit_sprite(short row, unsigned char s) {
-  const blit::Strip strip = {frame_buffer, FROGGER_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> spr = {(const uint16_t *)spriteRom(sprite[s].code), 16, 16};
-  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3, colorRom(sprite[s].color),
-             blit::SKIP_PEN0);
-}
-
 void frogger::render_row(short row) {
   // the upper screen half of frogger has a blue background
   // using 8 in fact adds a tiny fraction of red as well. But that does not hurt
@@ -279,47 +238,11 @@ void frogger::render_row(short row) {
   // don't render lines 0, 1, 34 and 35
   if(row <= 1 || row >= 34) return;
 
-  // get scroll info for this row
-  unsigned char scroll = memory[0xc00 + 2 * (row - 2)];
-  scroll = ((scroll << 4) & 0xf0) | ((scroll >> 4) & 0x0f);
-  
   // in frogger scroll will only affect rows
   // water:  8/ 9, 10/11, 12/13, 14/15, 16/17
   // road:  20/21, 22/23, 24/25, 26/27, 28/29
-  
-  // render 28 tile columns per row. Handle frogger specific
-  // scroll capabilities
-  if(scroll == 0) // no scroll in this line?
-    for(char col=0;col<28;col++)
-      blit_tile(row, col);
-  else {
-    // if scroll offset is multiple of 8, then
-    // 28 tiles are sufficient, otherwise the first
-    // fragment needs to be drawn
-    if(scroll & 7) 
-      blit_tile_scroll(row, -1, scroll);
-    
-    for(char col=0;col<28;col++)
-      blit_tile_scroll(row, col, scroll);
-  }
-  // render sprites
-  for(unsigned char s=0;s<active_sprites;s++) {
-    // check if sprite is visible on this row
-    if((sprite[s].y < 8*(row+1)) && ((sprite[s].y+16) > 8*row))
-      blit_sprite(row, s);
-  }
-}
-
-const unsigned short *frogger::tileRom(unsigned short addr) {
-  return frogger_tilemap[addr];
-}
-
-const unsigned short *frogger::colorRom(unsigned short addr) {
-  return frogger_colormap[addr];
-}
-
-const uint32_t *frogger::spriteRom(unsigned char code) {
-  return frogger_sprites[code];
+  drawTiles(row);
+  drawSprites(row);
 }
 
 const Logo &frogger::logo(void) {

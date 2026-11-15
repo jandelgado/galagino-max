@@ -22,6 +22,8 @@
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/machines/tileaddr.cpp"
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/galaxianboard/galaxian_board.cpp"
+#include "../../src/machines/galaxianboard/galaxian_stars.cpp"
 #include "../../src/machines/scramble/scramble.cpp"
 #include "../../src/machines/supercobra/supercobra.cpp"
 #endif

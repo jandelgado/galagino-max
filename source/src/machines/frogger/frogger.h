@@ -2,11 +2,10 @@
 #define FROGGER_H
 
 #include "frogger_dipswitches.h"
-#include "../tileaddr.h"
-#include "../mappedZ80.h"
+#include "../galaxianboard/galaxian_board.h"
 #include "../../emulation/ay8910.h"
 
-class frogger : public mappedZ80
+class frogger : public galaxianBoard
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -38,13 +37,6 @@ protected:
 	void ioWrite(unsigned short Addr, unsigned char Value) override;
 	Z80Map maps[2];  // main, audio CPU
 
-    void blit_tile(short row, char col) override;
-	void blit_sprite(short row, unsigned char s) override;
-	void blit_tile_scroll(short row, signed char col, short scroll);
-	virtual const unsigned short *tileRom(unsigned short addr);
-	virtual const unsigned short *colorRom(unsigned short addr);
-	virtual const uint32_t *spriteRom(unsigned char code);
-	
 	unsigned char snd_irq_state = 0;
 	unsigned char snd_command;
 	unsigned char snd_filter;
@@ -52,8 +44,6 @@ protected:
 	unsigned char snd_ay_port;
 
 private:
-  const unsigned short *tileColors(unsigned short addr);
-
   static const uint8_t AY_INC = 9;
   static const uint8_t AY_GAIN = 11;
   Ay8910 ay[1] = {Ay8910(AY_INC, AY_GAIN)};

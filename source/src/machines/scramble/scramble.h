@@ -3,8 +3,8 @@
 
 #include "scramble_dipswitches.h"
 
-#include "../tileaddr.h"
-#include "../mappedZ80.h"
+#include "../galaxianboard/galaxian_board.h"
+#include "../galaxianboard/galaxian_stars.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/ay_log.h"
 #include "../../emulation/seqlock.h"
@@ -45,7 +45,7 @@
 //
 // ============================================================
 
-class scramble : public mappedZ80
+class scramble : public galaxianBoard
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
@@ -89,10 +89,6 @@ protected:
                 unsigned char *audioRam);
   Z80Map maps[2];  // main, audio CPU
 
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
-  void blit_tile_scroll(short row, signed char col, unsigned char scroll);
-
   unsigned char ignoreFireButton;
   unsigned char sound_latch;
   unsigned char ay_port;
@@ -119,29 +115,14 @@ protected:
   uint8_t gfx_scroll;
   unsigned char background_enable = 0;
 
-  // Bullet rendering (8 bullets)
-  short bullet_x[8], bullet_y[8];
-  unsigned char bullet_active;  // bitmask of active bullets
+  static const int16_t BULLET_Y = 264;
 
-  // Starfield
-  void stars_init(void);
-
-  static constexpr unsigned short SCRAMBLE_MAX_STARS = 256;
-  struct star_entry {
-    unsigned char x;       // 0-255 horizontal position (landscape)
-    unsigned char y;       // 0-255 vertical position (landscape)
-    unsigned short color;  // RGB565 byte-swapped
-  };
-  star_entry stars[SCRAMBLE_MAX_STARS];
-
-  int star_count = 0;
+  GalaxianStars stars;
   int stars_frame_counter = 0;
   int stars_index = 2;
   unsigned char stars_enabled = 0;
 
 private:
-  unsigned short rgb_to_swapped565(unsigned char r, unsigned char g, unsigned char b);
-
   static constexpr unsigned short CPU1_ROM_SIZE = 0x4000;
   static constexpr unsigned short CPU2_ROM_SIZE = 0x2000;
 

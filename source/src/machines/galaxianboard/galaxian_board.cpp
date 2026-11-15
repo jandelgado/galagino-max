@@ -1,0 +1,136 @@
+#include "../../catalog.h"
+#if defined(GAME_GALAXIAN) || defined(GAME_MOONCRESTA) || defined(GAME_SCRAMBLE) || \
+    defined(GAME_SUPERCOBRA) || defined(GAME_TURTLES) || defined(GAME_AMIDAR) ||   \
+    defined(GAME_FROGGER) || defined(GAME_ANTEATER)
+
+#include "galaxian_board.h"
+
+// render strip width (renderWidth())
+static const int16_t GALAXIAN_BOARD_STRIP_W = 224;
+static const uint8_t TILE_COLS = 28;
+static const uint8_t SPRITE_SIZE = 16;
+
+static const unsigned short BULLET_WHITE = 0xffff;
+static const unsigned short BULLET_YELLOW = 0xe0ff;  // byte-swapped RGB565
+static const uint8_t MISSILE = 7;                    // the player's bullet
+static const uint8_t SHELL_LINES = 4;
+
+const uint8_t galaxianBoard::COLOR_DIRECT[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+
+blit::Strip galaxianBoard::rowStrip(short row) const {
+  return {frame_buffer, GALAXIAN_BOARD_STRIP_W, (int16_t)(8 * row)};
+}
+
+void galaxianBoard::scanSprites(const uint8_t *ram) {
+  active_sprites = 0;
+
+  // base[0]=Y  base[1]=code|flipx|flipy  base[2]=color  base[3]=X
+  for (int idx = 7; idx >= 0; idx--) {
+    const uint8_t *base = ram + 4 * idx;
+
+    struct sprite_S spr;
+    spr.code = base[1] & 0x3f;
+    spr.flags = (base[1] >> 6) & 3;
+    spr.color = base[2] & 7;
+
+    // 90° rotation: MAME landscape sy = 240 - base[0], portrait x = base[0] - 16
+    spr.x = base[0] - 16;
+    spr.y = base[3] + 16;
+
+    if (base[3] && (spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224)) {
+      sprite[active_sprites++] = spr;
+    }
+  }
+}
+
+void galaxianBoard::scanBullets(const uint8_t *ram, int16_t yBase) {
+  // MAME: base[1] = scanline complement, base[3] = x; 90° rotation: the
+  // scanline is the panel column (same direction as the tile scroll)
+  bullet_active = 0;
+  for (uint8_t b = 0; b < BULLETS; b++) {
+    const uint8_t *base = ram + 4 * b;
+    bullet_x[b] = base[1] - 16;
+    bullet_y[b] = yBase - base[3];
+    if (base[1] && base[3] && bullet_x[b] >= 0 && bullet_x[b] < 224 && bullet_y[b] > -4 &&
+        bullet_y[b] < 288) {
+      bullet_active |= 1 << b;
+    }
+  }
+}
+
+uint8_t galaxianBoard::rowScroll(short row) const {
+  if (board.scroll == SCROLL_NONE) {
+    return 0;
+  }
+
+  // even attribute bytes, one per row (a column in MAME's landscape)
+  const uint8_t s = board.attr[2 * (row - 2)];
+  return board.scroll == SCROLL_NIBBLES ? (uint8_t)((s << 4) | (s >> 4)) : s;
+}
+
+void galaxianBoard::drawTile(const blit::Strip &strip, uint16_t addr, int x) {
+  uint16_t code = board.vram[addr];
+  if (tileBank && (code & 0xc0) == 0x80) {
+    code = (code & 0x3f) | tileBank;
+  }
+
+  const blit::Cells<uint16_t> tile = {board.tiles[code], 8, 8};
+  const unsigned short *colors = board.colors[board.tileColor[board.attr[2 * (addr & 31) + 1] & 7]];
+  blit::draw(strip, tile, x, strip.top, FLIP_NONE, colors, blit::SKIP_PEN0);
+}
+
+void galaxianBoard::drawTiles(short row) {
+  const blit::Strip strip = rowStrip(row);
+  const uint8_t scroll = rowScroll(row);
+
+  // the row moves right by scroll pixels: scroll / 8 tiles further in video
+  // RAM (32 bytes a tile), the rest in pixels. Column -1 is the tile entering
+  // at the left edge; the strip clips both edges.
+  const uint16_t shift = (scroll & ~7) << 2;
+  const uint8_t sub = scroll & 7;
+  for (int col = sub ? -1 : 0; col < TILE_COLS; col++) {
+    const uint16_t first = col >= 0 ? tileaddr[row][col] : tileaddr[row][0] + 32;
+    drawTile(strip, (first + shift) & 1023, 8 * col + sub);
+  }
+}
+
+void galaxianBoard::drawSprites(short row) {
+  const blit::Strip strip = rowStrip(row);
+
+  for (uint8_t s = 0; s < active_sprites; s++) {
+    const sprite_S &spr = sprite[s];
+    if (spr.y >= strip.top + blit::LINES || spr.y + SPRITE_SIZE <= strip.top) {
+      continue;
+    }
+
+    const blit::Cells<uint16_t> cells = {(const uint16_t *)board.sprites[spr.code], SPRITE_SIZE,
+                                         SPRITE_SIZE};
+    blit::draw(strip, cells, spr.x, spr.y, spr.flags & 3, board.colors[spr.color], blit::SKIP_PEN0);
+  }
+}
+
+void galaxianBoard::drawBullets(short row, BulletStyle style) {
+  if (!bullet_active) {
+    return;
+  }
+
+  const blit::Strip strip = rowStrip(row);
+  const int16_t width = strip.width;
+  const uint8_t lines = style == SHELLS ? SHELL_LINES : 1;
+
+  for (uint8_t b = 0; b < BULLETS; b++) {
+    if (!(bullet_active & (1 << b))) {
+      continue;
+    }
+
+    const unsigned short color = style == SHELLS && b != MISSILE ? BULLET_WHITE : BULLET_YELLOW;
+    for (uint8_t line = 0; line < lines; line++) {
+      const int16_t y = bullet_y[b] + line - strip.top;
+      if (y >= 0 && y < blit::LINES) {
+        strip.pixels[y * width + bullet_x[b]] = color;
+      }
+    }
+  }
+}
+
+#endif

@@ -7,10 +7,6 @@
 #include "galaxian_spritemap.h"
 #include "galaxian_cmap.h"
 #include "../../emulation/input.h"
-#include "../../emulation/blit.h"
-
-// render strip width (renderWidth())
-static const int16_t GALAXIAN_STRIP_W = 224;
 
 galaxian::galaxian()
   : galaxian_rom(galaxian_rom_blob),
@@ -34,6 +30,10 @@ void galaxian::start(void) {
     map.mapWrite(base + 0x5800, base + 0x5fff, memory + OBJRAM_BASE);
   }
   selectCpu(0, map);
+
+  setBoard({galaxian_tilemap.data(), galaxian_spritemap.data(), galaxian_colormap, video.vram,
+            video.objram, COLOR_DIRECT, SCROLL_PLAIN});
+  stars.init();
 }
 
 unsigned char galaxian::ioRead(unsigned short Addr) {
@@ -137,198 +137,21 @@ void galaxian::run_frame(void) {
 
 void galaxian::prepare_frame(void) {
   vblank.read(video);
-
-  // Initialize starfield on first frame
-  if(!stars_initialized) stars_init();
-
-  active_sprites = 0;
-
-  // Sprite data at spriteram + 0x40 (HW 0x5840), 4 bytes per sprite
-  // base[0]=Y  base[1]=code|flipx|flipy  base[2]=color  base[3]=X
-  for(int idx = 7; idx >= 0 && active_sprites < 92; idx--) {
-    struct sprite_S spr;
-
-    const unsigned char *base = video.objram + SPRITE_OFS + idx * 4;
-
-    spr.code = base[1] & 0x3f;
-    spr.flags = (base[1] >> 6) & 3;
-    spr.color = base[2] & 7;
-
-    // 90° rotation: raw base[0] maps directly to portrait X (same as Anteater/Frogger)
-    // MAME landscape sy = 240 - base[0], portrait x = base[0] - 16
-    spr.x = base[0] - 16;
-    spr.y = base[3] + 16;
-
-    if(base[3] && (spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224)) {
-      sprite[active_sprites++] = spr;
-    }
-  }
-
-  // Bullet data at spriteram + 0x60 (HW 0x5860), 4 bytes per bullet
-  // MAME format: base[1]=Y complement, base[3]=X position
-  // Bullet visible at MAME scanline = 255-base[1], MAME x = 255-base[3]
-  // 90° rotation: MAME scanline → galagino X, MAME x → galagino Y
-  // Indices 0-6 = enemy shells (white), index 7 = player missile (yellow)
-  bullet_active = 0;
-  for(int idx = 0; idx < 8; idx++) {
-    const unsigned char *bbase = video.objram + BULLET_OFS + idx * 4;
-    // galagino X = must match tile scroll direction (ship uses scroll registers)
-    // The scroll shifts tiles RIGHT with increasing value.
-    // bbase[1] encodes the bullet's scanline position in the same direction as scroll.
-    bullet_x[idx] = bbase[1] - 16;
-    // galagino Y = MAME X position: (255 - bbase[3]) + 15 - 4 (bullet width adjust)
-    bullet_y[idx] = 266 - bbase[3];
-    if(bbase[1] && bbase[3] && bullet_x[idx] >= 0 && bullet_x[idx] < 224 &&
-       bullet_y[idx] > -4 && bullet_y[idx] < 288)
-      bullet_active |= (1 << idx);
-  }
-}
-
-void galaxian::blit_tile(short row, char col) {
-  if((row < 2) || (row >= 34))
-    return;
-
-  unsigned short addr = tileaddr[row][col];
-  const blit::Strip strip = {frame_buffer, GALAXIAN_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> tile = {galaxian_tilemap[video.vram[addr]], 8, 8};
-  const unsigned short *colors = galaxian_colormap[video.objram[2 * (addr & 31) + 1] & 7];
-  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
-}
-
-// Render a tile with horizontal scroll offset (for player ship movement).
-// col -1 is the tile entering at the left edge; the strip clips both edges.
-void galaxian::blit_tile_scroll(short row, signed char col, unsigned char scroll) {
-  if((row < 2) || (row >= 34))
-    return;
-
-  // shift tile selection by scroll/8 tiles (each tile = 32 bytes in VRAM)
-  const unsigned short first = col >= 0 ? tileaddr[row][col] : tileaddr[row][0] + 32;
-  const unsigned short addr = (first + ((scroll & ~7) << 2)) & 1023;
-
-  const blit::Strip strip = {frame_buffer, GALAXIAN_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> tile = {galaxian_tilemap[video.vram[addr]], 8, 8};
-  const unsigned short *colors = galaxian_colormap[video.objram[2 * (addr & 31) + 1] & 7];
-  blit::draw(strip, tile, 8 * col + (scroll & 7), 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
-}
-
-void galaxian::blit_sprite(short row, unsigned char s) {
-  const blit::Strip strip = {frame_buffer, GALAXIAN_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> spr = {(const uint16_t *)galaxian_spritemap[sprite[s].code], 16, 16};
-  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3,
-             galaxian_colormap[sprite[s].color], blit::SKIP_PEN0);
-}
-
-// Convert 8-bit R,G,B to RGB565 byte-swapped for ESP32 SPI
-static inline unsigned short rgb_to_swapped565(unsigned char r, unsigned char g, unsigned char b) {
-  unsigned short c = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
-  return (c >> 8) | (c << 8);  // byte-swap
-}
-
-void galaxian::stars_init() {
-  // MAME algorithm: 17-bit LFSR, period 2^17-1 = 131071
-  // Stars visible when upper 8 bits == 0xFF and bit 0 == 0
-  // Color from bits 3-8 (6-bit, 64 colors)
-  static const unsigned char starmap[4] = { 0, 150, 200, 255 };
-
-  unsigned short star_color_lut[64];
-  for(int i = 0; i < 64; i++) {
-    unsigned char r = starmap[((i >> 4) & 2) | ((i >> 5) & 1)];
-    unsigned char g = starmap[((i >> 2) & 2) | ((i >> 3) & 1)];
-    unsigned char b = starmap[((i >> 0) & 2) | ((i >> 1) & 1)];
-    star_color_lut[i] = rgb_to_swapped565(r, g, b);
-  }
-
-  // Run the LFSR and collect visible stars
-  star_count = 0;
-  uint32_t shiftreg = 0;
-  for(int i = 0; i < 131071 && star_count < GAL_MAX_STARS; i++) {
-    if((shiftreg & 0x1fe01) == 0x1fe00) {
-      int color_idx = (~shiftreg >> 3) & 0x3f;
-      int x = (i % 512) / 2;
-      int y = i / 512;
-
-      if((y ^ (x >> 3)) & 1) {
-        int gx = 255 - y;
-        int gy = x + 16;
-
-        if(gx >= 0 && gx < 224 && gy >= 16 && gy < 288) {
-          stars[star_count].x = gx;
-          stars[star_count].y = gy;
-          stars[star_count].color = star_color_lut[color_idx];
-          star_count++;
-        }
-      }
-    }
-    shiftreg = (shiftreg >> 1) | ((((shiftreg >> 12) ^ ~shiftreg) & 1) << 16);
-  }
-  stars_initialized = true;
+  scanSprites(video.objram + SPRITE_OFS);
+  scanBullets(video.objram + BULLET_OFS, BULLET_Y);
 }
 
 void galaxian::render_row(short row) {
   if(row <= 1 || row >= 34) return;
 
   // Draw stars BEFORE tiles (stars are background, tiles overwrite)
-  if(video.stars_enabled && stars_initialized) {
-    int row_top = 8 * row;
-    int row_bot = row_top + 8;
-    for(int i = 0; i < star_count; i++) {
-      int sy = ((int)stars[i].y + video.star_scroll_offset) % 288;
-      if(sy < 16) sy += 272;
-      if(sy >= row_top && sy < row_bot) {
-        int sx = stars[i].x;
-        if(sx >= 0 && sx < 224) {
-          int fb_idx = (sy - row_top) * 224 + sx;
-          if(frame_buffer[fb_idx] == 0x0000) {
-            frame_buffer[fb_idx] = stars[i].color;
-          }
-        }
-      }
-    }
+  if(video.stars_enabled) {
+    stars.drawScrolled(rowStrip(row), video.star_scroll_offset);
   }
 
-  // Read scroll register for this portrait row (per-column scroll in MAME terms)
-  // ObjRAM even bytes at 0x5800+2*col → video.objram[2*(row-2)]
-  unsigned char scroll = video.objram[2 * (row - 2)];
-
-  if(scroll == 0) {
-    for(char col = 0; col < 28; col++)
-      blit_tile(row, col);
-  }
-  else {
-    // partial tile at left edge when sub-tile scroll active
-    if(scroll & 7)
-      blit_tile_scroll(row, -1, scroll);
-    for(char col = 0; col < 28; col++)
-      blit_tile_scroll(row, col, scroll);
-  }
-
-  for(unsigned char s = 0; s < active_sprites; s++) {
-    if((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
-  }
-
-  // Draw bullets: 4-pixel vertical lines
-  // Colors: shells (0-6) = white 0xFFFF, player missile (7) = yellow 0xE0FF (byte-swapped)
-  if(bullet_active) {
-    short row_top = 8 * row;
-    short row_bot = row_top + 8;
-    for(int b = 0; b < 8; b++) {
-      if(!(bullet_active & (1 << b))) continue;
-      // Bullet is 4 pixels tall in portrait mode (was 4 pixels wide in landscape)
-      short bx = bullet_x[b];
-      short by = bullet_y[b];
-      if(bx < 0 || bx >= 224) continue;
-      if(by + 4 <= row_top || by >= row_bot) continue;
-
-      unsigned short color = (b == 7) ? 0xE0FF : 0xFFFF;  // yellow for player, white for enemies
-      for(int py = 0; py < 4; py++) {
-        short sy = by + py;
-        if(sy >= row_top && sy < row_bot) {
-          frame_buffer[(sy - row_top) * 224 + bx] = color;
-        }
-      }
-    }
-  }
+  drawTiles(row);
+  drawSprites(row);
+  drawBullets(row, SHELLS);
 }
 
 const Logo &galaxian::logo(void) {

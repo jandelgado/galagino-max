@@ -61,8 +61,6 @@ public:
   unsigned char inZ80(unsigned short Port) override;
 
   void run_frame(void) override;
-  void prepare_frame(void) override;
-  void render_row(short row) override;
   static const Logo &logo(void);
 
 #ifdef LED_PIN
@@ -73,10 +71,6 @@ public:
 protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
-
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
-  void blit_tile_scroll(short row, signed char col, unsigned char scroll);
 
 private:
 

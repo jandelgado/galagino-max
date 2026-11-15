@@ -8,10 +8,6 @@
 #include "supercobra_spritemap.h"
 #include "supercobra_tilemap.h"
 #include "supercobra_cmap.h"
-#include "../../emulation/blit.h"
-
-// render strip width (renderWidth())
-static const int16_t SUPERCOBRA_STRIP_W = 224;
 
 supercobra::supercobra()
   : supercobra_audio_rom(supercobra_audio_rom_blob),
@@ -31,8 +27,8 @@ void supercobra::start(void) {
   maps[0].mapWrite(CPU1_RAM_ADDR, CPU1_RAM_ADDR + 0x0fff, cpu_ram);
 
   // rule D7: no first unpack after the emulation task started
-  supercobra_tilemap.data();
-  supercobra_spritemap.data();
+  setBoard({supercobra_tilemap.data(), supercobra_spritemap.data(), supercobra_colormap, video.vram,
+            video.attr, COLOR_DIRECT, SCROLL_PLAIN});
 }
 
 void supercobra::init(Input *input, unsigned short *framebuffer, sprite_S *spritebuffer, unsigned char *memorybuffer) {
@@ -266,152 +262,6 @@ void supercobra::run_frame(void) {
   }
 }
 
-
-void supercobra::prepare_frame(void) {
-  vblank.read(video);
-  active_sprites = 0;
-
-  // Sprite data at sprite_ram (HW 0x9040), 4 bytes per sprite
-  // base[0]=Y  base[1]=code|flipx|flipy  base[2]=color  base[3]=X
-  for(int idx = 7; idx >= 0 && active_sprites < 128; idx--) {
-    const unsigned char *base = video.sprite + (idx << 2);
-
-    struct sprite_S spr;
-    spr.code = base[1] & 0x3f;
-    spr.flags = (base[1] >> 6) & 3;
-    spr.color = base[2] & 7;
-
-    // 90° rotation: raw base[0] maps directly to portrait X (same as Anteater/Frogger)
-    // MAME landscape sy = 240 - base[0], portrait x = base[0] - 16
-    spr.x = base[0] - 16;
-    spr.y = base[3] + 16;
-
-    if(base[3] && (spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224)) {
-      sprite[active_sprites++] = spr;
-    }
-  }
-
-  // Bullet data at bullet_ram (HW 0x9060), 4 bytes per bullet
-  // MAME format: base[1]=Y complement, base[3]=X position
-  // Bullet visible at MAME scanline = 255-base[1], MAME x = 255-base[3]
-  // 90° rotation: MAME scanline → galagino X, MAME x → galagino Y
-  // Indices 0-6 = enemy shells (white), index 7 = player missile (yellow)
-  bullet_active = 0;
-  for(int idx = 0; idx < 8; idx++) {
-    const unsigned char *bbase = video.bullet + (idx<<2);
-    // galagino X = must match tile scroll direction (ship uses scroll registers)
-    // The scroll shifts tiles RIGHT with increasing value.
-    // bbase[1] encodes the bullet's scanline position in the same direction as scroll.
-    bullet_x[idx] = bbase[1] - 16;
-    // galagino Y = MAME X position: (255 - bbase[3]) + 15 - 4 (bullet width adjust)
-    bullet_y[idx] = 264 - bbase[3];
-    if(bbase[1] && bbase[3] && bullet_x[idx] >= 0 && bullet_x[idx] < 224 &&
-       bullet_y[idx] > -4 && bullet_y[idx] < 288)
-      bullet_active |= (1 << idx);
-  }
-}
-
-void supercobra::blit_tile(short row, char col) {
-  if((row < 2) || (row >= 34))
-    return;
-
-  unsigned short addr = tileaddr[row][col];
-  const blit::Strip strip = {frame_buffer, SUPERCOBRA_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> tile = {supercobra_tilemap[video.vram[addr]], 8, 8};
-  const unsigned short *colors = supercobra_colormap[video.attr[2 * (addr & 31) + 1] & 7];
-  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
-}
-
-// Render a tile with horizontal scroll offset (for player ship movement).
-// col -1 is the tile entering at the left edge; the strip clips both edges.
-void supercobra::blit_tile_scroll(short row, signed char col, unsigned char scroll) {
-  if((row < 2) || (row >= 34))
-    return;
-
-  // shift tile selection by scroll/8 tiles (each tile = 32 bytes in VRAM)
-  const unsigned short first = col >= 0 ? tileaddr[row][col] : tileaddr[row][0] + 32;
-  const unsigned short addr = (first + ((scroll & ~7) << 2)) & 1023;
-
-  const blit::Strip strip = {frame_buffer, SUPERCOBRA_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> tile = {supercobra_tilemap[video.vram[addr]], 8, 8};
-  const unsigned short *colors = supercobra_colormap[video.attr[2 * (addr & 31) + 1] & 7];
-  blit::draw(strip, tile, 8 * col + (scroll & 7), 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
-}
-
-void supercobra::blit_sprite(short row, unsigned char s) {
-  const blit::Strip strip = {frame_buffer, SUPERCOBRA_STRIP_W, (int16_t)(8 * row)};
-  const blit::Cells<uint16_t> spr = {(const uint16_t *)supercobra_spritemap[sprite[s].code], 16, 16};
-  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3,
-             supercobra_colormap[sprite[s].color], blit::SKIP_PEN0);
-}
-
-void supercobra::render_row(short row) {
-  if(row <= 1 || row >= 34) return;
-
-  // blue background
-  if (background_enable)
-    memset(frame_buffer, 8, 2 * 224 * 8);
-
-  if(stars_enabled) {
-    if (row == 2) {
-      stars_frame_counter++;
-
-      if ((stars_frame_counter % 60) == 0) {
-        stars_index = 2 + ((stars_frame_counter / 60) % 4);
-      }
-    }
-
-    int row_top = 8 * row;
-    int row_bot = row_top + 8;
-    for(int i = 0; i < star_count; i++) {
-      if (stars[i].y >= row_top && stars[i].y < row_bot) {
-        if (stars[i].x >= 0 &&  stars[i].x < 224 && (i % stars_index) == 0) {
-          int fb_idx = (stars[i].y - row_top) * 224 + stars[i].x;
-          frame_buffer[fb_idx] = stars[i].color;
-        }
-      }
-    }
-  }
-
-  // Read scroll register for this portrait row (per-column scroll in MAME terms)
-  // ObjRAM even bytes at 0x9000+2*col → attribute_ram[2*(row-2)]
-  unsigned char scroll = video.attr[2 * (row - 2)];
-
-  if(scroll == 0) {
-    for(char col = 0; col < 28; col++)
-      blit_tile(row, col);
-  }
-  else {
-    // partial tile at left edge when sub-tile scroll active
-    if(scroll & 7)
-      blit_tile_scroll(row, -1, scroll);
-    for(char col = 0; col < 28; col++)
-      blit_tile_scroll(row, col, scroll);
-  }
-
-  for(unsigned char s = 0; s < active_sprites; s++) {
-    if((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
-  }
-
-  // Draw bullets as single yellow pixels (player missile is a single dot,
-  // and the bullet-slot index can vary, so don't special-case index 7)
-  if(bullet_active) {
-    short row_top = 8 * row;
-    short row_bot = row_top + 8;
-    for(int b = 0; b < 8; b++) {
-      if(!(bullet_active & (1 << b))) continue;
-      // Bullet is 4 pixels tall in portrait mode (was 4 pixels wide in landscape)
-      short bx = bullet_x[b];
-      short by = bullet_y[b];
-      if(bx < 0 || bx >= 224) continue;
-      if(by < row_top || by >= row_bot) continue;
-
-      frame_buffer[(by - row_top) * 224 + bx] = 0xE0FF;  // yellow (byte-swapped)
-    }
-  }
-
-}
 
 const Logo &supercobra::logo(void) {
   return supercobra_logo;
