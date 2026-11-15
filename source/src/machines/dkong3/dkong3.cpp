@@ -107,8 +107,6 @@ static int dk3_apu_sample(dk3_apu_t *a, int ticks) {
 // ---------------------------------------------------------------------------
 GAME_IRAM uint8_t dkong3::snd0_read(m6502_t *cpu, uint16_t addr) {
     dkong3 *s = (dkong3*)cpu->user;
-    if (addr >= 0x8000) return s->snd_rom_ptr[0][addr & 0x1FFF]; // fast path: ~85% of reads
-    if (addr < 0x0800) return s->snd_ram[0][addr & 0x07FF];
     if (addr == 0x4016) return s->sound_latch[0];  // latch1 ($7C00)
     if (addr == 0x4017) return s->sound_latch[1];  // latch2 ($7C80)
     if (addr == 0x4015) {
@@ -121,7 +119,6 @@ GAME_IRAM uint8_t dkong3::snd0_read(m6502_t *cpu, uint16_t addr) {
 
 GAME_IRAM void dkong3::snd0_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
     dkong3 *s = (dkong3*)cpu->user;
-    if (addr < 0x0800) { s->snd_ram[0][addr] = val; return; }
     dk3_apu_t &a = s->apu[0];
     switch (addr) {
         case 0x4000: a.p_ctrl[0] = val; break;
@@ -164,8 +161,6 @@ GAME_IRAM void dkong3::snd0_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
 // ---------------------------------------------------------------------------
 GAME_IRAM uint8_t dkong3::snd1_read(m6502_t *cpu, uint16_t addr) {
     dkong3 *s = (dkong3*)cpu->user;
-    if (addr >= 0x8000) return s->snd_rom_ptr[1][addr & 0x1FFF]; // fast path
-    if (addr < 0x0800) return s->snd_ram[1][addr & 0x07FF];
     if (addr == 0x4016) return s->sound_latch[2];  // latch3 ($7D00)
     if (addr == 0x4017) return 0xFF;               // nopr (not connected)
     if (addr == 0x4015) {
@@ -178,7 +173,6 @@ GAME_IRAM uint8_t dkong3::snd1_read(m6502_t *cpu, uint16_t addr) {
 
 GAME_IRAM void dkong3::snd1_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
     dkong3 *s = (dkong3*)cpu->user;
-    if (addr < 0x0800) { s->snd_ram[1][addr] = val; return; }
     dk3_apu_t &a = s->apu[1];
     switch (addr) {
         case 0x4000: a.p_ctrl[0] = val; break;
@@ -216,6 +210,17 @@ GAME_IRAM void dkong3::snd1_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
     }
 }
 
+// RAM and the 8 KB ROM in its 4 mirrors in sound CPU c's map; the APU
+// and latch pages go to snd0/1_read / _write
+void dkong3::mapSound(int c) {
+    map_snd[c].mapRead(0x0000, SND_RAM_END - 1, snd_ram[c]);
+    map_snd[c].mapWrite(0x0000, SND_RAM_END - 1, snd_ram[c]);
+    for (uint32_t base = SND_ROM_BASE; base < 0x10000; base += SND_ROM_SIZE) {
+        map_snd[c].mapRead(base, base + SND_ROM_SIZE - 1, snd_rom_ptr[c]);
+    }
+    snd_cpu[c].map = map_snd[c].pages();
+}
+
 // ---------------------------------------------------------------------------
 // Machine lifecycle
 // ---------------------------------------------------------------------------
@@ -248,6 +253,7 @@ void dkong3::start() {
     snd_cpu[0].write = snd0_write;
     snd_cpu[0].user  = this;
     snd_cpu[0].decimal_disabled = 1;
+    mapSound(0);  // before the reset vector is read
     m6502_reset(&snd_cpu[0]);
 
     // Sound CPU #1 (RP2A03)
@@ -256,6 +262,7 @@ void dkong3::start() {
     snd_cpu[1].write = snd1_write;
     snd_cpu[1].user  = this;
     snd_cpu[1].decimal_disabled = 1;
+    mapSound(1);
     m6502_reset(&snd_cpu[1]);
 
     // main Z80: ROM and RAM through the map; I/O stays with ioRead / ioWrite

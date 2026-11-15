@@ -3,6 +3,7 @@
 
 #include "dkong3_logo.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../tileaddr.h"
 #include "../mappedZ80.h"
 
@@ -118,11 +119,18 @@ private:
     bool    coin_prev  = false; // previous BUTTON_COIN state for rising-edge detection
 
     // RP2A03 internal RAM (2 KB each)
-    unsigned char snd_ram[2][2048];
+    static const uint16_t SND_RAM_END = 0x0800;
+    unsigned char snd_ram[2][SND_RAM_END];
+
+    // sound ROM, mirrored up to 0xffff
+    static const uint32_t SND_ROM_BASE = 0x8000, SND_ROM_SIZE = 0x2000;
 
     // Sound CPUs and APUs
     m6502_t    snd_cpu[2];
+    MemMap     map_snd[2];  // RAM and ROM pages of snd_cpu
     dk3_apu_t  apu[2];
+
+    void mapSound(int c);
 
     // 6502 memory callbacks
     static uint8_t snd0_read (m6502_t *cpu, uint16_t addr);
