@@ -4,8 +4,9 @@
 # ============================================================
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.asset import emit_compressed
 from romconv.emit.write import module_path, write_bytes
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import rot180
 from romconv.hw.btime import decode_chars, decode_tiles16
 
 _MAINCPU = (("d00.e14", "e1a329a4452eeb90801d001140ce865bf1ea7716"),
@@ -25,16 +26,14 @@ _PROM1 = ("dc0.c6", "d09738915da456449bb4e8d9eefb8e6378f0edea")  # palette
 # ------------------------------------------------------------
 def _write_char_tiles(ctx, tiles):
     with ctx.header("scregg_chartiles.h") as f:
-        print("// Scrambled Egg char set #1", file=f)
-        flat = [v for t in tiles for y in range(8) for v in t[y]]
-        emit_compressed(f, "scregg_chartiles", "unsigned char", "[8][8]", len(tiles), flat)
+        print("// Scrambled Egg char set #1, cells turned by 180 degrees", file=f)
+        emit_cells(f, "scregg_chartiles", [rot180(t) for t in tiles], 3)
 
 
 def _write_sprite_tiles(ctx, tiles):
     with ctx.header("scregg_spritetiles.h") as f:
-        print("// Scrambled Egg sprites", file=f)
-        flat = [v for t in tiles for y in range(16) for v in t[y]]
-        emit_compressed(f, "scregg_spritetiles", "unsigned char", "[16][16]", len(tiles), flat)
+        print("// Scrambled Egg sprites, cells turned by 180 degrees", file=f)
+        emit_cells(f, "scregg_spritetiles", [rot180(t) for t in tiles], 3)
 
 
 def _write_c_array(ctx, filename, name, data, comment):

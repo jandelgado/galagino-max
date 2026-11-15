@@ -6,6 +6,9 @@
 #include "scregg_chartiles.h"
 #include "scregg_spritetiles.h"
 #include "scregg_colorprom.h"
+#include "../../emulation/blit.h"
+
+static const int16_t SCREGG_STRIP_W = 240;
 
 scregg::scregg()
   : scregg_chartiles(scregg_chartiles_blob),
@@ -184,38 +187,24 @@ void scregg::blit_tile(short row, char col) {
   }
   unsigned short offs = 32 * (31 - xTile) + yTile;
   unsigned short code = video_ram[offs] + 256 * (color_ram[offs] & 3);
-  // Hoisted: data() checks the cache on every call.
-  const auto &tile = scregg_chartiles.data()[code];
-  for (int y = 0; y < 8; y++) {
-    unsigned short *dst = frame_buffer + y * 240;
-    for (int x = 0; x < 8; x++) {
-      int source_y = flip_screen ? y : 7 - y;
-      int source_x = flip_screen ? x : 7 - x;
-      int output_x = col * 8 + x;
-      dst[output_x] = palette[tile[source_y][source_x]];
-    }
-  }
+  // cells are turned by 180 degrees: flip_screen mirrors both axes back
+  const blit::Strip strip = {frame_buffer, SCREGG_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint32_t> tile = {scregg_chartiles.data()[code], 8, 8};
+  const uint8_t flip = flip_screen ? FLIP_ROWS | FLIP_PIXELS : FLIP_NONE;
+  blit::draw(strip, tile, 8 * col, 8 * row, flip, palette, blit::ALL);
 }
 
 void scregg::blit_sprite(short row, unsigned char index) {
   const scregg_sprite_s &sp = sprite_list[index];
-  short band = row * 8;
-  // Hoisted: data() checks the cache on every call.
-  const auto &tile = scregg_spritetiles.data()[sp.code];
-  for (int y = 0; y < 16; y++) {
-    short py = sp.y + y;
-    if (py < band || py >= band + 8) continue;
-    unsigned short *dst = frame_buffer + (py - band) * 240;
-    int sy = sp.flip_x ? y : 15 - y;
-    for (int wrap = -256; wrap <= 256; wrap += 256) {
-      for (int x = 0; x < 16; x++) {
-        short px = sp.x + wrap + x;
-        if (px < 0 || px >= 240) continue;
-        int sx = sp.flip_y ? x : 15 - x;
-        unsigned char pen = tile[sy][sx];
-        if (pen) dst[px] = palette[pen];
-      }
-    }
+  const blit::Strip strip = {frame_buffer, SCREGG_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint32_t> spr = {scregg_spritetiles.data()[sp.code], 16, 16};
+
+  // flip_x / flip_y are MAME's native axes: flip_x mirrors the panel rows
+  const uint8_t flip = (sp.flip_x ? FLIP_ROWS : 0) | (sp.flip_y ? FLIP_PIXELS : 0);
+
+  // x wraps around the 256 pixel native line
+  for (int wrap = -256; wrap <= 256; wrap += 256) {
+    blit::draw(strip, spr, sp.x + wrap, sp.y, flip, palette, blit::SKIP_PEN0);
   }
 }
 
