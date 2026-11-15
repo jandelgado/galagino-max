@@ -133,16 +133,13 @@ static constexpr CRGB GRAVITAR_LED_BLUE(0x0063d1), GRAVITAR_LED_RED(0xcf2100);
 static constexpr CRGB GRAVITAR_LED_ORANGE(0xffaa28);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
-void gravitar::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      GRAVITAR_LED_BLUE, GRAVITAR_LED_RED, GRAVITAR_LED_ORANGE, GRAVITAR_LED_ORANGE,
-      GRAVITAR_LED_ORANGE, GRAVITAR_LED_RED, GRAVITAR_LED_BLUE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB gravitar::MENU_LEDS[NUM_LEDS] = {
+    GRAVITAR_LED_BLUE, GRAVITAR_LED_RED, GRAVITAR_LED_ORANGE, GRAVITAR_LED_ORANGE,
+    GRAVITAR_LED_ORANGE, GRAVITAR_LED_RED, GRAVITAR_LED_BLUE};
 
 // the start lamp (blinking in attract) lights the middle LED white
 void gravitar::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!(misc & LAMP_START)) {
     leds[LED_MIDDLE] = CRGB::White;
   }

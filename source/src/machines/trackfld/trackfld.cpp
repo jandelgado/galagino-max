@@ -451,12 +451,9 @@ void trackfld::renderAudio(int16_t *out, int n) {
 static constexpr CRGB TRACKFLD_LED_BLUE(0x0000fb), TRACKFLD_LED_YELLOW(0xffff00),
                   TRACKFLD_LED_WHITE(0xfffffb), TRACKFLD_LED_RED(0xff0000);
 
-void trackfld::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      TRACKFLD_LED_BLUE, TRACKFLD_LED_BLUE, TRACKFLD_LED_WHITE, TRACKFLD_LED_RED,
-      TRACKFLD_LED_WHITE, TRACKFLD_LED_BLUE, TRACKFLD_LED_BLUE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB trackfld::MENU_LEDS[NUM_LEDS] = {
+    TRACKFLD_LED_BLUE, TRACKFLD_LED_BLUE, TRACKFLD_LED_WHITE, TRACKFLD_LED_RED,
+    TRACKFLD_LED_WHITE, TRACKFLD_LED_BLUE, TRACKFLD_LED_BLUE};
 
 // yellow while the VLM5030 announcer speaks, else the menu colors
 void trackfld::gameLeds(CRGB *leds) {
@@ -464,7 +461,7 @@ void trackfld::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, TRACKFLD_LED_YELLOW);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

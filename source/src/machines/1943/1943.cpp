@@ -555,10 +555,7 @@ static constexpr CRGB BLUE = CRGB(0x006abe);
 static constexpr CRGB DARK_BLUE = CRGB(0x00417c);
 static constexpr CRGB WHITE = CRGB(0xf7fbf7);
 
-void _1943::menuLeds(CRGB *leds) {
-  const CRGB pattern[NUM_LEDS] = {DARK_BLUE, BLUE, RED, WHITE, RED, BLUE, DARK_BLUE};
-  memcpy(leds, pattern, sizeof(pattern));
-}
+const CRGB _1943::MENU_LEDS[NUM_LEDS] = {DARK_BLUE, BLUE, RED, WHITE, RED, BLUE, DARK_BLUE};
 
 // logo colors, red while the player's plane explodes
 void _1943::gameLeds(CRGB *leds) {
@@ -569,7 +566,7 @@ void _1943::gameLeds(CRGB *leds) {
     }
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

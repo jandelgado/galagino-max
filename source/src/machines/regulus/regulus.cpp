@@ -28,17 +28,14 @@ static constexpr CRGB REGULUS_LED_B = CRGB(0xf07020);
 static constexpr CRGB REGULUS_LED_C = CRGB(0xf01000);
 static constexpr CRGB REGULUS_LED_HIT = CRGB(0xffffff);
 
-void regulus::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      REGULUS_LED_C, REGULUS_LED_B, REGULUS_LED_A, REGULUS_LED_A,
-      REGULUS_LED_A, REGULUS_LED_B, REGULUS_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB regulus::MENU_LEDS[NUM_LEDS] = {
+    REGULUS_LED_C, REGULUS_LED_B, REGULUS_LED_A, REGULUS_LED_A,
+    REGULUS_LED_A, REGULUS_LED_B, REGULUS_LED_C};
 
 // white while the collision hardware reports a hit, else the menu colors
 void regulus::gameLeds(CRGB *leds) {
   if (!collided()) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, REGULUS_LED_HIT);

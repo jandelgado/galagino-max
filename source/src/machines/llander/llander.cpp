@@ -232,16 +232,13 @@ uint16_t llander::map_lines(uint16_t count) {
 static constexpr CRGB LLANDER_LED_ORANGE(0xffaa28), LLANDER_LED_YELLOW(0xffdc3c),
     LLANDER_LED_WHITE(0xffffff);
 
-void llander::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      LLANDER_LED_ORANGE, LLANDER_LED_YELLOW, LLANDER_LED_WHITE, LLANDER_LED_WHITE,
-      LLANDER_LED_WHITE, LLANDER_LED_YELLOW, LLANDER_LED_ORANGE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB llander::MENU_LEDS[NUM_LEDS] = {
+    LLANDER_LED_ORANGE, LLANDER_LED_YELLOW, LLANDER_LED_WHITE, LLANDER_LED_WHITE,
+    LLANDER_LED_WHITE, LLANDER_LED_YELLOW, LLANDER_LED_ORANGE};
 
 // Engine flame: LEDs glow orange with the thrust sound volume (0-7).
 void llander::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   const uint8_t volume = soundregs[LL_SND_CTRL] & LL_THRUST_MASK;
   if (!volume) {
     return;

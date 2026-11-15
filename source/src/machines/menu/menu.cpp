@@ -511,7 +511,7 @@ unsigned short Menu::convert_RGB565_to_greyscale(unsigned short in) {
 #ifdef LED_PIN
 // preview of the highlighted game
 void Menu::gameLeds(CRGB *leds) {
-  machines[menu_sel - 1].menuLeds(leds);
+  ledShow(leds, machines[menu_sel - 1].menuLeds);
 }
 #endif
 

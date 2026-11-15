@@ -33,12 +33,9 @@ const Logo &jungleh::logo(void) {
 // logo colors (logos/jungleh.png): white letters
 static constexpr CRGB JUNGLEH_LED_WHITE(0xffffff), JUNGLEH_LED_DARK(0x303030);
 
-void jungleh::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      JUNGLEH_LED_DARK, JUNGLEH_LED_WHITE, JUNGLEH_LED_WHITE, JUNGLEH_LED_WHITE,
-      JUNGLEH_LED_WHITE, JUNGLEH_LED_WHITE, JUNGLEH_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB jungleh::MENU_LEDS[NUM_LEDS] = {
+    JUNGLEH_LED_DARK, JUNGLEH_LED_WHITE, JUNGLEH_LED_WHITE, JUNGLEH_LED_WHITE,
+    JUNGLEH_LED_WHITE, JUNGLEH_LED_WHITE, JUNGLEH_LED_DARK};
 
 // bright while FIRE (jump, stab) is held
 void jungleh::gameLeds(CRGB *leds) {
@@ -46,7 +43,7 @@ void jungleh::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, JUNGLEH_LED_WHITE);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

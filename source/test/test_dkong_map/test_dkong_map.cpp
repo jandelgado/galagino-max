@@ -179,7 +179,7 @@ static void test_dkongjr(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<dkong>(nullptr);
-  checkLeds("dkong", machine, keys, dkong::menuLeds, 0xdbad74d9, 0x01b26af4);
+  checkLeds("dkong", machine, keys, dkong::MENU_LEDS, 0xdbad74d9, 0x01b26af4);
 }
 #endif
 #endif

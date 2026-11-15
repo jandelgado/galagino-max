@@ -13,8 +13,8 @@ public:
   static const Logo &logo(void);
 
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
-  void gameLeds(CRGB *leds) override { menuLeds(leds); }
+  static const CRGB MENU_LEDS[NUM_LEDS];
+  void gameLeds(CRGB *leds) override { ledShow(leds, MENU_LEDS); }
 #endif
 };
 

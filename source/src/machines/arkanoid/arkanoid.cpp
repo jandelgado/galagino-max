@@ -179,12 +179,9 @@ static constexpr CRGB ARKANOID_LED_A = CRGB(0x9a2e27);
 static constexpr CRGB ARKANOID_LED_B = CRGB(0xe78c79);
 static constexpr CRGB ARKANOID_LED_C = CRGB(0xfffdfc);
 
-void arkanoid::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      ARKANOID_LED_A, ARKANOID_LED_B, ARKANOID_LED_C, ARKANOID_LED_C,
-      ARKANOID_LED_C, ARKANOID_LED_B, ARKANOID_LED_A};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB arkanoid::MENU_LEDS[NUM_LEDS] = {
+    ARKANOID_LED_A, ARKANOID_LED_B, ARKANOID_LED_C, ARKANOID_LED_C,
+    ARKANOID_LED_C, ARKANOID_LED_B, ARKANOID_LED_A};
 
 // FIRE (launch / laser) flashes white, else the menu colors
 void arkanoid::gameLeds(CRGB *leds) {
@@ -192,7 +189,7 @@ void arkanoid::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, ARKANOID_LED_C);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

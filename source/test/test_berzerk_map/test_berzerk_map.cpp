@@ -165,7 +165,7 @@ static void test_berzerk(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<berzerk>(nullptr);
-  checkLeds("berzerk", machine, keys, berzerk::menuLeds, 0x54cceb2d, 0x036c0bff);
+  checkLeds("berzerk", machine, keys, berzerk::MENU_LEDS, 0x54cceb2d, 0x036c0bff);
 }
 #endif
 #endif

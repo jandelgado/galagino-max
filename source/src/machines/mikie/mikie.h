@@ -55,7 +55,7 @@ public:
   void prepare_frame(void) override;
   void render_row(short row) override;
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return mikie_logo; }

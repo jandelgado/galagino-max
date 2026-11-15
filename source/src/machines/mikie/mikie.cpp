@@ -312,12 +312,9 @@ static constexpr CRGB MIKIE_LED_A = CRGB(0x94cbec);
 static constexpr CRGB MIKIE_LED_B = CRGB(0x8061a6);
 static constexpr CRGB MIKIE_LED_C = CRGB(0x8d1d32);
 
-void mikie::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      MIKIE_LED_C, MIKIE_LED_B, MIKIE_LED_A, MIKIE_LED_A,
-      MIKIE_LED_A, MIKIE_LED_B, MIKIE_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB mikie::MENU_LEDS[NUM_LEDS] = {
+    MIKIE_LED_C, MIKIE_LED_B, MIKIE_LED_A, MIKIE_LED_A,
+    MIKIE_LED_A, MIKIE_LED_B, MIKIE_LED_C};
 
 // heart red while a button is held, else the menu colors
 void mikie::gameLeds(CRGB *leds) {
@@ -325,7 +322,7 @@ void mikie::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, MIKIE_LED_C);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

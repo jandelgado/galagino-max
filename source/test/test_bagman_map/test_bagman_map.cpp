@@ -161,7 +161,7 @@ static void test_bagman(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<bagman>(nullptr);
-  checkLeds("bagman", machine, keys, bagman::menuLeds, 0xa732e963, 0x74dad40d);
+  checkLeds("bagman", machine, keys, bagman::MENU_LEDS, 0xa732e963, 0x74dad40d);
 }
 #endif
 #endif

@@ -702,17 +702,14 @@ static constexpr CRGB STARWARS_LED_DARK(0x7d670f), STARWARS_LED_MID(0xd8b31a),
     STARWARS_LED_BRIGHT(0xfedd20);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
-void starwars::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      STARWARS_LED_DARK, STARWARS_LED_MID, STARWARS_LED_BRIGHT, STARWARS_LED_BRIGHT,
-      STARWARS_LED_BRIGHT, STARWARS_LED_MID, STARWARS_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB starwars::MENU_LEDS[NUM_LEDS] = {
+    STARWARS_LED_DARK, STARWARS_LED_MID, STARWARS_LED_BRIGHT, STARWARS_LED_BRIGHT,
+    STARWARS_LED_BRIGHT, STARWARS_LED_MID, STARWARS_LED_DARK};
 
 // The trigger lamp (LED 1, active low, blinks in attract) lights the
 // middle LED white.
 void starwars::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!(outlatch & (1 << OUT_LED1))) {
     leds[LED_MIDDLE] = CRGB::White;
   }

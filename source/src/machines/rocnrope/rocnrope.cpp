@@ -422,10 +422,7 @@ void rocnrope::gameLeds(CRGB *leds) {
   }
 }
 
-void rocnrope::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_YELLOW, LED_GREEN, LED_RED, LED_WHITE, LED_RED, LED_GREEN, LED_YELLOW};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB rocnrope::MENU_LEDS[NUM_LEDS] = {LED_YELLOW, LED_GREEN, LED_RED, LED_WHITE, LED_RED, LED_GREEN, LED_YELLOW};
 #endif
 
 #endif // GAME_ROCNROPE

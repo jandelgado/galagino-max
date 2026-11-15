@@ -534,18 +534,15 @@ static constexpr CRGB LED_DD2_RED   = CRGB(0xcb264a);
 static constexpr CRGB LED_DD2_WHITE = CRGB(0xdcd4e3);
 } // namespace
 
-void digdug2::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {
-    LED_DD2_BLUE, LED_DD2_RED, LED_DD2_WHITE, LED_DD2_WHITE,
-    LED_DD2_WHITE, LED_DD2_RED, LED_DD2_BLUE
-  };
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB digdug2::MENU_LEDS[NUM_LEDS] = {
+  LED_DD2_BLUE, LED_DD2_RED, LED_DD2_WHITE, LED_DD2_WHITE,
+  LED_DD2_WHITE, LED_DD2_RED, LED_DD2_BLUE
+};
 
 // drill (jackhammer) lights the strip white, else the menu gradient
 void digdug2::gameLeds(CRGB *leds) {
   if (!drill_active) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   for (unsigned char c = 0; c < NUM_LEDS; c++) {

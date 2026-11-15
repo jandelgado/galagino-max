@@ -169,7 +169,7 @@ static void test_pooyan(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<pooyan>(nullptr);
-  checkLeds("pooyan", machine, keys, pooyan::menuLeds, 0xaf2b4825, 0x165fc699);
+  checkLeds("pooyan", machine, keys, pooyan::MENU_LEDS, 0xaf2b4825, 0x165fc699);
 }
 #endif
 #endif

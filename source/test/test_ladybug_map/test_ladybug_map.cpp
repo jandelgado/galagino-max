@@ -164,7 +164,7 @@ static void test_ladybug(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<ladybug>(nullptr);
-  checkLeds("ladybug", machine, keys, ladybug::menuLeds, 0x9ae83629, 0x73055dd4);
+  checkLeds("ladybug", machine, keys, ladybug::MENU_LEDS, 0x9ae83629, 0x73055dd4);
 }
 #endif
 #endif

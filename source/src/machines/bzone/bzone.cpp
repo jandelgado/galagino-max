@@ -219,12 +219,9 @@ static constexpr CRGB BZONE_LED_DARK(0x0d640d), BZONE_LED_MID(0x18be18), BZONE_L
 static constexpr CRGB BZONE_LED_RED(0xff2020);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
-void bzone::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      BZONE_LED_DARK, BZONE_LED_MID, BZONE_LED_BRIGHT, BZONE_LED_BRIGHT,
-      BZONE_LED_BRIGHT, BZONE_LED_MID, BZONE_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB bzone::MENU_LEDS[NUM_LEDS] = {
+    BZONE_LED_DARK, BZONE_LED_MID, BZONE_LED_BRIGHT, BZONE_LED_BRIGHT,
+    BZONE_LED_BRIGHT, BZONE_LED_MID, BZONE_LED_DARK};
 
 // Explosions flash red; the start button lamp (blinking in attract)
 // lights the middle LED white.
@@ -235,7 +232,7 @@ void bzone::gameLeds(CRGB *leds) {
     return;
   }
 
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (latch & BZ_START_LED) {
     leds[LED_MIDDLE] = CRGB::White;
   }

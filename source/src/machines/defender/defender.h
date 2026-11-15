@@ -32,7 +32,7 @@ public:
   uint8_t machineType() override { return MCH_DEFENDER; }
   static const Logo &logo() { return defender_logo; }
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
 };

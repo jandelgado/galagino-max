@@ -18,11 +18,7 @@ static uint32_t ledHash(uint32_t h, const CRGB *leds) {
   return h;
 }
 
-static uint32_t menuHash(void (*menu)(CRGB *)) {
-  CRGB leds[NUM_LEDS];
-  menu(leds);
-  return ledHash(2166136261u, leds);
-}
+static uint32_t menuHash(const CRGB *menu) { return ledHash(2166136261u, menu); }
 
 // gameLeds after each frame: attract, coin, start, then play with a pseudo
 // random stick and FIRE toggled every 16 frames
@@ -49,7 +45,7 @@ static uint32_t gameHash(machineBase *m, unsigned int &keys, int frames) {
 }
 
 // Both hashes of a booted machine against the recorded ones
-static void checkLeds(const char *name, machineBase *m, unsigned int &keys, void (*menu)(CRGB *),
+static void checkLeds(const char *name, machineBase *m, unsigned int &keys, const CRGB *menu,
                       uint32_t game, uint32_t menuColors) {
   static const int FRAMES = 1500;
   const uint32_t g = gameHash(m, keys, FRAMES), c = menuHash(menu);

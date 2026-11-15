@@ -614,10 +614,7 @@ void scramble::gameLeds(CRGB *leds) {
   }
 }
 
-void scramble::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_GREEN, LED_CYAN, LED_BLUE, LED_WHITE, LED_BLUE, LED_CYAN, LED_GREEN};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB scramble::MENU_LEDS[NUM_LEDS] = {LED_GREEN, LED_CYAN, LED_BLUE, LED_WHITE, LED_BLUE, LED_CYAN, LED_GREEN};
 #endif
 
 #endif // scramble games

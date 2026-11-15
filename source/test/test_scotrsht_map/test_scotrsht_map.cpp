@@ -179,7 +179,7 @@ static void test_scotrsht(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<scotrsht>(&scotrsht_arena_plan);
-  checkLeds("scotrsht", machine, keys, scotrsht::menuLeds, 0xd252ab12, 0x6d4c30cd);
+  checkLeds("scotrsht", machine, keys, scotrsht::MENU_LEDS, 0xd252ab12, 0x6d4c30cd);
 }
 #endif
 #endif

@@ -248,16 +248,13 @@ void gberet::render_row(short row) {
 static constexpr CRGB GBERET_LED_A(0x5a572b), GBERET_LED_B(0x886126),
                   GBERET_LED_C(0x4e4b26), GBERET_LED_RED(0x9e2b1e);
 
-void gberet::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      GBERET_LED_C, GBERET_LED_A, GBERET_LED_B, GBERET_LED_RED,
-      GBERET_LED_B, GBERET_LED_A, GBERET_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB gberet::MENU_LEDS[NUM_LEDS] = {
+    GBERET_LED_C, GBERET_LED_A, GBERET_LED_B, GBERET_LED_RED,
+    GBERET_LED_B, GBERET_LED_A, GBERET_LED_C};
 
 // blink red while the knife (FIRE) is held, else the menu colors
 void gberet::gameLeds(CRGB *leds) {
-  fireBlinkLeds(leds, input, led_frame, GBERET_LED_RED, menuLeds);
+  fireBlinkLeds(leds, input, led_frame, GBERET_LED_RED, MENU_LEDS);
 }
 #endif
 

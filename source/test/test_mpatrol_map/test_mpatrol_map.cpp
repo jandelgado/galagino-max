@@ -168,7 +168,7 @@ static void test_mpatrol(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<mpatrol>(nullptr);
-  checkLeds("mpatrol", machine, keys, mpatrol::menuLeds, 0xcd234909, 0xce1ee045);
+  checkLeds("mpatrol", machine, keys, mpatrol::MENU_LEDS, 0xcd234909, 0xce1ee045);
 }
 #endif
 #endif

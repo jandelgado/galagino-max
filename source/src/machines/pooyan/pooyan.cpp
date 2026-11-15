@@ -402,10 +402,7 @@ void pooyan::gameLeds(CRGB *leds) {
   }
 }
 
-void pooyan::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_RED, LED_YELLOW, LED_RED, LED_YELLOW, LED_RED, LED_YELLOW, LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB pooyan::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_YELLOW, LED_RED, LED_YELLOW, LED_RED, LED_YELLOW, LED_RED};
 #endif
 
 #endif // GAME_POOYAN

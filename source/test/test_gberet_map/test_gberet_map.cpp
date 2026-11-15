@@ -172,9 +172,9 @@ static void test_mrgoemon(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<gberet>(nullptr);
-  checkLeds("gberet", machine, keys, gberet::menuLeds, 0x05161c84, 0xc7b97f5e);
+  checkLeds("gberet", machine, keys, gberet::MENU_LEDS, 0x05161c84, 0xc7b97f5e);
   boot<mrgoemon>(&mrgoemon_arena_plan);
-  checkLeds("mrgoemon", machine, keys, mrgoemon::menuLeds, 0x345112a3, 0x061552ff);
+  checkLeds("mrgoemon", machine, keys, mrgoemon::MENU_LEDS, 0x345112a3, 0x061552ff);
 }
 #endif
 #endif

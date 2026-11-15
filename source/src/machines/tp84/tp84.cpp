@@ -390,11 +390,8 @@ void tp84::gameLeds(CRGB *leds) {
     leds[i] = (i == NUM_LEDS / 2) ? CRGB(0xbdbdbd) : CRGB(0x0e0050);
 }
 
-void tp84::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {CRGB(0xaf0000), CRGB(0xd2d200), CRGB(0xbdbdbd),
-      CRGB(0xbdbdbd), CRGB(0xbdbdbd), CRGB(0xd2d200), CRGB(0xaf0000)};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB tp84::MENU_LEDS[NUM_LEDS] = {CRGB(0xaf0000), CRGB(0xd2d200), CRGB(0xbdbdbd),
+    CRGB(0xbdbdbd), CRGB(0xbdbdbd), CRGB(0xd2d200), CRGB(0xaf0000)};
 #endif
 
 #endif // GAME_TP84

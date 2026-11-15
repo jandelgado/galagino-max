@@ -33,7 +33,7 @@ public:
   const int renderBuffer() override { return 240 * 2 * 8; }
   static const Logo &logo() { return millipede_logo; }
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
 

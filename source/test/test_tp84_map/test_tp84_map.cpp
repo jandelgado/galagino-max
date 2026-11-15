@@ -178,7 +178,7 @@ static void test_tp84(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<tp84>(nullptr);
-  checkLeds("tp84", machine, keys, tp84::menuLeds, 0x8de953d9, 0x143c18ec);
+  checkLeds("tp84", machine, keys, tp84::MENU_LEDS, 0x8de953d9, 0x143c18ec);
 }
 #endif
 #endif

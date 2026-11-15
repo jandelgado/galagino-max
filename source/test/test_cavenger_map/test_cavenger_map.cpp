@@ -163,7 +163,7 @@ static void test_cavenger(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<cavenger>(nullptr);
-  checkLeds("cavenger", machine, keys, cavenger::menuLeds, 0x5d4e2379, 0x3213cd32);
+  checkLeds("cavenger", machine, keys, cavenger::MENU_LEDS, 0x5d4e2379, 0x3213cd32);
 }
 #endif
 #endif

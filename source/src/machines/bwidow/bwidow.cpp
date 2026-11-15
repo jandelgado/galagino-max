@@ -138,16 +138,13 @@ static constexpr CRGB BWIDOW_LED_BRIGHT(0xff5f5f), BWIDOW_LED_MID(0xaa1818);
 static constexpr CRGB BWIDOW_LED_DARK(0x660d0d);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
-void bwidow::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      BWIDOW_LED_DARK, BWIDOW_LED_MID, BWIDOW_LED_BRIGHT, BWIDOW_LED_BRIGHT,
-      BWIDOW_LED_BRIGHT, BWIDOW_LED_MID, BWIDOW_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB bwidow::MENU_LEDS[NUM_LEDS] = {
+    BWIDOW_LED_DARK, BWIDOW_LED_MID, BWIDOW_LED_BRIGHT, BWIDOW_LED_BRIGHT,
+    BWIDOW_LED_BRIGHT, BWIDOW_LED_MID, BWIDOW_LED_DARK};
 
 // the start lamp (blinking in attract) lights the middle LED white
 void bwidow::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!(misc & LAMP_START)) {
     leds[LED_MIDDLE] = CRGB::White;
   }

@@ -179,7 +179,7 @@ static void test_gng(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<gng>(&gng_arena_plan);
-  checkLeds("gng", machine, keys, gng::menuLeds, 0xf04a1d65, 0x9b1b5f77);
+  checkLeds("gng", machine, keys, gng::MENU_LEDS, 0xf04a1d65, 0x9b1b5f77);
 }
 #endif
 #endif

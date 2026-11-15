@@ -142,16 +142,13 @@ static constexpr CRGB SPACDUEL_LED_BLUE(0x012c46), SPACDUEL_LED_CYAN(0x28c7d7);
 static constexpr CRGB SPACDUEL_LED_MAGENTA(0x9c3db3);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
-void spacduel::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      SPACDUEL_LED_BLUE, SPACDUEL_LED_CYAN, SPACDUEL_LED_MAGENTA, SPACDUEL_LED_MAGENTA,
-      SPACDUEL_LED_MAGENTA, SPACDUEL_LED_CYAN, SPACDUEL_LED_BLUE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB spacduel::MENU_LEDS[NUM_LEDS] = {
+    SPACDUEL_LED_BLUE, SPACDUEL_LED_CYAN, SPACDUEL_LED_MAGENTA, SPACDUEL_LED_MAGENTA,
+    SPACDUEL_LED_MAGENTA, SPACDUEL_LED_CYAN, SPACDUEL_LED_BLUE};
 
 // the start lamp (blinking in attract) lights the middle LED white
 void spacduel::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!(out & LAMP_START)) {
     leds[LED_MIDDLE] = CRGB::White;
   }

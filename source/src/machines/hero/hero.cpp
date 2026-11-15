@@ -106,12 +106,9 @@ void hero::render_row(short row) {
 
 #ifdef LED_PIN
 // level 1 wall colours, dark to light and back
-void hero::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      CRGB(0x612300), CRGB(0x854a00), CRGB(0xa86e1a), CRGB(0xffd68b),
-      CRGB(0xa86e1a), CRGB(0x854a00), CRGB(0x612300)};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB hero::MENU_LEDS[NUM_LEDS] = {
+    CRGB(0x612300), CRGB(0x854a00), CRGB(0xa86e1a), CRGB(0xffd68b),
+    CRGB(0xa86e1a), CRGB(0x854a00), CRGB(0x612300)};
 #endif
 
 #endif // GAME_HERO

@@ -380,12 +380,9 @@ void centipede::render_row(short strip) {
 static constexpr CRGB CENTIPEDE_LED_GREEN(0x50b147), CENTIPEDE_LED_LIGHTGREEN(0x90c734),
     CENTIPEDE_LED_YELLOW(0xfcd736), CENTIPEDE_LED_BRIGHTYELLOW(0xfdfa59);
 
-void centipede::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      CENTIPEDE_LED_GREEN, CENTIPEDE_LED_LIGHTGREEN, CENTIPEDE_LED_YELLOW, CENTIPEDE_LED_BRIGHTYELLOW,
-      CENTIPEDE_LED_YELLOW, CENTIPEDE_LED_LIGHTGREEN, CENTIPEDE_LED_GREEN};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB centipede::MENU_LEDS[NUM_LEDS] = {
+    CENTIPEDE_LED_GREEN, CENTIPEDE_LED_LIGHTGREEN, CENTIPEDE_LED_YELLOW, CENTIPEDE_LED_BRIGHTYELLOW,
+    CENTIPEDE_LED_YELLOW, CENTIPEDE_LED_LIGHTGREEN, CENTIPEDE_LED_GREEN};
 
 // sprite codes, traced from sprite RAM in attract and play
 static const uint8_t SPR_SEGMENT_END = 0x08; // centipede head/body 0x00-0x07
@@ -438,7 +435,7 @@ void centipede::gameLeds(CRGB *leds) {
   }
 
   if (!start_lamp) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
 

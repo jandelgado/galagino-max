@@ -53,12 +53,9 @@ static constexpr CRGB SZAXXON_LED_RED = CRGB(0xbf0001);
 static constexpr CRGB SZAXXON_LED_BLUE = CRGB(0x3c759d);
 static constexpr CRGB SZAXXON_LED_WHITE = CRGB(0xdee0e2);
 
-void szaxxon::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      SZAXXON_LED_RED, SZAXXON_LED_BLUE, SZAXXON_LED_WHITE, SZAXXON_LED_WHITE,
-      SZAXXON_LED_WHITE, SZAXXON_LED_BLUE, SZAXXON_LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB szaxxon::MENU_LEDS[NUM_LEDS] = {
+    SZAXXON_LED_RED, SZAXXON_LED_BLUE, SZAXXON_LED_WHITE, SZAXXON_LED_WHITE,
+    SZAXXON_LED_WHITE, SZAXXON_LED_BLUE, SZAXXON_LED_RED};
 #endif
 
 #endif // GAME_SZAXXON

@@ -362,17 +362,14 @@ void junofrst::render_row(short row) {
 static constexpr CRGB JUNOFRST_LED_DEEP(0x000094), JUNOFRST_LED_BLUE(0x005cd8),
     JUNOFRST_LED_CYAN(0x00aadd);
 
-void junofrst::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      JUNOFRST_LED_DEEP, JUNOFRST_LED_BLUE, JUNOFRST_LED_CYAN, JUNOFRST_LED_CYAN,
-      JUNOFRST_LED_CYAN, JUNOFRST_LED_BLUE, JUNOFRST_LED_DEEP};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB junofrst::MENU_LEDS[NUM_LEDS] = {
+    JUNOFRST_LED_DEEP, JUNOFRST_LED_BLUE, JUNOFRST_LED_CYAN, JUNOFRST_LED_CYAN,
+    JUNOFRST_LED_CYAN, JUNOFRST_LED_BLUE, JUNOFRST_LED_DEEP};
 
 // cyan while warp is held
 void junofrst::gameLeds(CRGB *leds) {
   if (!(input->buttons_get() & WARP_KEY)) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   for (int i = 0; i < NUM_LEDS; i++) {

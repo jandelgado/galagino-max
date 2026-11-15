@@ -25,17 +25,14 @@ static constexpr CRGB STARJACK_LED_CYAN = CRGB(0x00c8dc);
 static constexpr CRGB STARJACK_LED_WHITE = CRGB(0xffffff);
 static constexpr CRGB STARJACK_LED_DARK = CRGB(0x0098a8);
 
-void starjack::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      STARJACK_LED_DARK, STARJACK_LED_CYAN, STARJACK_LED_CYAN, STARJACK_LED_WHITE,
-      STARJACK_LED_CYAN, STARJACK_LED_CYAN, STARJACK_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB starjack::MENU_LEDS[NUM_LEDS] = {
+    STARJACK_LED_DARK, STARJACK_LED_CYAN, STARJACK_LED_CYAN, STARJACK_LED_WHITE,
+    STARJACK_LED_CYAN, STARJACK_LED_CYAN, STARJACK_LED_DARK};
 
 // white while the collision hardware reports a hit, else the menu colors
 void starjack::gameLeds(CRGB *leds) {
   if (!collided()) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, STARJACK_LED_WHITE);

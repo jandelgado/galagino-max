@@ -163,7 +163,7 @@ static void test_mooncresta(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<mooncresta>(nullptr);
-  checkLeds("mooncresta", machine, keys, mooncresta::menuLeds, 0x2a810eb9, 0x0fd8929e);
+  checkLeds("mooncresta", machine, keys, mooncresta::MENU_LEDS, 0x2a810eb9, 0x0fd8929e);
 }
 #endif
 #endif

@@ -439,15 +439,12 @@ static constexpr CRGB TNK3_LED_OUTLINE = CRGB(0x511f1f);
 static const int LED_CENTER = NUM_LEDS / 2;
 
 // outline at the ends, face in the middle
-void tnk3::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {TNK3_LED_OUTLINE, TNK3_LED_SHADE, TNK3_LED_LIGHT, TNK3_LED_FACE,
-                                           TNK3_LED_LIGHT,   TNK3_LED_SHADE, TNK3_LED_OUTLINE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB tnk3::MENU_LEDS[NUM_LEDS] = {TNK3_LED_OUTLINE, TNK3_LED_SHADE, TNK3_LED_LIGHT, TNK3_LED_FACE,
+                                         TNK3_LED_LIGHT,   TNK3_LED_SHADE, TNK3_LED_OUTLINE};
 
 // menu colors; a cannon shot flashes the face color out from the center
 void tnk3::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!led_cannon) {
     return;
   }

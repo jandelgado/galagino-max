@@ -170,7 +170,7 @@ static void test_gorf(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<gorf>(nullptr);
-  checkLeds("gorf", machine, keys, gorf::menuLeds, 0x29e57925, 0x09dc9317);
+  checkLeds("gorf", machine, keys, gorf::MENU_LEDS, 0x29e57925, 0x09dc9317);
 }
 #endif
 #endif

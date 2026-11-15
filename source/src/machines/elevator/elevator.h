@@ -72,7 +72,7 @@ public:
   void render_row(short row) override;
   void renderStrip(short row);
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
   static const Logo &logo(void) { return elevator_logo; }

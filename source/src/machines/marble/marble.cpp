@@ -299,12 +299,9 @@ void marble::render_row(short row) {
 }
 
 #ifdef LED_PIN
-void marble::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      CRGB(0x4d3b00), CRGB(0x997600), CRGB(0xc8ab2e), CRGB(0xf4e05d),
-      CRGB(0xc8ab2e), CRGB(0x997600), CRGB(0x4d3b00)};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB marble::MENU_LEDS[NUM_LEDS] = {
+    CRGB(0x4d3b00), CRGB(0x997600), CRGB(0xc8ab2e), CRGB(0xf4e05d),
+    CRGB(0xc8ab2e), CRGB(0x997600), CRGB(0x4d3b00)};
 #endif
 
 #endif // GAME_MARBLE

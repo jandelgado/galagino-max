@@ -162,7 +162,7 @@ static void test_vanvan(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<vanvan>(nullptr);
-  checkLeds("vanvan", machine, keys, vanvan::menuLeds, 0x71e6507d, 0x891ee4c2);
+  checkLeds("vanvan", machine, keys, vanvan::MENU_LEDS, 0x71e6507d, 0x891ee4c2);
 }
 #endif
 #endif

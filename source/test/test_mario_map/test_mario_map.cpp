@@ -173,7 +173,7 @@ static void test_mario(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<mario>(nullptr);
-  checkLeds("mario", machine, keys, mario::menuLeds, 0x529c4939, 0x708d1248);
+  checkLeds("mario", machine, keys, mario::MENU_LEDS, 0x529c4939, 0x708d1248);
 }
 #endif
 #endif

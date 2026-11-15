@@ -176,7 +176,7 @@ static void test_trackfld(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<trackfld>(nullptr);
-  checkLeds("trackfld", machine, keys, trackfld::menuLeds, 0x81cb6188, 0x50bac2a4);
+  checkLeds("trackfld", machine, keys, trackfld::MENU_LEDS, 0x81cb6188, 0x50bac2a4);
 }
 #endif
 #endif

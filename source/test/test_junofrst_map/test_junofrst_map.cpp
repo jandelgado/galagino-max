@@ -187,7 +187,7 @@ static void test_junofrst(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<junofrst>(nullptr);
-  checkLeds("junofrst", machine, keys, junofrst::menuLeds, 0x411f7fe9, 0xd5c16cf0);
+  checkLeds("junofrst", machine, keys, junofrst::MENU_LEDS, 0x411f7fe9, 0xd5c16cf0);
 }
 #endif
 #endif

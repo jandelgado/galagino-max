@@ -168,7 +168,7 @@ static void test_szaxxon(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<zaxxon>(&zaxxon_arena_plan);
-  checkLeds("zaxxon", machine, keys, zaxxon::menuLeds, 0x42b24cb4, 0xbf61dd61);
+  checkLeds("zaxxon", machine, keys, zaxxon::MENU_LEDS, 0x42b24cb4, 0xbf61dd61);
 }
 #endif
 #endif

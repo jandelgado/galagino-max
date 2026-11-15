@@ -190,10 +190,7 @@ const Logo &crush::logo(void) {
 }
 
 #ifdef LED_PIN
-void crush::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_RED, LED_YELLOW, LED_GREEN, LED_CYAN, LED_BLUE, LED_MAGENTA, LED_WHITE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB crush::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_YELLOW, LED_GREEN, LED_CYAN, LED_BLUE, LED_MAGENTA, LED_WHITE};
 
 void crush::gameLeds(CRGB *leds) {
   static char sub_cnt = 0;

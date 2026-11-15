@@ -172,7 +172,7 @@ static void test_tnk3(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<tnk3>(&tnk3_arena_plan);
-  checkLeds("tnk3", machine, keys, tnk3::menuLeds, 0xabd793e5, 0xdccb0193);
+  checkLeds("tnk3", machine, keys, tnk3::MENU_LEDS, 0xabd793e5, 0xdccb0193);
 }
 #endif
 #endif

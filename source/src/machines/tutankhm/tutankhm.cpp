@@ -374,10 +374,7 @@ void tutankhm::gameLeds(CRGB *leds) {
     }
 }
 
-void tutankhm::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_YELLOW, LED_WHITE, LED_YELLOW, LED_WHITE, LED_YELLOW, LED_WHITE, LED_YELLOW};
-    memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB tutankhm::MENU_LEDS[NUM_LEDS] = {LED_YELLOW, LED_WHITE, LED_YELLOW, LED_WHITE, LED_YELLOW, LED_WHITE, LED_YELLOW};
 #endif
 
 #endif // GAME_TUTANKHM

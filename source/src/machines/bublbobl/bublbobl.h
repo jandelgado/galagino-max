@@ -56,10 +56,6 @@ public:
   void renderAudio(int16_t *out, int n) override;
   static const Logo &logo(void);
 
-#ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
-#endif
-
   static constexpr uint16_t TUNE_RAM_SIZE = 0x10000 - 0xEA40;
   // Arena::alloc besides planned assets, read by romconv (romconv/romconv/plan/arena.py):
   // ctor: SID tune RAM, fx_samples (upper bound: 64-bit host), the packed

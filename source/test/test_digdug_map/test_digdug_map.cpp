@@ -140,7 +140,7 @@ static void test_digdug(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<digdug>();
-  checkLeds("digdug", machine, keys, digdug::menuLeds, 0x6f0a1f8d, 0x526d54b4);
+  checkLeds("digdug", machine, keys, digdug::MENU_LEDS, 0x6f0a1f8d, 0x526d54b4);
 }
 #endif
 #endif

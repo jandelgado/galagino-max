@@ -171,7 +171,7 @@ static void test_docastle(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<docastle>(&docastle_arena_plan);
-  checkLeds("docastle", machine, keys, docastle::menuLeds, 0x924c0131, 0x45ec0f77);
+  checkLeds("docastle", machine, keys, docastle::MENU_LEDS, 0x924c0131, 0x45ec0f77);
 }
 #endif
 #endif

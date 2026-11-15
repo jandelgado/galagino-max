@@ -508,17 +508,14 @@ static constexpr CRGB CBDASH_LED_RED = CRGB(0xe60000);
 static constexpr CRGB CBDASH_LED_GOLD = CRGB(0xffc828);
 static constexpr CRGB CBDASH_LED_DARK = CRGB(0x6e0000);
 
-void cbdash::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      CBDASH_LED_DARK, CBDASH_LED_RED, CBDASH_LED_GOLD, CBDASH_LED_GOLD,
-      CBDASH_LED_GOLD, CBDASH_LED_RED, CBDASH_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB cbdash::MENU_LEDS[NUM_LEDS] = {
+    CBDASH_LED_DARK, CBDASH_LED_RED, CBDASH_LED_GOLD, CBDASH_LED_GOLD,
+    CBDASH_LED_GOLD, CBDASH_LED_RED, CBDASH_LED_DARK};
 
 // gold flash for a few frames after each sound command (diamonds, rocks)
 void cbdash::gameLeds(CRGB *leds) {
   if (!led_flash) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, CBDASH_LED_GOLD);

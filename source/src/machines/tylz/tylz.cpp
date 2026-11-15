@@ -74,12 +74,9 @@ uint8_t tylz::readIn4(unsigned int keys) {
 // logo colors: orange letters, red and blue shadows
 static constexpr CRGB TYLZ_LED_ORANGE(0xef9910), TYLZ_LED_RED(0xff0000), TYLZ_LED_BLUE(0x0000ce);
 
-void tylz::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      TYLZ_LED_BLUE, TYLZ_LED_RED, TYLZ_LED_ORANGE, TYLZ_LED_ORANGE,
-      TYLZ_LED_ORANGE, TYLZ_LED_RED, TYLZ_LED_BLUE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB tylz::MENU_LEDS[NUM_LEDS] = {
+    TYLZ_LED_BLUE, TYLZ_LED_RED, TYLZ_LED_ORANGE, TYLZ_LED_ORANGE,
+    TYLZ_LED_ORANGE, TYLZ_LED_RED, TYLZ_LED_BLUE};
 
 // red while a sound command was sent in the last frame
 void tylz::gameLeds(CRGB *leds) {
@@ -87,7 +84,7 @@ void tylz::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, TYLZ_LED_RED);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

@@ -64,17 +64,14 @@ static constexpr CRGB HVYMETAL_LED_B = CRGB(0xb6b0e8);
 static constexpr CRGB HVYMETAL_LED_C = CRGB(0x030365);
 static constexpr CRGB HVYMETAL_LED_HIT = CRGB(0xffffff);
 
-void hvymetal::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      HVYMETAL_LED_C, HVYMETAL_LED_B, HVYMETAL_LED_A, HVYMETAL_LED_A,
-      HVYMETAL_LED_A, HVYMETAL_LED_B, HVYMETAL_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB hvymetal::MENU_LEDS[NUM_LEDS] = {
+    HVYMETAL_LED_C, HVYMETAL_LED_B, HVYMETAL_LED_A, HVYMETAL_LED_A,
+    HVYMETAL_LED_A, HVYMETAL_LED_B, HVYMETAL_LED_C};
 
 // white while the collision hardware reports a hit, else the menu colors
 void hvymetal::gameLeds(CRGB *leds) {
   if (!collided()) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, HVYMETAL_LED_HIT);

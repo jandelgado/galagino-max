@@ -183,7 +183,7 @@ static void test_megazone(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<megazone>(nullptr);
-  checkLeds("megazone", machine, keys, megazone::menuLeds, 0x701a13b5, 0x7b5942ef);
+  checkLeds("megazone", machine, keys, megazone::MENU_LEDS, 0x701a13b5, 0x7b5942ef);
 }
 #endif
 #endif

@@ -478,16 +478,13 @@ const Logo &scotrsht::logo(void) {
 static constexpr CRGB SCOTRSHT_LED_CYAN = CRGB(0x00c2f8);
 static constexpr CRGB SCOTRSHT_LED_PINK = CRGB(0xe03f92);
 
-void scotrsht::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      SCOTRSHT_LED_PINK, SCOTRSHT_LED_CYAN, SCOTRSHT_LED_CYAN, SCOTRSHT_LED_CYAN,
-      SCOTRSHT_LED_CYAN, SCOTRSHT_LED_CYAN, SCOTRSHT_LED_PINK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB scotrsht::MENU_LEDS[NUM_LEDS] = {
+    SCOTRSHT_LED_PINK, SCOTRSHT_LED_CYAN, SCOTRSHT_LED_CYAN, SCOTRSHT_LED_CYAN,
+    SCOTRSHT_LED_CYAN, SCOTRSHT_LED_CYAN, SCOTRSHT_LED_PINK};
 
 // blink pink while FIRE is held, else the menu colors
 void scotrsht::gameLeds(CRGB *leds) {
-  fireBlinkLeds(leds, input, led_frame, SCOTRSHT_LED_PINK, menuLeds);
+  fireBlinkLeds(leds, input, led_frame, SCOTRSHT_LED_PINK, MENU_LEDS);
 }
 #endif
 

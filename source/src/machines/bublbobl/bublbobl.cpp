@@ -541,10 +541,4 @@ void bublbobl::renderAudio(int16_t *out, int n) {
   }
 }
 
-#ifdef LED_PIN
-void bublbobl::menuLeds(CRGB *leds) {
-  defaultMenuLeds(leds);
-}
-#endif
-
 #endif // GAME_BUBLBOBL

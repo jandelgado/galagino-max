@@ -14,7 +14,7 @@ public:
   static const Logo &logo(void);
 
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
 #endif
 };
 

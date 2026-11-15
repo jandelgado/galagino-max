@@ -32,17 +32,14 @@ static constexpr CRGB FLICKY_LED_B = CRGB(0xed8be3);
 static constexpr CRGB FLICKY_LED_C = CRGB(0x3f1c32);
 static constexpr CRGB FLICKY_LED_HIT = CRGB(0xffe7ff);
 
-void flicky::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      FLICKY_LED_C, FLICKY_LED_B, FLICKY_LED_A, FLICKY_LED_A,
-      FLICKY_LED_A, FLICKY_LED_B, FLICKY_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB flicky::MENU_LEDS[NUM_LEDS] = {
+    FLICKY_LED_C, FLICKY_LED_B, FLICKY_LED_A, FLICKY_LED_A,
+    FLICKY_LED_A, FLICKY_LED_B, FLICKY_LED_C};
 
 // bright while the collision hardware reports a hit, else the menu colors
 void flicky::gameLeds(CRGB *leds) {
   if (!collided()) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, FLICKY_LED_HIT);

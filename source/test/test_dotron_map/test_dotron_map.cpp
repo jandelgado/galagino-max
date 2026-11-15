@@ -168,7 +168,7 @@ static void test_dotron(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<dotron>(nullptr);
-  checkLeds("dotron", machine, keys, dotron::menuLeds, 0x9420ada5, 0x34a75b75);
+  checkLeds("dotron", machine, keys, dotron::MENU_LEDS, 0x9420ada5, 0x34a75b75);
 }
 #endif
 #endif

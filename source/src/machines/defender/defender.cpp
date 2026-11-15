@@ -24,11 +24,8 @@ defender::defender()
 
 #ifdef LED_PIN
 // colors from logos/defender.png: red, yellow
-void defender::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = { CRGB(0xff0000), CRGB(0xffff00), CRGB(0xff0000),
-      CRGB(0xffff00), CRGB(0xff0000), CRGB(0xffff00), CRGB(0xff0000) };
-  memcpy(leds, menu_leds, sizeof(menu_leds));
-}
+const CRGB defender::MENU_LEDS[NUM_LEDS] = { CRGB(0xff0000), CRGB(0xffff00), CRGB(0xff0000),
+    CRGB(0xffff00), CRGB(0xff0000), CRGB(0xffff00), CRGB(0xff0000) };
 
 // white while a smart bomb fires, else the menu colors
 void defender::gameLeds(CRGB *leds) {
@@ -38,7 +35,7 @@ void defender::gameLeds(CRGB *leds) {
     }
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

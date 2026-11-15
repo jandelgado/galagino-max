@@ -175,7 +175,7 @@ static void test_tutankhm(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<tutankhm>(nullptr);
-  checkLeds("tutankhm", machine, keys, tutankhm::menuLeds, 0xb1438a0d, 0x2f905182);
+  checkLeds("tutankhm", machine, keys, tutankhm::MENU_LEDS, 0xb1438a0d, 0x2f905182);
 }
 #endif
 #endif

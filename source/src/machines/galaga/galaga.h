@@ -51,7 +51,7 @@ public:
   // original wave tables
   Namco54 n54{namco54Program()};
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
 

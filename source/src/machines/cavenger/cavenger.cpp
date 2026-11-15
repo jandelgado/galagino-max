@@ -206,12 +206,9 @@ static constexpr CRGB CAVENGER_LED_A = CRGB(0x00aeff);
 static constexpr CRGB CAVENGER_LED_B = CRGB(0xffae00);
 static constexpr CRGB CAVENGER_LED_C = CRGB(0xff00ff);
 
-void cavenger::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      CAVENGER_LED_C, CAVENGER_LED_B, CAVENGER_LED_A, CAVENGER_LED_A,
-      CAVENGER_LED_A, CAVENGER_LED_B, CAVENGER_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB cavenger::MENU_LEDS[NUM_LEDS] = {
+    CAVENGER_LED_C, CAVENGER_LED_B, CAVENGER_LED_A, CAVENGER_LED_A,
+    CAVENGER_LED_A, CAVENGER_LED_B, CAVENGER_LED_C};
 
 // bomb key flashes orange, else the menu colors
 void cavenger::gameLeds(CRGB *leds) {
@@ -219,7 +216,7 @@ void cavenger::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, CAVENGER_LED_B);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

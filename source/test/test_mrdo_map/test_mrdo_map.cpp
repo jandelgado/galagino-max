@@ -166,7 +166,7 @@ static void test_mrdo(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<mrdo>(nullptr);
-  checkLeds("mrdo", machine, keys, mrdo::menuLeds, 0xb0624e5d, 0xb131c26d);
+  checkLeds("mrdo", machine, keys, mrdo::MENU_LEDS, 0xb0624e5d, 0xb131c26d);
 }
 #endif
 #endif

@@ -241,10 +241,7 @@ void pacman::gameLeds(CRGB *leds) {
   }    
 }
 
-void pacman::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_BLUE, LED_BLACK, LED_YELLOW, LED_YELLOW, LED_YELLOW, LED_BLACK, LED_BLUE};
-  memcpy(leds, menu_leds, NUM_LEDS*sizeof(CRGB));
-}
+const CRGB pacman::MENU_LEDS[NUM_LEDS] = {LED_BLUE, LED_BLACK, LED_YELLOW, LED_YELLOW, LED_YELLOW, LED_BLACK, LED_BLUE};
 #endif
 
 #endif // pacman games

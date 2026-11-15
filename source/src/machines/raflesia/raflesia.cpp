@@ -26,17 +26,14 @@ static constexpr CRGB RAFLESIA_LED_A = CRGB(0xffb600);
 static constexpr CRGB RAFLESIA_LED_B = CRGB(0xff6e00);
 static constexpr CRGB RAFLESIA_LED_C = CRGB(0xb60000);
 
-void raflesia::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      RAFLESIA_LED_C, RAFLESIA_LED_B, RAFLESIA_LED_A, RAFLESIA_LED_A,
-      RAFLESIA_LED_A, RAFLESIA_LED_B, RAFLESIA_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB raflesia::MENU_LEDS[NUM_LEDS] = {
+    RAFLESIA_LED_C, RAFLESIA_LED_B, RAFLESIA_LED_A, RAFLESIA_LED_A,
+    RAFLESIA_LED_A, RAFLESIA_LED_B, RAFLESIA_LED_C};
 
 // all yellow while the collision hardware reports a hit, else the menu colors
 void raflesia::gameLeds(CRGB *leds) {
   if (!collided()) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, RAFLESIA_LED_A);

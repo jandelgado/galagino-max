@@ -176,7 +176,7 @@ static void test_rocnrope(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<rocnrope>(nullptr);
-  checkLeds("rocnrope", machine, keys, rocnrope::menuLeds, 0x22ef749d, 0x7b5fdfa2);
+  checkLeds("rocnrope", machine, keys, rocnrope::MENU_LEDS, 0x22ef749d, 0x7b5fdfa2);
 }
 #endif
 #endif

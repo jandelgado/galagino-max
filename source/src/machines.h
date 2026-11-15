@@ -859,917 +859,917 @@ constexpr machineInfo machines[] = {
 #ifdef GAME_PACMAN
   { createMachine<pacman>, pacman::logo,
 #ifdef LED_PIN
-    pacman::menuLeds,
+    pacman::MENU_LEDS,
 #endif
     MCH_PACMAN, nullptr BUNDLE_REF(pacman_bundle_ref) },
 #endif
 #ifdef GAME_GALAGA
   { createMachine<galaga>, galaga::logo,
 #ifdef LED_PIN
-    galaga::menuLeds,
+    galaga::MENU_LEDS,
 #endif
     MCH_GALAGA, nullptr BUNDLE_REF(galaga_bundle_ref) },
 #endif
 #ifdef GAME_DIGDUG
   { createMachine<digdug>, digdug::logo,
 #ifdef LED_PIN
-    digdug::menuLeds,
+    digdug::MENU_LEDS,
 #endif
     MCH_DIGDUG, nullptr BUNDLE_REF(digdug_bundle_ref) },
 #endif
 #ifdef GAME_DIGDUG2
   { createMachine<digdug2>, digdug2::logo,
 #ifdef LED_PIN
-    digdug2::menuLeds,
+    digdug2::MENU_LEDS,
 #endif
     MCH_DIGDUG2, nullptr BUNDLE_REF(digdug2_bundle_ref) },
 #endif
 #ifdef GAME_FROGGER
   { createMachine<frogger>, frogger::logo,
 #ifdef LED_PIN
-    frogger::menuLeds,
+    frogger::MENU_LEDS,
 #endif
     MCH_FROGGER, nullptr BUNDLE_REF(frogger_bundle_ref) },
 #endif
 #ifdef GAME_DKONG
   { createMachine<dkong>, dkong::logo,
 #ifdef LED_PIN
-    dkong::menuLeds,
+    dkong::MENU_LEDS,
 #endif
     MCH_DKONG, nullptr BUNDLE_REF(dkong_bundle_ref) },
 #endif
 #ifdef GAME_1942
   { createMachine<_1942>, _1942::logo,
 #ifdef LED_PIN
-    _1942::menuLeds,
+    _1942::MENU_LEDS,
 #endif
     MCH_1942, &_1942_arena_plan BUNDLE_REF(_1942_bundle_ref) },
 #endif
 #ifdef GAME_LIZWIZ
   { createMachine<lizwiz>, lizwiz::logo,
 #ifdef LED_PIN
-    lizwiz::menuLeds,
+    lizwiz::MENU_LEDS,
 #endif
     MCH_LIZWIZ, nullptr BUNDLE_REF(lizwiz_bundle_ref) },
 #endif
 #ifdef GAME_EYES
   { createMachine<eyes>, eyes::logo,
 #ifdef LED_PIN
-    eyes::menuLeds,
+    eyes::MENU_LEDS,
 #endif
     MCH_EYES, nullptr BUNDLE_REF(eyes_bundle_ref) },
 #endif
 #ifdef GAME_MRTNT
   { createMachine<mrtnt>, mrtnt::logo,
 #ifdef LED_PIN
-    mrtnt::menuLeds,
+    mrtnt::MENU_LEDS,
 #endif
     MCH_MRTNT, nullptr BUNDLE_REF(mrtnt_bundle_ref) },
 #endif
 #ifdef GAME_THEGLOB
   { createMachine<theglob>, theglob::logo,
 #ifdef LED_PIN
-    theglob::menuLeds,
+    theglob::MENU_LEDS,
 #endif
     MCH_THEGLOB, nullptr BUNDLE_REF(theglob_bundle_ref) },
 #endif
 #ifdef GAME_CRUSH
   { createMachine<crush>, crush::logo,
 #ifdef LED_PIN
-    crush::menuLeds,
+    crush::MENU_LEDS,
 #endif
     MCH_CRUSH, nullptr BUNDLE_REF(crush_bundle_ref) },
 #endif
 #ifdef GAME_ANTEATER
   { createMachine<anteater>, anteater::logo,
 #ifdef LED_PIN
-    anteater::menuLeds,
+    anteater::MENU_LEDS,
 #endif
     MCH_ANTEATER, nullptr BUNDLE_REF(anteater_bundle_ref) },
 #endif
 #ifdef GAME_BOMBJACK
   { createMachine<bombjack>, bombjack::logo,
 #ifdef LED_PIN
-    bombjack::menuLeds,
+    bombjack::MENU_LEDS,
 #endif
     MCH_BOMBJACK, &bombjack_arena_plan BUNDLE_REF(bombjack_bundle_ref) },
 #endif
 #ifdef GAME_MRDO
   { createMachine<mrdo>, mrdo::logo,
 #ifdef LED_PIN
-    mrdo::menuLeds,
+    mrdo::MENU_LEDS,
 #endif
     MCH_MRDO, nullptr BUNDLE_REF(mrdo_bundle_ref) },
 #endif
 #ifdef GAME_BAGMAN
   { createMachine<bagman>, bagman::logo,
 #ifdef LED_PIN
-    bagman::menuLeds,
+    bagman::MENU_LEDS,
 #endif
     MCH_BAGMAN, nullptr BUNDLE_REF(bagman_bundle_ref) },
 #endif
 #ifdef GAME_PENGO
   { createMachine<pengo>, pengo::logo,
 #ifdef LED_PIN
-    pacman::menuLeds,
+    pacman::MENU_LEDS,
 #endif
     MCH_PENGO, nullptr BUNDLE_REF(pengo_bundle_ref) },
 #endif
 #ifdef GAME_MSPACMAN
   { createMachine<mspacman>, mspacman::logo,
 #ifdef LED_PIN
-    pacman::menuLeds,
+    pacman::MENU_LEDS,
 #endif
     MCH_MSPACMAN, nullptr BUNDLE_REF(mspacman_bundle_ref) },
 #endif
 #ifdef GAME_GALAXIAN
   { createMachine<galaxian>, galaxian::logo,
 #ifdef LED_PIN
-    galaxian::menuLeds,
+    galaxian::MENU_LEDS,
 #endif
     MCH_GALAXIAN, nullptr BUNDLE_REF(galaxian_bundle_ref) },
 #endif
 #ifdef GAME_LADYBUG
   { createMachine<ladybug>, ladybug::logo,
 #ifdef LED_PIN
-    ladybug::menuLeds,
+    ladybug::MENU_LEDS,
 #endif
     MCH_LADYBUG, nullptr BUNDLE_REF(ladybug_bundle_ref) },
 #endif
 #ifdef GAME_SPACEINVADERS
   { createMachine<spaceinvaders>, spaceinvaders::logo,
 #ifdef LED_PIN
-    spaceinvaders::menuLeds,
+    spaceinvaders::MENU_LEDS,
 #endif
     MCH_SPACEINVADERS, nullptr BUNDLE_REF(spaceinvaders_bundle_ref) },
 #endif
 #ifdef GAME_TIMEPLT
   { createMachine<timeplt>, timeplt::logo,
 #ifdef LED_PIN
-    timeplt::menuLeds,
+    timeplt::MENU_LEDS,
 #endif
     MCH_TIMEPLT, nullptr BUNDLE_REF(timeplt_bundle_ref) },
 #endif
 #ifdef GAME_GYRUSS
   { createMachine<gyruss>, gyruss::logo,
 #ifdef LED_PIN
-    gyruss::menuLeds,
+    gyruss::MENU_LEDS,
 #endif
     MCH_GYRUSS, nullptr BUNDLE_REF(gyruss_bundle_ref) },
 #endif
 #ifdef GAME_TUTANKHM
   { createMachine<tutankhm>, tutankhm::logo,
 #ifdef LED_PIN
-    tutankhm::menuLeds,
+    tutankhm::MENU_LEDS,
 #endif
     MCH_TUTANKHM, nullptr BUNDLE_REF(tutankhm_bundle_ref) },
 #endif
 #ifdef GAME_DKONGJR
   { createMachine<dkongjr>, dkongjr::logo,
 #ifdef LED_PIN
-    dkong::menuLeds,
+    dkong::MENU_LEDS,
 #endif
     MCH_DKONGJR, nullptr BUNDLE_REF(dkongjr_bundle_ref) },
 #endif
 #ifdef GAME_STARFORCE
   { createMachine<starforce>, starforce::logo,
 #ifdef LED_PIN
-    starforce::menuLeds,
+    starforce::MENU_LEDS,
 #endif
     MCH_STARFORCE, &starforce_arena_plan BUNDLE_REF(starforce_bundle_ref) },
 #endif
 #ifdef GAME_BALUBA
   { createMachine<baluba>, baluba::logo,
 #ifdef LED_PIN
-    baluba::menuLeds,
+    baluba::MENU_LEDS,
 #endif
     MCH_BALUBA, &baluba_arena_plan BUNDLE_REF(baluba_bundle_ref) },
 #endif
 #ifdef GAME_MOONCRESTA
   { createMachine<mooncresta>, mooncresta::logo,
 #ifdef LED_PIN
-    mooncresta::menuLeds,
+    mooncresta::MENU_LEDS,
 #endif
     MCH_MOONCRESTA, nullptr BUNDLE_REF(mooncresta_bundle_ref) },
 #endif
 #ifdef GAME_SCRAMBLE
   { createMachine<scramble>, scramble::logo,
 #ifdef LED_PIN
-    scramble::menuLeds,
+    scramble::MENU_LEDS,
 #endif
     MCH_SCRAMBLE, nullptr BUNDLE_REF(scramble_bundle_ref) },
 #endif
 #ifdef GAME_SUPERCOBRA
   { createMachine<supercobra>, supercobra::logo,
 #ifdef LED_PIN
-    supercobra::menuLeds,
+    supercobra::MENU_LEDS,
 #endif
     MCH_SUPERCOBRA, nullptr BUNDLE_REF(supercobra_bundle_ref) },
 #endif
 #ifdef GAME_DKONG3
   { createMachine<dkong3>, dkong3::logo,
 #ifdef LED_PIN
-    dkong3::menuLeds,
+    dkong3::MENU_LEDS,
 #endif
     MCH_DKONG3, nullptr BUNDLE_REF(dkong3_bundle_ref) },
 #endif
 #ifdef GAME_POOYAN
   { createMachine<pooyan>, pooyan::logo,
 #ifdef LED_PIN
-    pooyan::menuLeds,
+    pooyan::MENU_LEDS,
 #endif
     MCH_POOYAN, nullptr BUNDLE_REF(pooyan_bundle_ref) },
 #endif
 #ifdef GAME_PHOENIX
   { createMachine<phoenix>, phoenix::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_PHOENIX, nullptr BUNDLE_REF(phoenix_bundle_ref) },
 #endif
 #ifdef GAME_BURGERTIME
   { createMachine<burgertime>, burgertime::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_BURGERTIME, &burgertime_arena_plan BUNDLE_REF(burgertime_bundle_ref) },
 #endif
 #ifdef GAME_XEVIOUS
   { createMachine<xevious>, xevious::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_XEVIOUS, nullptr BUNDLE_REF(xevious_bundle_ref) },
 #endif
 #ifdef GAME_BNJ
   { createMachine<bnj>, bnj::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_BNJ, &bnj_arena_plan BUNDLE_REF(bnj_bundle_ref) },
 #endif
 #ifdef GAME_MAPPY
   { createMachine<mappy>, mappy::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_MAPPY, nullptr BUNDLE_REF(mappy_bundle_ref) },
 #endif
 #ifdef GAME_GAPLUS
   { createMachine<gaplus>, gaplus::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_GAPLUS, nullptr BUNDLE_REF(gaplus_bundle_ref) },
 #endif
 #ifdef GAME_ALIBABA
   { createMachine<alibaba>, alibaba::logo,
 #ifdef LED_PIN
-    pacman::menuLeds,
+    pacman::MENU_LEDS,
 #endif
     MCH_ALIBABA, nullptr BUNDLE_REF(alibaba_bundle_ref) },
 #endif
 #ifdef GAME_AMIDAR
   { createMachine<amidar>, amidar::logo,
 #ifdef LED_PIN
-    amidar::menuLeds,
+    amidar::MENU_LEDS,
 #endif
     MCH_AMIDAR, nullptr BUNDLE_REF(amidar_bundle_ref) },
 #endif
 #ifdef GAME_TURTLES
   { createMachine<turtles>, turtles::logo,
 #ifdef LED_PIN
-    turtles::menuLeds,
+    turtles::MENU_LEDS,
 #endif
     MCH_TURTLES, nullptr BUNDLE_REF(turtles_bundle_ref) },
 #endif
 #ifdef GAME_CIRCUSC
   { createMachine<circusc>, circusc::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_CIRCUSC, nullptr BUNDLE_REF(circusc_bundle_ref) },
 #endif
 #ifdef GAME_ROCNROPE
   { createMachine<rocnrope>, rocnrope::logo,
 #ifdef LED_PIN
-    rocnrope::menuLeds,
+    rocnrope::MENU_LEDS,
 #endif
     MCH_ROCNROPE, nullptr BUNDLE_REF(rocnrope_bundle_ref) },
 #endif
 #ifdef GAME_TODRUAGA
   { createMachine<todruaga>, todruaga::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_TODRUAGA, nullptr BUNDLE_REF(todruaga_bundle_ref) },
 #endif
 #ifdef GAME_VANVAN
   { createMachine<vanvan>, vanvan::logo,
 #ifdef LED_PIN
-    vanvan::menuLeds,
+    vanvan::MENU_LEDS,
 #endif
     MCH_VANVAN, nullptr BUNDLE_REF(vanvan_bundle_ref) },
 #endif
 #ifdef GAME_PBACTION
   { createMachine<pbaction>, pbaction::logo,
 #ifdef LED_PIN
-    pbaction::menuLeds,
+    pbaction::MENU_LEDS,
 #endif
     MCH_PBACTION, &pbaction_arena_plan BUNDLE_REF(pbaction_bundle_ref) },
 #endif
 #ifdef GAME_MOTORACE
   { createMachine<motorace>, motorace::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_MOTORACE, nullptr BUNDLE_REF(motorace_bundle_ref) },
 #endif
 #ifdef GAME_ROADFIGHTER
   { createMachine<roadfighter>, roadfighter::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_ROADFIGHTER, nullptr BUNDLE_REF(roadfighter_bundle_ref) },
 #endif
 #ifdef GAME_FANTASY
   { createMachine<fantasy>, fantasy::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_FANTASY, nullptr BUNDLE_REF(fantasy_bundle_ref) },
 #endif
 #ifdef GAME_NIBBLER
   { createMachine<nibbler>, nibbler::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_NIBBLER, nullptr BUNDLE_REF(nibbler_bundle_ref) },
 #endif
 #ifdef GAME_SCREGG
   { createMachine<scregg>, scregg::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_SCREGG, &scregg_arena_plan BUNDLE_REF(scregg_bundle_ref) },
 #endif
 #ifdef GAME_VANGUARD
   { createMachine<vanguard>, vanguard::logo,
 #ifdef LED_PIN
-    machineBase::defaultMenuLeds,
+    LED_OFF,
 #endif
     MCH_VANGUARD, nullptr BUNDLE_REF(vanguard_bundle_ref) },
 #endif
 #ifdef GAME_ZAXXON
   { createMachine<zaxxon>, zaxxon::logo,
 #ifdef LED_PIN
-    zaxxon::menuLeds,
+    zaxxon::MENU_LEDS,
 #endif
     MCH_ZAXXON, &zaxxon_arena_plan BUNDLE_REF(zaxxon_bundle_ref) },
 #endif
 #ifdef GAME_CENTIPEDE
   { createMachine<centipede>, centipede::logo,
 #ifdef LED_PIN
-    centipede::menuLeds,
+    centipede::MENU_LEDS,
 #endif
     MCH_CENTIPEDE, nullptr BUNDLE_REF(centipede_bundle_ref) },
 #endif
 #ifdef GAME_MILLIPEDE
   { createMachine<millipede>, millipede::logo,
 #ifdef LED_PIN
-    millipede::menuLeds,
+    millipede::MENU_LEDS,
 #endif
     MCH_MILLIPEDE, nullptr BUNDLE_REF(millipede_bundle_ref) },
 #endif
 #ifdef GAME_ASTEROIDS
   { createMachine<asteroids>, asteroids::logo,
 #ifdef LED_PIN
-    asteroids::menuLeds,
+    asteroids::MENU_LEDS,
 #endif
     MCH_ASTEROIDS, nullptr BUNDLE_REF(asteroids_bundle_ref) },
 #endif
 #ifdef GAME_LLANDER
   { createMachine<llander>, llander::logo,
 #ifdef LED_PIN
-    llander::menuLeds,
+    llander::MENU_LEDS,
 #endif
     MCH_LLANDER, nullptr BUNDLE_REF(llander_bundle_ref) },
 #endif
 #ifdef GAME_THEPIT
   { createMachine<thepit>, thepit::logo,
 #ifdef LED_PIN
-    thepit::menuLeds,
+    thepit::MENU_LEDS,
 #endif
     MCH_THEPIT, nullptr BUNDLE_REF(thepit_bundle_ref) },
 #endif
 #ifdef GAME_BUBLBOBL
   { createMachine<bublbobl>, bublbobl::logo,
 #ifdef LED_PIN
-    bublbobl::menuLeds,
+    LED_OFF,
 #endif
     MCH_BUBLBOBL, &bublbobl_arena_plan BUNDLE_REF(bublbobl_bundle_ref) },
 #endif
 #ifdef GAME_ATETRIS
   { createMachine<atetris>, atetris::logo,
 #ifdef LED_PIN
-    atetris::menuLeds,
+    atetris::MENU_LEDS,
 #endif
     MCH_ATETRIS, nullptr BUNDLE_REF(atetris_bundle_ref) },
 #endif
 #ifdef GAME_CCASTLES
   { createMachine<ccastles>, ccastles::logo,
 #ifdef LED_PIN
-    ccastles::menuLeds,
+    ccastles::MENU_LEDS,
 #endif
     MCH_CCASTLES, nullptr BUNDLE_REF(ccastles_bundle_ref) },
 #endif
 #ifdef GAME_BZONE
   { createMachine<bzone>, bzone::logo,
 #ifdef LED_PIN
-    bzone::menuLeds,
+    bzone::MENU_LEDS,
 #endif
     MCH_BZONE, nullptr BUNDLE_REF(bzone_bundle_ref) },
 #endif
 #ifdef GAME_TEMPEST
   { createMachine<tempest>, tempest::logo,
 #ifdef LED_PIN
-    tempest::menuLeds,
+    tempest::MENU_LEDS,
 #endif
     MCH_TEMPEST, nullptr BUNDLE_REF(tempest_bundle_ref) },
 #endif
 #ifdef GAME_SPACDUEL
   { createMachine<spacduel>, spacduel::logo,
 #ifdef LED_PIN
-    spacduel::menuLeds,
+    spacduel::MENU_LEDS,
 #endif
     MCH_SPACDUEL, nullptr BUNDLE_REF(spacduel_bundle_ref) },
 #endif
 #ifdef GAME_GRAVITAR
   { createMachine<gravitar>, gravitar::logo,
 #ifdef LED_PIN
-    gravitar::menuLeds,
+    gravitar::MENU_LEDS,
 #endif
     MCH_GRAVITAR, nullptr BUNDLE_REF(gravitar_bundle_ref) },
 #endif
 #ifdef GAME_BWIDOW
   { createMachine<bwidow>, bwidow::logo,
 #ifdef LED_PIN
-    bwidow::menuLeds,
+    bwidow::MENU_LEDS,
 #endif
     MCH_BWIDOW, nullptr BUNDLE_REF(bwidow_bundle_ref) },
 #endif
 #ifdef GAME_BERZERK
   { createMachine<berzerk>, berzerk::logo,
 #ifdef LED_PIN
-    berzerk::menuLeds,
+    berzerk::MENU_LEDS,
 #endif
     MCH_BERZERK, nullptr BUNDLE_REF(berzerk_bundle_ref) },
 #endif
 #ifdef GAME_GORF
   { createMachine<gorf>, gorf::logo,
 #ifdef LED_PIN
-    gorf::menuLeds,
+    gorf::MENU_LEDS,
 #endif
     MCH_GORF, nullptr BUNDLE_REF(gorf_bundle_ref) },
 #endif
 #ifdef GAME_SOLOMON
   { createMachine<solomon>, solomon::logo,
 #ifdef LED_PIN
-    solomon::menuLeds,
+    solomon::MENU_LEDS,
 #endif
     MCH_SOLOMON, &solomon_arena_plan BUNDLE_REF(solomon_bundle_ref) },
 #endif
 #ifdef GAME_STARWARS
   { createMachine<starwars>, starwars::logo,
 #ifdef LED_PIN
-    starwars::menuLeds,
+    starwars::MENU_LEDS,
 #endif
     MCH_STARWARS, nullptr BUNDLE_REF(starwars_bundle_ref) },
 #endif
 #ifdef GAME_MISSILE
   { createMachine<missile>, missile::logo,
 #ifdef LED_PIN
-    missile::menuLeds,
+    missile::MENU_LEDS,
 #endif
     MCH_MISSILE, nullptr BUNDLE_REF(missile_bundle_ref) },
 #endif
 #ifdef GAME_MPATROL
   { createMachine<mpatrol>, mpatrol::logo,
 #ifdef LED_PIN
-    mpatrol::menuLeds,
+    mpatrol::MENU_LEDS,
 #endif
     MCH_MPATROL, nullptr BUNDLE_REF(mpatrol_bundle_ref) },
 #endif
 #ifdef GAME_STARJACK
   { createMachine<starjack>, starjack::logo,
 #ifdef LED_PIN
-    starjack::menuLeds,
+    starjack::MENU_LEDS,
 #endif
     MCH_STARJACK, &starjack_arena_plan BUNDLE_REF(starjack_bundle_ref) },
 #endif
 #ifdef GAME_REGULUS
   { createMachine<regulus>, regulus::logo,
 #ifdef LED_PIN
-    regulus::menuLeds,
+    regulus::MENU_LEDS,
 #endif
     MCH_REGULUS, &regulus_arena_plan BUNDLE_REF(regulus_bundle_ref) },
 #endif
 #ifdef GAME_UPNDOWN
   { createMachine<upndown>, upndown::logo,
 #ifdef LED_PIN
-    upndown::menuLeds,
+    upndown::MENU_LEDS,
 #endif
     MCH_UPNDOWN, &upndown_arena_plan BUNDLE_REF(upndown_bundle_ref) },
 #endif
 #ifdef GAME_RAFLESIA
   { createMachine<raflesia>, raflesia::logo,
 #ifdef LED_PIN
-    raflesia::menuLeds,
+    raflesia::MENU_LEDS,
 #endif
     MCH_RAFLESIA, &raflesia_arena_plan BUNDLE_REF(raflesia_bundle_ref) },
 #endif
 #ifdef GAME_SWAT
   { createMachine<swat>, swat::logo,
 #ifdef LED_PIN
-    swat::menuLeds,
+    swat::MENU_LEDS,
 #endif
     MCH_SWAT, &swat_arena_plan BUNDLE_REF(swat_bundle_ref) },
 #endif
 #ifdef GAME_FLICKY
   { createMachine<flicky>, flicky::logo,
 #ifdef LED_PIN
-    flicky::menuLeds,
+    flicky::MENU_LEDS,
 #endif
     MCH_FLICKY, &flicky_arena_plan BUNDLE_REF(flicky_bundle_ref) },
 #endif
 #ifdef GAME_PITFALL2
   { createMachine<pitfall2>, pitfall2::logo,
 #ifdef LED_PIN
-    pitfall2::menuLeds,
+    pitfall2::MENU_LEDS,
 #endif
     MCH_PITFALL2, &pitfall2_arena_plan BUNDLE_REF(pitfall2_bundle_ref) },
 #endif
 #ifdef GAME_MRVIKING
   { createMachine<mrviking>, mrviking::logo,
 #ifdef LED_PIN
-    mrviking::menuLeds,
+    mrviking::MENU_LEDS,
 #endif
     MCH_MRVIKING, &mrviking_arena_plan BUNDLE_REF(mrviking_bundle_ref) },
 #endif
 #ifdef GAME_IMSORRY
   { createMachine<imsorry>, imsorry::logo,
 #ifdef LED_PIN
-    imsorry::menuLeds,
+    imsorry::MENU_LEDS,
 #endif
     MCH_IMSORRY, &imsorry_arena_plan BUNDLE_REF(imsorry_bundle_ref) },
 #endif
 #ifdef GAME_WBOY
   { createMachine<wboy>, wboy::logo,
 #ifdef LED_PIN
-    wboy::menuLeds,
+    wboy::MENU_LEDS,
 #endif
     MCH_WBOY, &wboy_arena_plan BUNDLE_REF(wboy_bundle_ref) },
 #endif
 #ifdef GAME_FOURDWARRIO
   { createMachine<fourdwarrio>, fourdwarrio::logo,
 #ifdef LED_PIN
-    fourdwarrio::menuLeds,
+    fourdwarrio::MENU_LEDS,
 #endif
     MCH_FOURDWARRIO, &fourdwarrio_arena_plan BUNDLE_REF(fourdwarrio_bundle_ref) },
 #endif
 #ifdef GAME_HVYMETAL
   { createMachine<hvymetal>, hvymetal::logo,
 #ifdef LED_PIN
-    hvymetal::menuLeds,
+    hvymetal::MENU_LEDS,
 #endif
     MCH_HVYMETAL, &hvymetal_arena_plan BUNDLE_REF(hvymetal_bundle_ref) },
 #endif
 #ifdef GAME_SXEVIOUS
   { createMachine<sxevious>, sxevious::logo,
 #ifdef LED_PIN
-    sxevious::menuLeds,
+    sxevious::MENU_LEDS,
 #endif
     MCH_SXEVIOUS, nullptr BUNDLE_REF(sxevious_bundle_ref) },
 #endif
 #ifdef GAME_SZAXXON
   { createMachine<szaxxon>, szaxxon::logo,
 #ifdef LED_PIN
-    szaxxon::menuLeds,
+    szaxxon::MENU_LEDS,
 #endif
     MCH_SZAXXON, &szaxxon_arena_plan BUNDLE_REF(szaxxon_bundle_ref) },
 #endif
 #ifdef GAME_CONTRA
   { createMachine<contra>, contra::logo,
 #ifdef LED_PIN
-    contra::menuLeds,
+    contra::MENU_LEDS,
 #endif
     MCH_CONTRA, &contra_arena_plan BUNDLE_REF(contra_bundle_ref) },
 #endif
 #ifdef GAME_QBERT
   { createMachine<qbert>, qbert::logo,
 #ifdef LED_PIN
-    qbert::menuLeds,
+    qbert::MENU_LEDS,
 #endif
     MCH_QBERT, nullptr BUNDLE_REF(qbert_bundle_ref) },
 #endif
 #ifdef GAME_KRULL
   { createMachine<krull>, krull::logo,
 #ifdef LED_PIN
-    krull::menuLeds,
+    krull::MENU_LEDS,
 #endif
     MCH_KRULL, nullptr BUNDLE_REF(krull_bundle_ref) },
 #endif
 #ifdef GAME_TYLZ
   { createMachine<tylz>, tylz::logo,
 #ifdef LED_PIN
-    tylz::menuLeds,
+    tylz::MENU_LEDS,
 #endif
     MCH_TYLZ, nullptr BUNDLE_REF(tylz_bundle_ref) },
 #endif
 #ifdef GAME_JUNOFRST
   { createMachine<junofrst>, junofrst::logo,
 #ifdef LED_PIN
-    junofrst::menuLeds,
+    junofrst::MENU_LEDS,
 #endif
     MCH_JUNOFRST, nullptr BUNDLE_REF(junofrst_bundle_ref) },
 #endif
 #ifdef GAME_PLEIADS
   { createMachine<pleiads>, pleiads::logo,
 #ifdef LED_PIN
-    pleiads::menuLeds,
+    pleiads::MENU_LEDS,
 #endif
     MCH_PLEIADS, nullptr BUNDLE_REF(pleiads_bundle_ref) },
 #endif
 #ifdef GAME_GARDIA
   { createMachine<gardia>, gardia::logo,
 #ifdef LED_PIN
-    gardia::menuLeds,
+    gardia::MENU_LEDS,
 #endif
     MCH_GARDIA, &gardia_arena_plan BUNDLE_REF(gardia_bundle_ref) },
 #endif
 #ifdef GAME_CAVENGER
   { createMachine<cavenger>, cavenger::logo,
 #ifdef LED_PIN
-    cavenger::menuLeds,
+    cavenger::MENU_LEDS,
 #endif
     MCH_CAVENGER, nullptr BUNDLE_REF(cavenger_bundle_ref) },
 #endif
 #ifdef GAME_VULGUS
   { createMachine<vulgus>, vulgus::logo,
 #ifdef LED_PIN
-    vulgus::menuLeds,
+    vulgus::MENU_LEDS,
 #endif
     MCH_VULGUS, nullptr BUNDLE_REF(vulgus_bundle_ref) },
 #endif
 #ifdef GAME_MIKIE
   { createMachine<mikie>, mikie::logo,
 #ifdef LED_PIN
-    mikie::menuLeds,
+    mikie::MENU_LEDS,
 #endif
     MCH_MIKIE, nullptr BUNDLE_REF(mikie_bundle_ref) },
 #endif
 #ifdef GAME_ARKANOID
   { createMachine<arkanoid>, arkanoid::logo,
 #ifdef LED_PIN
-    arkanoid::menuLeds,
+    arkanoid::MENU_LEDS,
 #endif
     MCH_ARKANOID, nullptr BUNDLE_REF(arkanoid_bundle_ref) },
 #endif
 #ifdef GAME_1943
   { createMachine<_1943>, _1943::logo,
 #ifdef LED_PIN
-    _1943::menuLeds,
+    _1943::MENU_LEDS,
 #endif
     MCH_1943, &_1943_arena_plan BUNDLE_REF(_1943_bundle_ref) },
 #endif
 #ifdef GAME_IKARI
   { createMachine<ikari>, ikari::logo,
 #ifdef LED_PIN
-    ikari::menuLeds,
+    ikari::MENU_LEDS,
 #endif
     MCH_IKARI, &ikari_arena_plan BUNDLE_REF(ikari_bundle_ref) },
 #endif
 #ifdef GAME_TNK3
   { createMachine<tnk3>, tnk3::logo,
 #ifdef LED_PIN
-    tnk3::menuLeds,
+    tnk3::MENU_LEDS,
 #endif
     MCH_TNK3, &tnk3_arena_plan BUNDLE_REF(tnk3_bundle_ref) },
 #endif
 #ifdef GAME_HAL21
   { createMachine<hal21>, hal21::logo,
 #ifdef LED_PIN
-    hal21::menuLeds,
+    hal21::MENU_LEDS,
 #endif
     MCH_HAL21, &hal21_arena_plan BUNDLE_REF(hal21_bundle_ref) },
 #endif
 #ifdef GAME_CBDASH
   { createMachine<cbdash>, cbdash::logo,
 #ifdef LED_PIN
-    cbdash::menuLeds,
+    cbdash::MENU_LEDS,
 #endif
     MCH_CBDASH, nullptr BUNDLE_REF(cbdash_bundle_ref) },
 #endif
 #ifdef GAME_PHOZON
   { createMachine<phozon>, phozon::logo,
 #ifdef LED_PIN
-    phozon::menuLeds,
+    phozon::MENU_LEDS,
 #endif
     MCH_PHOZON, nullptr BUNDLE_REF(phozon_bundle_ref) },
 #endif
 #ifdef GAME_GBERET
   { createMachine<gberet>, gberet::logo,
 #ifdef LED_PIN
-    gberet::menuLeds,
+    gberet::MENU_LEDS,
 #endif
     MCH_GBERET, nullptr BUNDLE_REF(gberet_bundle_ref) },
 #endif
 #ifdef GAME_MRGOEMON
   { createMachine<mrgoemon>, mrgoemon::logo,
 #ifdef LED_PIN
-    mrgoemon::menuLeds,
+    mrgoemon::MENU_LEDS,
 #endif
     MCH_MRGOEMON, &mrgoemon_arena_plan BUNDLE_REF(mrgoemon_bundle_ref) },
 #endif
 #ifdef GAME_JAILBREK
   { createMachine<jailbrek>, jailbrek::logo,
 #ifdef LED_PIN
-    jailbrek::menuLeds,
+    jailbrek::MENU_LEDS,
 #endif
     MCH_JAILBREK, &jailbrek_arena_plan BUNDLE_REF(jailbrek_bundle_ref) },
 #endif
 #ifdef GAME_SCOTRSHT
   { createMachine<scotrsht>, scotrsht::logo,
 #ifdef LED_PIN
-    scotrsht::menuLeds,
+    scotrsht::MENU_LEDS,
 #endif
     MCH_SCOTRSHT, &scotrsht_arena_plan BUNDLE_REF(scotrsht_bundle_ref) },
 #endif
 #ifdef GAME_HERO
   { createMachine<hero>, hero::logo,
 #ifdef LED_PIN
-    hero::menuLeds,
+    hero::MENU_LEDS,
 #endif
     MCH_HERO, nullptr BUNDLE_REF(hero_bundle_ref) },
 #endif
 #ifdef GAME_MARBLE
   { createMachine<marble>, marble::logo,
 #ifdef LED_PIN
-    marble::menuLeds,
+    marble::MENU_LEDS,
 #endif
     MCH_MARBLE, &marble_arena_plan BUNDLE_REF(marble_bundle_ref) },
 #endif
 #ifdef GAME_COMMANDO
   { createMachine<commando>, commando::logo,
 #ifdef LED_PIN
-    commando::menuLeds,
+    commando::MENU_LEDS,
 #endif
     MCH_COMMANDO, &commando_arena_plan BUNDLE_REF(commando_bundle_ref) },
 #endif
 #ifdef GAME_GNG
   { createMachine<gng>, gng::logo,
 #ifdef LED_PIN
-    gng::menuLeds,
+    gng::MENU_LEDS,
 #endif
     MCH_GNG, &gng_arena_plan BUNDLE_REF(gng_bundle_ref) },
 #endif
 #ifdef GAME_TP84
   { createMachine<tp84>, tp84::logo,
 #ifdef LED_PIN
-    tp84::menuLeds,
+    tp84::MENU_LEDS,
 #endif
     MCH_TP84, nullptr BUNDLE_REF(tp84_bundle_ref) },
 #endif
 #ifdef GAME_DEFENDER
   { createMachine<defender>, defender::logo,
 #ifdef LED_PIN
-    defender::menuLeds,
+    defender::MENU_LEDS,
 #endif
     MCH_DEFENDER, &defender_arena_plan BUNDLE_REF(defender_bundle_ref) },
 #endif
 #ifdef GAME_ROBOTRON
   { createMachine<robotron>, robotron::logo,
 #ifdef LED_PIN
-    robotron::menuLeds,
+    robotron::MENU_LEDS,
 #endif
     MCH_ROBOTRON, &robotron_arena_plan BUNDLE_REF(robotron_bundle_ref) },
 #endif
 #ifdef GAME_JOUST
   { createMachine<joust>, joust::logo,
 #ifdef LED_PIN
-    joust::menuLeds,
+    joust::MENU_LEDS,
 #endif
     MCH_JOUST, &joust_arena_plan BUNDLE_REF(joust_bundle_ref) },
 #endif
 #ifdef GAME_SINISTAR
   { createMachine<sinistar>, sinistar::logo,
 #ifdef LED_PIN
-    sinistar::menuLeds,
+    sinistar::MENU_LEDS,
 #endif
     MCH_SINISTAR, &sinistar_arena_plan BUNDLE_REF(sinistar_bundle_ref) },
 #endif
 #ifdef GAME_YIEAR
   { createMachine<yiear>, yiear::logo,
 #ifdef LED_PIN
-    yiear::menuLeds,
+    yiear::MENU_LEDS,
 #endif
     MCH_YIEAR, nullptr BUNDLE_REF(yiear_bundle_ref) },
 #endif
 #ifdef GAME_TRACKFLD
   { createMachine<trackfld>, trackfld::logo,
 #ifdef LED_PIN
-    trackfld::menuLeds,
+    trackfld::MENU_LEDS,
 #endif
     MCH_TRACKFLD, nullptr BUNDLE_REF(trackfld_bundle_ref) },
 #endif
 #ifdef GAME_TRON
   { createMachine<tron>, tron::logo,
 #ifdef LED_PIN
-    tron::menuLeds,
+    tron::MENU_LEDS,
 #endif
     MCH_TRON, nullptr BUNDLE_REF(tron_bundle_ref) },
 #endif
 #ifdef GAME_DOTRON
   { createMachine<dotron>, dotron::logo,
 #ifdef LED_PIN
-    dotron::menuLeds,
+    dotron::MENU_LEDS,
 #endif
     MCH_DOTRON, nullptr BUNDLE_REF(dotron_bundle_ref) },
 #endif
 #ifdef GAME_ELEVATOR
   { createMachine<elevator>, elevator::logo,
 #ifdef LED_PIN
-    elevator::menuLeds,
+    elevator::MENU_LEDS,
 #endif
     MCH_ELEVATOR, nullptr BUNDLE_REF(elevator_bundle_ref) },
 #endif
 #ifdef GAME_MHAVOC
   { createMachine<mhavoc>, mhavoc::logo,
 #ifdef LED_PIN
-    mhavoc::menuLeds,
+    mhavoc::MENU_LEDS,
 #endif
     MCH_MHAVOC, nullptr BUNDLE_REF(mhavoc_bundle_ref) },
 #endif
 #ifdef GAME_CHOPLIFT
   { createMachine<choplift>, choplift::logo,
 #ifdef LED_PIN
-    choplift::menuLeds,
+    choplift::MENU_LEDS,
 #endif
     MCH_CHOPLIFT, &choplift_arena_plan BUNDLE_REF(choplift_bundle_ref) },
 #endif
 #ifdef GAME_TOKISENS
   { createMachine<tokisens>, tokisens::logo,
 #ifdef LED_PIN
-    tokisens::menuLeds,
+    tokisens::MENU_LEDS,
 #endif
     MCH_TOKISENS, &tokisens_arena_plan BUNDLE_REF(tokisens_bundle_ref) },
 #endif
 #ifdef GAME_TAPPER
   { createMachine<tapper>, tapper::logo,
 #ifdef LED_PIN
-    tapper::menuLeds,
+    tapper::MENU_LEDS,
 #endif
     MCH_TAPPER, &tapper_arena_plan BUNDLE_REF(tapper_bundle_ref) },
 #endif
 #ifdef GAME_DOCASTLE
   { createMachine<docastle>, docastle::logo,
 #ifdef LED_PIN
-    docastle::menuLeds,
+    docastle::MENU_LEDS,
 #endif
     MCH_DOCASTLE, &docastle_arena_plan BUNDLE_REF(docastle_bundle_ref) },
 #endif
 #ifdef GAME_MARIO
   { createMachine<mario>, mario::logo,
 #ifdef LED_PIN
-    mario::menuLeds,
+    mario::MENU_LEDS,
 #endif
     MCH_MARIO, nullptr BUNDLE_REF(mario_bundle_ref) },
 #endif
 #ifdef GAME_MEGAZONE
   { createMachine<megazone>, megazone::logo,
 #ifdef LED_PIN
-    megazone::menuLeds,
+    megazone::MENU_LEDS,
 #endif
     MCH_MEGAZONE, nullptr BUNDLE_REF(megazone_bundle_ref) },
 #endif
 #ifdef GAME_JUNGLEH
   { createMachine<jungleh>, jungleh::logo,
 #ifdef LED_PIN
-    jungleh::menuLeds,
+    jungleh::MENU_LEDS,
 #endif
     MCH_JUNGLEH, nullptr BUNDLE_REF(jungleh_bundle_ref) },
 #endif
 #ifdef GAME_MOTOS
   { createMachine<motos>, motos::logo,
 #ifdef LED_PIN
-    motos::menuLeds,
+    motos::MENU_LEDS,
 #endif
     MCH_MOTOS, nullptr BUNDLE_REF(motos_bundle_ref) },
 #endif
 #ifdef GAME_SHOLLOW
   { createMachine<shollow>, shollow::logo,
 #ifdef LED_PIN
-    shollow::menuLeds,
+    shollow::MENU_LEDS,
 #endif
     MCH_SHOLLOW, nullptr BUNDLE_REF(shollow_bundle_ref) },
 #endif

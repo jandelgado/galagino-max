@@ -725,12 +725,9 @@ static constexpr CRGB ELEVATOR_LED_A = CRGB(0xff0000);
 static constexpr CRGB ELEVATOR_LED_B = CRGB(0x00ff00);
 static constexpr CRGB ELEVATOR_LED_C = CRGB(0xffff00);
 
-void elevator::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      ELEVATOR_LED_B, ELEVATOR_LED_A, ELEVATOR_LED_C, ELEVATOR_LED_C,
-      ELEVATOR_LED_C, ELEVATOR_LED_A, ELEVATOR_LED_B};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB elevator::MENU_LEDS[NUM_LEDS] = {
+    ELEVATOR_LED_B, ELEVATOR_LED_A, ELEVATOR_LED_C, ELEVATOR_LED_C,
+    ELEVATOR_LED_C, ELEVATOR_LED_A, ELEVATOR_LED_B};
 
 // FIRE (gun shot) flashes yellow, else the menu colors
 void elevator::gameLeds(CRGB *leds) {
@@ -738,7 +735,7 @@ void elevator::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, ELEVATOR_LED_C);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

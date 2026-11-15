@@ -598,13 +598,10 @@ const Logo &gyruss::logo(void) {
 }
 
 #ifdef LED_PIN
-void gyruss::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_BLUE, LED_CYAN, LED_WHITE, LED_CYAN, LED_WHITE, LED_CYAN, LED_BLUE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB gyruss::MENU_LEDS[NUM_LEDS] = {LED_BLUE, LED_CYAN, LED_WHITE, LED_CYAN, LED_WHITE, LED_CYAN, LED_BLUE};
 
 void gyruss::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

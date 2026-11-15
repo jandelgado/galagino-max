@@ -39,7 +39,7 @@ public:
   void renderAudio(int16_t *out, int n) override;
   static const Logo &logo() { return hal21_logo; }
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
 

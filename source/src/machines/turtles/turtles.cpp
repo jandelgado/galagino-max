@@ -267,10 +267,7 @@ void turtles::gameLeds(CRGB *leds) {
   }
 }
 
-void turtles::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_GREEN, LED_YELLOW, LED_GREEN, LED_WHITE, LED_GREEN, LED_YELLOW, LED_GREEN};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB turtles::MENU_LEDS[NUM_LEDS] = {LED_GREEN, LED_YELLOW, LED_GREEN, LED_WHITE, LED_GREEN, LED_YELLOW, LED_GREEN};
 #endif
 
 #endif // turtles games

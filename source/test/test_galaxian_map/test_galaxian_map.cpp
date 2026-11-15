@@ -161,7 +161,7 @@ static void test_galaxian(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<galaxian>(nullptr);
-  checkLeds("galaxian", machine, keys, galaxian::menuLeds, 0x2a810eb9, 0xa0fc1819);
+  checkLeds("galaxian", machine, keys, galaxian::MENU_LEDS, 0x2a810eb9, 0xa0fc1819);
 }
 #endif
 #endif

@@ -181,9 +181,9 @@ static void test_shollow(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<tron>(nullptr);
-  checkLeds("tron", machine, keys, tron::menuLeds, 0xf85f62dd, 0xec2c9511);
+  checkLeds("tron", machine, keys, tron::MENU_LEDS, 0xf85f62dd, 0xec2c9511);
   boot<shollow>(nullptr);
-  checkLeds("shollow", machine, keys, shollow::menuLeds, 0x2c555135, 0x887f32af);
+  checkLeds("shollow", machine, keys, shollow::MENU_LEDS, 0x2c555135, 0x887f32af);
 }
 #endif
 #endif

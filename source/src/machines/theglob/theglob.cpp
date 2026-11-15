@@ -170,10 +170,7 @@ const Logo &theglob::logo(void) {
 }
 
 #ifdef LED_PIN
-void theglob::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_RED, LED_BLUE, LED_YELLOW, LED_WHITE, LED_YELLOW, LED_BLUE, LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB theglob::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_BLUE, LED_YELLOW, LED_WHITE, LED_YELLOW, LED_BLUE, LED_RED};
 
 void theglob::gameLeds(CRGB *leds) {
   static char sub_cnt = 0;

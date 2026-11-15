@@ -326,12 +326,9 @@ void yiear::renderAudio(int16_t *out, int n) {
 static constexpr CRGB YIEAR_LED_RED(0xde0000), YIEAR_LED_ORANGE(0xee7f00),
                   YIEAR_LED_YELLOW(0xffff00);
 
-void yiear::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      YIEAR_LED_RED, YIEAR_LED_RED, YIEAR_LED_ORANGE, YIEAR_LED_YELLOW,
-      YIEAR_LED_ORANGE, YIEAR_LED_RED, YIEAR_LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB yiear::MENU_LEDS[NUM_LEDS] = {
+    YIEAR_LED_RED, YIEAR_LED_RED, YIEAR_LED_ORANGE, YIEAR_LED_YELLOW,
+    YIEAR_LED_ORANGE, YIEAR_LED_RED, YIEAR_LED_RED};
 
 // yellow while the VLM5030 speaks (fighters' shouts), else the menu colors
 void yiear::gameLeds(CRGB *leds) {
@@ -339,7 +336,7 @@ void yiear::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, YIEAR_LED_YELLOW);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

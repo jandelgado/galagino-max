@@ -163,7 +163,7 @@ static void test_timeplt(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<timeplt>(nullptr);
-  checkLeds("timeplt", machine, keys, timeplt::menuLeds, 0x351d7691, 0xa5f6a6c2);
+  checkLeds("timeplt", machine, keys, timeplt::MENU_LEDS, 0x351d7691, 0xa5f6a6c2);
 }
 #endif
 #endif

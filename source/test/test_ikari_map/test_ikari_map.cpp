@@ -172,7 +172,7 @@ static void test_ikari(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<ikari>(&ikari_arena_plan);
-  checkLeds("ikari", machine, keys, ikari::menuLeds, 0xb6f52b71, 0xb4d9b1d7);
+  checkLeds("ikari", machine, keys, ikari::MENU_LEDS, 0xb6f52b71, 0xb4d9b1d7);
 }
 #endif
 #endif

@@ -63,7 +63,7 @@ public:
   void render_row(short row) override;
   static const Logo &logo(void) { return solomon_logo; }
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
 

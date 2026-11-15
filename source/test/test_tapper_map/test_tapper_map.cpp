@@ -167,7 +167,7 @@ static void test_tapper(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<tapper>(&tapper_arena_plan);
-  checkLeds("tapper", machine, keys, tapper::menuLeds, 0xb28946a9, 0x4797f782);
+  checkLeds("tapper", machine, keys, tapper::MENU_LEDS, 0xb28946a9, 0x4797f782);
 }
 #endif
 #endif

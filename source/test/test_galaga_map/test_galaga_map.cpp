@@ -143,7 +143,7 @@ static void test_galaga(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<galaga>();
-  checkLeds("galaga", machine, keys, galaga::menuLeds, 0xf02b9eb5, 0x35da4292);
+  checkLeds("galaga", machine, keys, galaga::MENU_LEDS, 0xf02b9eb5, 0x35da4292);
 }
 #endif
 #endif

@@ -78,7 +78,7 @@ public:
     short    dk3_samples[DK3_SAMPLES];
 
 #ifdef LED_PIN
-    static void menuLeds(CRGB *leds);
+    static const CRGB MENU_LEDS[NUM_LEDS];
     void gameLeds(CRGB *leds) override;
 #endif
 

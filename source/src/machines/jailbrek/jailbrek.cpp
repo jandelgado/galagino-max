@@ -376,16 +376,13 @@ static constexpr CRGB JAILBREK_LED_RED = CRGB(0xe61e1e);
 static constexpr CRGB JAILBREK_LED_ORANGE = CRGB(0xf18a0e);
 static constexpr CRGB JAILBREK_LED_YELLOW = CRGB(0xfff078);
 
-void jailbrek::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      JAILBREK_LED_RED, JAILBREK_LED_ORANGE, JAILBREK_LED_YELLOW, JAILBREK_LED_YELLOW,
-      JAILBREK_LED_YELLOW, JAILBREK_LED_ORANGE, JAILBREK_LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB jailbrek::MENU_LEDS[NUM_LEDS] = {
+    JAILBREK_LED_RED, JAILBREK_LED_ORANGE, JAILBREK_LED_YELLOW, JAILBREK_LED_YELLOW,
+    JAILBREK_LED_YELLOW, JAILBREK_LED_ORANGE, JAILBREK_LED_RED};
 
 // blink red while FIRE is held, else the menu colors
 void jailbrek::gameLeds(CRGB *leds) {
-  fireBlinkLeds(leds, input, led_frame, JAILBREK_LED_RED, menuLeds);
+  fireBlinkLeds(leds, input, led_frame, JAILBREK_LED_RED, MENU_LEDS);
 }
 #endif
 

@@ -170,7 +170,7 @@ static void test_dkong3(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<dkong3>(nullptr);
-  checkLeds("dkong3", machine, keys, dkong3::menuLeds, 0x784f1a83, 0xcc9aa65e);
+  checkLeds("dkong3", machine, keys, dkong3::MENU_LEDS, 0x784f1a83, 0xcc9aa65e);
 }
 #endif
 #endif

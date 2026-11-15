@@ -408,10 +408,7 @@ void galaxian::gameLeds(CRGB *leds) {
   }
 }
 
-void galaxian::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_BLUE, LED_YELLOW, LED_BLUE, LED_YELLOW, LED_BLUE, LED_YELLOW, LED_BLUE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB galaxian::MENU_LEDS[NUM_LEDS] = {LED_BLUE, LED_YELLOW, LED_BLUE, LED_YELLOW, LED_BLUE, LED_YELLOW, LED_BLUE};
 #endif
 
 #endif // GAME_GALAXIAN

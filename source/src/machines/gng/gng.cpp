@@ -560,10 +560,7 @@ static constexpr CRGB RED = CRGB(0xcc0000);
 static constexpr CRGB BLUE = CRGB(0x0055aa);
 static constexpr CRGB GREY = CRGB(0xcccccc);
 
-void gng::menuLeds(CRGB *leds) {
-  const CRGB pattern[NUM_LEDS] = {RED, BLUE, GREY, GREY, GREY, BLUE, RED};
-  memcpy(leds, pattern, sizeof(pattern));
-}
+const CRGB gng::MENU_LEDS[NUM_LEDS] = {RED, BLUE, GREY, GREY, GREY, BLUE, RED};
 
 // logo colors, red while Arthur dies
 void gng::gameLeds(CRGB *leds) {
@@ -574,7 +571,7 @@ void gng::gameLeds(CRGB *leds) {
     }
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

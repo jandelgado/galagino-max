@@ -255,10 +255,7 @@ void spaceinvaders::gameLeds(CRGB *leds) {
   }
 }
 
-void spaceinvaders::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_GREEN, LED_WHITE, LED_GREEN, LED_WHITE, LED_GREEN, LED_WHITE, LED_GREEN};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB spaceinvaders::MENU_LEDS[NUM_LEDS] = {LED_GREEN, LED_WHITE, LED_GREEN, LED_WHITE, LED_GREEN, LED_WHITE, LED_GREEN};
 #endif
 
 #endif // GAME_SPACEINVADERS

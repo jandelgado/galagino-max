@@ -163,7 +163,7 @@ static void test_bombjack(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<bombjack>(&bombjack_arena_plan);
-  checkLeds("bombjack", machine, keys, bombjack::menuLeds, 0x779333d1, 0xbfef53b6);
+  checkLeds("bombjack", machine, keys, bombjack::MENU_LEDS, 0x779333d1, 0xbfef53b6);
 }
 #endif
 #endif

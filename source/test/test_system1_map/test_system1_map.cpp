@@ -243,35 +243,35 @@ static void test_tokisens(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<starjack>(&starjack_arena_plan);
-  checkLeds("starjack", machine, keys, starjack::menuLeds, 0x4ecf9949, 0x2d25882a);
+  checkLeds("starjack", machine, keys, starjack::MENU_LEDS, 0x4ecf9949, 0x2d25882a);
   boot<regulus>(&regulus_arena_plan);
-  checkLeds("regulus", machine, keys, regulus::menuLeds, 0x8bc18d29, 0x481638a1);
+  checkLeds("regulus", machine, keys, regulus::MENU_LEDS, 0x8bc18d29, 0x481638a1);
   boot<upndown>(&upndown_arena_plan);
-  checkLeds("upndown", machine, keys, upndown::menuLeds, 0x3126495b, 0x808e4f88);
+  checkLeds("upndown", machine, keys, upndown::MENU_LEDS, 0x3126495b, 0x808e4f88);
   boot<raflesia>(&raflesia_arena_plan);
-  checkLeds("raflesia", machine, keys, raflesia::menuLeds, 0x48daa4dd, 0x61d53d92);
+  checkLeds("raflesia", machine, keys, raflesia::MENU_LEDS, 0x48daa4dd, 0x61d53d92);
   boot<swat>(&swat_arena_plan);
-  checkLeds("swat", machine, keys, swat::menuLeds, 0x28c72fbb, 0xf4e934e8);
+  checkLeds("swat", machine, keys, swat::MENU_LEDS, 0x28c72fbb, 0xf4e934e8);
   boot<flicky>(&flicky_arena_plan);
-  checkLeds("flicky", machine, keys, flicky::menuLeds, 0xf952a028, 0xcf73de3b);
+  checkLeds("flicky", machine, keys, flicky::MENU_LEDS, 0xf952a028, 0xcf73de3b);
   boot<pitfall2>(&pitfall2_arena_plan);
-  checkLeds("pitfall2", machine, keys, pitfall2::menuLeds, 0x5253ebdd, 0xd9bbd196);
+  checkLeds("pitfall2", machine, keys, pitfall2::MENU_LEDS, 0x5253ebdd, 0xd9bbd196);
   boot<mrviking>(&mrviking_arena_plan);
-  checkLeds("mrviking", machine, keys, mrviking::menuLeds, 0xa446ac60, 0x428d23f7);
+  checkLeds("mrviking", machine, keys, mrviking::MENU_LEDS, 0xa446ac60, 0x428d23f7);
   boot<imsorry>(&imsorry_arena_plan);
-  checkLeds("imsorry", machine, keys, imsorry::menuLeds, 0x0b2a6eb1, 0xec2a7831);
+  checkLeds("imsorry", machine, keys, imsorry::MENU_LEDS, 0x0b2a6eb1, 0xec2a7831);
   boot<wboy>(&wboy_arena_plan);
-  checkLeds("wboy", machine, keys, wboy::menuLeds, 0xaa71fc95, 0xb5e15eb0);
+  checkLeds("wboy", machine, keys, wboy::MENU_LEDS, 0xaa71fc95, 0xb5e15eb0);
   boot<fourdwarrio>(&fourdwarrio_arena_plan);
-  checkLeds("fourdwarrio", machine, keys, fourdwarrio::menuLeds, 0x89c14cf2, 0x066a47b3);
+  checkLeds("fourdwarrio", machine, keys, fourdwarrio::MENU_LEDS, 0x89c14cf2, 0x066a47b3);
   boot<hvymetal>(&hvymetal_arena_plan);
-  checkLeds("hvymetal", machine, keys, hvymetal::menuLeds, 0x4d9b8359, 0xe8d5cd01);
+  checkLeds("hvymetal", machine, keys, hvymetal::MENU_LEDS, 0x4d9b8359, 0xe8d5cd01);
   boot<gardia>(&gardia_arena_plan);
-  checkLeds("gardia", machine, keys, gardia::menuLeds, 0x76463131, 0xcefaaa20);
+  checkLeds("gardia", machine, keys, gardia::MENU_LEDS, 0x76463131, 0xcefaaa20);
   boot<choplift>(&choplift_arena_plan);
-  checkLeds("choplift", machine, keys, choplift::menuLeds, 0x1b1e5aa2, 0x2aeea461);
+  checkLeds("choplift", machine, keys, choplift::MENU_LEDS, 0x1b1e5aa2, 0x2aeea461);
   boot<tokisens>(&tokisens_arena_plan);
-  checkLeds("tokisens", machine, keys, tokisens::menuLeds, 0x2ed87183, 0x6da573bf);
+  checkLeds("tokisens", machine, keys, tokisens::MENU_LEDS, 0x2ed87183, 0x6da573bf);
 }
 #endif
 #endif

@@ -185,9 +185,9 @@ static void test_jungleh(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<elevator>(nullptr);
-  checkLeds("elevator", machine, keys, elevator::menuLeds, 0xf3817525, 0x9f917fa1);
+  checkLeds("elevator", machine, keys, elevator::MENU_LEDS, 0xf3817525, 0x9f917fa1);
   boot<jungleh>(nullptr);
-  checkLeds("jungleh", machine, keys, jungleh::menuLeds, 0xfe9fc449, 0x379b9216);
+  checkLeds("jungleh", machine, keys, jungleh::MENU_LEDS, 0xfe9fc449, 0x379b9216);
 }
 #endif
 #endif

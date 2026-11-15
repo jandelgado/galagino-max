@@ -165,7 +165,7 @@ static void test_vulgus(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<vulgus>(nullptr);
-  checkLeds("vulgus", machine, keys, vulgus::menuLeds, 0x7f9418ef, 0xfa65b3f3);
+  checkLeds("vulgus", machine, keys, vulgus::MENU_LEDS, 0x7f9418ef, 0xfa65b3f3);
 }
 #endif
 #endif

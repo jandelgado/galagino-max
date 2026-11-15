@@ -152,9 +152,9 @@ static void test_baluba(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<starforce>(&starforce_arena_plan);
-  checkLeds("starforce", machine, keys, starforce::menuLeds, 0x796a4929, 0xdb965402);
+  checkLeds("starforce", machine, keys, starforce::MENU_LEDS, 0x796a4929, 0xdb965402);
   boot<baluba>(&baluba_arena_plan);
-  checkLeds("baluba", machine, keys, baluba::menuLeds, 0x1e998d4d, 0x6419af4e);
+  checkLeds("baluba", machine, keys, baluba::MENU_LEDS, 0x1e998d4d, 0x6419af4e);
 }
 #endif
 #endif

@@ -307,7 +307,7 @@ static bool sameLeds(const CRGB *a, const CRGB *b) {
 static void test_leds_flash_on_sound_command(void) {
   boot();
   CRGB menu[NUM_LEDS], game[NUM_LEDS];
-  dotron::menuLeds(menu);
+  ledShow(menu, dotron::MENU_LEDS);
   TEST_ASSERT_FALSE(menu[0].r == menu[3].r && menu[0].g == menu[3].g && menu[0].b == menu[3].b);
 
   runTo(frame + 10);

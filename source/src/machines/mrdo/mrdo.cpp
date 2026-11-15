@@ -413,10 +413,7 @@ void mrdo::gameLeds(CRGB *leds) {
   }
 }
 
-void mrdo::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_RED, LED_GREEN, LED_YELLOW, LED_YELLOW, LED_YELLOW, LED_GREEN, LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB mrdo::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_GREEN, LED_YELLOW, LED_YELLOW, LED_YELLOW, LED_GREEN, LED_RED};
 #endif
 
 #endif // GAME_MRDO

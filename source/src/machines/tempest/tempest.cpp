@@ -292,16 +292,13 @@ static constexpr CRGB TEMPEST_LED_DARK(0xae241f), TEMPEST_LED_RED(0xc61219);
 static constexpr CRGB TEMPEST_LED_ORANGE(0xe6521f), TEMPEST_LED_YELLOW(0xf59c12);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
-void tempest::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      TEMPEST_LED_DARK, TEMPEST_LED_RED, TEMPEST_LED_ORANGE, TEMPEST_LED_YELLOW,
-      TEMPEST_LED_ORANGE, TEMPEST_LED_RED, TEMPEST_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB tempest::MENU_LEDS[NUM_LEDS] = {
+    TEMPEST_LED_DARK, TEMPEST_LED_RED, TEMPEST_LED_ORANGE, TEMPEST_LED_YELLOW,
+    TEMPEST_LED_ORANGE, TEMPEST_LED_RED, TEMPEST_LED_DARK};
 
 // the start button lamp (blinking in attract) lights the middle LED white
 void tempest::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!(lamps & LAMP_START1)) {
     leds[LED_MIDDLE] = CRGB::White;
   }

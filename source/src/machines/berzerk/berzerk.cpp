@@ -260,16 +260,13 @@ static constexpr CRGB BERZERK_LED_GREEN(0x00ff00), BERZERK_LED_BLUE(0x00006c);
 static constexpr CRGB BERZERK_LED_OLIVE(0x6c6c00);
 static const uint8_t SPEECH_BLINK_FRAMES = 8;
 
-void berzerk::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      BERZERK_LED_GREEN, BERZERK_LED_BLUE, BERZERK_LED_OLIVE, BERZERK_LED_OLIVE,
-      BERZERK_LED_OLIVE, BERZERK_LED_BLUE, BERZERK_LED_GREEN};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB berzerk::MENU_LEDS[NUM_LEDS] = {
+    BERZERK_LED_GREEN, BERZERK_LED_BLUE, BERZERK_LED_OLIVE, BERZERK_LED_OLIVE,
+    BERZERK_LED_OLIVE, BERZERK_LED_BLUE, BERZERK_LED_GREEN};
 
 // robot voice talking: all LEDs blink green, else the menu colors
 void berzerk::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!audio.speaking()) {
     led_frame = 0;
     return;

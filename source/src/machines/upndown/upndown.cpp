@@ -27,17 +27,14 @@ static constexpr CRGB UPNDOWN_LED_B = CRGB(0x157360);
 static constexpr CRGB UPNDOWN_LED_C = CRGB(0x192049);
 static constexpr CRGB UPNDOWN_LED_HIT = CRGB(0xffffff);
 
-void upndown::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      UPNDOWN_LED_C, UPNDOWN_LED_B, UPNDOWN_LED_A, UPNDOWN_LED_A,
-      UPNDOWN_LED_A, UPNDOWN_LED_B, UPNDOWN_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB upndown::MENU_LEDS[NUM_LEDS] = {
+    UPNDOWN_LED_C, UPNDOWN_LED_B, UPNDOWN_LED_A, UPNDOWN_LED_A,
+    UPNDOWN_LED_A, UPNDOWN_LED_B, UPNDOWN_LED_C};
 
 // white while the collision hardware reports a hit, else the menu colors
 void upndown::gameLeds(CRGB *leds) {
   if (!collided()) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, UPNDOWN_LED_HIT);

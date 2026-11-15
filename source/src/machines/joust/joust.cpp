@@ -14,15 +14,12 @@ joust::joust()
 
 #ifdef LED_PIN
 // colors from logos/joust.png: yellow, dark red
-void joust::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = { CRGB(0xffff00), CRGB(0xb90000), CRGB(0xffff00),
-      CRGB(0xb90000), CRGB(0xffff00), CRGB(0xb90000), CRGB(0xffff00) };
-  memcpy(leds, menu_leds, sizeof(menu_leds));
-}
+const CRGB joust::MENU_LEDS[NUM_LEDS] = { CRGB(0xffff00), CRGB(0xb90000), CRGB(0xffff00),
+    CRGB(0xb90000), CRGB(0xffff00), CRGB(0xb90000), CRGB(0xffff00) };
 
 // menu colors, scaled by the DAC swing: LEDs pulse with the sound
 void joust::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   const int swing = abs((int)hw.sound().dac() - 0x80);  // 0..128
   for (int i = 0; i < NUM_LEDS; i++) {
     leds[i].nscale8(64 + swing);

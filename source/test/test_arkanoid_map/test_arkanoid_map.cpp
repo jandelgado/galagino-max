@@ -163,7 +163,7 @@ static void test_arkanoid(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<arkanoid>(nullptr);
-  checkLeds("arkanoid", machine, keys, arkanoid::menuLeds, 0x742195fd, 0x0ff08cdf);
+  checkLeds("arkanoid", machine, keys, arkanoid::MENU_LEDS, 0x742195fd, 0x0ff08cdf);
 }
 #endif
 #endif

@@ -470,10 +470,7 @@ void galaga::gameLeds(CRGB *leds) {
   memcpy(leds, galaga_leds + led_state, NUM_LEDS*sizeof(CRGB));    
 }
 
-void galaga::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_RED, LED_BLUE, LED_WHITE, LED_WHITE, LED_WHITE, LED_BLUE, LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS*sizeof(CRGB));
-}
+const CRGB galaga::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_BLUE, LED_WHITE, LED_WHITE, LED_WHITE, LED_BLUE, LED_RED};
 #endif
 
 #endif // GAME_GALAGA

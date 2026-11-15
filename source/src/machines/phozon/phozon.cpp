@@ -495,16 +495,13 @@ static constexpr CRGB PHOZON_LED_RED = CRGB(0xa90000);
 static const uint8_t WSG_VOICES = 8;
 static const uint8_t LOUD_VOLUME = 12;   // 15XX volume 0..15
 
-void phozon::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      PHOZON_LED_BLUE, PHOZON_LED_GREEN, PHOZON_LED_WHITE, PHOZON_LED_WHITE,
-      PHOZON_LED_WHITE, PHOZON_LED_GREEN, PHOZON_LED_BLUE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB phozon::MENU_LEDS[NUM_LEDS] = {
+    PHOZON_LED_BLUE, PHOZON_LED_GREEN, PHOZON_LED_WHITE, PHOZON_LED_WHITE,
+    PHOZON_LED_WHITE, PHOZON_LED_GREEN, PHOZON_LED_BLUE};
 
 // menu colors, middle LEDs red while any 15XX voice plays loud
 void phozon::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!wsg_enable) {
     return;
   }

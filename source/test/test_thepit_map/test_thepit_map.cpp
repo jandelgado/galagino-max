@@ -160,7 +160,7 @@ static void test_thepit(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<thepit>(nullptr);
-  checkLeds("thepit", machine, keys, thepit::menuLeds, 0xae0f9235, 0xc411ae29);
+  checkLeds("thepit", machine, keys, thepit::MENU_LEDS, 0xae0f9235, 0xc411ae29);
 }
 #endif
 #endif

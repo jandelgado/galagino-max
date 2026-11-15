@@ -276,12 +276,9 @@ void atetris::render_row(short row) {
 // logo colors: sky, castle red, dark purple
 static constexpr CRGB ATETRIS_LED_A(0x0292ff), ATETRIS_LED_B(0xab0507), ATETRIS_LED_C(0x400319);
 
-void atetris::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      ATETRIS_LED_A, ATETRIS_LED_B, ATETRIS_LED_C, ATETRIS_LED_C,
-      ATETRIS_LED_C, ATETRIS_LED_B, ATETRIS_LED_A};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB atetris::MENU_LEDS[NUM_LEDS] = {
+    ATETRIS_LED_A, ATETRIS_LED_B, ATETRIS_LED_C, ATETRIS_LED_C,
+    ATETRIS_LED_C, ATETRIS_LED_B, ATETRIS_LED_A};
 
 // coin: white flash. Else the menu colors rotating one LED per 8 frames.
 void atetris::gameLeds(CRGB *leds) {
@@ -292,7 +289,7 @@ void atetris::gameLeds(CRGB *leds) {
   }
 
   CRGB base[NUM_LEDS];
-  menuLeds(base);
+  ledShow(base, MENU_LEDS);
   led_frame = (led_frame + 1) % (8 * NUM_LEDS);
   const int shift = led_frame / 8;
   for (int i = 0; i < NUM_LEDS; i++) {

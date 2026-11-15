@@ -52,7 +52,7 @@ public:
 	void renderAudio(int16_t *out, int n) override { wsg.render(soundregs, digdug_wavetable, out, n); }
 	static const Logo &logo(void);
 #ifdef LED_PIN
-	static void menuLeds(CRGB *leds);
+	static const CRGB MENU_LEDS[NUM_LEDS];
 	void gameLeds(CRGB *leds) override;
 #endif
 protected:

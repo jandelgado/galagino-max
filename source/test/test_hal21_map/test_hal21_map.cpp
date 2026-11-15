@@ -172,7 +172,7 @@ static void test_hal21(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<hal21>(&hal21_arena_plan);
-  checkLeds("hal21", machine, keys, hal21::menuLeds, 0xdb04a791, 0xe8320d94);
+  checkLeds("hal21", machine, keys, hal21::MENU_LEDS, 0xdb04a791, 0xe8320d94);
 }
 #endif
 #endif

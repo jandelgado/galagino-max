@@ -170,7 +170,7 @@ static void test_pbaction(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<pbaction>(&pbaction_arena_plan);
-  checkLeds("pbaction", machine, keys, pbaction::menuLeds, 0x1a82bd3d, 0x891ee4c2);
+  checkLeds("pbaction", machine, keys, pbaction::MENU_LEDS, 0x1a82bd3d, 0x891ee4c2);
 }
 #endif
 #endif

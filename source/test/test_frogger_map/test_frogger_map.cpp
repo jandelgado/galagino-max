@@ -149,9 +149,9 @@ static void test_anteater(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<frogger>();
-  checkLeds("frogger", machine, keys, frogger::menuLeds, 0xb0624e5d, 0xb131c26d);
+  checkLeds("frogger", machine, keys, frogger::MENU_LEDS, 0xb0624e5d, 0xb131c26d);
   boot<anteater>();
-  checkLeds("anteater", machine, keys, anteater::menuLeds, 0xd3148866, 0xcbf17c4b);
+  checkLeds("anteater", machine, keys, anteater::MENU_LEDS, 0xd3148866, 0xcbf17c4b);
 }
 #endif
 #endif

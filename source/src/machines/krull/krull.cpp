@@ -86,12 +86,9 @@ void krull::pollInputs(void) {
 // logo colors: red text, orange-red glaive
 static constexpr CRGB KRULL_LED_DARK(0x8c1b13), KRULL_LED_RED(0xd42a20), KRULL_LED_BRIGHT(0xe03f20);
 
-void krull::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      KRULL_LED_DARK, KRULL_LED_RED, KRULL_LED_BRIGHT, KRULL_LED_BRIGHT,
-      KRULL_LED_BRIGHT, KRULL_LED_RED, KRULL_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB krull::MENU_LEDS[NUM_LEDS] = {
+    KRULL_LED_DARK, KRULL_LED_RED, KRULL_LED_BRIGHT, KRULL_LED_BRIGHT,
+    KRULL_LED_BRIGHT, KRULL_LED_RED, KRULL_LED_DARK};
 
 // bright while a sound command was sent in the last frame
 void krull::gameLeds(CRGB *leds) {
@@ -99,7 +96,7 @@ void krull::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, KRULL_LED_BRIGHT);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

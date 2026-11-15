@@ -23,17 +23,14 @@ const Logo &motos::logo(void) {
 // logo colors (logos/motos.png): steel letters, dark blue shade
 static constexpr CRGB MOTOS_LED_BLUE(0x90a8c0), MOTOS_LED_DARK(0x202c60);
 
-void motos::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      MOTOS_LED_DARK, MOTOS_LED_BLUE, MOTOS_LED_BLUE, MOTOS_LED_BLUE,
-      MOTOS_LED_BLUE, MOTOS_LED_BLUE, MOTOS_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB motos::MENU_LEDS[NUM_LEDS] = {
+    MOTOS_LED_DARK, MOTOS_LED_BLUE, MOTOS_LED_BLUE, MOTOS_LED_BLUE,
+    MOTOS_LED_BLUE, MOTOS_LED_BLUE, MOTOS_LED_DARK};
 
 // white while button 2 (jump) is held
 void motos::gameLeds(CRGB *leds) {
   if (!drill_active) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   for (unsigned char c = 0; c < NUM_LEDS; c++) {

@@ -554,12 +554,9 @@ void zaxxon::blit_sprite(short row, unsigned char s) {
 static constexpr CRGB ZAXXON_LED_DARKBLUE(0x000033);
 static constexpr CRGB ZAXXON_LED_LIGHTBLUE(0x3399ff);
 
-void zaxxon::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      ZAXXON_LED_DARKBLUE, LED_BLUE, ZAXXON_LED_LIGHTBLUE, LED_CYAN,
-      ZAXXON_LED_LIGHTBLUE, LED_BLUE, ZAXXON_LED_DARKBLUE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB zaxxon::MENU_LEDS[NUM_LEDS] = {
+    ZAXXON_LED_DARKBLUE, LED_BLUE, ZAXXON_LED_LIGHTBLUE, LED_CYAN,
+    ZAXXON_LED_LIGHTBLUE, LED_BLUE, ZAXXON_LED_DARKBLUE};
 
 void zaxxon::gameLeds(CRGB *leds) {
   static int explosion_cnt = 0;

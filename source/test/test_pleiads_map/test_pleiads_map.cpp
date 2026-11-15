@@ -162,7 +162,7 @@ static void test_pleiads(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<pleiads>(nullptr);
-  checkLeds("pleiads", machine, keys, pleiads::menuLeds, 0x91383d79, 0x83552cea);
+  checkLeds("pleiads", machine, keys, pleiads::MENU_LEDS, 0x91383d79, 0x83552cea);
 }
 #endif
 #endif

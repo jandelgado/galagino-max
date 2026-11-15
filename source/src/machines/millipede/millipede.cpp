@@ -412,12 +412,9 @@ void millipede::render_row(short strip) {
 static constexpr CRGB MILLIPEDE_LED_RED(0xc91620), MILLIPEDE_LED_ORANGE(0xe19055),
     MILLIPEDE_LED_YELLOW(0xf4cc55), MILLIPEDE_LED_LIGHTYELLOW(0xfbe083);
 
-void millipede::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      MILLIPEDE_LED_RED, MILLIPEDE_LED_ORANGE, MILLIPEDE_LED_YELLOW, MILLIPEDE_LED_LIGHTYELLOW,
-      MILLIPEDE_LED_YELLOW, MILLIPEDE_LED_ORANGE, MILLIPEDE_LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB millipede::MENU_LEDS[NUM_LEDS] = {
+    MILLIPEDE_LED_RED, MILLIPEDE_LED_ORANGE, MILLIPEDE_LED_YELLOW, MILLIPEDE_LED_LIGHTYELLOW,
+    MILLIPEDE_LED_YELLOW, MILLIPEDE_LED_ORANGE, MILLIPEDE_LED_RED};
 
 // sprite codes, traced from sprite RAM in attract and play
 static const uint8_t SPR_SEGMENT_END = 0x04; // millipede head/body 0x00-0x03
@@ -473,7 +470,7 @@ void millipede::gameLeds(CRGB *leds) {
   }
 
   if (!start_lamp) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
 

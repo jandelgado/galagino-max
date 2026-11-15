@@ -637,15 +637,12 @@ static constexpr CRGB HAL21_LED_DARK = CRGB(0x300000);
 static constexpr CRGB HAL21_LED_FLASH = CRGB(0xffffff);
 static const int LED_CENTER = NUM_LEDS / 2;
 
-void hal21::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {HAL21_LED_DARK, HAL21_LED_SHADE, HAL21_LED_FACE, HAL21_LED_FACE,
-                                           HAL21_LED_FACE, HAL21_LED_SHADE, HAL21_LED_DARK};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB hal21::MENU_LEDS[NUM_LEDS] = {HAL21_LED_DARK, HAL21_LED_SHADE, HAL21_LED_FACE, HAL21_LED_FACE,
+                                         HAL21_LED_FACE, HAL21_LED_SHADE, HAL21_LED_DARK};
 
 // menu colors; a bomb flashes white out from the center
 void hal21::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!led_bomb) {
     return;
   }

@@ -166,7 +166,7 @@ static void test_solomon(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<solomon>(&solomon_arena_plan);
-  checkLeds("solomon", machine, keys, solomon::menuLeds, 0xa418c217, 0xcc39b9ec);
+  checkLeds("solomon", machine, keys, solomon::MENU_LEDS, 0xa418c217, 0xcc39b9ec);
 }
 #endif
 #endif

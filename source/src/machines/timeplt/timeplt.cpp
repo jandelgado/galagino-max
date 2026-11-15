@@ -445,10 +445,7 @@ void timeplt::gameLeds(CRGB *leds) {
   }
 }
 
-void timeplt::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_CYAN, LED_WHITE, LED_CYAN, LED_WHITE, LED_CYAN, LED_WHITE, LED_CYAN};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB timeplt::MENU_LEDS[NUM_LEDS] = {LED_CYAN, LED_WHITE, LED_CYAN, LED_WHITE, LED_CYAN, LED_WHITE, LED_CYAN};
 #endif
 
 #endif // GAME_TIMEPLT

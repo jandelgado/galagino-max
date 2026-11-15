@@ -436,12 +436,9 @@ void mario::renderAudio(int16_t *out, int n) {
 // logo colors: red title, green and blue frame
 static constexpr CRGB MARIO_LED_RED(0xe8070a), MARIO_LED_GREEN(0x0b930c), MARIO_LED_BLUE(0x0728df);
 
-void mario::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      MARIO_LED_BLUE, MARIO_LED_GREEN, MARIO_LED_RED, MARIO_LED_RED,
-      MARIO_LED_RED, MARIO_LED_GREEN, MARIO_LED_BLUE};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB mario::MENU_LEDS[NUM_LEDS] = {
+    MARIO_LED_BLUE, MARIO_LED_GREEN, MARIO_LED_RED, MARIO_LED_RED,
+    MARIO_LED_RED, MARIO_LED_GREEN, MARIO_LED_BLUE};
 
 // POW hit bumps the screen (scroll y off its rest value): all LEDs red
 void mario::gameLeds(CRGB *leds) {
@@ -449,7 +446,7 @@ void mario::gameLeds(CRGB *leds) {
     fill_solid(leds, NUM_LEDS, MARIO_LED_RED);
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

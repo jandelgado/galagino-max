@@ -107,10 +107,7 @@ const Logo &lizwiz::logo(void) {
 }
 
 #ifdef LED_PIN
-void lizwiz::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_GREEN, LED_MAGENTA, LED_GREEN, LED_WHITE, LED_GREEN, LED_MAGENTA, LED_GREEN};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB lizwiz::MENU_LEDS[NUM_LEDS] = {LED_GREEN, LED_MAGENTA, LED_GREEN, LED_WHITE, LED_GREEN, LED_MAGENTA, LED_GREEN};
 
 void lizwiz::gameLeds(CRGB *leds) {
   static char sub_cnt = 0;

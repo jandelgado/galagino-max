@@ -30,17 +30,14 @@ static constexpr CRGB SWAT_LED_B = CRGB(0x9100b6);
 static constexpr CRGB SWAT_LED_C = CRGB(0xdccd7f);
 static constexpr CRGB SWAT_LED_HIT = CRGB(0xffffff);
 
-void swat::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      SWAT_LED_C, SWAT_LED_B, SWAT_LED_A, SWAT_LED_A,
-      SWAT_LED_A, SWAT_LED_B, SWAT_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB swat::MENU_LEDS[NUM_LEDS] = {
+    SWAT_LED_C, SWAT_LED_B, SWAT_LED_A, SWAT_LED_A,
+    SWAT_LED_A, SWAT_LED_B, SWAT_LED_C};
 
 // white while the collision hardware reports a hit, else the menu colors
 void swat::gameLeds(CRGB *leds) {
   if (!collided()) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, SWAT_LED_HIT);

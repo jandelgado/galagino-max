@@ -361,17 +361,14 @@ void missile::render_row(short row) {
 static constexpr CRGB MISSILE_LED_A(0xd91e1e), MISSILE_LED_B(0x2655e0), MISSILE_LED_C(0xe8c800);
 static const uint8_t FIRE_BLINK = 4; // frames per blink phase
 
-void missile::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      MISSILE_LED_A, MISSILE_LED_B, MISSILE_LED_C, MISSILE_LED_C,
-      MISSILE_LED_C, MISSILE_LED_B, MISSILE_LED_A};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB missile::MENU_LEDS[NUM_LEDS] = {
+    MISSILE_LED_A, MISSILE_LED_B, MISSILE_LED_C, MISSILE_LED_C,
+    MISSILE_LED_C, MISSILE_LED_B, MISSILE_LED_A};
 
 // red alarm blink while FIRE is held, else the menu colors
 void missile::gameLeds(CRGB *leds) {
   if (!(input->buttons_get() & BUTTON_FIRE)) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
 

@@ -34,7 +34,7 @@ public:
   void render_row(short row) override;
   static const Logo &logo(void) { return hero_logo; }
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
 #endif
 
 private:

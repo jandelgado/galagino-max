@@ -175,7 +175,7 @@ static void test_mikie(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<mikie>(nullptr);
-  checkLeds("mikie", machine, keys, mikie::menuLeds, 0xac60bffb, 0xa266cf4e);
+  checkLeds("mikie", machine, keys, mikie::MENU_LEDS, 0xac60bffb, 0xa266cf4e);
 }
 #endif
 #endif

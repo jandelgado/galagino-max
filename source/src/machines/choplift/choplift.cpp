@@ -48,17 +48,14 @@ static constexpr CRGB CHOPLIFT_LED_B = CRGB(0xe0b040);
 static constexpr CRGB CHOPLIFT_LED_C = CRGB(0x90501c);
 static constexpr CRGB CHOPLIFT_LED_HIT = CRGB(0xffffff);
 
-void choplift::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      CHOPLIFT_LED_C, CHOPLIFT_LED_B, CHOPLIFT_LED_A, CHOPLIFT_LED_A,
-      CHOPLIFT_LED_A, CHOPLIFT_LED_B, CHOPLIFT_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB choplift::MENU_LEDS[NUM_LEDS] = {
+    CHOPLIFT_LED_C, CHOPLIFT_LED_B, CHOPLIFT_LED_A, CHOPLIFT_LED_A,
+    CHOPLIFT_LED_A, CHOPLIFT_LED_B, CHOPLIFT_LED_C};
 
 // white while the collision hardware reports a hit, else the menu colors
 void choplift::gameLeds(CRGB *leds) {
   if (!collided()) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, CHOPLIFT_LED_HIT);

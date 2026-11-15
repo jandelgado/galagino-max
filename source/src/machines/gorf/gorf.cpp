@@ -503,16 +503,13 @@ static constexpr CRGB GORF_LED_RED(0xff000a), GORF_LED_ORANGE(0xfb3d07);
 static constexpr CRGB GORF_LED_AMBER(0xf77b03), GORF_LED_YELLOW(0xf3b900);
 static const uint8_t LAMP_BLINK_FRAMES = 8;
 
-void gorf::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      GORF_LED_RED, GORF_LED_ORANGE, GORF_LED_AMBER, GORF_LED_YELLOW,
-      GORF_LED_AMBER, GORF_LED_ORANGE, GORF_LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB gorf::MENU_LEDS[NUM_LEDS] = {
+    GORF_LED_RED, GORF_LED_ORANGE, GORF_LED_AMBER, GORF_LED_YELLOW,
+    GORF_LED_AMBER, GORF_LED_ORANGE, GORF_LED_RED};
 
 // cabinet lamp (outlatch q7) lit: all LEDs blink red
 void gorf::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   if (!lamp) {
     ledFrame = 0;
     return;

@@ -169,7 +169,7 @@ static void test__1943(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<_1943>(&_1943_arena_plan);
-  checkLeds("_1943", machine, keys, _1943::menuLeds, 0xb7a6e0b1, 0xf2775742);
+  checkLeds("_1943", machine, keys, _1943::MENU_LEDS, 0xb7a6e0b1, 0xf2775742);
 }
 #endif
 #endif

@@ -370,10 +370,7 @@ void dkong::gameLeds(CRGB *leds) {
   }
 }
 
-void dkong::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {LED_BLACK, LED_YELLOW, LED_RED, LED_RED, LED_RED, LED_YELLOW, LED_BLACK};
-  memcpy(leds, menu_leds, NUM_LEDS*sizeof(CRGB));
-}
+const CRGB dkong::MENU_LEDS[NUM_LEDS] = {LED_BLACK, LED_YELLOW, LED_RED, LED_RED, LED_RED, LED_YELLOW, LED_BLACK};
 #endif
 // i8048 DAC (64 bytes per 11765 Hz chunk, each byte output twice at
 // 24 kHz) plus the ADPCM sample voices at half the output rate

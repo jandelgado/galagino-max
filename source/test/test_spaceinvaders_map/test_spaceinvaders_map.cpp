@@ -162,7 +162,7 @@ static void test_spaceinvaders(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<spaceinvaders>(nullptr);
-  checkLeds("spaceinvaders", machine, keys, spaceinvaders::menuLeds, 0x5d6e7735, 0x99ebbf62);
+  checkLeds("spaceinvaders", machine, keys, spaceinvaders::MENU_LEDS, 0x5d6e7735, 0x99ebbf62);
 }
 #endif
 #endif

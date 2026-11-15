@@ -53,13 +53,10 @@ void baluba::gameLeds(CRGB *leds) {
   led = (led + 1) % (2 * NUM_LEDS - 2);
 }
 
-void baluba::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[7] = {
-    BALUBA_OLIVE, BALUBA_KHAKI, BALUBA_GREEN, BALUBA_CREAM,
-    BALUBA_GREEN, BALUBA_KHAKI, BALUBA_OLIVE
-  };
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB baluba::MENU_LEDS[NUM_LEDS] = {
+  BALUBA_OLIVE, BALUBA_KHAKI, BALUBA_GREEN, BALUBA_CREAM,
+  BALUBA_GREEN, BALUBA_KHAKI, BALUBA_OLIVE
+};
 #endif
 
 #endif // GAME_BALUBA

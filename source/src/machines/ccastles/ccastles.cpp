@@ -339,12 +339,9 @@ void ccastles::render_row(short row) {
 // logo colors: purple, dark purple, white
 static constexpr CRGB CCASTLES_LED_A(0x7f398d), CCASTLES_LED_B(0x471a4f), CCASTLES_LED_C(0xf8fcfd);
 
-void ccastles::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      CCASTLES_LED_A, CCASTLES_LED_B, CCASTLES_LED_C, CCASTLES_LED_C,
-      CCASTLES_LED_C, CCASTLES_LED_B, CCASTLES_LED_A};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB ccastles::MENU_LEDS[NUM_LEDS] = {
+    CCASTLES_LED_A, CCASTLES_LED_B, CCASTLES_LED_C, CCASTLES_LED_C,
+    CCASTLES_LED_C, CCASTLES_LED_B, CCASTLES_LED_A};
 
 // coin: white flash. Else the menu colors rotating one LED per 8 frames.
 void ccastles::gameLeds(CRGB *leds) {
@@ -355,7 +352,7 @@ void ccastles::gameLeds(CRGB *leds) {
   }
 
   CRGB base[NUM_LEDS];
-  menuLeds(base);
+  ledShow(base, MENU_LEDS);
   led_frame = (led_frame + 1) % (8 * NUM_LEDS);
   const int shift = led_frame / 8;
   for (int i = 0; i < NUM_LEDS; i++) {

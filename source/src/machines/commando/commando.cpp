@@ -542,10 +542,7 @@ static constexpr CRGB SAND = CRGB(0xc8a85a);
 static constexpr CRGB BROWN = CRGB(0x87713d);
 static constexpr CRGB OLIVE = CRGB(0x5c7a1e);
 
-void commando::menuLeds(CRGB *leds) {
-  const CRGB pattern[NUM_LEDS] = {OLIVE, BROWN, SAND, SAND, SAND, BROWN, OLIVE};
-  memcpy(leds, pattern, sizeof(pattern));
-}
+const CRGB commando::MENU_LEDS[NUM_LEDS] = {OLIVE, BROWN, SAND, SAND, SAND, BROWN, OLIVE};
 
 // logo colors, red while the player dies
 void commando::gameLeds(CRGB *leds) {
@@ -556,7 +553,7 @@ void commando::gameLeds(CRGB *leds) {
     }
     return;
   }
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
 }
 #endif
 

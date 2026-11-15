@@ -32,17 +32,14 @@ static constexpr CRGB IMSORRY_LED_B = CRGB(0xf5a93f);
 static constexpr CRGB IMSORRY_LED_C = CRGB(0x540004);
 static constexpr CRGB IMSORRY_LED_HIT = CRGB(0xffffff);
 
-void imsorry::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      IMSORRY_LED_C, IMSORRY_LED_B, IMSORRY_LED_A, IMSORRY_LED_A,
-      IMSORRY_LED_A, IMSORRY_LED_B, IMSORRY_LED_C};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB imsorry::MENU_LEDS[NUM_LEDS] = {
+    IMSORRY_LED_C, IMSORRY_LED_B, IMSORRY_LED_A, IMSORRY_LED_A,
+    IMSORRY_LED_A, IMSORRY_LED_B, IMSORRY_LED_C};
 
 // white while the collision hardware reports a hit, else the menu colors
 void imsorry::gameLeds(CRGB *leds) {
   if (!collided()) {
-    menuLeds(leds);
+    ledShow(leds, MENU_LEDS);
     return;
   }
   fill_solid(leds, NUM_LEDS, IMSORRY_LED_HIT);

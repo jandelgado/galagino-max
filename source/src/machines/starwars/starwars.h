@@ -60,7 +60,7 @@ public:
 #endif
   static const Logo &logo() { return starwars_logo; }
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
 

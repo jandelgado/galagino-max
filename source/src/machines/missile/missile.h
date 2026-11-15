@@ -36,7 +36,7 @@ public:
   const int renderBuffer() override { return missile_video::OUT_WIDTH * 2 * 8; }
   static const Logo &logo() { return missile_logo; }
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
 

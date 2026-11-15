@@ -173,7 +173,7 @@ static void test_commando(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<commando>(&commando_arena_plan);
-  checkLeds("commando", machine, keys, commando::menuLeds, 0x0ab589a5, 0xd089f57d);
+  checkLeds("commando", machine, keys, commando::MENU_LEDS, 0x0ab589a5, 0xd089f57d);
 }
 #endif
 #endif

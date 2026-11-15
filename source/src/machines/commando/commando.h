@@ -50,7 +50,7 @@ public:
   void renderSid(int16_t *out, int n);
   static const Logo &logo() { return commando_logo; }
 #ifdef LED_PIN
-  static void menuLeds(CRGB *leds);
+  static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
 #endif
 

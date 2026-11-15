@@ -262,16 +262,13 @@ static constexpr CRGB ASTEROIDS_LED_RED(0x880f15), ASTEROIDS_LED_ORANGE(0xa85a0e
     ASTEROIDS_LED_YELLOW(0xfff200);
 static const uint8_t EXPLODE_VOLUME = 0x3c; // explode register bits 2-5
 
-void asteroids::menuLeds(CRGB *leds) {
-  static const CRGB menu_leds[NUM_LEDS] = {
-      ASTEROIDS_LED_RED, ASTEROIDS_LED_ORANGE, ASTEROIDS_LED_YELLOW, ASTEROIDS_LED_YELLOW,
-      ASTEROIDS_LED_YELLOW, ASTEROIDS_LED_ORANGE, ASTEROIDS_LED_RED};
-  memcpy(leds, menu_leds, NUM_LEDS * sizeof(CRGB));
-}
+const CRGB asteroids::MENU_LEDS[NUM_LEDS] = {
+    ASTEROIDS_LED_RED, ASTEROIDS_LED_ORANGE, ASTEROIDS_LED_YELLOW, ASTEROIDS_LED_YELLOW,
+    ASTEROIDS_LED_YELLOW, ASTEROIDS_LED_ORANGE, ASTEROIDS_LED_RED};
 
 // Explosions flash yellow, brightness following the explosion volume.
 void asteroids::gameLeds(CRGB *leds) {
-  menuLeds(leds);
+  ledShow(leds, MENU_LEDS);
   const uint8_t volume = (soundregs[AST_SND_EXPLODE] & EXPLODE_VOLUME) >> 2;
   if (!volume) {
     return;

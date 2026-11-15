@@ -164,13 +164,13 @@ static void test_amidar(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<scramble>();
-  checkLeds("scramble", machine, keys, scramble::menuLeds, 0x94e21904, 0xe740dbc2);
+  checkLeds("scramble", machine, keys, scramble::MENU_LEDS, 0x94e21904, 0xe740dbc2);
   boot<supercobra>();
-  checkLeds("supercobra", machine, keys, supercobra::menuLeds, 0xf702a8dd, 0x891ee4c2);
+  checkLeds("supercobra", machine, keys, supercobra::MENU_LEDS, 0xf702a8dd, 0x891ee4c2);
   boot<turtles>();
-  checkLeds("turtles", machine, keys, turtles::menuLeds, 0x549fe0d9, 0x62b18202);
+  checkLeds("turtles", machine, keys, turtles::MENU_LEDS, 0x549fe0d9, 0x62b18202);
   boot<amidar>();
-  checkLeds("amidar", machine, keys, amidar::menuLeds, 0x7d34bf38, 0x891ee4c2);
+  checkLeds("amidar", machine, keys, amidar::MENU_LEDS, 0x7d34bf38, 0x891ee4c2);
 }
 #endif
 #endif
