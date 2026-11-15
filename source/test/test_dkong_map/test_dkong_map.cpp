@@ -173,6 +173,16 @@ static void test_dkongjr(void) {
   check<dkongjr>("dkongjr", nullptr, 12000, true, 0xb40f1d36);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot<dkong>(nullptr);
+  checkFrames("dkong", machine, frame_buffer, keys, 0xdbeed8df);
+  boot<dkongjr>(nullptr);
+  checkFrames("dkongjr", machine, frame_buffer, keys, 0x356e4c6d);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -189,6 +199,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_dkong);
   RUN_TEST(test_dkongjr);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

@@ -265,6 +265,35 @@ static void test_mrtnt(void) {
 }
 #endif
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot<pacman>();
+  checkFrames("pacman", machine, frame_buffer, keys, 0xa0bf17c7);
+#ifdef HAVE_FAMILY
+  boot<mspacman>();
+  // the speed-up set mspacmbe plays differently: only mspacmab recorded
+  if (activeMap()->readPage(SPEED_BYTE)[Z80Map::offset(SPEED_BYTE)] == NORMAL_SPEED) {
+    checkFrames("mspacman", machine, frame_buffer, keys, 0xd59a18df);
+  }
+  boot<theglob>();
+  checkFrames("theglob", machine, frame_buffer, keys, 0x4ab10bfe);
+  boot<pengo>();
+  checkFrames("pengo", machine, frame_buffer, keys, 0x6f298206);
+  boot<alibaba>();
+  checkFrames("alibaba", machine, frame_buffer, keys, 0xd9774c15);
+  boot<crush>();
+  checkFrames("crush", machine, frame_buffer, keys, 0x3cfe5b55);
+  boot<eyes>();
+  checkFrames("eyes", machine, frame_buffer, keys, 0x0972f9af);
+  boot<lizwiz>();
+  checkFrames("lizwiz", machine, frame_buffer, keys, 0x83d59daa);
+  boot<mrtnt>();
+  checkFrames("mrtnt", machine, frame_buffer, keys, 0x0c40fa7b);
+#endif
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -305,6 +334,7 @@ int main(int, char **) {
   RUN_TEST(test_lizwiz);
   RUN_TEST(test_mrtnt);
 #endif
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
