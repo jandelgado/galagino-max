@@ -28,6 +28,11 @@ def rot_galagino(tile: Sequence[Sequence[int]]) -> list[list[int]]:
     return [[tile[n - 1 - x][y] for x in range(n)] for y in range(n)]
 
 
+def rot180(tile: Sequence[Sequence[int]]) -> list[list[int]]:
+    """Tile turned by 180 degrees: rows and pixels reversed."""
+    return [list(row[::-1]) for row in tile[::-1]]
+
+
 def hex16(v: int) -> str:
     return "0x{:04x}".format(v & 0xFFFF)
 

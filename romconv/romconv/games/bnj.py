@@ -3,9 +3,9 @@
 # ============================================================
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_bytes
-from romconv.gfx.gfxutil import mame_decode, rot_galagino
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import mame_decode, rot180, rot_galagino
 from romconv.hw.btime import decode_chars, decode_tiles16
 
 _MAINCPU = (("ad08.12b", "83105718c2d18ef75ca18ae92b34545cb939bc02"),
@@ -54,9 +54,8 @@ def _write_char_tiles(ctx, tiles):
     with ctx.header("bnj_chartiles.h") as f:
         print("// Bump 'n' Jump char set #1 (gfx1).", file=f)
         print("// 1024 tile 8x8 3bpp (pixel values 0-7). Colors from ", file=f)
-        print("// palette RAM[0..7] (color group 0).", file=f)
-        flat = [v for t in tiles for y in range(8) for v in t[y]]
-        emit_compressed(f, "bnj_chartiles", "unsigned char", "[8][8]", len(tiles), flat)
+        print("// palette RAM[0..7] (color group 0). Cells, turned by 180 degrees.", file=f)
+        emit_cells(f, "bnj_chartiles", [rot180(t) for t in tiles], 3)
 
 
 def _write_sprite_tiles(ctx, tiles):
@@ -65,8 +64,8 @@ def _write_sprite_tiles(ctx, tiles):
         print("// (gfx1 16x16 -- tile16layout). 256 sprite 16x16 3bpp.", file=f)
         print("// COMPRESSED: fits Arena alongside bnj_chartiles/bnj_rom_main/", file=f)
         print("// bnj_bgtiles/bnj_rom_audio -- see ARENA BUDGET note in bnj.cpp.", file=f)
-        flat = [v for t in tiles for y in range(16) for v in t[y]]
-        emit_compressed(f, "bnj_spritetiles", "unsigned char", "[16][16]", len(tiles), flat)
+        print("// Cells, turned by 180 degrees.", file=f)
+        emit_cells(f, "bnj_spritetiles", [rot180(t) for t in tiles], 3)
 
 
 def _write_bg_tiles(ctx, tiles):
@@ -74,9 +73,8 @@ def _write_bg_tiles(ctx, tiles):
         print("// Bump 'n'Jump background", file=f)
         print("// gfx2 bnj_tile16layout -- nibble packing", file=f)
         print("// converter). 16x16 3bpp, layer OPAQUE", file=f)
-        print("// colors from palette RAM[8..15]", file=f)
-        flat = [v for t in tiles for y in range(16) for v in t[y]]
-        emit_compressed(f, "bnj_bgtiles", "unsigned char", "[16][16]", len(tiles), flat)
+        print("// colors from palette RAM[8..15]. Cells, turned by 180 degrees.", file=f)
+        emit_cells(f, "bnj_bgtiles", [rot180(t) for t in tiles], 3)
 
 
 # ------------------------------------------------------------

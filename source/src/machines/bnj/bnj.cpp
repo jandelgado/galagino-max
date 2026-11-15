@@ -2,11 +2,14 @@
 #ifdef GAME_BNJ
 
 #include "bnj.h"
+#include "../../emulation/blit.h"
 #include "bnj_rom_main.h"
 #include "bnj_rom_audio.h"
 #include "bnj_chartiles.h"
 #include "bnj_spritetiles.h"
 #include "bnj_bgtiles.h"
+
+static const int16_t BNJ_STRIP_W = 224;
 
 bnj::bnj()
   : bnj_bgtiles(bnj_bgtiles_blob),
@@ -322,56 +325,22 @@ void bnj::prepare_frame(void) {
 
 void bnj::blit_sprite(short row, unsigned char s) {
   const bnj_sprite_s &sp = spr_list[s];
-  short band_y0 = row * 8;
-  const unsigned char (*tile)[16] = bnj_spritetiles[sp.code];
+  const blit::Strip strip = {frame_buffer, BNJ_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint32_t> spr = {bnj_spritetiles[sp.code], 16, 16};
 
-  // clip to band and screen once, not per pixel
-  const int ly0 = sp.y < band_y0 ? band_y0 - sp.y : 0;
-  const int ly1 = sp.y + 16 > band_y0 + 8 ? band_y0 + 8 - sp.y : 16;
-  const int lx0 = sp.x < 0 ? -sp.x : 0;
-  const int lx1 = sp.x + 16 > 224 ? 224 - sp.x : 16;
-
-  for (int ly = ly0; ly < ly1; ly++) {
-    int local_row = sp.y + ly - band_y0;
-
-    // 180 gradi + scambio flip_x<->asse verticale/flip_y<->asse orizzontale
-    // (conseguenza diretta della trasformazione ROT270, STESSA regola
-    // generale gia' derivata e confermata su HW per Burger Time -- vedi
-    // memoria progetto, "da applicare DA SUBITO per ogni futuro gioco
-    // ROT270 con sprite flippabili").
-    int sy = sp.flip_x ? ly : (15 - ly);
-    unsigned short *ptr = frame_buffer + local_row * 224 + sp.x;
-    for (int lx = lx0; lx < lx1; lx++) {
-      int sx = sp.flip_y ? lx : (15 - lx);
-      unsigned char pixel = tile[sy][sx];
-      if (pixel) {
-        ptr[lx] = palette[pixel];
-      }
-    }
-  }
+  // flip_x / flip_y are MAME's native axes: ROT270 swaps them, flip_x
+  // mirrors the panel rows (as Burger Time)
+  const uint8_t flip = (sp.flip_x ? FLIP_ROWS : 0) | (sp.flip_y ? FLIP_PIXELS : 0);
+  blit::draw(strip, spr, sp.x, sp.y, flip, palette, blit::SKIP_PEN0);
 }
 
 void bnj::blit_bg_tile(short row, int idx) {
   const bnj_bgtile_s &bt = bg_list[idx];
-  short band_y0 = row * 8;
-  const unsigned char (*tile)[16] = bnj_bgtiles[bt.code];
-  const unsigned short *pal = palette + 8; // opaco, colore base 8 (come btime)
+  const blit::Strip strip = {frame_buffer, BNJ_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint32_t> tile = {bnj_bgtiles[bt.code], 16, 16};
 
-  // clip to band and screen once, not per pixel
-  const int ly0 = bt.y < band_y0 ? band_y0 - bt.y : 0;
-  const int ly1 = bt.y + 16 > band_y0 + 8 ? band_y0 + 8 - bt.y : 16;
-  const int lx0 = bt.x < 0 ? -bt.x : 0;
-  const int lx1 = bt.x + 16 > 224 ? 224 - bt.x : 16;
-
-  for (int ly = ly0; ly < ly1; ly++) {
-    int local_row = bt.y + ly - band_y0;
-    const unsigned char *src = tile[15 - ly] + 15; // stessa correzione 180 gradi
-
-    unsigned short *ptr = frame_buffer + local_row * 224 + bt.x;
-    for (int lx = lx0; lx < lx1; lx++) {
-      ptr[lx] = pal[src[-lx]];
-    }
-  }
+  // opaco, colore base 8 (come btime)
+  blit::draw(strip, tile, bt.x, bt.y, FLIP_NONE, palette + 8, blit::ALL);
 }
 
 void bnj::blit_tile(short row, char col) {
@@ -389,26 +358,13 @@ void bnj::blit_tile(short row, char col) {
   // sfondo attivo, draw_chars priority=-1 nel sorgente).
   if (tile_priority_filter != -1 && tile_priority_filter != ((code >> 7) & 1)) return;
 
-  const unsigned char (*tile)[8] = bnj_chartiles[code];
-  unsigned short *ptr = frame_buffer + 8 * col;
-  for (char r = 0; r < 8; r++, ptr += 224) {
-    const unsigned char *src = tile[7 - r] + 7; // 180 gradi
-    // pen0: trasparente quando lo sfondo e' attivo (transparency=true in
-    // ENTRAMBE le draw_chars di screen_update_bnj quando bnj_scroll[0]
-    // != 0), opaco altrimenti (transparency=false, priority=-1).
-    if (!bg_enabled) {
-      for (char c = 0; c < 8; c++) {
-        ptr[c] = palette[src[-c]];
-      }
-      continue;
-    }
-    for (char c = 0; c < 8; c++) {
-      unsigned char pixel = src[-c];
-      if (pixel) {
-        ptr[c] = palette[pixel];
-      }
-    }
-  }
+  // pen0: trasparente quando lo sfondo e' attivo (transparency=true in
+  // ENTRAMBE le draw_chars di screen_update_bnj quando bnj_scroll[0]
+  // != 0), opaco altrimenti (transparency=false, priority=-1).
+  const blit::Strip strip = {frame_buffer, BNJ_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint32_t> tile = {bnj_chartiles[code], 8, 8};
+  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, palette,
+             bg_enabled ? blit::SKIP_PEN0 : blit::ALL);
 }
 
 void bnj::render_row(short row) {

@@ -4,8 +4,9 @@
 # ============================================================
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_bytes
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import rot180
 from romconv.hw.btime import decode_chars, decode_tiles16
 
 _MAINCPU = (("aa04.9b", "ed3f3712423979dcb351941fa85dce6a0a7bb16b"),
@@ -32,8 +33,8 @@ def _write_char_tiles(ctx, tiles):
         print("// 1024 tile 8x8 3bpp (valori pixel 0-7). pen0 = trasparente quando il", file=f)
         print("// tilemap speciale e' attivo (m_bnj_scroll[0]&0x10), opaco altrimenti.", file=f)
         print("// Colore SEMPRE fisso a palette RAM[0..7] (color group 0, vedi btime.cpp).", file=f)
-        flat = [v for t in tiles for y in range(8) for v in t[y]]
-        emit_compressed(f, "burgertime_chartiles", "unsigned char", "[8][8]", len(tiles), flat)
+        print("// Cells, turned by 180 degrees: panel orientation.", file=f)
+        emit_cells(f, "burgertime_chartiles", [rot180(t) for t in tiles], 3)
 
 
 def _write_bg_tiles(ctx, tiles):
@@ -42,8 +43,8 @@ def _write_bg_tiles(ctx, tiles):
         print("// 64 tile 16x16 3bpp (valori pixel 0-7). Layer OPAQUE (mai trasparente,", file=f)
         print("// vedi gfxdecode->gfx(2)->opaque in draw_background). Colore SEMPRE", file=f)
         print("// fisso a palette RAM[8..15] (color group base 8, vedi GFXDECODE_ENTRY).", file=f)
-        flat = [v for t in tiles for y in range(16) for v in t[y]]
-        emit_compressed(f, "burgertime_bgtiles", "unsigned char", "[16][16]", len(tiles), flat)
+        print("// Cells, turned by 180 degrees: panel orientation.", file=f)
+        emit_cells(f, "burgertime_bgtiles", [rot180(t) for t in tiles], 3)
 
 
 def _write_bg_map(ctx, data):

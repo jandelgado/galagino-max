@@ -2,12 +2,15 @@
 #if defined(GAME_BNJ) || defined(GAME_BURGERTIME)
 
 #include "burgertime.h"
+#include "../../emulation/blit.h"
 #include "burgertime_rom_main.h"
 #include "burgertime_rom_audio.h"
 #include "burgertime_chartiles.h"
 #include "burgertime_bgtiles.h"
 #include "burgertime_bgmap.h"
 #include "burgertime_logo.h"
+
+static const int16_t BTIME_STRIP_W = 224;
 
 burgertime::burgertime()
   : burgertime_bgmap(burgertime_bgmap_blob),
@@ -359,70 +362,31 @@ void burgertime::prepare_frame(void) {
 
 void burgertime::blit_sprite(short row, unsigned char s) {
   const burgertime_sprite_s &sp = spr_list[s];
-  short band_y0 = row * 8;
+  const blit::Strip strip = {frame_buffer, BTIME_STRIP_W, (int16_t)(8 * row)};
+
+  // flip_x / flip_y are MAME's native axes: ROT270 swaps them, flip_x
+  // mirrors the panel rows
+  const uint8_t flip = (sp.flip_x ? FLIP_ROWS : 0) | (sp.flip_y ? FLIP_PIXELS : 0);
+
   // A 16x16 sprite is chars 4 * code .. 4 * code + 3 of the same ROM
-  // (MAME tile16layout): no sprite copy in the Arena (64 KB)
-  const unsigned char (*quad)[8][8] = burgertime_chartiles.data() + 4 * sp.code;
-
-  // clip to band and screen once, not per pixel
-  const int ly0 = sp.y < band_y0 ? band_y0 - sp.y : 0;
-  const int ly1 = sp.y + 16 > band_y0 + 8 ? band_y0 + 8 - sp.y : 16;
-  const int lx0 = sp.x < 0 ? -sp.x : 0;
-  const int lx1 = sp.x + 16 > 224 ? 224 - sp.x : 16;
-
-  for (int ly = ly0; ly < ly1; ly++) {
-    int local_row = sp.y + ly - band_y0;
-
-    // 180 gradi rispetto alla lettura diretta tile[ly][lx] (bug trovato su
-    // HW: sprite/char corretti in posizione ma ruotati di 180 gradi) --
-    // sy/sx di base sono invertiti (15-ly/15-lx); il flip di gioco, se
-    // attivo, annulla l'inversione su quell'asse (doppia negazione).
-    // IMPORTANTE (bring-up #3): flip_x/flip_y sono definiti da MAME
-    // sull'asse NATIVO (pre-rotazione). La trasformazione ROT270 scambia
-    // gli assi (nativo_x -> portrait_y, nativo_y -> portrait_x), quindi e'
-    // flip_x (nativo_x) a dover pilotare l'asse VERTICALE portrait (sy),
-    // e flip_y (nativo_y) l'asse ORIZZONTALE portrait (sx) -- scambiati
-    // rispetto al primo tentativo, che li applicava dritti. Sintomo che ha
-    // confermato lo scambio: solo gli sprite con flip attivo (es. il
-    // personaggio che va "in alto"/"a destra") restavano ruotati di 180,
-    // mentre char/sfondo (che usano solo flip_screen globale, sempre 0)
-    // erano gia' corretti dal fix precedente.
-    int sy = sp.flip_x ? ly : (15 - ly);
-    // sprite pixel (sy, sx) = char 3 - 2 * (sy / 8) - sx / 8 of the quad
-    const unsigned char *left = quad[3 - 2 * (sy >> 3)][sy & 7];
-    const unsigned char *right = quad[2 - 2 * (sy >> 3)][sy & 7];
-    unsigned short *ptr = frame_buffer + local_row * 224 + sp.x;
-    for (int lx = lx0; lx < lx1; lx++) {
-      int sx = sp.flip_y ? lx : (15 - lx);
-      unsigned char pixel = sx < 8 ? left[sx] : right[sx - 8];
-      if (pixel) {
-        ptr[lx] = palette[pixel];
-      }
-    }
+  // (MAME tile16layout): no sprite copy in the Arena. Unflipped on the
+  // panel: char 0 1 on top, 2 3 below.
+  const uint32_t (*quad)[8] = burgertime_chartiles.data() + 4 * sp.code;
+  for (int q = 0; q < 4; q++) {
+    const int bx = (flip & FLIP_PIXELS) ? 1 - (q & 1) : q & 1;
+    const int by = (flip & FLIP_ROWS) ? 1 - (q >> 1) : q >> 1;
+    const blit::Cells<uint32_t> chr = {quad[q], 8, 8};
+    blit::draw(strip, chr, sp.x + 8 * bx, sp.y + 8 * by, flip, palette, blit::SKIP_PEN0);
   }
 }
 
 void burgertime::blit_bg_tile(short row, int idx) {
   const burgertime_bgtile_s &bt = bg_list[idx];
-  short band_y0 = row * 8;
-  const unsigned char (*tile)[16] = burgertime_bgtiles[bt.code];
-  const unsigned short *pal = palette + 8; // opaco: colore base 8, disegna anche pixel 0
+  const blit::Strip strip = {frame_buffer, BTIME_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint32_t> tile = {burgertime_bgtiles[bt.code], 16, 16};
 
-  // clip to band and screen once, not per pixel
-  const int ly0 = bt.y < band_y0 ? band_y0 - bt.y : 0;
-  const int ly1 = bt.y + 16 > band_y0 + 8 ? band_y0 + 8 - bt.y : 16;
-  const int lx0 = bt.x < 0 ? -bt.x : 0;
-  const int lx1 = bt.x + 16 > 224 ? 224 - bt.x : 16;
-
-  for (int ly = ly0; ly < ly1; ly++) {
-    int local_row = bt.y + ly - band_y0;
-    const unsigned char *src = tile[15 - ly] + 15; // stessa correzione 180 gradi di sprite/char
-
-    unsigned short *ptr = frame_buffer + local_row * 224 + bt.x;
-    for (int lx = lx0; lx < lx1; lx++) {
-      ptr[lx] = pal[src[-lx]];
-    }
-  }
+  // opaco: colore base 8, disegna anche pixel 0
+  blit::draw(strip, tile, bt.x, bt.y, FLIP_NONE, palette + 8, blit::ALL);
 }
 
 // CALIBRAZIONE EMPIRICA (bring-up #12/#13): gli ingredienti a riposo sono
@@ -475,28 +439,13 @@ void burgertime::blit_tile(short row, char col) {
     return;
   }
 
-  const unsigned char (*tile)[8] = burgertime_chartiles[code];
-
-  unsigned short *ptr = frame_buffer + 8 * col;
-  for (char r = 0; r < 8; r++, ptr += 224) {
-    // 180 gradi (vedi nota in blit_sprite)
-    const unsigned char *src = tile[7 - r] + 7;
-    // pen0 trasparente SOLO quando lo sfondo e' attivo (lascia vedere le
-    // scale/piattaforme sotto), opaco altrimenti (draw_chars transparency
-    // = bg_enabled nel sorgente originale)
-    if (!bg_enabled) {
-      for (char c = 0; c < 8; c++) {
-        ptr[c] = palette[src[-c]];
-      }
-      continue;
-    }
-    for (char c = 0; c < 8; c++) {
-      unsigned char pixel = src[-c];
-      if (pixel) {
-        ptr[c] = palette[pixel];
-      }
-    }
-  }
+  // pen0 trasparente SOLO quando lo sfondo e' attivo (lascia vedere le
+  // scale/piattaforme sotto), opaco altrimenti (draw_chars transparency
+  // = bg_enabled nel sorgente originale)
+  const blit::Strip strip = {frame_buffer, BTIME_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint32_t> tile = {burgertime_chartiles[code], 8, 8};
+  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, palette,
+             bg_enabled ? blit::SKIP_PEN0 : blit::ALL);
 }
 
 void burgertime::render_row(short row) {
