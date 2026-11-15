@@ -3,6 +3,7 @@
 
 #include "machineBase.h"
 #include "../cpus/m6502/m6502.h"
+#include "../emulation/mem_map.h"
 #include "../emulation/seqlock.h"
 #include "../emulation/vector2d.h"
 #include "../emulation/dvg.h"
@@ -69,6 +70,9 @@ protected:
   // main CPU and its clock since reset; a subclass with its own
   // run_frame() (Major Havoc: two CPUs) steps them itself
   m6502_t m_cpu;
+  // m_cpu's plain RAM and ROM pages, filled by the subclass before
+  // dvgMachine::reset() (it reads the reset vector)
+  MemMap cpu_map;
   uint32_t cycles = 0;
 
   dvg::Memory dvg_mem = {}; // ROM window and glyphs, set by the subclass ctor

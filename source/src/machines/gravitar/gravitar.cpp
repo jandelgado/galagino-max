@@ -54,7 +54,22 @@ gravitar::gravitar()
   vrom = gravitar_vrom.data();
 }
 
+// RAM, VRAM, vector ROM and ROM in the 6502's map; the I/O pages between
+// them go to main_read / main_write
+void gravitar::mapMemory() {
+  cpu_map.mapRead(0, RAM_LOW_END - 1, memory);
+  cpu_map.mapWrite(0, RAM_LOW_END - 1, memory);
+  cpu_map.mapRead(RAM_LOW_END, RAM_END - 1, memory + RAM_HIGH_OFS);
+  cpu_map.mapWrite(RAM_LOW_END, RAM_END - 1, memory + RAM_HIGH_OFS);
+  cpu_map.mapRead(GV_VRAM, GV_VRAM + GV_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapWrite(GV_VRAM, GV_VRAM + GV_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapRead(GV_VROM, GV_VROM + GV_VROM_SIZE - 1, vrom);
+  cpu_map.mapRead(ROM, ROM_RELOAD - 1, rom);
+  cpu_map.mapRead(ROM_RELOAD, 0xffff, rom + ROM_RELOAD - 0x1000 - ROM);
+}
+
 void gravitar::reset() {
+  mapMemory();  // before dvgMachine::reset() reads the reset vector
   bwidowMachine::reset();
   misc = 0xff;
 }
@@ -67,27 +82,8 @@ uint8_t gravitar::in0() const {
   return v | (avg_done() ? IN0_AVG_DONE : 0) | (clock_3k() ? IN0_CLOCK_3K : 0);
 }
 
-uint8_t *gravitar::ram(uint16_t a) {
-  return a < RAM_LOW_END ? memory + a : memory + RAM_HIGH_OFS + (a - RAM_LOW_END);
-}
-
 uint8_t gravitar::main_read(m6502_t *cpu, uint16_t a) {
   gravitar *g = static_cast<gravitar *>(cpu->user);
-  if (a >= ROM_RELOAD) {
-    return g->rom[ROM_RELOAD - 0x1000 - ROM + (a & 0x0fff)];
-  }
-  if (a >= ROM) {
-    return g->rom[a - ROM];
-  }
-  if (a < RAM_END) {
-    return *g->ram(a);
-  }
-  if (a >= GV_VRAM && a < GV_VRAM + GV_VRAM_SIZE) {
-    return g->memory[VRAM_OFS + a - GV_VRAM];
-  }
-  if (a >= GV_VROM && a < GV_VROM + GV_VROM_SIZE) {
-    return g->vrom[a - GV_VROM];
-  }
   if ((a & 0xf000) == POKEY1) {
     return g->pokey_read((a >> 11) & 1, a & 0x0f);
   }
@@ -102,14 +98,6 @@ uint8_t gravitar::main_read(m6502_t *cpu, uint16_t a) {
 
 void gravitar::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   gravitar *g = static_cast<gravitar *>(cpu->user);
-  if (a < RAM_END) {
-    *g->ram(a) = v;
-    return;
-  }
-  if (a >= GV_VRAM && a < GV_VRAM + GV_VRAM_SIZE) {
-    g->memory[VRAM_OFS + a - GV_VRAM] = v;
-    return;
-  }
   if ((a & 0xf000) == POKEY1) {
     g->pokey_write((a >> 11) & 1, a & 0x0f, v);
     return;

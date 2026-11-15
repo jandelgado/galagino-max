@@ -49,6 +49,7 @@ private:
   static const uint16_t COLOR_OFS = VRAM_OFS + 0x1000, COLOR_SIZE = 0x10;
   static const uint16_t RAM_OFS = COLOR_OFS + COLOR_SIZE;
 
+  void mapMemory();
   static uint8_t main_read(m6502_t *, uint16_t);
   static void main_write(m6502_t *, uint16_t, uint8_t);
   uint8_t in0() const;

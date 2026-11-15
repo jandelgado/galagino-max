@@ -132,10 +132,38 @@ asteroids::asteroids()
   dvg_mem = dvg::Memory{nullptr, vrom, DVG_ROM_BASE, VROM_SIZE / 2, 0, 0};
 }
 
+// RAM, VRAM and ROM in the 6502's map, in both mirrors of the 15 bit bus;
+// the I/O pages between them go to main_read / main_write
+void asteroids::mapMemory() {
+  static const uint32_t MIRROR = ADDR_MASK + 1;
+  for (uint32_t base = 0; base < 0x10000; base += MIRROR) {
+    cpu_map.mapRead(base + VRAM, base + VRAM + VRAM_SIZE - 1, memory + VRAM_OFS);
+    cpu_map.mapWrite(base + VRAM, base + VRAM + VRAM_SIZE - 1, memory + VRAM_OFS);
+    cpu_map.mapRead(base + VROM, base + VROM + VROM_SIZE - 1, vrom);
+    cpu_map.mapRead(base + ROM, base + ADDR_MASK, rom);
+  }
+  mapPlayerRam();
+}
+
+// RAMSEL swaps 0x200-0x2ff and 0x300-0x3ff inside the first RAM page:
+// mapped only while it is plain memory
+void asteroids::mapPlayerRam() {
+  static const uint32_t MIRROR = ADDR_MASK + 1;
+  for (uint32_t base = 0; base < 0x10000; base += MIRROR) {
+    if (ramsel) {
+      cpu_map.unmap(base, base + RAM_END - 1);
+      continue;
+    }
+    cpu_map.mapRead(base, base + RAM_END - 1, memory);
+    cpu_map.mapWrite(base, base + RAM_END - 1, memory);
+  }
+}
+
 void asteroids::reset() {
-  dvgMachine::reset();
   ramsel = false;
   lamps = 0;
+  mapMemory();  // before dvgMachine::reset() reads the reset vector
+  dvgMachine::reset();
 }
 
 uint8_t asteroids::in0(uint8_t bit) const {
@@ -170,20 +198,11 @@ uint8_t asteroids::in1(uint8_t bit) const {
 uint8_t asteroids::main_read(m6502_t *cpu, uint16_t a) {
   asteroids *s = static_cast<asteroids *>(cpu->user);
   a &= ADDR_MASK;
-  if (a >= ROM) {
-    return s->rom[a - ROM];
-  }
-  if (a < RAM_END) {
+  if (a < RAM_END) { // mapped unless RAMSEL is set
     if (s->ramsel && a >= PLAYER_RAM) {
       a ^= 0x100;
     }
     return s->memory[a];
-  }
-  if (a >= VRAM && a < VRAM + VRAM_SIZE) {
-    return s->memory[VRAM_OFS + a - VRAM];
-  }
-  if (a >= VROM && a < VROM + VROM_SIZE) {
-    return s->vrom[a - VROM];
   }
 
   switch (a & ~7) {
@@ -197,15 +216,11 @@ uint8_t asteroids::main_read(m6502_t *cpu, uint16_t a) {
 void asteroids::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   asteroids *s = static_cast<asteroids *>(cpu->user);
   a &= ADDR_MASK;
-  if (a < RAM_END) {
+  if (a < RAM_END) { // mapped unless RAMSEL is set
     if (s->ramsel && a >= PLAYER_RAM) {
       a ^= 0x100;
     }
     s->memory[a] = v;
-    return;
-  }
-  if (a >= VRAM && a < VRAM + VRAM_SIZE) {
-    s->memory[VRAM_OFS + a - VRAM] = v;
     return;
   }
   if ((a & ~7) == AUDIO_LATCH) {
@@ -220,10 +235,15 @@ void asteroids::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
 
   switch (a) {
     case DVG_GO: s->go(); break;
-    case OUTLATCH:
-      s->ramsel = v & OUTLATCH_RAMSEL;
+    case OUTLATCH: {
+      const bool ramsel = v & OUTLATCH_RAMSEL;
+      if (ramsel != s->ramsel) {
+        s->ramsel = ramsel;
+        s->mapPlayerRam();
+      }
       s->lamps = ~v & OUTLATCH_LAMPS;
       break;
+    }
     case EXPLODE: s->soundregs[AST_SND_EXPLODE] = v; break;
     case THUMP: s->soundregs[AST_SND_THUMP] = v; break;
     case NOISE_RESET: s->soundregs[AST_SND_NOISE_RESET]++; break;

@@ -87,7 +87,20 @@ llander::llander()
 #endif
 }
 
+// VRAM and ROM in the 6502's map, in both mirrors of the 15 bit bus. RAM
+// stays with main_read / main_write: 256 bytes repeat within each page.
+void llander::mapMemory() {
+  static const uint32_t MIRROR = ADDR_MASK + 1;
+  for (uint32_t base = 0; base < 0x10000; base += MIRROR) {
+    cpu_map.mapRead(base + VRAM, base + VRAM + VRAM_SIZE - 1, memory + VRAM_OFS);
+    cpu_map.mapWrite(base + VRAM, base + VRAM + VRAM_SIZE - 1, memory + VRAM_OFS);
+    cpu_map.mapRead(base + VROM, base + VROM + VROM_SIZE - 1, vrom);
+    cpu_map.mapRead(base + ROM, base + ADDR_MASK, rom);
+  }
+}
+
 void llander::reset() {
+  mapMemory();  // before dvgMachine::reset() reads the reset vector
   dvgMachine::reset();
   thrust = 0;
   lamps = 0;
@@ -131,17 +144,8 @@ void llander::frame_input() {
 uint8_t llander::main_read(m6502_t *cpu, uint16_t a) {
   llander *s = static_cast<llander *>(cpu->user);
   a &= ADDR_MASK;
-  if (a >= ROM) {
-    return s->rom[a - ROM];
-  }
   if (a < RAM_MIRROR_END) {
     return s->memory[a & RAM_MASK];
-  }
-  if (a >= VRAM && a < VRAM + VRAM_SIZE) {
-    return s->memory[VRAM_OFS + a - VRAM];
-  }
-  if (a >= VROM && a < VROM + VROM_SIZE) {
-    return s->vrom[a - VROM];
   }
   if (a == IN0) {
     return IN0_IDLE | (s->clock_3k() ? IN0_CLOCK_3K : 0);
@@ -162,10 +166,6 @@ void llander::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   a &= ADDR_MASK;
   if (a < RAM_MIRROR_END) {
     s->memory[a & RAM_MASK] = v;
-    return;
-  }
-  if (a >= VRAM && a < VRAM + VRAM_SIZE) {
-    s->memory[VRAM_OFS + a - VRAM] = v;
     return;
   }
 

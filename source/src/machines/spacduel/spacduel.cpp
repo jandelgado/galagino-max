@@ -57,7 +57,23 @@ spacduel::spacduel()
   vrom = spacduel_vrom.data();
 }
 
+// RAM, VRAM, vector ROM and ROM in the 6502's map, ROM 0x8000-0x8fff
+// also in each 4 KB above it; the I/O pages go to main_read / main_write
+void spacduel::mapMemory() {
+  static const uint32_t MIRROR = 0x1000;
+  cpu_map.mapRead(0, RAM_END - 1, memory);
+  cpu_map.mapWrite(0, RAM_END - 1, memory);
+  cpu_map.mapRead(SD_VRAM, SD_VRAM + SD_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapWrite(SD_VRAM, SD_VRAM + SD_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapRead(SD_VROM, SD_VROM + SD_VROM_SIZE - 1, vrom);
+  cpu_map.mapRead(ROM, ROM_END - 1, rom);
+  for (uint32_t base = ROM_END; base < 0x10000; base += MIRROR) {
+    cpu_map.mapRead(base, base + MIRROR - 1, rom + ROM_MIRRORED - ROM);
+  }
+}
+
 void spacduel::reset() {
+  mapMemory();  // before dvgMachine::reset() reads the reset vector
   bwidowMachine::reset();
   out = 0xff;
 }
@@ -77,21 +93,6 @@ uint8_t spacduel::in1(uint8_t offset) const {
 
 uint8_t spacduel::main_read(m6502_t *cpu, uint16_t a) {
   spacduel *s = static_cast<spacduel *>(cpu->user);
-  if (a >= ROM_END) {
-    return s->rom[ROM_MIRRORED - ROM + (a & 0x0fff)];
-  }
-  if (a >= ROM) {
-    return s->rom[a - ROM];
-  }
-  if (a < RAM_END) {
-    return s->memory[a];
-  }
-  if (a >= SD_VRAM && a < SD_VRAM + SD_VRAM_SIZE) {
-    return s->memory[VRAM_OFS + a - SD_VRAM];
-  }
-  if (a >= SD_VROM) {
-    return s->vrom[a - SD_VROM];
-  }
   if ((a & 0xf800) == POKEY1) {
     return s->pokey_read((a >> 10) & 1, a & 0x0f);
   }
@@ -107,14 +108,6 @@ uint8_t spacduel::main_read(m6502_t *cpu, uint16_t a) {
 
 void spacduel::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   spacduel *s = static_cast<spacduel *>(cpu->user);
-  if (a < RAM_END) {
-    s->memory[a] = v;
-    return;
-  }
-  if (a >= SD_VRAM && a < SD_VRAM + SD_VRAM_SIZE) {
-    s->memory[VRAM_OFS + a - SD_VRAM] = v;
-    return;
-  }
   if ((a & ~0x3f) == EAROM_WRITE) {
     s->earom.latch(a & 0x3f, v);
     return;

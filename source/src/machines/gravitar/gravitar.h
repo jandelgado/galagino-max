@@ -33,10 +33,10 @@ private:
   // dvgMachine keeps at VRAM_OFS (0x0400)
   static const uint16_t RAM_HIGH_OFS = VRAM_OFS + MAX_VRAM_SIZE;
 
+  void mapMemory();
   static uint8_t main_read(m6502_t *, uint16_t);
   static void main_write(m6502_t *, uint16_t, uint8_t);
   uint8_t in0() const;
-  uint8_t *ram(uint16_t a);
 
   const unsigned char *rom = nullptr;
   uint8_t misc = 0xff; // 0x8800 write: lamps active low

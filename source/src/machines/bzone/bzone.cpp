@@ -80,7 +80,22 @@ bzone::bzone()
 #endif
 }
 
+// RAM, VRAM, vector ROM and ROM in the 6502's map, in both mirrors of the
+// 15 bit bus; the I/O pages between them go to main_read / main_write
+void bzone::mapMemory() {
+  static const uint32_t MIRROR = ADDR_MASK + 1;
+  for (uint32_t base = 0; base < 0x10000; base += MIRROR) {
+    cpu_map.mapRead(base, base + RAM_END - 1, memory);
+    cpu_map.mapWrite(base, base + RAM_END - 1, memory);
+    cpu_map.mapRead(base + BZ_VRAM, base + BZ_VRAM + BZ_VRAM_SIZE - 1, memory + VRAM_OFS);
+    cpu_map.mapWrite(base + BZ_VRAM, base + BZ_VRAM + BZ_VRAM_SIZE - 1, memory + VRAM_OFS);
+    cpu_map.mapRead(base + BZ_VROM, base + BZ_VROM + BZ_VROM_SIZE - 1, vrom);
+    cpu_map.mapRead(base + ROM, base + ADDR_MASK, rom);
+  }
+}
+
 void bzone::reset() {
+  mapMemory();  // before dvgMachine::reset() reads the reset vector
   dvgMachine::reset();
   mathbox.reset();
   avg_state.reset(XCENTER, YCENTER);
@@ -134,18 +149,6 @@ void bzone::pokey_write(uint8_t reg, uint8_t v) {
 uint8_t bzone::main_read(m6502_t *cpu, uint16_t a) {
   bzone *s = static_cast<bzone *>(cpu->user);
   a &= ADDR_MASK;
-  if (a >= ROM) {
-    return s->rom[a - ROM];
-  }
-  if (a < RAM_END) {
-    return s->memory[a];
-  }
-  if (a >= BZ_VRAM && a < BZ_VRAM + BZ_VRAM_SIZE) {
-    return s->memory[VRAM_OFS + a - BZ_VRAM];
-  }
-  if (a >= BZ_VROM && a < BZ_VROM + BZ_VROM_SIZE) {
-    return s->vrom[a - BZ_VROM];
-  }
   if ((a & ~0x0f) == POKEY_BASE) {
     return s->pokey_read(a & 0x0f);
   }
@@ -163,14 +166,6 @@ uint8_t bzone::main_read(m6502_t *cpu, uint16_t a) {
 void bzone::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   bzone *s = static_cast<bzone *>(cpu->user);
   a &= ADDR_MASK;
-  if (a < RAM_END) {
-    s->memory[a] = v;
-    return;
-  }
-  if (a >= BZ_VRAM && a < BZ_VRAM + BZ_VRAM_SIZE) {
-    s->memory[VRAM_OFS + a - BZ_VRAM] = v;
-    return;
-  }
   if ((a & ~0x0f) == POKEY_BASE) {
     s->pokey_write(a & 0x0f, v);
     return;

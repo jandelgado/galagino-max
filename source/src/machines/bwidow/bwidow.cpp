@@ -54,7 +54,22 @@ bwidow::bwidow()
   vrom = bwidow_vrom.data();
 }
 
+// RAM, VRAM, vector ROM and ROM in the 6502's map; the I/O pages between
+// them go to main_read / main_write
+void bwidow::mapMemory() {
+  cpu_map.mapRead(0, RAM_LOW_END - 1, memory);
+  cpu_map.mapWrite(0, RAM_LOW_END - 1, memory);
+  cpu_map.mapRead(RAM_LOW_END, RAM_END - 1, memory + RAM_HIGH_OFS);
+  cpu_map.mapWrite(RAM_LOW_END, RAM_END - 1, memory + RAM_HIGH_OFS);
+  cpu_map.mapRead(BW_VRAM, BW_VRAM + BW_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapWrite(BW_VRAM, BW_VRAM + BW_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapRead(BW_VROM, BW_VROM + BW_VROM_SIZE - 1, vrom);
+  cpu_map.mapRead(ROM, ROM_RELOAD - 1, rom);
+  cpu_map.mapRead(ROM_RELOAD, 0xffff, rom + ROM_RELOAD - 0x1000 - ROM);
+}
+
 void bwidow::reset() {
+  mapMemory();  // before dvgMachine::reset() reads the reset vector
   bwidowMachine::reset();
   misc = 0xff;
   sticks = TwinStick();
@@ -69,27 +84,8 @@ uint8_t bwidow::in0() const {
   return v | (avg_done() ? IN0_AVG_DONE : 0) | (clock_3k() ? IN0_CLOCK_3K : 0);
 }
 
-uint8_t *bwidow::ram(uint16_t a) {
-  return a < RAM_LOW_END ? memory + a : memory + RAM_HIGH_OFS + (a - RAM_LOW_END);
-}
-
 uint8_t bwidow::main_read(m6502_t *cpu, uint16_t a) {
   bwidow *b = static_cast<bwidow *>(cpu->user);
-  if (a >= ROM_RELOAD) {
-    return b->rom[ROM_RELOAD - 0x1000 - ROM + (a & 0x0fff)];
-  }
-  if (a >= ROM) {
-    return b->rom[a - ROM];
-  }
-  if (a < RAM_END) {
-    return *b->ram(a);
-  }
-  if (a >= BW_VRAM && a < BW_VRAM + BW_VRAM_SIZE) {
-    return b->memory[VRAM_OFS + a - BW_VRAM];
-  }
-  if (a >= BW_VROM && a < BW_VROM + BW_VROM_SIZE) {
-    return b->vrom[a - BW_VROM];
-  }
   if ((a & 0xf000) == POKEY1) {
     return b->pokey_read((a >> 11) & 1, a & 0x0f);
   }
@@ -107,14 +103,6 @@ uint8_t bwidow::main_read(m6502_t *cpu, uint16_t a) {
 
 void bwidow::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   bwidow *b = static_cast<bwidow *>(cpu->user);
-  if (a < RAM_END) {
-    *b->ram(a) = v;
-    return;
-  }
-  if (a >= BW_VRAM && a < BW_VRAM + BW_VRAM_SIZE) {
-    b->memory[VRAM_OFS + a - BW_VRAM] = v;
-    return;
-  }
   if ((a & 0xf000) == POKEY1) {
     b->pokey_write((a >> 11) & 1, a & 0x0f, v);
     return;

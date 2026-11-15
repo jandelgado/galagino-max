@@ -65,6 +65,7 @@ void dvgMachine::reset() {
   machineBase::reset();
   cycles = 0;
   next_int = CYCLES_PER_INT;
+  m_cpu.map = cpu_map.pages();
   m6502_reset(&m_cpu);
 }
 

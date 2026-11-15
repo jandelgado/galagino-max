@@ -78,7 +78,20 @@ tempest::tempest()
 #endif
 }
 
+// RAM, VRAM, vector ROM and ROM in the 6502's map; the color RAM page
+// (write only) and the I/O pages go to main_read / main_write
+void tempest::mapMemory() {
+  cpu_map.mapRead(0, RAM_END - 1, memory + RAM_OFS);
+  cpu_map.mapWrite(0, RAM_END - 1, memory + RAM_OFS);
+  cpu_map.mapRead(TP_VRAM, TP_VRAM + TP_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapWrite(TP_VRAM, TP_VRAM + TP_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapRead(TP_VROM, TP_VROM + TP_VROM_SIZE - 1, vrom);
+  cpu_map.mapRead(ROM, ROM_END - 1, rom);
+  cpu_map.mapRead(ROM_MIRROR, 0xffff, rom + ROM_MIRRORED - ROM);
+}
+
 void tempest::reset() {
+  mapMemory();  // before dvgMachine::reset() reads the reset vector
   dvgMachine::reset();
   mathbox.reset();
   earom.reset();
@@ -191,21 +204,6 @@ void tempest::pokey_write(uint8_t n, uint8_t reg, uint8_t v) {
 
 uint8_t tempest::main_read(m6502_t *cpu, uint16_t a) {
   tempest *s = static_cast<tempest *>(cpu->user);
-  if (a >= ROM_MIRROR) {
-    return s->rom[a - ROM_MIRROR + ROM_MIRRORED - ROM];
-  }
-  if (a >= ROM && a < ROM_END) {
-    return s->rom[a - ROM];
-  }
-  if (a < RAM_END) {
-    return s->memory[RAM_OFS + a];
-  }
-  if (a >= TP_VRAM && a < TP_VRAM + TP_VRAM_SIZE) {
-    return s->memory[VRAM_OFS + a - TP_VRAM];
-  }
-  if (a >= TP_VROM && a < TP_VROM + TP_VROM_SIZE) {
-    return s->vrom[a - TP_VROM];
-  }
   if ((a & ~0x1f) == POKEY_BASE) {
     return s->pokey_read((a >> 4) & 1, a & 0x0f);
   }
@@ -229,14 +227,6 @@ static uint8_t earom_wiring(uint8_t v) {
 
 void tempest::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   tempest *s = static_cast<tempest *>(cpu->user);
-  if (a < RAM_END) {
-    s->memory[RAM_OFS + a] = v;
-    return;
-  }
-  if (a >= TP_VRAM && a < TP_VRAM + TP_VRAM_SIZE) {
-    s->memory[VRAM_OFS + a - TP_VRAM] = v;
-    return;
-  }
   if (a >= COLORRAM && a < COLORRAM + COLOR_SIZE) {
     s->memory[COLOR_OFS + a - COLORRAM] = v;
     return;

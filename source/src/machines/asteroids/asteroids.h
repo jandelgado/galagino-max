@@ -37,6 +37,8 @@ public:
 #endif
 
 private:
+  void mapMemory();
+  void mapPlayerRam();
   static uint8_t main_read(m6502_t *, uint16_t);
   static void main_write(m6502_t *, uint16_t, uint8_t);
   uint8_t in0(uint8_t bit) const;
