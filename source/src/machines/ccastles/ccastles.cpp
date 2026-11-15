@@ -14,6 +14,7 @@ using namespace ccastles_video;
 enum : uint16_t {
   BITMODE_Y = 0x0001,   // 0x0000/0x0001: bitmode X/Y latch, also written to DRAM
   BITMODE = 0x0002,     // bitmode pixel access
+  PAGE0_END = 0x0400,   // end of the map page holding the bitmode registers
   VRAM_END = 0x8000,
   STATIC_BASE = 0x8000, // 0x8000-0x8fff static + sprite RAM
   STATIC_END = 0x9000,
@@ -92,7 +93,26 @@ void ccastles::reset() {
   memset(allpot, 0, sizeof(allpot));
   in_vblank = false;
   coin_leds = 0;
+  mapMemory();  // before the reset vector is read
   m6502_reset(&m_cpu);
+}
+
+// DRAM reads (writes go through the write protect PROM), static RAM and ROM
+// in the 6502's map. Page 0 (bitmode at 0x0002), NOVRAM (256 bytes
+// mirrored) and I/O go to read / write.
+void ccastles::mapMemory() {
+  map.mapRead(PAGE0_END, VRAM_END - 1, vram + PAGE0_END);
+  map.mapRead(STATIC_BASE, STATIC_END - 1, memory + STATIC_RAM);
+  map.mapWrite(STATIC_BASE, STATIC_END - 1, memory + STATIC_RAM);
+  map.mapRead(ROM_FIXED, 0xffff, rom + (ROM_FIXED - ROM_BASE));
+  mapBank();
+  m_cpu.map = map.pages();
+}
+
+// ROM 0xa000-0xdfff as latch0 selects it
+void ccastles::mapBank() {
+  const uint32_t bank = (latch0 & LATCH0_BANK) ? BANK1_OFFSET : 0;
+  map.mapRead(ROM_BASE, ROM_FIXED - 1, rom + bank);
 }
 
 // jump and 1P start share one bit
@@ -167,12 +187,6 @@ void ccastles::pokey_write(int n, uint8_t reg, uint8_t v) {
 }
 
 uint8_t ccastles::read(uint16_t a) {
-  if (a >= ROM_FIXED) {
-    return rom[a - ROM_BASE];
-  }
-  if (a >= ROM_BASE) {
-    return rom[((latch0 & LATCH0_BANK) ? BANK1_OFFSET : 0) + (a - ROM_BASE)];
-  }
   if (a == BITMODE) {
     // addressed pixel in the upper nibble, low nibble undriven
     const uint8_t v = (uint8_t)(vram[bitmodeAddr(bitmode_xy)] << ((~bitmode_xy[0] & 1) * 4));
@@ -181,9 +195,6 @@ uint8_t ccastles::read(uint16_t a) {
   }
   if (a < VRAM_END) {
     return vram[a];
-  }
-  if (a < STATIC_END) {
-    return memory[STATIC_RAM + (a - STATIC_BASE)];
   }
   if (a < NOVRAM_END) {
     return memory[NOVRAM + (a & (NOVRAM_SIZE - 1))];
@@ -213,10 +224,6 @@ void ccastles::write(uint16_t a, uint8_t v) {
     }
     return;
   }
-  if (a < STATIC_END) {
-    memory[STATIC_RAM + (a - STATIC_BASE)] = v;
-    return;
-  }
   if (a < NOVRAM_END) {
     memory[NOVRAM + (a & (NOVRAM_SIZE - 1))] = v;
     return;
@@ -240,12 +247,17 @@ void ccastles::write_io(uint16_t a, uint8_t v) {
     case VSCROLL: vscroll = v; return;
     case IRQ_ACK: m_cpu.irq = 0; return;
     case WATCHDOG: return;
-    case LATCH0:
+    case LATCH0: {
+      const uint8_t old = latch0;
       latch0 = (v & 1) ? (latch0 | bit) : (latch0 & ~bit);
+      if ((latch0 ^ old) & LATCH0_BANK) {
+        mapBank();
+      }
       if ((v & 1) && (bit & LATCH0_COIN_COUNTERS)) {
         coin_leds = COIN_LED_FRAMES;
       }
       return;
+    }
     case LATCH1:
       latch1 = (v & LATCH1_DATA) ? (latch1 | bit) : (latch1 & ~bit);
       return;

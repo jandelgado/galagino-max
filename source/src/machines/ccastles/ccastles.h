@@ -5,6 +5,7 @@
 #include "ccastles_dipswitches.h"
 #include "ccastles_video.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../machineBase.h"
 #include "../../emulation/pokey.h"
 #include "../../emulation/seqlock.h"
@@ -43,6 +44,8 @@ public:
 #endif
 
 private:
+  void mapMemory();
+  void mapBank();
   static uint8_t main_read(m6502_t *, uint16_t);
   static void main_write(m6502_t *, uint16_t, uint8_t);
   uint8_t read(uint16_t a);
@@ -65,6 +68,7 @@ private:
   static const uint32_t VRAM_SIZE = 0x8000;
 
   m6502_t m_cpu;
+  MemMap map;  // RAM and ROM pages of m_cpu
   const unsigned char *rom = nullptr;
   const unsigned char *wpprom = nullptr;
   const unsigned char *priprom = nullptr;
