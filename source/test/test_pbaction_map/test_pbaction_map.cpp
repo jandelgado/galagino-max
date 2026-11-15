@@ -164,6 +164,14 @@ static void test_pbaction(void) {
   check<pbaction>("pbaction", &pbaction_arena_plan, 12000, true, 0xeb2b2f52);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells
+static void test_frames(void) {
+  boot<pbaction>(&pbaction_arena_plan);
+  checkFrames("pbaction", machine, frame_buffer, keys, 0x5c75f374);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -179,6 +187,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_pbaction);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
