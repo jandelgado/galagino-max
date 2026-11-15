@@ -2,6 +2,7 @@
 #ifdef GAME_MRDO
 
 #include "mrdo.h"
+#include "../../emulation/blit.h"
 #include "mrdo_rom1.h"
 #include "mrdo_bg_tiles.h"
 #include "mrdo_fg_tiles.h"
@@ -21,6 +22,7 @@ static const int32_t IRQ_ACK_CYCLES = 13;  // IM1 acknowledge
 static const uint8_t OP_EI = 0xfb;
 // 0150: EI / CALL 5647 / 0154: JR $
 static const uint16_t IDLE_PC = 0x0154;
+static const int16_t MRDO_STRIP_W = 224;
 
 mrdo::mrdo()
   : mrdo_bg_tiles(mrdo_bg_tiles_blob),
@@ -41,7 +43,7 @@ void mrdo::start(void) {
   fg_tiles = mrdo_fg_tiles.data();
 
   // rule D7: no first unpack after the emulation task started
-  mrdo_sprites.data();
+  spr_cells = mrdo_sprites.data();
 
   // ROM, tile RAM 8000-8fff and work RAM e000-efff; sprite RAM (256
   // bytes), I/O and scroll registers stay with ioRead / ioWrite
@@ -228,12 +230,12 @@ void mrdo::prepare_frame(void) {
 
       s->flags = 0;
 
-      // Trasformazione dei flag (questa logica è corretta)
+      // sprites are stored in panel orientation
       if (attributes & 0x10)
-        s->flags |= SPRITE_FLIP_Y; // diventa FLIP Y nostro
+        s->flags |= FLIP_ROWS;
   
       if (attributes & 0x20)
-        s->flags |= SPRITE_FLIP_X; // diventa FLIP X nostro
+        s->flags |= FLIP_PIXELS;
   
       active_sprites++;
     }
@@ -252,34 +254,33 @@ void mrdo::render_background_strip(short screen_strip_row) {
   const int world_y_offset = 32;
 
   const short buffer_y_start = (screen_strip_row - 2) * 8;
+  const blit::Strip strip = {frame_buffer, MRDO_STRIP_W, (int16_t)(8 * screen_strip_row)};
 
   for (int y_in_strip = 0; y_in_strip < 8; y_in_strip++) {
     const int world_x = (buffer_y_start + y_in_strip + scrollx_w) & 0xff;
     const int tile_col_x = world_x / 8;
     const int tile_y = world_x % 8;
 
-    uint16_t *out = frame_buffer + y_in_strip * screen_width + border_width;
+    int x = border_width;
     int world_y = (game_width - 1 + scrolly_w + world_y_offset) & 0xff;
-    int left = game_width;
-    while (left > 0) {
+    while (x < border_width + game_width) {
       // pixels left in this tile: world y counts down to its row 0
       const int pixel_row = world_y % 8;
+      const int left = border_width + game_width - x;
       const int run = pixel_row + 1 < left ? pixel_row + 1 : left;
 
       const unsigned short addr = (world_y / 8) * 32 + tile_col_x;
       const uint8_t attr = memory[addr];
       const uint16_t tile_code = memory[addr + 0x400] + ((attr & 0x80) ? 256 : 0);
       const uint16_t *colors = &mrdo_master_palette[(attr & 0x3F) * 4];
-      const uint16_t transparent = (attr & 0x40) ? colors[0] : mrdo_master_palette[0];
-      const uint8_t *pixels = bg_tiles[tile_code][tile_y] + 7 - pixel_row;
 
-      for (int i = 0; i < run; i++) {
-        const uint8_t pixel_index = pixels[i];
-        out[i] = pixel_index ? colors[pixel_index] : transparent;
-      }
+      // pen 0 without the opaque bit shows the master palette's color 0
+      const uint16_t pal[4] = {(attr & 0x40) ? colors[0] : mrdo_master_palette[0], colors[1],
+                               colors[2], colors[3]};
+      blit::span(strip, bg_tiles[tile_code][tile_y], x, y_in_strip, 7 - pixel_row, run, pal,
+                 blit::ALL);
 
-      out += run;
-      left -= run;
+      x += run;
       world_y = (world_y - run) & 0xff;
     }
   }
@@ -297,70 +298,20 @@ void mrdo::blit_tile_fg(short row, char col) {
   if (attr & 0x80)
     tile_code += 256;
 
-  bool is_opaque = (attr & 0x40);
-  uint8_t color_group_index = attr & 0x3F;
-  uint16_t palette_base_offset = (color_group_index * 4);
+  const uint16_t opaque = (attr & 0x40) ? blit::ALL : blit::SKIP_PEN0;
+  const uint16_t *colors = &mrdo_master_palette[(attr & 0x3F) * 4];
 
-  const uint8_t(*tile_data)[8] = fg_tiles[tile_code];
-  const uint16_t *colors = &mrdo_master_palette[palette_base_offset];
-
-  // Calcola il puntatore all'inizio della prima riga del tile
-  unsigned short *row_ptr = frame_buffer + 8 * col; // Assumendo che Y sia gestito dal loop chiamante
-
-  // Itera sulle 8 righe del tile
-  for (char r = 0; r < 8; r++) {
-    // Itera sugli 8 pixel della riga
-    for (char c = 0; c < 8; c++) {
-      uint8_t pixel_index = tile_data[r][c];
-
-      if (pixel_index || is_opaque)
-        row_ptr[c] = colors[pixel_index];
-    }
-    // Passa alla riga successiva nel framebuffer
-    row_ptr += 224;
-  }
+  const blit::Strip strip = {frame_buffer, MRDO_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> tile = {fg_tiles[tile_code], 8, 8};
+  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, opaque);
 }
 
 void mrdo::blit_sprite(short row, unsigned char s_idx) {
   const struct sprite_S *s = &sprite[s_idx];
 
-  short strip_y_start = row * 8;
-  short strip_y_end = strip_y_start + 7;
-
-  if ((s->y + 15) < strip_y_start || s->y > strip_y_end)
-    return;
-
-  const uint16_t *colors = mrdo_sprite_colormap[s->color];
-
-  for (int y_local = 0; y_local < 8; y_local++) {
-    short current_screen_y = strip_y_start + y_local;
-
-    if (current_screen_y >= s->y && current_screen_y < (s->y + 16)) {
-      int sprite_y = current_screen_y - s->y;
-
-      // Applica il FLIP_Y se richiesto dal gioco
-      if (s->flags & SPRITE_FLIP_Y)
-        sprite_y = 15 - sprite_y;
-
-      sprite_y = 15 - sprite_y;
-
-      uint16_t *ptr = frame_buffer + (y_local * 224) + s->x;
-
-      for (int x = 0; x < 16; x++) {
-        if ((s->x + x) >= 0 && (s->x + x) < 224) {
-          int sprite_x = x;
-          if (s->flags & SPRITE_FLIP_X)
-            sprite_x = 15 - sprite_x;
-
-          uint8_t pixel_index = mrdo_sprites[s->code][sprite_y][sprite_x];
-
-          if (pixel_index != 0)
-            *ptr = colors[pixel_index];
-        }
-        ptr++;
-      }
-    }
-  }
+  const blit::Strip strip = {frame_buffer, MRDO_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> spr = {spr_cells[s->code], 16, 16};
+  blit::draw(strip, spr, s->x, s->y, s->flags, mrdo_sprite_colormap[s->color], blit::SKIP_PEN0);
 }
 
 void mrdo::render_row(short row) {

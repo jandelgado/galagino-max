@@ -1,6 +1,6 @@
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
-from romconv.emit.asset import emit_compressed
+from romconv.gfx.cells import emit_cells
 
 _NUM_TILES = 512
 _TILE_SIZE = 8
@@ -45,8 +45,7 @@ def _convert_tiles(ctx: Context, rom_lsb: str, rom_msb: str, symbol: str, header
         f.write("// I tiles sono stati ruotati di 90 gradi in senso antiorario.\n")
         f.write("// I tiles sono stati flippati orizzontalmente.\n")
         f.write("#include <stdint.h>\n\n")
-        flat = [v for tile in tiles for row in tile for v in row]
-        emit_compressed(f, symbol, "unsigned char", "[%d][%d]" % (_TILE_SIZE, _TILE_SIZE), _NUM_TILES, flat)
+        emit_cells(f, symbol, tiles, 2)
 
 
 def convert_bg_tiles(ctx: Context) -> None:

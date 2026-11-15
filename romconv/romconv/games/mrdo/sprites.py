@@ -1,6 +1,6 @@
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
-from romconv.emit.asset import emit_compressed
+from romconv.gfx.cells import emit_cells
 
 _ROMS = ("h5-05.bin", "k5-06.bin")
 _NUM_SPRITES = 128
@@ -40,7 +40,7 @@ def convert_sprites(ctx: Context) -> None:
             sprite_data.append(row_data)
         sprites.append(sprite_data)
 
-    # rotated 90 degrees ccw, then flipped horizontally
+    # rotated 90 degrees ccw, then flipped horizontally and vertically: panel orientation
     rotated = []
     for sprite in sprites:
         new_sprite = [[0] * _SIZE for _ in range(_SIZE)]
@@ -48,13 +48,12 @@ def convert_sprites(ctx: Context) -> None:
             for x in range(_SIZE):
                 new_sprite[(_SIZE - 1) - x][y] = sprite[y][x]
         rotated.append(new_sprite)
-    sprites = [[row[::-1] for row in sprite] for sprite in rotated]
+    sprites = [[row[::-1] for row in sprite[::-1]] for sprite in rotated]
 
     with ctx.header("mrdo_sprites.h") as f:
         f.write(f"// File generato da script. Contiene i {_NUM_SPRITES} sprite (16x16, 2bpp) per Mr. Do! (Universal).\n")
         f.write("// Decodifica basata sulla definizione ufficiale del driver MAME.\n")
         f.write("// Gli sprite sono stati ruotati di 90 gradi in senso antiorario.\n")
-        f.write("// Gli sprite sono stati flippati orizzontalmente.\n")
+        f.write("// Gli sprite sono stati flippati orizzontalmente e verticalmente.\n")
         f.write("#include <stdint.h>\n\n")
-        flat = [v for sprite in sprites for row in sprite for v in row]
-        emit_compressed(f, "mrdo_sprites", "unsigned char", "[%d][%d]" % (_SIZE, _SIZE), _NUM_SPRITES, flat)
+        emit_cells(f, "mrdo_sprites", sprites, 2)

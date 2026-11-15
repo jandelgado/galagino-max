@@ -7,17 +7,14 @@
 #include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 
-#define SPRITE_FLIP_X 0x01
-#define SPRITE_FLIP_Y 0x02
-
 class mrdo : public mappedZ80
 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
-  Asset<unsigned char[8][8], COMPRESSED> mrdo_bg_tiles;
-  Asset<unsigned char[8][8], COMPRESSED> mrdo_fg_tiles;
+  Asset<unsigned short[8], COMPRESSED> mrdo_bg_tiles;
+  Asset<unsigned short[8], COMPRESSED> mrdo_fg_tiles;
   Asset<unsigned char, COMPRESSED> mrdo_rom1;
-  Asset<unsigned char[16][16], COMPRESSED> mrdo_sprites;
+  Asset<unsigned short[32], COMPRESSED> mrdo_sprites;
 public:
   mrdo();
 
@@ -61,8 +58,9 @@ private:
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *rom_ptr = nullptr;
   Z80Map map;
-  const unsigned char (*bg_tiles)[8][8] = nullptr;
-  const unsigned char (*fg_tiles)[8][8] = nullptr;
+  const unsigned short (*bg_tiles)[8] = nullptr;
+  const unsigned short (*fg_tiles)[8] = nullptr;
+  const unsigned short (*spr_cells)[32] = nullptr;
 
 protected:
   Sn76489 sn[2] = {Sn76489(Sn76489::INC_4MHZ), Sn76489(Sn76489::INC_4MHZ)};
