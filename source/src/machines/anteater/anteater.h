@@ -49,6 +49,8 @@ protected:
   virtual const uint32_t *spriteRom(unsigned char code) override;
 
 private:
+  const unsigned short *tileColors(unsigned short addr);
+
   static const unsigned short AUDIO_RAM_OFFSET = 0x0d00;  // of the audio CPU's RAM in `memory`
 
   unsigned char showCustomBackground;

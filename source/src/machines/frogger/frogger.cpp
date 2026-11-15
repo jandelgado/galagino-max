@@ -8,7 +8,10 @@
 #include "frogger_tilemap.h"
 #include "frogger_spritemap.h"
 #include "frogger_cmap.h"
-#include "../../emulation/spriteflip.h"
+#include "../../emulation/blit.h"
+
+// render strip width (renderWidth())
+static const int16_t FROGGER_STRIP_W = 224;
 
 frogger::frogger()
   : frogger_rom_cpu1(frogger_rom_cpu1_blob),
@@ -229,113 +232,42 @@ void frogger::prepare_frame(void) {
 
 // draw a single 8x8 tile
 void frogger::blit_tile(short row, char col) {
-  unsigned short addr = tileaddr[row][col];
-
   if((row < 2) || (row >= 34))
     return;
 
-  const unsigned short *tile = tileRom(memory[0x0800 + addr]);
-
-  // frogger has a very reduced color handling
-  int c = memory[0xc00 + 2 * (addr & 31) + 1] & 7;
-  const unsigned short *colors = colorRom(((c >> 1) & 0x03) | ((c << 2) & 0x04));
-
-  unsigned short *ptr = frame_buffer + 8*col;
-
-  // 8 pixel rows per tile
-  for(char r=0;r<8;r++,ptr+=(224-8)) {
-    unsigned short pix = *tile++;
-    // 8 pixel columns per tile
-    for(char c=0;c<8;c++,pix>>=2) {
-      if(pix & 3) *ptr = colors[pix&3];
-      ptr++;
-    }
-  }
+  unsigned short addr = tileaddr[row][col];
+  const blit::Strip strip = {frame_buffer, FROGGER_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> tile = {tileRom(memory[0x0800 + addr]), 8, 8};
+  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, tileColors(addr), blit::SKIP_PEN0);
 }
 
-// frogger can scroll single lines
+// frogger can scroll single lines. col -1 is the tile entering at the left
+// edge; the strip clips both edges.
 void frogger::blit_tile_scroll(short row, signed char col, short scroll) {
   if((row < 2) || (row >= 34))
     return;
 
-  unsigned short addr;
-  unsigned short mask = 0xffff;
-  int sub = scroll & 0x07;
-  if(col >= 0) {
-    addr = tileaddr[row][col];
+  // one tile (8 pixels) further is an address offset of 32
+  const unsigned short first = col >= 0 ? tileaddr[row][col] : tileaddr[row][0] + 32;
+  const unsigned short addr = (first + ((scroll & ~7) << 2)) & 1023;
 
-    // one tile (8 pixels) further is an address offset of 32
-    addr = (addr + ((scroll & ~7) << 2)) & 1023;
+  const blit::Strip strip = {frame_buffer, FROGGER_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> tile = {tileRom(memory[0x0800 + addr]), 8, 8};
+  blit::draw(strip, tile, 8 * col + (scroll & 7), 8 * row, FLIP_NONE, tileColors(addr),
+             blit::SKIP_PEN0);
+}
 
-    if((sub != 0) && (col == 27))
-      mask = 0xffff >> (2*sub);    
-  } else {
-    // negative column is a special case for the leftmost
-    // tile when it's only partly visible
-    addr = tileaddr[row][0];
-    addr = (addr + 32 + ((scroll & ~7) << 2)) & 1023;
-
-    mask = 0xffff << (2*(8-sub));
-  }
-    
-  const unsigned char chr = memory[0x0800 + addr];
-  const unsigned short *tile = tileRom(chr);
-
-  // frogger has a very reduced color handling
-  int c = memory[0xc00 + 2 * (addr & 31) + 1] & 7;
-  const unsigned short *colors = colorRom(((c >> 1) & 0x03) | ((c << 2) & 0x04));
-  unsigned short *ptr = frame_buffer + 8*col + sub;
-
-  // 8 pixel rows per tile
-  for(char r=0;r<8;r++,ptr+=(224-8)) {
-    unsigned short pix = *tile++ & mask;
-    // 8 pixel columns per tile
-    for(char c=0;c<8;c++,pix>>=2) {      
-      if(pix & 3) *ptr = colors[pix&3];
-      ptr++;      
-    }
-  }
+// frogger has a very reduced color handling
+const unsigned short *frogger::tileColors(unsigned short addr) {
+  const int c = memory[0xc00 + 2 * (addr & 31) + 1] & 7;
+  return colorRom(((c >> 1) & 0x03) | ((c << 2) & 0x04));
 }
 
 void frogger::blit_sprite(short row, unsigned char s) {
-  SpriteRows2bpp spr(spriteRom(sprite[s].code), sprite[s].flags & 3);
-  const unsigned short *colors = colorRom(sprite[s].color);
-  
-  // create mask for sprites that clip left or right
-  unsigned long mask = 0xffffffff;
-  if(sprite[s].x < 0)      mask <<= -2*sprite[s].x;
-  if(sprite[s].x > 224-16) mask >>= 2*(sprite[s].x-224-16);		
-
-  short y_offset = sprite[s].y - 8*row;
-
-  // check if there are less than 8 lines to be drawn in this row
-  unsigned char lines2draw = 8;
-  if(y_offset < -8) lines2draw = 16+y_offset;
-
-  // check which sprite line to begin with
-  unsigned short startline = 0;
-  if(y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  // if we are not starting to draw with the first line, then
-  // skip into the sprite image
-  if(y_offset < 0) spr.skip(-y_offset);  
-
-  // calculate pixel lines to paint  
-  unsigned short *ptr = frame_buffer + sprite[s].x + 224*startline;
-  
-  // 16 pixel rows per sprite
-  for(char r=0;r<lines2draw;r++,ptr+=(224-16)) {
-    unsigned long pix = spr.next() & mask;
-    // 16 pixel columns per tile
-    for(char c=0;c<16;c++,pix>>=2) {
-      unsigned short col = colors[pix&3];
-      if(pix & 3) *ptr = col;
-      ptr++;
-    }
-  }
+  const blit::Strip strip = {frame_buffer, FROGGER_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> spr = {(const uint16_t *)spriteRom(sprite[s].code), 16, 16};
+  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3, colorRom(sprite[s].color),
+             blit::SKIP_PEN0);
 }
 
 void frogger::render_row(short row) {

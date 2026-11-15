@@ -8,7 +8,10 @@
 #include "supercobra_spritemap.h"
 #include "supercobra_tilemap.h"
 #include "supercobra_cmap.h"
-#include "../../emulation/spriteflip.h"
+#include "../../emulation/blit.h"
+
+// render strip width (renderWidth())
+static const int16_t SUPERCOBRA_STRIP_W = 224;
 
 supercobra::supercobra()
   : supercobra_audio_rom(supercobra_audio_rom_blob),
@@ -313,92 +316,33 @@ void supercobra::blit_tile(short row, char col) {
     return;
 
   unsigned short addr = tileaddr[row][col];
-  const unsigned short *tile = supercobra_tilemap[video.vram[addr]];
-  int c = video.attr[2 * (addr & 31) + 1] & 7;
-  const unsigned short *colors = supercobra_colormap[c];
-
-  unsigned short *ptr = frame_buffer + 8 * col;
-
-  for(char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    unsigned short pix = *tile++;
-    for(char c = 0; c < 8; c++, pix >>= 2) {
-      long index = ((pix & 2) >> 1) | ((pix & 1) << 1);
-      if(pix & 3) *ptr = colors[index];
-      ptr++;
-    }
-  }
+  const blit::Strip strip = {frame_buffer, SUPERCOBRA_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> tile = {supercobra_tilemap[video.vram[addr]], 8, 8};
+  const unsigned short *colors = supercobra_colormap[video.attr[2 * (addr & 31) + 1] & 7];
+  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
 }
 
-// Render a tile with horizontal scroll offset (for player ship movement)
+// Render a tile with horizontal scroll offset (for player ship movement).
+// col -1 is the tile entering at the left edge; the strip clips both edges.
 void supercobra::blit_tile_scroll(short row, signed char col, unsigned char scroll) {
   if((row < 2) || (row >= 34))
     return;
 
-  unsigned short addr;
-  unsigned short mask = 0xffff;
-  int sub = scroll & 0x07;
+  // shift tile selection by scroll/8 tiles (each tile = 32 bytes in VRAM)
+  const unsigned short first = col >= 0 ? tileaddr[row][col] : tileaddr[row][0] + 32;
+  const unsigned short addr = (first + ((scroll & ~7) << 2)) & 1023;
 
-  if(col >= 0) {
-    addr = tileaddr[row][col];
-    // shift tile selection by scroll/8 tiles (each tile = 32 bytes in VRAM)
-    addr = (addr + ((scroll & ~7) << 2)) & 1023;
-    // clip rightmost tile if partial
-    if((sub != 0) && (col == 27))
-      mask = 0xffff >> (2 * sub);
-  }
-  else {
-    // col == -1: partial tile at left edge
-    addr = tileaddr[row][0];
-    addr = (addr + 32 + ((scroll & ~7) << 2)) & 1023;
-    mask = 0xffff << (2 * (8 - sub));
-  }
-
-  const unsigned short *tile = supercobra_tilemap[video.vram[addr]];
-  int c = video.attr[2 * (addr & 31) + 1] & 7;
-  const unsigned short *colors = supercobra_colormap[c];
-  unsigned short *ptr = frame_buffer + 8 * col + sub;
-
-  for(char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    unsigned short pix = *tile++ & mask;
-    for(char c = 0; c < 8; c++, pix >>= 2) {
-      long index = ((pix & 2) >> 1) | ((pix & 1) << 1);
-      if(pix & 3) *ptr = colors[index];
-      ptr++;
-    }
-  }
+  const blit::Strip strip = {frame_buffer, SUPERCOBRA_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> tile = {supercobra_tilemap[video.vram[addr]], 8, 8};
+  const unsigned short *colors = supercobra_colormap[video.attr[2 * (addr & 31) + 1] & 7];
+  blit::draw(strip, tile, 8 * col + (scroll & 7), 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
 }
 
 void supercobra::blit_sprite(short row, unsigned char s) {
-  SpriteRows2bpp spr(supercobra_spritemap[sprite[s].code], sprite[s].flags & 3);
-  const unsigned short *colors = supercobra_colormap[sprite[s].color];
-
-  unsigned long mask = 0xffffffff;
-  if(sprite[s].x < 0)        mask <<= -2 * sprite[s].x;
-  if(sprite[s].x > 224 - 16) mask >>= 2 * (sprite[s].x - (224 - 16));
-
-  short y_offset = sprite[s].y - 8 * row;
-
-  unsigned char lines2draw = 8;
-  if(y_offset < -8) lines2draw = 16 + y_offset;
-
-  unsigned short startline = 0;
-  if(y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  if(y_offset < 0) spr.skip(-y_offset);
-
-  unsigned short *ptr = frame_buffer + sprite[s].x + 224 * startline;
-
-  for(char r = 0; r < lines2draw; r++, ptr += (224 - 16)) {
-    unsigned long pix = spr.next() & mask;
-    for(char c = 0; c < 16; c++, pix >>= 2) {
-      long index = ((pix & 2) >> 1) | ((pix & 1) << 1);
-      if(pix & 3) *ptr = colors[index];
-      ptr++;
-    }
-  }
+  const blit::Strip strip = {frame_buffer, SUPERCOBRA_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> spr = {(const uint16_t *)supercobra_spritemap[sprite[s].code], 16, 16};
+  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3,
+             supercobra_colormap[sprite[s].color], blit::SKIP_PEN0);
 }
 
 void supercobra::render_row(short row) {

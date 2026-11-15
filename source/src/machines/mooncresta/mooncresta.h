@@ -98,6 +98,8 @@ protected:
   void blit_tile_scroll(short row, signed char col, unsigned char scroll);
   
 private:
+  void draw_tile(short row, unsigned short addr, int x);
+
   // Bullet rendering (8 bullets: 7 enemy shells + 1 player missile)
   short bullet_x[8], bullet_y[8];
   unsigned char bullet_active;  // bitmask of active bullets

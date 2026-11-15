@@ -7,7 +7,10 @@
 #include "mooncresta_spritemap.h"
 #include "mooncresta_cmap.h"
 #include "../../emulation/input.h"
-#include "../../emulation/spriteflip.h"
+#include "../../emulation/blit.h"
+
+// render strip width (renderWidth())
+static const int16_t MOONCRESTA_STRIP_W = 224;
 
 mooncresta::mooncresta()
   : mooncresta_rom(mooncresta_rom_blob),
@@ -192,21 +195,26 @@ void mooncresta::prepare_frame(void) {
   }
 }
 
-/*
-#define SPRITE_LO 0x013
-#define SPRITE_HI 0x014
-#define SPRITE_CC 0x05
-#define TILE_LO (SPRITE_LO * 4)
-#define TILE_HI (SPRITE_HI * 4 + 3)
-#define TILE_CC SPRITE_CC
-*/
-
 void mooncresta::blit_tile(short row, char col) {
   if((row < 2) || (row >= 34))
     return;
 
-  unsigned short addr = tileaddr[row][col];
+  draw_tile(row, tileaddr[row][col], 8 * col);
+}
 
+// Render a tile with horizontal scroll offset (for player ship movement).
+// col -1 is the tile entering at the left edge; the strip clips both edges.
+void mooncresta::blit_tile_scroll(short row, signed char col, unsigned char scroll) {
+  if((row < 2) || (row >= 34))
+    return;
+
+  // shift tile selection by scroll/8 tiles (each tile = 32 bytes in VRAM)
+  const unsigned short first = col >= 0 ? tileaddr[row][col] : tileaddr[row][0] + 32;
+  draw_tile(row, (first + ((scroll & ~7) << 2)) & 1023, 8 * col + (scroll & 7));
+}
+
+// The tile at video RAM offset addr, gfx bank applied, at panel column x
+void mooncresta::draw_tile(short row, unsigned short addr, int x) {
   /*
   if (GalGfxBank[2] && (*Code & 0xc0) == 0x80) 
     *Code = (*Code & 0x3f) | (GalGfxBank[0] << 6) | (GalGfxBank[1] << 7) | 0x0100;
@@ -217,116 +225,17 @@ void mooncresta::blit_tile(short row, char col) {
     tile_code = (tile_code & 0x3f) | (gfx_bank[0] << 6) | (gfx_bank[1] << 7) | 0x0100;
   }
 
-  const unsigned short *tile = mooncresta_tilemap[ tile_code ];
-
-  int c = memory[MC_OFF_SPRITERAM + 2 * (addr & 0x1f) + 1] & 0x07;
-  /*
-  if (tile_code >= TILE_LO && tile_code <= TILE_HI) {
-     c=TILE_CC;
-     //printf("tile_code 0x%02x c 0x%02x\n", tile_code, c);
-  }
-  */
-
-  const unsigned short *colors = mooncresta_colormap[c];
-
-  unsigned short *ptr = frame_buffer + 8 * col;
-
-  for(char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    unsigned short pix = *tile++;
-    for(char c = 0; c < 8; c++, pix >>= 2) {
-      if(pix & 3) *ptr = colors[pix & 3];
-      ptr++;
-    }
-  }
-}
-
-// Render a tile with horizontal scroll offset (for player ship movement)
-void mooncresta::blit_tile_scroll(short row, signed char col, unsigned char scroll) {
-  if((row < 2) || (row >= 34))
-    return;
-
-  unsigned short addr;
-  unsigned short mask = 0xffff;
-  int sub = scroll & 0x07;
-
-  if(col >= 0) {
-    addr = tileaddr[row][col];
-    // shift tile selection by scroll/8 tiles (each tile = 32 bytes in VRAM)
-    addr = (addr + ((scroll & ~7) << 2)) & 1023;
-    // clip rightmost tile if partial
-    if((sub != 0) && (col == 27))
-      mask = 0xffff >> (2 * sub);
-  }
-  else {
-    // col == -1: partial tile at left edge
-    addr = tileaddr[row][0];
-    addr = (addr + 32 + ((scroll & ~7) << 2)) & 1023;
-    mask = 0xffff << (2 * (8 - sub));
-  }
-
-  unsigned short tile_code = memory[MC_OFF_VIDEORAM + addr];
-  if (gfx_bank[2] && (tile_code & 0xc0) == 0x80) {
-    tile_code = (tile_code & 0x3f) | (gfx_bank[0] << 6) | (gfx_bank[1] << 7) | 0x0100;
-  }
-
-  const unsigned short *tile = mooncresta_tilemap[ tile_code ];
-  int c = memory[MC_OFF_SPRITERAM + 2 * (addr & 0x1f) + 1] & 0x07;
-  /*
-  if (tile_code >= TILE_LO && tile_code <= TILE_HI) {
-     c=TILE_CC;
-     //printf("tile_code 0x%02x c 0x%02x\n", tile_code, c);
-  }
-  */
-
-  const unsigned short *colors = mooncresta_colormap[c];
-  unsigned short *ptr = frame_buffer + 8 * col + sub;
-
-  for(char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    unsigned short pix = *tile++ & mask;
-    for(char c = 0; c < 8; c++, pix >>= 2) {
-      if(pix & 3) *ptr = colors[pix & 3];
-      ptr++;
-    }
-  }
+  const blit::Strip strip = {frame_buffer, MOONCRESTA_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> tile = {mooncresta_tilemap[tile_code], 8, 8};
+  const unsigned short *colors = mooncresta_colormap[memory[MC_OFF_SPRITERAM + 2 * (addr & 0x1f) + 1] & 0x07];
+  blit::draw(strip, tile, x, 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
 }
 
 void mooncresta::blit_sprite(short row, unsigned char s) {
-  SpriteRows2bpp spr(mooncresta_spritemap[sprite[s].code], sprite[s].flags & 3);
-  const unsigned short *colors = mooncresta_colormap[sprite[s].color];
-
-  /*
-  if (sprite[s].code >= SPRITE_LO && sprite[s].code <= SPRITE_HI) {
-    printf("sprite 0x%02x c 0x%02x\n", sprite[s].code, sprite[s].color);
-    colors = mooncresta_colormap[SPRITE_CC];
-  }
-  */
-
-  unsigned long mask = 0xffffffff;
-  if(sprite[s].x < 0)        mask <<= -2 * sprite[s].x;
-  if(sprite[s].x > 224 - 16) mask >>= 2 * (sprite[s].x - (224 - 16));
-
-  short y_offset = sprite[s].y - 8 * row;
-
-  unsigned char lines2draw = 8;
-  if(y_offset < -8) lines2draw = 16 + y_offset;
-
-  unsigned short startline = 0;
-  if(y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  if(y_offset < 0) spr.skip(-y_offset);
-
-  unsigned short *ptr = frame_buffer + sprite[s].x + 224 * startline;
-
-  for(char r = 0; r < lines2draw; r++, ptr += (224 - 16)) {
-    unsigned long pix = spr.next() & mask;
-    for(char c = 0; c < 16; c++, pix >>= 2) {
-      if(pix & 3) *ptr = colors[pix & 3];
-      ptr++;
-    }
-  }
+  const blit::Strip strip = {frame_buffer, MOONCRESTA_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> spr = {(const uint16_t *)mooncresta_spritemap[sprite[s].code], 16, 16};
+  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3,
+             mooncresta_colormap[sprite[s].color], blit::SKIP_PEN0);
 }
 
 void mooncresta::render_row(short row) {

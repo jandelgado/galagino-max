@@ -5,6 +5,7 @@ from romconv.core.context import Context
 from romconv.core.errors import ConversionError
 from romconv.emit.asset import emit_compressed, emit_plain
 from romconv.gfx.bits import decode_data
+from romconv.gfx.gfxutil import swap_pen_bits
 from romconv.gfx.tiles import unscramble_anteater
 
 # formats of the Pacman family 16x16 sprites; value: (pacman byte order, data bit swap)
@@ -152,7 +153,7 @@ def spritemap(ctx: Context, symbol: str, fmt: str, roms: Sequence[str], header: 
 
     elif fmt == "anteater":
         data = unscramble_anteater([ctx.rom(name) for name in roms])
-        sprites = _frogger_family([data[0:2048], data[2048:4096]], 64)
+        sprites = [swap_pen_bits(s) for s in _frogger_family([data[0:2048], data[2048:4096]], 64)]
 
     elif fmt == "bagman":
         sprites = _frogger_family([ctx.rom(name) for name in roms], 128)

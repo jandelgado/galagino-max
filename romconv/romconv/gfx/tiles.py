@@ -5,6 +5,7 @@ from romconv.core.errors import ConversionError
 from romconv.core.header import HeaderWriter
 from romconv.emit.asset import emit_compressed, emit_plain
 from romconv.gfx.bits import BIT, decode_data
+from romconv.gfx.gfxutil import swap_pen_bits
 
 _CHAR_PLAIN = "const unsigned short {}[][8] = {{"
 # symbols whose character ROM goes through the Pacman family data bit swap
@@ -228,7 +229,8 @@ def charmap_anteater(ctx: Context, symbol: str, roms: Sequence[str], header: str
     data0, data1 = data[0:2048], data[2048:4096]
     if len(data0) != 2048 or len(data1) != 2048:
         raise ConversionError(f"{symbol}: charmap ROMs are not 2048 bytes each")
-    chars = [parse_chr_2(data0[8 * i:8 * (i + 1)], data1[8 * i:8 * (i + 1)]) for i in range(256)]
+    chars = [swap_pen_bits(parse_chr_2(data0[8 * i:8 * (i + 1)], data1[8 * i:8 * (i + 1)]))
+             for i in range(256)]
     with ctx.header(header) as f:
         _write_chars(f, symbol, chars, compress)
 

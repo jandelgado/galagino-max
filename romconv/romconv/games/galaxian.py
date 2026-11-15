@@ -46,6 +46,7 @@ def _write_rom(ctx: Context, header: str, symbol: str, title: str, data: Sequenc
 
 def _write_graphics(ctx: Context, name: str, title: str, plane0: Sequence[int],
                     plane1: Sequence[int]) -> None:
+    """plane0 is pen bit 0: the ROM MAME's layout lists second."""
     tiles = convert_tiles(plane0, plane1)
     with ctx.header(f"{name}_tilemap.h") as f:
         f.write(f"// {title} tilemap: {len(tiles)} tiles, 8x8, 2bpp\n")
@@ -80,13 +81,13 @@ def _colormap(ctx: Context, name: str, title: str, rgb565: Sequence[int]) -> Non
 
 
 def _convert_galaxian(ctx: Context) -> None:
-    # ROM set galmidw: program 5 x 2K, graphics 1h.bin (plane 0) and 1k.bin (plane 1), PROM 6l.bpr
+    # ROM set galmidw: program 5 x 2K, graphics 1k.bin (plane 0) and 1h.bin (plane 1), PROM 6l.bpr
     program = (ctx.rom("galmidw.u") + ctx.rom("galmidw.v") + ctx.rom("galmidw.w") + ctx.rom("galmidw.y")
                + ctx.rom("7l"))
     _padded(program, 0x4000)
     _write_rom(ctx, "galaxian_rom.h", "galaxian_rom", "Galaxian", program)
     gfx_1h, gfx_1k = ctx.rom("1h.bin"), ctx.rom("1k.bin")
-    _write_graphics(ctx, "galaxian", "Galaxian", gfx_1h, gfx_1k)
+    _write_graphics(ctx, "galaxian", "Galaxian", gfx_1k, gfx_1h)
     _colormap(ctx, "galaxian", "Galaxian", _colors(ctx.rom("6l.bpr"), _WEIGHTS_GALAXIAN))
 
 
@@ -155,7 +156,7 @@ def _convert_amidar(ctx: Context) -> None:
 
     _write_rom(ctx, "amidar_main_rom.h", "amidar_main_rom", "Amidar", main_cpu)
     _write_rom(ctx, "amidar_audio_rom.h", "amidar_audio_rom", "Amidar", audio_cpu)
-    _write_graphics(ctx, "amidar", "Amidar", rom_5f, rom_5h)  # 5f = plane 0, 5h = plane 1
+    _write_graphics(ctx, "amidar", "Amidar", rom_5h, rom_5f)  # 5h = plane 0, 5f = plane 1
     _colormap(ctx, "amidar", "Amidar", _colors(prom, _WEIGHTS_AMIDAR))
 
 
@@ -182,7 +183,7 @@ def _convert_scramble(ctx: Context) -> None:
 
     _write_rom(ctx, "scramble_main_rom.h", "scramble_main_rom", "Scramble", _padded(main_cpu, 0x4000))
     _write_rom(ctx, "scramble_audio_rom.h", "scramble_audio_rom", "Scramble", _padded(audio_cpu, 0x2000))
-    _write_graphics(ctx, "scramble", "Scramble", rom_5f, rom_5h)
+    _write_graphics(ctx, "scramble", "Scramble", rom_5h, rom_5f)
     _colormap(ctx, "scramble", "scramble", _colors(prom, _WEIGHTS_GALAXIAN))
 
 
@@ -208,7 +209,7 @@ def _convert_supercobra(ctx: Context) -> None:
                _padded(main_cpu, 0x4000))  # 0x3000 of ROM
     _write_rom(ctx, "supercobra_audio_rom.h", "supercobra_audio_rom", "Super Cobra",
                _padded(audio_cpu, 0x2000))
-    _write_graphics(ctx, "supercobra", "Super Cobra", rom_5h, rom_5f)
+    _write_graphics(ctx, "supercobra", "Super Cobra", rom_5f, rom_5h)
     _colormap(ctx, "supercobra", "scobra", _colors(prom, _WEIGHTS_GALAXIAN))
 
 
@@ -228,7 +229,7 @@ def _convert_turtles(ctx: Context) -> None:
 
     _write_rom(ctx, "turtles_main_rom.h", "turtles_main_rom", "Turtles", main_cpu)
     _write_rom(ctx, "turtles_audio_rom.h", "turtles_audio_rom", "Turtles", audio_cpu)
-    _write_graphics(ctx, "turtles", "Turtles", rom_5h, rom_5f)
+    _write_graphics(ctx, "turtles", "Turtles", rom_5f, rom_5h)
     _colormap(ctx, "turtles", "Turtles", _colors(prom, _WEIGHTS_GALAXIAN))
 
 

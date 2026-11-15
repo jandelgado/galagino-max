@@ -33,6 +33,12 @@ def rot180(tile: Sequence[Sequence[int]]) -> list[list[int]]:
     return [list(row[::-1]) for row in tile[::-1]]
 
 
+def swap_pen_bits(tile: Sequence[Sequence[int]]) -> list[list[int]]:
+    """2bpp tile with pen bits 0 and 1 swapped (pen 1 <-> 2): its planes read in the
+    other order."""
+    return [[((p & 1) << 1) | (p >> 1) for p in row] for row in tile]
+
+
 def hex16(v: int) -> str:
     return "0x{:04x}".format(v & 0xFFFF)
 

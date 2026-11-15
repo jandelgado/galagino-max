@@ -52,6 +52,8 @@ protected:
 	unsigned char snd_ay_port;
 
 private:
+  const unsigned short *tileColors(unsigned short addr);
+
   static const uint8_t AY_INC = 9;
   static const uint8_t AY_GAIN = 11;
   Ay8910 ay[1] = {Ay8910(AY_INC, AY_GAIN)};
