@@ -11,8 +11,10 @@
 enum : uint16_t {
   RAM_LOW_END = 0x0200,
   BANK = 0x0200,      // 0x0200-0x07ff, again at 0x0a00-0x0fff
+  BANK_PAGE = 0x0400, // 0x0400-0x07ff: bank bytes 0x200-0x5ff, a whole map page
   RAM_HIGH = 0x0800,  // 0x0800-0x09ff
   BANK2 = 0x0a00,
+  BANK2_PAGE = 0x0c00,
   RAM_END = 0x1000,
   GAMMA_READ = 0x1000,
   IN0 = 0x1200,
@@ -26,10 +28,13 @@ enum : uint16_t {
   GAMMA_WRITE = 0x17c0,
   BETA = 0x1800,      // 0x1800-0x1fff
   PAGED_ROM = 0x2000, // 0x2000-0x3fff
+  PAGED_ROM_SIZE = 0x2000,
+  PAGED_ROM_OFS = 0x8000, // 4 pages in rom after the fixed 0x8000-0xffff
   MH_VRAM = 0x4000,   // 0x4000-0x4fff
   MH_VRAM_SIZE = 0x1000,
   VROM = 0x5000,      // 0x5000-0x5fff, 0x6000-0x6fff mirrored at 0x7000
   VROM_PAGE = 0x6000,
+  VROM_MIRROR = 0x7000,
   ROM = 0x8000,
 };
 // 0x1680 watchdog: ignored
@@ -147,7 +152,49 @@ mhavoc::mhavoc()
 #endif
 }
 
+// Plain RAM and ROM in the two maps, the rest goes to the handlers. Alpha
+// 0000-03ff and 0800-0bff stay unmapped: fixed RAM and the paged bank share
+// each of these pages.
+void mhavoc::mapMemory() {
+  cpu_map.mapRead(BETA, PAGED_ROM - 1, memory + BETA_OFS);
+  cpu_map.mapWrite(BETA, PAGED_ROM - 1, memory + BETA_OFS);
+  cpu_map.mapRead(MH_VRAM, MH_VRAM + MH_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapWrite(MH_VRAM, MH_VRAM + MH_VRAM_SIZE - 1, memory + VRAM_OFS);
+  cpu_map.mapRead(VROM, VROM_PAGE - 1, vrom);
+  cpu_map.mapRead(VROM_PAGE, VROM_MIRROR - 1, vrom + (VROM_PAGE - VROM));
+  cpu_map.mapRead(VROM_MIRROR, ROM - 1, vrom + (VROM_PAGE - VROM));
+  cpu_map.mapRead(ROM, 0xffff, rom);
+  mapRomPage();
+  mapRamPage();
+
+  // gamma: RAM 4 times in 0000-1fff, ROM twice in 8000-ffff
+  for (uint32_t a = 0; a < POKEYS_BASE; a += GAMMA_RAM_MASK + 1) {
+    gamma_map.mapRead(a, a + GAMMA_RAM_MASK, memory + GAMMA_RAM_OFS);
+    gamma_map.mapWrite(a, a + GAMMA_RAM_MASK, memory + GAMMA_RAM_OFS);
+  }
+  for (uint32_t a = GAMMA_ROM; a < 0x10000; a += GAMMA_ROM_MASK + 1) {
+    gamma_map.mapRead(a, a + GAMMA_ROM_MASK, gamma_rom);
+  }
+  gamma.map = gamma_map.pages();
+}
+
+void mhavoc::mapRomPage() {
+  cpu_map.mapRead(PAGED_ROM, PAGED_ROM + PAGED_ROM_SIZE - 1,
+                  rom + PAGED_ROM_OFS + rom_page * PAGED_ROM_SIZE);
+}
+
+// the bank's upper 1 KB, at both of its addresses
+void mhavoc::mapRamPage() {
+  uint8_t *upper = memory + BANK_OFS + ram_page * BANK_SIZE + (BANK_PAGE - BANK);
+  cpu_map.mapRead(BANK_PAGE, RAM_HIGH - 1, upper);
+  cpu_map.mapWrite(BANK_PAGE, RAM_HIGH - 1, upper);
+  cpu_map.mapRead(BANK2_PAGE, RAM_END - 1, upper);
+  cpu_map.mapWrite(BANK2_PAGE, RAM_END - 1, upper);
+}
+
 void mhavoc::reset() {
+  rom_page = ram_page = 0;
+  mapMemory(); // before dvgMachine::reset() reads the reset vector
   dvgMachine::reset();
   memset(memory + EEPROM_OFS, 0xff, EEPROM_SIZE); // blank 2804, not persisted
   m6502_reset(&gamma);
@@ -158,7 +205,6 @@ void mhavoc::reset() {
   alpha_rcvd = alpha_xmtd = gamma_rcvd = gamma_xmtd = false;
   player_1 = false;
   out0_value = 0;
-  rom_page = ram_page = 0;
   next_tick = TICK;
   alpha_irq_clock = gamma_irq_clock = 0;
   alpha_irq_enable = true;
@@ -271,6 +317,16 @@ uint32_t mhavoc::native_alpha() {
   };
   uint32_t n = 6; // rts
 
+  // a store as the interpreter does it: map page, else alpha_write
+  auto put = [&](uint16_t a, uint8_t v) {
+    uint8_t *page = cpu_map.writePage(a);
+    if (page) {
+      page[MemMap::offset(a)] = v;
+    } else {
+      alpha_write(&c, a, v);
+    }
+  };
+
   auto php = [&]() {
     zp[0x100 | c.sp--] = c.p | M6502_FB | M6502_FU;
     n += 3;
@@ -304,18 +360,18 @@ uint32_t mhavoc::native_alpha() {
   };
   auto vram_word = [&]() { // 995d
     const uint16_t ptr = zp[1] | (zp[2] << 8);
-    alpha_write(&c, ptr, c.a);
-    alpha_write(&c, ptr + 1, c.x);
+    put(ptr, c.a);
+    put(ptr + 1, c.x);
     c.y = 1;
     n += 2 + 6 + 2 + 2 + 6;
     advance();
   };
   auto vector = [&]() { // 9998
     const uint16_t ptr = zp[1] | (zp[2] << 8);
-    alpha_write(&c, ptr, zp[0x29]);
-    alpha_write(&c, ptr + 1, zp[0x2a] & 0x1f);
-    alpha_write(&c, ptr + 2, zp[0x27]);
-    alpha_write(&c, ptr + 3, ((zp[0x28] ^ zp[0]) & 0x1f) ^ zp[0]);
+    put(ptr, zp[0x29]);
+    put(ptr + 1, zp[0x2a] & 0x1f);
+    put(ptr + 2, zp[0x27]);
+    put(ptr + 3, ((zp[0x28] ^ zp[0]) & 0x1f) ^ zp[0]);
     c.x = 0x27;
     c.y = 3;
     n += 63;
@@ -706,23 +762,8 @@ void mhavoc::out0(uint8_t v) {
 
 uint8_t mhavoc::alpha_read(m6502_t *cpu, uint16_t a) {
   mhavoc *m = static_cast<mhavoc *>(cpu->user);
-  if (a >= ROM) {
-    return m->rom[a - ROM];
-  }
   if (a < RAM_END) {
     return *m->alpha_ram(a);
-  }
-  if (a >= MH_VRAM) {
-    if (a < MH_VRAM + MH_VRAM_SIZE) {
-      return m->memory[VRAM_OFS + a - MH_VRAM];
-    }
-    return a < VROM_PAGE ? m->vrom[a - VROM] : m->vrom[0x1000 + (a & 0x0fff)];
-  }
-  if (a >= PAGED_ROM) {
-    return m->rom[0x8000 + m->rom_page * 0x2000 + (a - PAGED_ROM)];
-  }
-  if (a >= BETA) {
-    return m->memory[BETA_OFS + a - BETA];
   }
   if ((a & ~0x1f) == COLORRAM) {
     return m->memory[COLOR_OFS + (a & 0x1f)];
@@ -741,14 +782,6 @@ void mhavoc::alpha_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   mhavoc *m = static_cast<mhavoc *>(cpu->user);
   if (a < RAM_END) {
     *m->alpha_ram(a) = v;
-    return;
-  }
-  if (a >= MH_VRAM && a < MH_VRAM + MH_VRAM_SIZE) {
-    m->memory[VRAM_OFS + a - MH_VRAM] = v;
-    return;
-  }
-  if (a >= BETA && a < PAGED_ROM) {
-    m->memory[BETA_OFS + a - BETA] = v;
     return;
   }
   if ((a & ~0x1f) == COLORRAM) {
@@ -778,8 +811,14 @@ void mhavoc::alpha_write(m6502_t *cpu, uint16_t a, uint8_t v) {
       m->alpha_irq_clock = 0;
       m->alpha_irq_enable = true;
       break;
-    case ROM_PAGE: m->rom_page = v & 3; break;
-    case RAM_PAGE: m->ram_page = v & 1; break;
+    case ROM_PAGE:
+      m->rom_page = v & 3;
+      m->mapRomPage();
+      break;
+    case RAM_PAGE:
+      m->ram_page = v & 1;
+      m->mapRamPage();
+      break;
     case GAMMA_WRITE:
       // MAME delayed_gamma_w: latch and NMI
       m->gamma_rcvd = false;
@@ -831,14 +870,7 @@ static uint8_t pokey_reg(uint16_t a) { return (a & 7) | ((a & 0x20) >> 2); }
 
 uint8_t mhavoc::gamma_read(m6502_t *cpu, uint16_t a) {
   mhavoc *m = static_cast<mhavoc *>(cpu->user);
-  if (a >= GAMMA_ROM) {
-    return m->gamma_rom[a & GAMMA_ROM_MASK];
-  }
   switch (a & 0xf800) {
-    case 0x0000:
-    case 0x0800:
-    case 0x1000:
-    case 0x1800: return m->memory[GAMMA_RAM_OFS + (a & GAMMA_RAM_MASK)];
     case POKEYS_BASE: return m->pokey_read(pokey_chip(a), pokey_reg(a));
     case IN1: return m->in1();
     case ALPHA_READ:
@@ -856,10 +888,6 @@ uint8_t mhavoc::gamma_read(m6502_t *cpu, uint16_t a) {
 
 void mhavoc::gamma_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   mhavoc *m = static_cast<mhavoc *>(cpu->user);
-  if (a < POKEYS_BASE) {
-    m->memory[GAMMA_RAM_OFS + (a & GAMMA_RAM_MASK)] = v;
-    return;
-  }
   if ((a & 0xe000) == EEPROM) {
     m->memory[EEPROM_OFS + (a & (EEPROM_SIZE - 1))] = v;
     return;

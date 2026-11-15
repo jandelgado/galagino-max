@@ -51,8 +51,10 @@ without a reply, alpha resets gamma.
      and a tick and its IRQ can come up to ~350 alpha cycles late.
 4. **Trap-page filter.** `skip_alpha` used to compare the PC against every native entry and idle
    loop before each alpha instruction. A bitmap of the pages that hold them now rejects all other
-   PCs with one lookup (`trap_page`). `alpha_read` checks RAM right after ROM, its two most
-   frequent targets.
+   PCs with one lookup (`trap_page`).
+5. **Memory map** (2026-11-15). ROM, VRAM, beta RAM and the upper half of the paged RAM come
+   from the 6502 core's page table, without a call (`mapMemory`). Zero page and stack stay in
+   `alpha_read`: their 1 KB pages mix fixed RAM with the paged bank.
 
 ## Rejected
 

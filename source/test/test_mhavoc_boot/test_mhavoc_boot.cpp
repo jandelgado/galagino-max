@@ -73,17 +73,24 @@ static uint8_t countedGammaRead(m6502_t *c, uint16_t a) {
 // wait, alpha delay loop, alpha wait for the gamma reply
 static const uint16_t IDLE_PC[4] = {0x802c, 0x821c, 0x91ca, 0x917a};
 static uint32_t idleFetches[4], instructions[2]; // instructions: alpha, gamma
+
+// the opcode as the core fetches it without a hook: map page, else handler
+static uint8_t opcode(m6502_t *c, uint16_t a, uint8_t (*read)(m6502_t *, uint16_t)) {
+  const uint8_t *page = c->map->fetch[a >> MEM_PAGE_SHIFT];
+  return page ? page[a & MEM_PAGE_MASK] : read(c, a);
+}
+
 static uint8_t fetchGamma(m6502_t *c, uint16_t a) {
   idleFetches[0] += a == IDLE_PC[0];
   instructions[1]++;
-  return gammaRead(c, a);
+  return opcode(c, a, gammaRead);
 }
 static uint8_t fetchAlpha(m6502_t *c, uint16_t a) {
   idleFetches[1] += a == IDLE_PC[1];
   instructions[0]++;
   idleFetches[2] += a == IDLE_PC[2];
   idleFetches[3] += a == IDLE_PC[3];
-  return alphaRead(c, a);
+  return opcode(c, a, alphaRead);
 }
 
 static Input input;

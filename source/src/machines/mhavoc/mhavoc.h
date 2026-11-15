@@ -58,6 +58,9 @@ private:
   static void alpha_write(m6502_t *, uint16_t, uint8_t);
   static uint8_t gamma_read(m6502_t *, uint16_t);
   static void gamma_write(m6502_t *, uint16_t, uint8_t);
+  void mapMemory();
+  void mapRomPage();
+  void mapRamPage();
   uint8_t *alpha_ram(uint16_t a);
   uint8_t in0() const;
   uint8_t in1() const;
@@ -80,6 +83,7 @@ private:
   const unsigned char *rom = nullptr, *avgrom = nullptr, *gamma_rom = nullptr, *vrom = nullptr;
 
   m6502_t gamma;
+  MemMap gamma_map;          // RAM and ROM pages of gamma
   uint32_t gamma_cycles = 0; // gamma clock since reset
   int32_t gamma_debt = 0;    // alpha cycles gamma is behind
   bool gamma_held = false;   // out0 bit 3 low: gamma in reset
