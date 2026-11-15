@@ -21,6 +21,7 @@ enum : uint16_t {
   COIN_COUNTER = 0x3c00,  // 0x3c00-0x3fff
   BANK_BASE = 0x4000,     // 0x4000-0x7fff slapstic bank
   BANK_SIZE = 0x4000,     // ROM 0x0000 (banks 0, 2) or 0x4000 (banks 1, 3)
+  SLAPSTIC_BASE = 0x6000, // 0x6000-0x7fff: every access goes to the slapstic
   ROM_FIXED = 0x8000,
   BLOCK_MASK = 0xfc00,
 };
@@ -68,7 +69,30 @@ void atetris::reset() {
   in_vblank = eeprom_unlocked = false;
   coin_leds = 0;
   slapstic.reset();
+  mapMemory();  // before the reset vector is read
   m6502_reset(&m_cpu);
+}
+
+// RAM and ROM in the 6502's map. The slapstic window 0x6000-0x7fff,
+// palette (256 bytes mirrored), EEPROM and I/O go to read / write.
+void atetris::mapMemory() {
+  map.mapRead(0x0000, RAM_END - 1, memory);
+  map.mapWrite(0x0000, RAM_END - 1, memory);
+  map.mapRead(ROM_FIXED, 0xffff, rom + ROM_FIXED);
+  mapped_bank = slapstic.bank() & 1;
+  map.mapRead(BANK_BASE, SLAPSTIC_BASE - 1, rom + mapped_bank * BANK_SIZE);
+  m_cpu.map = map.pages();
+}
+
+// after each slapstic access: map its bank, and turn the map off while the
+// slapstic must see accesses outside its window
+void atetris::followSlapstic() {
+  const uint8_t bank = slapstic.bank() & 1;
+  if (bank != mapped_bank) {
+    mapped_bank = bank;
+    map.mapRead(BANK_BASE, SLAPSTIC_BASE - 1, rom + bank * BANK_SIZE);
+  }
+  m_cpu.map = slapstic.watchesAll() ? &m6502_no_map : map.pages();
 }
 
 // b6 is 0 during vblank (MAME IP_ACTIVE_LOW custom bit)
@@ -131,14 +155,14 @@ void atetris::pokey_write(int n, uint8_t reg, uint8_t v) {
 }
 
 uint8_t atetris::read(uint16_t a) {
-  if (a >= ROM_FIXED) {
-    return rom[a];
+  // RAM and ROM while the map is off
+  const uint8_t *page = map.readPage(a);
+  if (page) {
+    return page[MemMap::offset(a)];
   }
+
   if (a >= BANK_BASE) {
     return rom[(slapstic.bank() & 1) * BANK_SIZE + (a - BANK_BASE)];
-  }
-  if (a < RAM_END) {
-    return memory[a];
   }
   switch (a & BLOCK_MASK) {
     case PALETTE_BASE: return memory[PALETTE_RAM + (a & 0xff)];
@@ -150,10 +174,13 @@ uint8_t atetris::read(uint16_t a) {
 }
 
 void atetris::write(uint16_t a, uint8_t v) {
-  if (a < RAM_END) {
-    memory[a] = v;
+  // RAM while the map is off
+  uint8_t *page = map.writePage(a);
+  if (page) {
+    page[MemMap::offset(a)] = v;
     return;
   }
+
   switch (a & BLOCK_MASK) {
     case PALETTE_BASE:
       memory[PALETTE_RAM + (a & 0xff)] = v;
@@ -182,11 +209,13 @@ void atetris::write(uint16_t a, uint8_t v) {
   // watchdog, ROM: ignored
 }
 
-// the slapstic sees every access after it happened (MAME read/write tap)
+// the slapstic sees each access after it happened (MAME read/write tap):
+// every one in its window, all while it watches all (followSlapstic)
 uint8_t atetris::main_read(m6502_t *cpu, uint16_t a) {
   atetris *s = static_cast<atetris *>(cpu->user);
   const uint8_t v = s->read(a);
   s->slapstic.access(a);
+  s->followSlapstic();
   return v;
 }
 
@@ -194,6 +223,7 @@ void atetris::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   atetris *s = static_cast<atetris *>(cpu->user);
   s->write(a, v);
   s->slapstic.access(a);
+  s->followSlapstic();
 }
 
 uint32_t atetris::cpu_clock() const {

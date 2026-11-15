@@ -18,6 +18,10 @@ public:
 
   uint8_t bank() const { return cur; }
 
+  // true while an access outside 0x6000-0x7fff changes the state (alt
+  // sequence): then every access must reach access()
+  bool watchesAll() const { return state == ALT_VALID || state == ALT_SELECT; }
+
   void access(uint16_t a) {
     if (a == RESET) { // every state, including active, goes (or stays) active
       state = ACTIVE;

@@ -6,6 +6,7 @@
 #include "atetris_slapstic.h"
 #include "atetris_video.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../machineBase.h"
 #include "../../emulation/pokey.h"
 #include "../../emulation/seqlock.h"
@@ -48,6 +49,8 @@ private:
   // output columns: the panel's 240, 256 where the video backend takes it
   static constexpr int OUT_WIDTH = hal::VIDEO_MAX_WIDTH >= 256 ? 256 : 240;
 
+  void mapMemory();
+  void followSlapstic();
   static uint8_t main_read(m6502_t *, uint16_t);
   static void main_write(m6502_t *, uint16_t, uint8_t);
   uint8_t read(uint16_t a);
@@ -65,6 +68,8 @@ private:
   static const uint32_t CYCLES_PER_FRAME = 114 * LINES;
 
   m6502_t m_cpu;
+  MemMap map;              // RAM and ROM pages of m_cpu, off while the slapstic watches all
+  uint8_t mapped_bank = 0; // ROM bank in the map at 0x4000-0x5fff
   Slapstic101 slapstic;
   const unsigned char *rom = nullptr;
   const uint32_t (*tiles)[8] = nullptr;
