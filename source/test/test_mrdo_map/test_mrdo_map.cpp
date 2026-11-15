@@ -160,6 +160,14 @@ static void test_mrdo(void) {
   check<mrdo>("mrdo", nullptr, 12000, true, 0x14a65b7a);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells
+static void test_frames(void) {
+  boot<mrdo>(nullptr);
+  checkFrames("mrdo", machine, frame_buffer, keys, 0xae6d92c6);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -175,6 +183,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_mrdo);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
