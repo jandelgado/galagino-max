@@ -9,8 +9,32 @@
 #define FV M6502_FV
 #define FN M6502_FN
 
-#define RD(a)    cpu->read (cpu, (uint16_t)(a))
-#define WR(a, v) cpu->write(cpu, (uint16_t)(a), (uint8_t)(v))
+// mapped page: the byte itself, else the machine's hook
+static inline __attribute__((always_inline)) uint8_t m6502_rd(m6502_t *cpu, uint16_t a) {
+    const uint8_t *page = cpu->map ? cpu->map->read[a >> MEM_PAGE_SHIFT] : 0;
+    return page ? page[a & MEM_PAGE_MASK] : cpu->read(cpu, a);
+}
+
+static inline __attribute__((always_inline)) void m6502_wr(m6502_t *cpu, uint16_t a, uint8_t v) {
+    uint8_t *page = cpu->map ? cpu->map->write[a >> MEM_PAGE_SHIFT] : 0;
+    if (page) {
+        page[a & MEM_PAGE_MASK] = v;
+        return;
+    }
+    cpu->write(cpu, a, v);
+}
+
+// opcode byte: the fetch hook wins (decrypted opcodes), then the map
+static inline __attribute__((always_inline)) uint8_t m6502_fetch(m6502_t *cpu, uint16_t a) {
+    if (cpu->fetch) {
+        return cpu->fetch(cpu, a);
+    }
+    const uint8_t *page = cpu->map ? cpu->map->fetch[a >> MEM_PAGE_SHIFT] : 0;
+    return page ? page[a & MEM_PAGE_MASK] : cpu->read(cpu, a);
+}
+
+#define RD(a)    m6502_rd(cpu, (uint16_t)(a))
+#define WR(a, v) m6502_wr(cpu, (uint16_t)(a), (uint8_t)(v))
 #define PUSH(v)  do { WR(0x0100 | cpu->sp, (v)); cpu->sp--; } while(0)
 #define POP()    (cpu->sp++, RD(0x0100 | cpu->sp))
 
@@ -164,7 +188,7 @@ int m6502_step(m6502_t *cpu) {
 
     {
         uint16_t _op_pc = cpu->pc++;
-        op = cpu->fetch ? cpu->fetch(cpu, _op_pc) : cpu->read(cpu, _op_pc);
+        op = m6502_fetch(cpu, _op_pc);
     }
     cross = 0;
 
