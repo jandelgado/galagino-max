@@ -2,7 +2,10 @@
 #ifdef GAME_GALAGA
 
 #include "galaga.h"
-#include "../../emulation/spriteflip.h"
+#include "../../emulation/blit.h"
+
+// render strip width (renderWidth())
+static const int16_t GALAGA_STRIP_W = 224;
 
 // Every CPU has its own ROM at 0x0000 and the same 8 KB of RAM at 0x8000.
 // Writes to its first 1 KB stay with ioWrite: one of them is the boot
@@ -344,66 +347,28 @@ void galaga::blit_tile(short row, char col) {
   // skip blank galaga tiles (0x24) in rendering  
   if(memory[addr] == 0x24) return;
   
-  const unsigned short *tile = galaga_tilemap[memory[addr]];
-  const unsigned short *colors = galaga_colormap_tiles[memory[0x400 + addr] & 63];  
+  const blit::Strip strip = {frame_buffer, GALAGA_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> tile = {galaga_tilemap[memory[addr]], 8, 8};
+  const unsigned short *colors = galaga_colormap_tiles[memory[0x400 + addr] & 63];
 
-  unsigned short *ptr = frame_buffer + 8*col;
-
-  // 8 pixel rows per tile
-  for(char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    unsigned short pix = *tile++;
-    // 8 pixel columns per tile
-    for(char c=0;c<8;c++,pix>>=2) {
-      if(pix & 3) *ptr = colors[pix&3];
-      ptr++;
-    }
-  }
+  // pen 0 shows the stars and sprites below
+  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
 }
 
 // render a single 16x16 sprite. This is called multiple times for
 // double sized sprites. This renders onto a single 224 x 8 tile row
 // thus will be called multiple times even for single sized sprites
 void galaga::blit_sprite(short row, unsigned char s) {
-  SpriteRows2bpp spr(galaga_sprites[sprite[s].code], sprite[s].flags & 3);
   const unsigned short *colors = galaga_colormap_sprites[sprite[s].color & 63];
   if(colors[0] != 0) return;   // not a valid colormap entry
 
-  // create mask for sprites that clip left or right
-  unsigned long mask = 0xffffffff;
-  if(sprite[s].x < 0)      mask <<= -2*sprite[s].x;
-  if(sprite[s].x > 224-16) mask >>= (2*(sprite[s].x-(224-16)));                
+  const blit::Strip strip = {frame_buffer, GALAGA_STRIP_W, (int16_t)(8 * row)};
+  // uint32_t[16] rows of 16 pixels = the same bytes as 2bpp cells
+  const blit::Cells<uint16_t> spr = {(const uint16_t *)galaga_sprites[sprite[s].code], 16, 16};
 
-  short y_offset = sprite[s].y - 8*row;
-
-  // check if there are less than 8 lines to be drawn in this row
-  unsigned char lines2draw = 8;
-  if(y_offset < -8) lines2draw = 16+y_offset;
-
-  // check which sprite line to begin with
-  unsigned short startline = 0;
-  if(y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  // if we are not starting to draw with the first line, then
-  // skip into the sprite image
-  if(y_offset < 0)
-    spr.skip(-y_offset);  
-
-  // calculate pixel lines to paint  
-  unsigned short *ptr = frame_buffer + sprite[s].x + 224*startline;
-  
-  // 16 pixel rows per sprite
-  for(char r=0;r<lines2draw;r++,ptr+=(224-16)) {
-    unsigned long pix = spr.next() & mask;
-    // 16 pixel columns per tile
-    for(char c=0;c<16;c++,pix>>=2) {
-      unsigned short col = colors[pix&3];
-      if(col) *ptr = col;
-      ptr++;
-    }
-  }
+  // black is transparent
+  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3, colors,
+             blit::opaqueByColor(colors, 4));
 }
 
 void galaga::render_stars_set(short row, const struct galaga_star *set) {    

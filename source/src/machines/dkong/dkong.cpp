@@ -14,7 +14,10 @@
 #include "dkong_sample_jump.h"
 #include "dkong_sample_stomp.h"
 #include "dkong_sample_fall.h"
-#include "../../emulation/spriteflip.h"
+#include "../../emulation/blit.h"
+
+// render strip width (renderWidth())
+static const int16_t DKONG_STRIP_W = 224;
 
 dkong::dkong()
   : dkong_colormap(dkong_colormap_blob),
@@ -272,66 +275,25 @@ void dkong::blit_tile(short row, char col) {
   if((row < 2) || (row >= 34)) return;    
   // skip blank dkong tiles (0x10) in rendering  
   if(memory[0x1400 + addr] == 0x10) return;   
-  const unsigned short *tile = dkong_tilemap[memory[0x1400 + addr]];
+  const blit::Strip strip = {frame_buffer, DKONG_STRIP_W, (int16_t)(8 * row)};
+  const blit::Cells<uint16_t> tile = {dkong_tilemap[memory[0x1400 + addr]], 8, 8};
   // donkey kong has some sort of global color table
   const unsigned short *colors = dkong_colormap[colortable_select][row-2 + 32*(col/4)];
 
-  unsigned short *ptr = frame_buffer + 8*col;
-
-  // 8 pixel rows per tile
-  for(char r=0;r<8;r++,ptr+=(224-8)) {
-    unsigned short pix = *tile++;
-    // 8 pixel columns per tile
-    for(char c=0;c<8;c++,pix>>=2) {
-      if(pix & 3) *ptr = colors[pix&3];
-      ptr++;
-    }
-  }
+  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
 }
 
 // dkong has its own sprite drawing routine since unlike the other
 // games, in dkong black is not always transparent. Black pixels
 // are instead used for masking
 void dkong::blit_sprite(short row, unsigned char s) {
-  SpriteRows2bpp spr(dkong_sprites[sprite[s].code], sprite[s].flags & 3);
+  const blit::Strip strip = {frame_buffer, DKONG_STRIP_W, (int16_t)(8 * row)};
+  // uint32_t[16] rows of 16 pixels = the same bytes as 2bpp cells
+  const blit::Cells<uint16_t> spr = {(const uint16_t *)dkong_sprites[sprite[s].code], 16, 16};
   const unsigned short *colors = dkong_colormap_sprite[colortable_select][sprite[s].color];
-  
-  // create mask for sprites that clip left or right
-  unsigned long mask = 0xffffffff;
-  if(sprite[s].x < 0)      mask <<= -2*sprite[s].x;
-  if(sprite[s].x > 224-16) mask >>= 2*(sprite[s].x-224-16);    
 
-  short y_offset = sprite[s].y - 8*row;
-
-  // check if there are less than 8 lines to be drawn in this row
-  unsigned char lines2draw = 8;
-  if(y_offset < -8) lines2draw = 16+y_offset;
-
-  // check which sprite line to begin with
-  unsigned short startline = 0;
-  if(y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  // if we are not starting to draw with the first line, then
-  // skip into the sprite image
-  if(y_offset < 0)
-    spr.skip(-y_offset);  
-
-  // calculate pixel lines to paint  
-  unsigned short *ptr = frame_buffer + sprite[s].x + 224*startline;
-  
-  // 16 pixel rows per sprite
-  for(char r=0;r<lines2draw;r++,ptr+=(224-16)) {
-    unsigned long pix = spr.next() & mask;
-    // 16 pixel columns per tile
-    for(char c=0;c<16;c++,pix>>=2) {
-      unsigned short col = colors[pix&3];
-      if(pix & 3) *ptr = col;
-      ptr++;
-    }
-  }
+  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3, colors,
+             blit::SKIP_PEN0);
 }
 
 void dkong::render_row(short row) {
