@@ -41,10 +41,11 @@ endforeach()
 set(FLASH_BYTES 4194304)
 add_executable(galagino ${SOURCES})
 target_include_directories(galagino PRIVATE ${SRC} ${CMAKE_CURRENT_LIST_DIR})
-# M6502_NO_IRAM: the 6502 core (10 KB) in flash, its RAM goes to the Arena
+# M6502_NO_IRAM, BLIT_NO_IRAM: the 6502 core (10 KB) and blit (3 KB) in
+# flash, their RAM goes to the Arena
 target_compile_definitions(galagino PRIVATE ${GALAGINO_DEFINES}
   PICO_FLASH_SIZE_BYTES=${FLASH_BYTES} PICO_STACK_SIZE=0x1000 PICO_PANIC_FUNCTION=galaginoPanic
-  M6502_NO_IRAM)
+  M6502_NO_IRAM BLIT_NO_IRAM)
 target_compile_options(galagino PRIVATE -O2 -w)
 target_link_libraries(galagino PRIVATE pico_stdlib pico_rand pico_multicore hardware_i2c
   hardware_dma hardware_watchdog hardware_vreg FreeRTOS-Kernel FreeRTOS-Kernel-Heap4)
