@@ -72,7 +72,7 @@ uint8_t tylz::readIn4(unsigned int keys) {
 
 #ifdef LED_PIN
 // logo colors: orange letters, red and blue shadows
-static const CRGB TYLZ_LED_ORANGE(0xef9910), TYLZ_LED_RED(0xff0000), TYLZ_LED_BLUE(0x0000ce);
+static constexpr CRGB TYLZ_LED_ORANGE(0xef9910), TYLZ_LED_RED(0xff0000), TYLZ_LED_BLUE(0x0000ce);
 
 void tylz::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

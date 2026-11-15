@@ -698,7 +698,7 @@ void starwars::render_row(short row) {
 
 #ifdef LED_PIN
 // logo yellows; the cabinet button lamps light the middle LEDs
-static const CRGB STARWARS_LED_DARK(0x7d670f), STARWARS_LED_MID(0xd8b31a),
+static constexpr CRGB STARWARS_LED_DARK(0x7d670f), STARWARS_LED_MID(0xd8b31a),
     STARWARS_LED_BRIGHT(0xfedd20);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 

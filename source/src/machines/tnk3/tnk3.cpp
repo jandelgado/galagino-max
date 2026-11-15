@@ -432,10 +432,10 @@ void SNK_RENDER_HOT tnk3::render_row(short row) {
 
 #ifdef LED_PIN
 // logo colors: letter face, its shades, the maroon outline
-static const CRGB TNK3_LED_FACE = CRGB(0xe0d2d2);
-static const CRGB TNK3_LED_LIGHT = CRGB(0xbc9d9d);
-static const CRGB TNK3_LED_SHADE = CRGB(0x795656);
-static const CRGB TNK3_LED_OUTLINE = CRGB(0x511f1f);
+static constexpr CRGB TNK3_LED_FACE = CRGB(0xe0d2d2);
+static constexpr CRGB TNK3_LED_LIGHT = CRGB(0xbc9d9d);
+static constexpr CRGB TNK3_LED_SHADE = CRGB(0x795656);
+static constexpr CRGB TNK3_LED_OUTLINE = CRGB(0x511f1f);
 static const int LED_CENTER = NUM_LEDS / 2;
 
 // outline at the ends, face in the middle

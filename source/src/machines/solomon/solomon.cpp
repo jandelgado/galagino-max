@@ -439,9 +439,9 @@ void solomon::render_row(short row) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/solomon.png): scroll, stone, KEY green, title red
-static const CRGB SOLOMON_LED_SCROLL(0xcc7755), SOLOMON_LED_STONE(0x3d4f60),
+static constexpr CRGB SOLOMON_LED_SCROLL(0xcc7755), SOLOMON_LED_STONE(0x3d4f60),
                   SOLOMON_LED_GREEN(0x9dd2a0), SOLOMON_LED_RED(0xc43543);
-static const CRGB SOLOMON_LED_FIRE(0xff6000);  // fireball
+static constexpr CRGB SOLOMON_LED_FIRE(0xff6000);  // fireball
 static const uint8_t FIRE_BLINK = 4;           // frames per blink phase
 
 void solomon::menuLeds(CRGB *leds) {

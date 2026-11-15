@@ -134,8 +134,8 @@ void bwidow::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
 
 #ifdef LED_PIN
 // logo colors: bright, mid and dark red
-static const CRGB BWIDOW_LED_BRIGHT(0xff5f5f), BWIDOW_LED_MID(0xaa1818);
-static const CRGB BWIDOW_LED_DARK(0x660d0d);
+static constexpr CRGB BWIDOW_LED_BRIGHT(0xff5f5f), BWIDOW_LED_MID(0xaa1818);
+static constexpr CRGB BWIDOW_LED_DARK(0x660d0d);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
 void bwidow::menuLeds(CRGB *leds) {

@@ -415,8 +415,8 @@ void dotron::renderAudio(int16_t *out, int n) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/dotron.png): dark blue, light blue, magenta, purple
-static const CRGB DOTRON_LED_BLUE(0x00008d), DOTRON_LED_LIGHT(0xc7dafe);
-static const CRGB DOTRON_LED_MAGENTA(0xbb006d), DOTRON_LED_PURPLE(0x7f0065);
+static constexpr CRGB DOTRON_LED_BLUE(0x00008d), DOTRON_LED_LIGHT(0xc7dafe);
+static constexpr CRGB DOTRON_LED_MAGENTA(0xbb006d), DOTRON_LED_PURPLE(0x7f0065);
 
 void dotron::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

@@ -84,7 +84,7 @@ void krull::pollInputs(void) {
 
 #ifdef LED_PIN
 // logo colors: red text, orange-red glaive
-static const CRGB KRULL_LED_DARK(0x8c1b13), KRULL_LED_RED(0xd42a20), KRULL_LED_BRIGHT(0xe03f20);
+static constexpr CRGB KRULL_LED_DARK(0x8c1b13), KRULL_LED_RED(0xd42a20), KRULL_LED_BRIGHT(0xe03f20);
 
 void krull::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

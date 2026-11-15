@@ -43,10 +43,10 @@ const Logo &choplift::logo(void) {
 
 #ifdef LED_PIN
 // from logos/choplift.png: yellow letters, orange and brown shade
-static const CRGB CHOPLIFT_LED_A = CRGB(0xffff50);
-static const CRGB CHOPLIFT_LED_B = CRGB(0xe0b040);
-static const CRGB CHOPLIFT_LED_C = CRGB(0x90501c);
-static const CRGB CHOPLIFT_LED_HIT = CRGB(0xffffff);
+static constexpr CRGB CHOPLIFT_LED_A = CRGB(0xffff50);
+static constexpr CRGB CHOPLIFT_LED_B = CRGB(0xe0b040);
+static constexpr CRGB CHOPLIFT_LED_C = CRGB(0x90501c);
+static constexpr CRGB CHOPLIFT_LED_HIT = CRGB(0xffffff);
 
 void choplift::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

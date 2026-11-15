@@ -448,7 +448,7 @@ void trackfld::renderAudio(int16_t *out, int n) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/trackfld.png): blue, yellow, white, red
-static const CRGB TRACKFLD_LED_BLUE(0x0000fb), TRACKFLD_LED_YELLOW(0xffff00),
+static constexpr CRGB TRACKFLD_LED_BLUE(0x0000fb), TRACKFLD_LED_YELLOW(0xffff00),
                   TRACKFLD_LED_WHITE(0xfffffb), TRACKFLD_LED_RED(0xff0000);
 
 void trackfld::menuLeds(CRGB *leds) {

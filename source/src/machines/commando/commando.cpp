@@ -538,9 +538,9 @@ void commando::renderSid(int16_t *out, int n) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/commando.png)
-static const CRGB SAND = CRGB(0xc8a85a);
-static const CRGB BROWN = CRGB(0x87713d);
-static const CRGB OLIVE = CRGB(0x5c7a1e);
+static constexpr CRGB SAND = CRGB(0xc8a85a);
+static constexpr CRGB BROWN = CRGB(0x87713d);
+static constexpr CRGB OLIVE = CRGB(0x5c7a1e);
 
 void commando::menuLeds(CRGB *leds) {
   const CRGB pattern[NUM_LEDS] = {OLIVE, BROWN, SAND, SAND, SAND, BROWN, OLIVE};

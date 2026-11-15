@@ -28,10 +28,10 @@ const Logo &pitfall2::logo(void) {
 
 #ifdef LED_PIN
 // from logos/pitfall2.png: orange letters, dark red outline
-static const CRGB PITFALL2_LED_A = CRGB(0xffaa00);
-static const CRGB PITFALL2_LED_B = CRGB(0xde7e00);
-static const CRGB PITFALL2_LED_C = CRGB(0x961e00);
-static const CRGB PITFALL2_LED_HIT = CRGB(0xffffff);
+static constexpr CRGB PITFALL2_LED_A = CRGB(0xffaa00);
+static constexpr CRGB PITFALL2_LED_B = CRGB(0xde7e00);
+static constexpr CRGB PITFALL2_LED_C = CRGB(0x961e00);
+static constexpr CRGB PITFALL2_LED_HIT = CRGB(0xffffff);
 
 void pitfall2::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

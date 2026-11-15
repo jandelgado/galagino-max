@@ -401,7 +401,7 @@ void tron::renderAudio(int16_t *out, int n) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/tron.png): dark blue, silver, red
-static const CRGB TRON_LED_BLUE(0x000049), TRON_LED_SILVER(0xbeb0bc), TRON_LED_RED(0x910021);
+static constexpr CRGB TRON_LED_BLUE(0x000049), TRON_LED_SILVER(0xbeb0bc), TRON_LED_RED(0x910021);
 
 void tron::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

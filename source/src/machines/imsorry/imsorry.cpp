@@ -27,10 +27,10 @@ const Logo &imsorry::logo(void) {
 
 #ifdef LED_PIN
 // from logos/imsorry.png: red letters, yellow highlight, dark red outline
-static const CRGB IMSORRY_LED_A = CRGB(0xde0000);
-static const CRGB IMSORRY_LED_B = CRGB(0xf5a93f);
-static const CRGB IMSORRY_LED_C = CRGB(0x540004);
-static const CRGB IMSORRY_LED_HIT = CRGB(0xffffff);
+static constexpr CRGB IMSORRY_LED_A = CRGB(0xde0000);
+static constexpr CRGB IMSORRY_LED_B = CRGB(0xf5a93f);
+static constexpr CRGB IMSORRY_LED_C = CRGB(0x540004);
+static constexpr CRGB IMSORRY_LED_HIT = CRGB(0xffffff);
 
 void imsorry::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

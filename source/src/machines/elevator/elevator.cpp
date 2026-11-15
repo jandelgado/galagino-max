@@ -721,9 +721,9 @@ void GAME_IRAM elevator::renderStrip(short row) {
 
 #ifdef LED_PIN
 // from logos/elevator.png: red "ACTION", green "ELEVATOR", yellow outline
-static const CRGB ELEVATOR_LED_A = CRGB(0xff0000);
-static const CRGB ELEVATOR_LED_B = CRGB(0x00ff00);
-static const CRGB ELEVATOR_LED_C = CRGB(0xffff00);
+static constexpr CRGB ELEVATOR_LED_A = CRGB(0xff0000);
+static constexpr CRGB ELEVATOR_LED_B = CRGB(0x00ff00);
+static constexpr CRGB ELEVATOR_LED_C = CRGB(0xffff00);
 
 void elevator::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

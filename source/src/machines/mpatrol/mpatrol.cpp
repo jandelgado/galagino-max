@@ -346,7 +346,7 @@ void mpatrol::render_row(short row) {
 
 #ifdef LED_PIN
 // logo colors: yellow title, green hills, orange ground
-static const CRGB MPATROL_LED_A(0xfdd801), MPATROL_LED_B(0x28a03c), MPATROL_LED_C(0xe6965a);
+static constexpr CRGB MPATROL_LED_A(0xfdd801), MPATROL_LED_B(0x28a03c), MPATROL_LED_C(0xe6965a);
 static const uint8_t FIRE_BLINK = 4; // frames per blink phase
 
 void mpatrol::menuLeds(CRGB *leds) {

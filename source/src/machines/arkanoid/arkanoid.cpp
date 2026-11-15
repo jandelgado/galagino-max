@@ -175,9 +175,9 @@ void GAME_IRAM arkanoid::blit_sprite(short row, const uint8_t *s) {
 
 #ifdef LED_PIN
 // from logos/arkanoid.png: red outline, salmon and white letters
-static const CRGB ARKANOID_LED_A = CRGB(0x9a2e27);
-static const CRGB ARKANOID_LED_B = CRGB(0xe78c79);
-static const CRGB ARKANOID_LED_C = CRGB(0xfffdfc);
+static constexpr CRGB ARKANOID_LED_A = CRGB(0x9a2e27);
+static constexpr CRGB ARKANOID_LED_B = CRGB(0xe78c79);
+static constexpr CRGB ARKANOID_LED_C = CRGB(0xfffdfc);
 
 void arkanoid::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

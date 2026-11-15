@@ -22,9 +22,9 @@ const Logo &raflesia::logo(void) {
 
 #ifdef LED_PIN
 // from logos/raflesia.png
-static const CRGB RAFLESIA_LED_A = CRGB(0xffb600);
-static const CRGB RAFLESIA_LED_B = CRGB(0xff6e00);
-static const CRGB RAFLESIA_LED_C = CRGB(0xb60000);
+static constexpr CRGB RAFLESIA_LED_A = CRGB(0xffb600);
+static constexpr CRGB RAFLESIA_LED_B = CRGB(0xff6e00);
+static constexpr CRGB RAFLESIA_LED_C = CRGB(0xb60000);
 
 void raflesia::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

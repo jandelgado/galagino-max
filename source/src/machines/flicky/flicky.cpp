@@ -27,10 +27,10 @@ const Logo &flicky::logo(void) {
 
 #ifdef LED_PIN
 // from logos/flicky.png: pink letters, light highlight, dark outline
-static const CRGB FLICKY_LED_A = CRGB(0xfbb5fc);
-static const CRGB FLICKY_LED_B = CRGB(0xed8be3);
-static const CRGB FLICKY_LED_C = CRGB(0x3f1c32);
-static const CRGB FLICKY_LED_HIT = CRGB(0xffe7ff);
+static constexpr CRGB FLICKY_LED_A = CRGB(0xfbb5fc);
+static constexpr CRGB FLICKY_LED_B = CRGB(0xed8be3);
+static constexpr CRGB FLICKY_LED_C = CRGB(0x3f1c32);
+static constexpr CRGB FLICKY_LED_HIT = CRGB(0xffe7ff);
 
 void flicky::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

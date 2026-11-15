@@ -47,9 +47,9 @@ const Logo &mrgoemon::logo(void) {
 
 #ifdef LED_PIN
 // from logos/mrgoemon.png: red letters, cream shadow, dark red
-static const CRGB MRGOEMON_LED_RED = CRGB(0xd61e1e);
-static const CRGB MRGOEMON_LED_CREAM = CRGB(0xf5e491);
-static const CRGB MRGOEMON_LED_DARK = CRGB(0x74161a);
+static constexpr CRGB MRGOEMON_LED_RED = CRGB(0xd61e1e);
+static constexpr CRGB MRGOEMON_LED_CREAM = CRGB(0xf5e491);
+static constexpr CRGB MRGOEMON_LED_DARK = CRGB(0x74161a);
 
 void mrgoemon::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

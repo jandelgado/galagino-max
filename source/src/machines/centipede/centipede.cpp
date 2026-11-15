@@ -377,7 +377,7 @@ void centipede::render_row(short strip) {
 
 #ifdef LED_PIN
 // logo colors
-static const CRGB CENTIPEDE_LED_GREEN(0x50b147), CENTIPEDE_LED_LIGHTGREEN(0x90c734),
+static constexpr CRGB CENTIPEDE_LED_GREEN(0x50b147), CENTIPEDE_LED_LIGHTGREEN(0x90c734),
     CENTIPEDE_LED_YELLOW(0xfcd736), CENTIPEDE_LED_BRIGHTYELLOW(0xfdfa59);
 
 void centipede::menuLeds(CRGB *leds) {

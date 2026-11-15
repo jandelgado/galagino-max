@@ -556,9 +556,9 @@ void gng::renderSid(int16_t *out, int n) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/gng.png)
-static const CRGB RED = CRGB(0xcc0000);
-static const CRGB BLUE = CRGB(0x0055aa);
-static const CRGB GREY = CRGB(0xcccccc);
+static constexpr CRGB RED = CRGB(0xcc0000);
+static constexpr CRGB BLUE = CRGB(0x0055aa);
+static constexpr CRGB GREY = CRGB(0xcccccc);
 
 void gng::menuLeds(CRGB *leds) {
   const CRGB pattern[NUM_LEDS] = {RED, BLUE, GREY, GREY, GREY, BLUE, RED};

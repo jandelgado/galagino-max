@@ -62,7 +62,7 @@ uint8_t shollow::read_input(uint8_t n) {
 
 #ifdef LED_PIN
 // logo colors (logos/shollow.png): red outline
-static const CRGB SHOLLOW_LED_RED(0xe03020), SHOLLOW_LED_DARK(0x401008);
+static constexpr CRGB SHOLLOW_LED_RED(0xe03020), SHOLLOW_LED_DARK(0x401008);
 
 void shollow::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

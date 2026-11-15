@@ -27,10 +27,10 @@ const Logo &wboy::logo(void) {
 
 #ifdef LED_PIN
 // from logos/wboy.png: red letters, pink face, dark red shade
-static const CRGB WBOY_LED_A = CRGB(0xef0000);
-static const CRGB WBOY_LED_B = CRGB(0xf296a8);
-static const CRGB WBOY_LED_C = CRGB(0x6d0000);
-static const CRGB WBOY_LED_HIT = CRGB(0xffffff);
+static constexpr CRGB WBOY_LED_A = CRGB(0xef0000);
+static constexpr CRGB WBOY_LED_B = CRGB(0xf296a8);
+static constexpr CRGB WBOY_LED_C = CRGB(0x6d0000);
+static constexpr CRGB WBOY_LED_HIT = CRGB(0xffffff);
 
 void wboy::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

@@ -379,7 +379,7 @@ void GAME_IRAM megazone::drawSprite(short row, const uint8_t *s) {
 
 #ifdef LED_PIN
 // logo colors (logos/megazone.png): blue letters, dark blue shade
-static const CRGB MEGAZONE_LED_A(0x4080c0), MEGAZONE_LED_B(0x1b265b);
+static constexpr CRGB MEGAZONE_LED_A(0x4080c0), MEGAZONE_LED_B(0x1b265b);
 
 void megazone::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

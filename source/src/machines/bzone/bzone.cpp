@@ -215,8 +215,8 @@ const uint16_t *bzone::strip_palette(uint8_t strip) const {
 
 #ifdef LED_PIN
 // logo greens; the cabinet overlay red for explosions
-static const CRGB BZONE_LED_DARK(0x0d640d), BZONE_LED_MID(0x18be18), BZONE_LED_BRIGHT(0x23ff23);
-static const CRGB BZONE_LED_RED(0xff2020);
+static constexpr CRGB BZONE_LED_DARK(0x0d640d), BZONE_LED_MID(0x18be18), BZONE_LED_BRIGHT(0x23ff23);
+static constexpr CRGB BZONE_LED_RED(0xff2020);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
 void bzone::menuLeds(CRGB *leds) {

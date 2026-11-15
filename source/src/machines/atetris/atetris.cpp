@@ -274,7 +274,7 @@ void atetris::render_row(short row) {
 
 #ifdef LED_PIN
 // logo colors: sky, castle red, dark purple
-static const CRGB ATETRIS_LED_A(0x0292ff), ATETRIS_LED_B(0xab0507), ATETRIS_LED_C(0x400319);
+static constexpr CRGB ATETRIS_LED_A(0x0292ff), ATETRIS_LED_B(0xab0507), ATETRIS_LED_C(0x400319);
 
 void atetris::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

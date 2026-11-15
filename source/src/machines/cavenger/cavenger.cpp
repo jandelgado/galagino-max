@@ -202,9 +202,9 @@ void GAME_IRAM cavenger::blit_sprite(short row, const uint8_t *s, int block) {
 
 #ifdef LED_PIN
 // from logos/cavenger.png: blue, orange and magenta letters
-static const CRGB CAVENGER_LED_A = CRGB(0x00aeff);
-static const CRGB CAVENGER_LED_B = CRGB(0xffae00);
-static const CRGB CAVENGER_LED_C = CRGB(0xff00ff);
+static constexpr CRGB CAVENGER_LED_A = CRGB(0x00aeff);
+static constexpr CRGB CAVENGER_LED_B = CRGB(0xffae00);
+static constexpr CRGB CAVENGER_LED_C = CRGB(0xff00ff);
 
 void cavenger::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

@@ -245,7 +245,7 @@ void gberet::render_row(short row) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/gberet.png): olive, orange, dark olive, red
-static const CRGB GBERET_LED_A(0x5a572b), GBERET_LED_B(0x886126),
+static constexpr CRGB GBERET_LED_A(0x5a572b), GBERET_LED_B(0x886126),
                   GBERET_LED_C(0x4e4b26), GBERET_LED_RED(0x9e2b1e);
 
 void gberet::menuLeds(CRGB *leds) {

@@ -337,7 +337,7 @@ void ccastles::render_row(short row) {
 
 #ifdef LED_PIN
 // logo colors: purple, dark purple, white
-static const CRGB CCASTLES_LED_A(0x7f398d), CCASTLES_LED_B(0x471a4f), CCASTLES_LED_C(0xf8fcfd);
+static constexpr CRGB CCASTLES_LED_A(0x7f398d), CCASTLES_LED_B(0x471a4f), CCASTLES_LED_C(0xf8fcfd);
 
 void ccastles::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

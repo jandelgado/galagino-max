@@ -487,10 +487,10 @@ void phozon::render_row(short row) {
 
 #ifdef LED_PIN
 // from logos/phozon.png: navy/blue letters, green faces, red atoms
-static const CRGB PHOZON_LED_BLUE = CRGB(0x193b58);
-static const CRGB PHOZON_LED_GREEN = CRGB(0x8f9469);
-static const CRGB PHOZON_LED_WHITE = CRGB(0xe3e5d9);
-static const CRGB PHOZON_LED_RED = CRGB(0xa90000);
+static constexpr CRGB PHOZON_LED_BLUE = CRGB(0x193b58);
+static constexpr CRGB PHOZON_LED_GREEN = CRGB(0x8f9469);
+static constexpr CRGB PHOZON_LED_WHITE = CRGB(0xe3e5d9);
+static constexpr CRGB PHOZON_LED_RED = CRGB(0xa90000);
 
 static const uint8_t WSG_VOICES = 8;
 static const uint8_t LOUD_VOLUME = 12;   // 15XX volume 0..15

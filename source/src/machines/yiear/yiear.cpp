@@ -323,7 +323,7 @@ void yiear::renderAudio(int16_t *out, int n) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/yiear.png): red, yellow
-static const CRGB YIEAR_LED_RED(0xde0000), YIEAR_LED_ORANGE(0xee7f00),
+static constexpr CRGB YIEAR_LED_RED(0xde0000), YIEAR_LED_ORANGE(0xee7f00),
                   YIEAR_LED_YELLOW(0xffff00);
 
 void yiear::menuLeds(CRGB *leds) {

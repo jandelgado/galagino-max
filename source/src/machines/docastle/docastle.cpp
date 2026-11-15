@@ -489,8 +489,8 @@ void docastle::renderAudio(int16_t *out, int n) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/docastle.png): red, blue, yellow, pale yellow
-static const CRGB DOCASTLE_LED_RED(0xd90008), DOCASTLE_LED_BLUE(0x0000fb);
-static const CRGB DOCASTLE_LED_YELLOW(0xffd67d), DOCASTLE_LED_PALE(0xffff8a);
+static constexpr CRGB DOCASTLE_LED_RED(0xd90008), DOCASTLE_LED_BLUE(0x0000fb);
+static constexpr CRGB DOCASTLE_LED_YELLOW(0xffd67d), DOCASTLE_LED_PALE(0xffff8a);
 
 static const uint8_t BLINK_FRAMES = 16;
 

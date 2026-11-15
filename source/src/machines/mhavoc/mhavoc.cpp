@@ -912,7 +912,7 @@ uint16_t mhavoc::map_lines(uint16_t count) {
 
 #ifdef LED_PIN
 // logo colors: yellow outline, orange, red inner line
-static const CRGB MHAVOC_LED_YELLOW(0xffca00), MHAVOC_LED_ORANGE(0xff7b00), MHAVOC_LED_RED(0xff0000);
+static constexpr CRGB MHAVOC_LED_YELLOW(0xffca00), MHAVOC_LED_ORANGE(0xff7b00), MHAVOC_LED_RED(0xff0000);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
 void mhavoc::menuLeds(CRGB *leds) {

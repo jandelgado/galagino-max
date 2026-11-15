@@ -25,10 +25,10 @@ const Logo &swat::logo(void) {
 
 #ifdef LED_PIN
 // logo colors: title cyan and magenta, gold frame
-static const CRGB SWAT_LED_A = CRGB(0x48e7f6);
-static const CRGB SWAT_LED_B = CRGB(0x9100b6);
-static const CRGB SWAT_LED_C = CRGB(0xdccd7f);
-static const CRGB SWAT_LED_HIT = CRGB(0xffffff);
+static constexpr CRGB SWAT_LED_A = CRGB(0x48e7f6);
+static constexpr CRGB SWAT_LED_B = CRGB(0x9100b6);
+static constexpr CRGB SWAT_LED_C = CRGB(0xdccd7f);
+static constexpr CRGB SWAT_LED_HIT = CRGB(0xffffff);
 
 void swat::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

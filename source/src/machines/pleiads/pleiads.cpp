@@ -157,9 +157,9 @@ void GAME_IRAM pleiads::render_row(short row) {
 
 #ifdef LED_PIN
 // from logos/pleiads.png: blue letters, cyan and purple highlights
-static const CRGB PLEIADS_LED_A = CRGB(0x1d079d);
-static const CRGB PLEIADS_LED_B = CRGB(0x3bbbc7);
-static const CRGB PLEIADS_LED_C = CRGB(0x603061);
+static constexpr CRGB PLEIADS_LED_A = CRGB(0x1d079d);
+static constexpr CRGB PLEIADS_LED_B = CRGB(0x3bbbc7);
+static constexpr CRGB PLEIADS_LED_C = CRGB(0x603061);
 
 void pleiads::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

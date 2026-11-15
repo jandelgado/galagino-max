@@ -529,9 +529,9 @@ void digdug2::render_row(short row) {
 
 #ifdef LED_PIN
 namespace {
-const CRGB LED_DD2_BLUE  = CRGB(0x242799);
-const CRGB LED_DD2_RED   = CRGB(0xcb264a);
-const CRGB LED_DD2_WHITE = CRGB(0xdcd4e3);
+static constexpr CRGB LED_DD2_BLUE  = CRGB(0x242799);
+static constexpr CRGB LED_DD2_RED   = CRGB(0xcb264a);
+static constexpr CRGB LED_DD2_WHITE = CRGB(0xdcd4e3);
 } // namespace
 
 void digdug2::menuLeds(CRGB *leds) {

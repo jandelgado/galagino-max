@@ -258,7 +258,7 @@ uint16_t asteroids::map_lines(uint16_t count) {
 
 #ifdef LED_PIN
 // logo colors
-static const CRGB ASTEROIDS_LED_RED(0x880f15), ASTEROIDS_LED_ORANGE(0xa85a0e),
+static constexpr CRGB ASTEROIDS_LED_RED(0x880f15), ASTEROIDS_LED_ORANGE(0xa85a0e),
     ASTEROIDS_LED_YELLOW(0xfff200);
 static const uint8_t EXPLODE_VOLUME = 0x3c; // explode register bits 2-5
 

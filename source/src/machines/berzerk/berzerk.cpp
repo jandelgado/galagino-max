@@ -256,8 +256,8 @@ const Logo &berzerk::logo(void) {
 
 #ifdef LED_PIN
 // game palette: player green, wall blue, robot olive
-static const CRGB BERZERK_LED_GREEN(0x00ff00), BERZERK_LED_BLUE(0x00006c);
-static const CRGB BERZERK_LED_OLIVE(0x6c6c00);
+static constexpr CRGB BERZERK_LED_GREEN(0x00ff00), BERZERK_LED_BLUE(0x00006c);
+static constexpr CRGB BERZERK_LED_OLIVE(0x6c6c00);
 static const uint8_t SPEECH_BLINK_FRAMES = 8;
 
 void berzerk::menuLeds(CRGB *leds) {

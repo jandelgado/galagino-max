@@ -504,9 +504,9 @@ const Logo &cbdash::logo(void) {
 }
 
 #ifdef LED_PIN
-static const CRGB CBDASH_LED_RED = CRGB(0xe60000);
-static const CRGB CBDASH_LED_GOLD = CRGB(0xffc828);
-static const CRGB CBDASH_LED_DARK = CRGB(0x6e0000);
+static constexpr CRGB CBDASH_LED_RED = CRGB(0xe60000);
+static constexpr CRGB CBDASH_LED_GOLD = CRGB(0xffc828);
+static constexpr CRGB CBDASH_LED_DARK = CRGB(0x6e0000);
 
 void cbdash::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

@@ -32,10 +32,10 @@ const Logo &baluba::logo(void) {
 
 #ifdef LED_PIN
 // colors taken from the logo
-static const CRGB BALUBA_OLIVE = CRGB(0x666600);
-static const CRGB BALUBA_KHAKI = CRGB(0xbbbb77);
-static const CRGB BALUBA_GREEN = CRGB(0x77ff77);
-static const CRGB BALUBA_CREAM = CRGB(0xffffbb);
+static constexpr CRGB BALUBA_OLIVE = CRGB(0x666600);
+static constexpr CRGB BALUBA_KHAKI = CRGB(0xbbbb77);
+static constexpr CRGB BALUBA_GREEN = CRGB(0x77ff77);
+static constexpr CRGB BALUBA_CREAM = CRGB(0xffffbb);
 
 // light running back and forth over the olive base
 void baluba::gameLeds(CRGB *leds) {

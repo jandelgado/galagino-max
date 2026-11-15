@@ -21,7 +21,7 @@ const Logo &motos::logo(void) {
 
 #ifdef LED_PIN
 // logo colors (logos/motos.png): steel letters, dark blue shade
-static const CRGB MOTOS_LED_BLUE(0x90a8c0), MOTOS_LED_DARK(0x202c60);
+static constexpr CRGB MOTOS_LED_BLUE(0x90a8c0), MOTOS_LED_DARK(0x202c60);
 
 void motos::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

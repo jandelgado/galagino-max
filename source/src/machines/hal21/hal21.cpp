@@ -631,10 +631,10 @@ void SNK_RENDER_HOT hal21::render_row(short row) {
 
 #ifdef LED_PIN
 // logo color: red letters; darker shades of it towards the ends
-static const CRGB HAL21_LED_FACE = CRGB(0xff0000);
-static const CRGB HAL21_LED_SHADE = CRGB(0x800000);
-static const CRGB HAL21_LED_DARK = CRGB(0x300000);
-static const CRGB HAL21_LED_FLASH = CRGB(0xffffff);
+static constexpr CRGB HAL21_LED_FACE = CRGB(0xff0000);
+static constexpr CRGB HAL21_LED_SHADE = CRGB(0x800000);
+static constexpr CRGB HAL21_LED_DARK = CRGB(0x300000);
+static constexpr CRGB HAL21_LED_FLASH = CRGB(0xffffff);
 static const int LED_CENTER = NUM_LEDS / 2;
 
 void hal21::menuLeds(CRGB *leds) {

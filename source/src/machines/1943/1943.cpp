@@ -550,10 +550,10 @@ void HAL_HOT_CODE _1943::render_row(short row) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/1943.png)
-static const CRGB RED = CRGB(0xc60000);
-static const CRGB BLUE = CRGB(0x006abe);
-static const CRGB DARK_BLUE = CRGB(0x00417c);
-static const CRGB WHITE = CRGB(0xf7fbf7);
+static constexpr CRGB RED = CRGB(0xc60000);
+static constexpr CRGB BLUE = CRGB(0x006abe);
+static constexpr CRGB DARK_BLUE = CRGB(0x00417c);
+static constexpr CRGB WHITE = CRGB(0xf7fbf7);
 
 void _1943::menuLeds(CRGB *leds) {
   const CRGB pattern[NUM_LEDS] = {DARK_BLUE, BLUE, RED, WHITE, RED, BLUE, DARK_BLUE};

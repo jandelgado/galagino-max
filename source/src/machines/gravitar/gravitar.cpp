@@ -129,8 +129,8 @@ void gravitar::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
 
 #ifdef LED_PIN
 // logo colors: planet blue, red, orange
-static const CRGB GRAVITAR_LED_BLUE(0x0063d1), GRAVITAR_LED_RED(0xcf2100);
-static const CRGB GRAVITAR_LED_ORANGE(0xffaa28);
+static constexpr CRGB GRAVITAR_LED_BLUE(0x0063d1), GRAVITAR_LED_RED(0xcf2100);
+static constexpr CRGB GRAVITAR_LED_ORANGE(0xffaa28);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
 void gravitar::menuLeds(CRGB *leds) {

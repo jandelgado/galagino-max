@@ -31,7 +31,7 @@ const Logo &jungleh::logo(void) {
 
 #ifdef LED_PIN
 // logo colors (logos/jungleh.png): white letters
-static const CRGB JUNGLEH_LED_WHITE(0xffffff), JUNGLEH_LED_DARK(0x303030);
+static constexpr CRGB JUNGLEH_LED_WHITE(0xffffff), JUNGLEH_LED_DARK(0x303030);
 
 void jungleh::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

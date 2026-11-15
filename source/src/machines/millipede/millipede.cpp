@@ -409,7 +409,7 @@ void millipede::render_row(short strip) {
 
 #ifdef LED_PIN
 // logo colors
-static const CRGB MILLIPEDE_LED_RED(0xc91620), MILLIPEDE_LED_ORANGE(0xe19055),
+static constexpr CRGB MILLIPEDE_LED_RED(0xc91620), MILLIPEDE_LED_ORANGE(0xe19055),
     MILLIPEDE_LED_YELLOW(0xf4cc55), MILLIPEDE_LED_LIGHTYELLOW(0xfbe083);
 
 void millipede::menuLeds(CRGB *leds) {

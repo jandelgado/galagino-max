@@ -308,9 +308,9 @@ void GAME_IRAM mikie::blit_sprite(short row, const uint8_t *s, uint32_t front) {
 
 #ifdef LED_PIN
 // from logos/mikie.png: purple and light blue letters, red heart
-static const CRGB MIKIE_LED_A = CRGB(0x94cbec);
-static const CRGB MIKIE_LED_B = CRGB(0x8061a6);
-static const CRGB MIKIE_LED_C = CRGB(0x8d1d32);
+static constexpr CRGB MIKIE_LED_A = CRGB(0x94cbec);
+static constexpr CRGB MIKIE_LED_B = CRGB(0x8061a6);
+static constexpr CRGB MIKIE_LED_C = CRGB(0x8d1d32);
 
 void mikie::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

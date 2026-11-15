@@ -372,9 +372,9 @@ const Logo &jailbrek::logo(void) {
 
 #ifdef LED_PIN
 // from logos/jailbrek.png: red, orange, yellow
-static const CRGB JAILBREK_LED_RED = CRGB(0xe61e1e);
-static const CRGB JAILBREK_LED_ORANGE = CRGB(0xf18a0e);
-static const CRGB JAILBREK_LED_YELLOW = CRGB(0xfff078);
+static constexpr CRGB JAILBREK_LED_RED = CRGB(0xe61e1e);
+static constexpr CRGB JAILBREK_LED_ORANGE = CRGB(0xf18a0e);
+static constexpr CRGB JAILBREK_LED_YELLOW = CRGB(0xfff078);
 
 void jailbrek::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

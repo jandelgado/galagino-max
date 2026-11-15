@@ -229,7 +229,7 @@ uint16_t llander::map_lines(uint16_t count) {
 
 #ifdef LED_PIN
 // logo colors
-static const CRGB LLANDER_LED_ORANGE(0xffaa28), LLANDER_LED_YELLOW(0xffdc3c),
+static constexpr CRGB LLANDER_LED_ORANGE(0xffaa28), LLANDER_LED_YELLOW(0xffdc3c),
     LLANDER_LED_WHITE(0xffffff);
 
 void llander::menuLeds(CRGB *leds) {

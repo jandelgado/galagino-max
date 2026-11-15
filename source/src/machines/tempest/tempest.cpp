@@ -288,8 +288,8 @@ uint16_t tempest::map_lines(uint16_t count) {
 
 #ifdef LED_PIN
 // logo colors: dark red, red, orange, yellow
-static const CRGB TEMPEST_LED_DARK(0xae241f), TEMPEST_LED_RED(0xc61219);
-static const CRGB TEMPEST_LED_ORANGE(0xe6521f), TEMPEST_LED_YELLOW(0xf59c12);
+static constexpr CRGB TEMPEST_LED_DARK(0xae241f), TEMPEST_LED_RED(0xc61219);
+static constexpr CRGB TEMPEST_LED_ORANGE(0xe6521f), TEMPEST_LED_YELLOW(0xf59c12);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
 void tempest::menuLeds(CRGB *leds) {

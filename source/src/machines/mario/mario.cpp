@@ -434,7 +434,7 @@ void mario::renderAudio(int16_t *out, int n) {
 
 #ifdef LED_PIN
 // logo colors: red title, green and blue frame
-static const CRGB MARIO_LED_RED(0xe8070a), MARIO_LED_GREEN(0x0b930c), MARIO_LED_BLUE(0x0728df);
+static constexpr CRGB MARIO_LED_RED(0xe8070a), MARIO_LED_GREEN(0x0b930c), MARIO_LED_BLUE(0x0728df);
 
 void mario::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

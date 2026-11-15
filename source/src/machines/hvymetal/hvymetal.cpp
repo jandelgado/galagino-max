@@ -59,10 +59,10 @@ const Logo &hvymetal::logo(void) {
 
 #ifdef LED_PIN
 // from logos/hvymetal.png: blue letters, lavender highlight, dark blue edge
-static const CRGB HVYMETAL_LED_A = CRGB(0x5751b2);
-static const CRGB HVYMETAL_LED_B = CRGB(0xb6b0e8);
-static const CRGB HVYMETAL_LED_C = CRGB(0x030365);
-static const CRGB HVYMETAL_LED_HIT = CRGB(0xffffff);
+static constexpr CRGB HVYMETAL_LED_A = CRGB(0x5751b2);
+static constexpr CRGB HVYMETAL_LED_B = CRGB(0xb6b0e8);
+static constexpr CRGB HVYMETAL_LED_C = CRGB(0x030365);
+static constexpr CRGB HVYMETAL_LED_HIT = CRGB(0xffffff);
 
 void hvymetal::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

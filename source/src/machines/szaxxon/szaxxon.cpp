@@ -49,9 +49,9 @@ const Logo &szaxxon::logo(void) {
 #ifdef LED_PIN
 // from logos/szaxxon.png: red letters, blue and white outline. In game the
 // zaxxon alarm/explosion effect (zaxxon::gameLeds) stays.
-static const CRGB SZAXXON_LED_RED = CRGB(0xbf0001);
-static const CRGB SZAXXON_LED_BLUE = CRGB(0x3c759d);
-static const CRGB SZAXXON_LED_WHITE = CRGB(0xdee0e2);
+static constexpr CRGB SZAXXON_LED_RED = CRGB(0xbf0001);
+static constexpr CRGB SZAXXON_LED_BLUE = CRGB(0x3c759d);
+static constexpr CRGB SZAXXON_LED_WHITE = CRGB(0xdee0e2);
 
 void szaxxon::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

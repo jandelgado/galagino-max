@@ -82,7 +82,7 @@ uint8_t qbert::readIn4(unsigned int keys) {
 
 #ifdef LED_PIN
 // logo colors: title yellow, Q*bert orange and red
-static const CRGB QBERT_LED_YELLOW(0xdede00), QBERT_LED_ORANGE(0xc6712b), QBERT_LED_RED(0xef1021);
+static constexpr CRGB QBERT_LED_YELLOW(0xdede00), QBERT_LED_ORANGE(0xc6712b), QBERT_LED_RED(0xef1021);
 static constexpr uint8_t OUT_KNOCKER = 0x20;
 
 void qbert::menuLeds(CRGB *leds) {

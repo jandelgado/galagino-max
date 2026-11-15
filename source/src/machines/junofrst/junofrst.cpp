@@ -359,7 +359,7 @@ void junofrst::render_row(short row) {
 
 #ifdef LED_PIN
 // colors of the logo: deep blue edge, light blue, cyan center
-static const CRGB JUNOFRST_LED_DEEP(0x000094), JUNOFRST_LED_BLUE(0x005cd8),
+static constexpr CRGB JUNOFRST_LED_DEEP(0x000094), JUNOFRST_LED_BLUE(0x005cd8),
     JUNOFRST_LED_CYAN(0x00aadd);
 
 void junofrst::menuLeds(CRGB *leds) {

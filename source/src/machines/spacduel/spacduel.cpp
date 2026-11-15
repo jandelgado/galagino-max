@@ -138,8 +138,8 @@ void spacduel::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
 
 #ifdef LED_PIN
 // logo colors: glow blue, cyan, magenta
-static const CRGB SPACDUEL_LED_BLUE(0x012c46), SPACDUEL_LED_CYAN(0x28c7d7);
-static const CRGB SPACDUEL_LED_MAGENTA(0x9c3db3);
+static constexpr CRGB SPACDUEL_LED_BLUE(0x012c46), SPACDUEL_LED_CYAN(0x28c7d7);
+static constexpr CRGB SPACDUEL_LED_MAGENTA(0x9c3db3);
 static const uint8_t LED_MIDDLE = NUM_LEDS / 2;
 
 void spacduel::menuLeds(CRGB *leds) {

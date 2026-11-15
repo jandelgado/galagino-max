@@ -499,8 +499,8 @@ const Logo &gorf::logo(void) {
 
 #ifdef LED_PIN
 // logo palette: GORF red, ship yellow; two mixes between them
-static const CRGB GORF_LED_RED(0xff000a), GORF_LED_ORANGE(0xfb3d07);
-static const CRGB GORF_LED_AMBER(0xf77b03), GORF_LED_YELLOW(0xf3b900);
+static constexpr CRGB GORF_LED_RED(0xff000a), GORF_LED_ORANGE(0xfb3d07);
+static constexpr CRGB GORF_LED_AMBER(0xf77b03), GORF_LED_YELLOW(0xf3b900);
 static const uint8_t LAMP_BLINK_FRAMES = 8;
 
 void gorf::menuLeds(CRGB *leds) {

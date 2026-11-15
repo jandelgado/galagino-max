@@ -551,8 +551,8 @@ void zaxxon::blit_sprite(short row, unsigned char s) {
 }
 
 #ifdef LED_PIN
-static const CRGB ZAXXON_LED_DARKBLUE(0x000033);
-static const CRGB ZAXXON_LED_LIGHTBLUE(0x3399ff);
+static constexpr CRGB ZAXXON_LED_DARKBLUE(0x000033);
+static constexpr CRGB ZAXXON_LED_LIGHTBLUE(0x3399ff);
 
 void zaxxon::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {
@@ -582,7 +582,7 @@ void zaxxon::gameLeds(CRGB *leds) {
   sub_cnt = 0;
 
   // Animate only while the playfield scrolls (fff8/fff9 bg_position).
-  static uint16_t last_bg_position = bg_position;
+  static uint16_t last_bg_position = 0;
   const bool scrolling = bg_position != last_bg_position;
   last_bg_position = bg_position;
   if (!scrolling) {

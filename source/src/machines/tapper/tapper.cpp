@@ -393,8 +393,8 @@ void tapper::renderAudio(int16_t *out, int n) {
 
 #ifdef LED_PIN
 // logo colors (quantized logos/tapper.png): red, orange, foam, dark orange
-static const CRGB TAPPER_LED_RED(0x920000), TAPPER_LED_ORANGE(0xfd940e);
-static const CRGB TAPPER_LED_FOAM(0xfbead4), TAPPER_LED_DARK(0xcd5a20);
+static constexpr CRGB TAPPER_LED_RED(0x920000), TAPPER_LED_ORANGE(0xfd940e);
+static constexpr CRGB TAPPER_LED_FOAM(0xfbead4), TAPPER_LED_DARK(0xcd5a20);
 
 void tapper::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {

@@ -34,10 +34,10 @@ const Logo &tokisens::logo(void) {
 
 #ifdef LED_PIN
 // from logos/tokisens.png: tan letters, brown shade, green subtitle
-static const CRGB TOKISENS_LED_A = CRGB(0xf1d28f);
-static const CRGB TOKISENS_LED_B = CRGB(0xae8f43);
-static const CRGB TOKISENS_LED_C = CRGB(0x624300);
-static const CRGB TOKISENS_LED_HIT = CRGB(0x8fae43);
+static constexpr CRGB TOKISENS_LED_A = CRGB(0xf1d28f);
+static constexpr CRGB TOKISENS_LED_B = CRGB(0xae8f43);
+static constexpr CRGB TOKISENS_LED_C = CRGB(0x624300);
+static constexpr CRGB TOKISENS_LED_HIT = CRGB(0x8fae43);
 
 void tokisens::menuLeds(CRGB *leds) {
   static const CRGB menu_leds[NUM_LEDS] = {
