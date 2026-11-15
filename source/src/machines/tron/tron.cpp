@@ -409,11 +409,7 @@ const CRGB tron::MENU_LEDS[NUM_LEDS] = {
 
 // red flash on each new sound command (shots, crashes, stage events)
 void tron::gameLeds(CRGB *leds) {
-  if (led_flash) {
-    fill_solid(leds, NUM_LEDS, TRON_LED_RED);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, led_flash, TRON_LED_RED, MENU_LEDS);
 }
 #endif
 

@@ -39,11 +39,7 @@ const CRGB jungleh::MENU_LEDS[NUM_LEDS] = {
 
 // bright while FIRE (jump, stab) is held
 void jungleh::gameLeds(CRGB *leds) {
-  if (input->buttons_get() & BUTTON_FIRE) {
-    fill_solid(leds, NUM_LEDS, JUNGLEH_LED_WHITE);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, input->buttons_get() & BUTTON_FIRE, JUNGLEH_LED_WHITE, MENU_LEDS);
 }
 #endif
 

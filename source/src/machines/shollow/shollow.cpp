@@ -70,11 +70,7 @@ const CRGB shollow::MENU_LEDS[NUM_LEDS] = {
 
 // flash on each new sound command (shots, hits, wave events)
 void shollow::gameLeds(CRGB *leds) {
-  if (led_flash) {
-    fill_solid(leds, NUM_LEDS, SHOLLOW_LED_RED);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, led_flash, SHOLLOW_LED_RED, MENU_LEDS);
 }
 #endif
 

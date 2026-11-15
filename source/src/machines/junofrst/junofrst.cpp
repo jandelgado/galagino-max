@@ -368,13 +368,7 @@ const CRGB junofrst::MENU_LEDS[NUM_LEDS] = {
 
 // cyan while warp is held
 void junofrst::gameLeds(CRGB *leds) {
-  if (!(input->buttons_get() & WARP_KEY)) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  for (int i = 0; i < NUM_LEDS; i++) {
-    leds[i] = JUNOFRST_LED_CYAN;
-  }
+  ledSolidIf(leds, input->buttons_get() & WARP_KEY, JUNOFRST_LED_CYAN, MENU_LEDS);
 }
 #endif
 

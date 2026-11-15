@@ -254,7 +254,7 @@ const CRGB gberet::MENU_LEDS[NUM_LEDS] = {
 
 // blink red while the knife (FIRE) is held, else the menu colors
 void gberet::gameLeds(CRGB *leds) {
-  fireBlinkLeds(leds, input, led_frame, GBERET_LED_RED, MENU_LEDS);
+  ledBlinkIf(leds, led_state, input->buttons_get() & BUTTON_FIRE, GBERET_LED_RED, MENU_LEDS);
 }
 #endif
 

@@ -283,11 +283,7 @@ const CRGB vulgus::MENU_LEDS[NUM_LEDS] = {
 
 // bomb key flashes white, else the menu colors
 void vulgus::gameLeds(CRGB *leds) {
-  if (input->buttons_get() & BUTTON_START) {
-    fill_solid(leds, NUM_LEDS, CRGB(0xffffff));
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, input->buttons_get() & BUTTON_START, CRGB(0xffffff), MENU_LEDS);
 }
 #endif
 

@@ -389,17 +389,10 @@ const Logo &pooyan::logo(void) {
 
 #ifdef LED_PIN
 void pooyan::gameLeds(CRGB *leds) {
-  static char sub_cnt = 0;
-  if(sub_cnt++ == 32) {
-    sub_cnt = 0;
-    static char led = 0;
-    char il = (led < NUM_LEDS) ? led : ((2 * NUM_LEDS - 2) - led);
-    for(char c = 0; c < NUM_LEDS; c++) {
-      if(c == il) leds[c] = LED_RED;
-      else        leds[c] = LED_YELLOW;
-    }
-    led = (led + 1) % (2 * NUM_LEDS - 2);
-  }
+  static constexpr LedDotFx DOT = {33, LedPath::BOUNCE, LED_RED, LED_BLACK,
+                                   {LED_YELLOW, LED_YELLOW, LED_YELLOW, LED_YELLOW,
+                                    LED_YELLOW, LED_YELLOW, LED_YELLOW}};
+  ledDot(leds, led_state, DOT);
 }
 
 const CRGB pooyan::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_YELLOW, LED_RED, LED_YELLOW, LED_RED, LED_YELLOW, LED_RED};

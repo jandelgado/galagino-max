@@ -38,11 +38,7 @@ const CRGB flicky::MENU_LEDS[NUM_LEDS] = {
 
 // bright while the collision hardware reports a hit, else the menu colors
 void flicky::gameLeds(CRGB *leds) {
-  if (!collided()) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  fill_solid(leds, NUM_LEDS, FLICKY_LED_HIT);
+  ledSolidIf(leds, collided(), FLICKY_LED_HIT, MENU_LEDS);
 }
 #endif
 

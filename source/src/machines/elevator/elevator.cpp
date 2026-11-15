@@ -731,11 +731,7 @@ const CRGB elevator::MENU_LEDS[NUM_LEDS] = {
 
 // FIRE (gun shot) flashes yellow, else the menu colors
 void elevator::gameLeds(CRGB *leds) {
-  if (input->buttons_get() & BUTTON_FIRE) {
-    fill_solid(leds, NUM_LEDS, ELEVATOR_LED_C);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, input->buttons_get() & BUTTON_FIRE, ELEVATOR_LED_C, MENU_LEDS);
 }
 #endif
 

@@ -442,7 +442,6 @@ void solomon::render_row(short row) {
 static constexpr CRGB SOLOMON_LED_SCROLL(0xcc7755), SOLOMON_LED_STONE(0x3d4f60),
                   SOLOMON_LED_GREEN(0x9dd2a0), SOLOMON_LED_RED(0xc43543);
 static constexpr CRGB SOLOMON_LED_FIRE(0xff6000);  // fireball
-static const uint8_t FIRE_BLINK = 4;           // frames per blink phase
 
 const CRGB solomon::MENU_LEDS[NUM_LEDS] = {
     SOLOMON_LED_STONE, SOLOMON_LED_SCROLL, SOLOMON_LED_RED, SOLOMON_LED_GREEN,
@@ -450,12 +449,8 @@ const CRGB solomon::MENU_LEDS[NUM_LEDS] = {
 
 // blink orange while the fireball key is held, else the menu colors
 void solomon::gameLeds(CRGB *leds) {
-  if (!(input->buttons_get() & (FIREBALL_KEY | BUTTON_B))) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  led_frame++;
-  fill_solid(leds, NUM_LEDS, (led_frame & FIRE_BLINK) ? SOLOMON_LED_FIRE : CRGB::Black);
+  ledBlinkIf(leds, led_state, input->buttons_get() & (FIREBALL_KEY | BUTTON_B), SOLOMON_LED_FIRE,
+             MENU_LEDS);
 }
 #endif
 

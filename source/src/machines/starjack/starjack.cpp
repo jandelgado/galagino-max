@@ -31,11 +31,7 @@ const CRGB starjack::MENU_LEDS[NUM_LEDS] = {
 
 // white while the collision hardware reports a hit, else the menu colors
 void starjack::gameLeds(CRGB *leds) {
-  if (!collided()) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  fill_solid(leds, NUM_LEDS, STARJACK_LED_WHITE);
+  ledSolidIf(leds, collided(), STARJACK_LED_WHITE, MENU_LEDS);
 }
 #endif
 

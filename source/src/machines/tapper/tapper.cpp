@@ -402,11 +402,7 @@ const CRGB tapper::MENU_LEDS[NUM_LEDS] = {
 
 // orange flash on each new sound command (mugs, customers, misses)
 void tapper::gameLeds(CRGB *leds) {
-  if (led_flash) {
-    fill_solid(leds, NUM_LEDS, TAPPER_LED_ORANGE);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, led_flash, TAPPER_LED_ORANGE, MENU_LEDS);
 }
 #endif
 

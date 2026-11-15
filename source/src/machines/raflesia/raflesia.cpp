@@ -32,11 +32,7 @@ const CRGB raflesia::MENU_LEDS[NUM_LEDS] = {
 
 // all yellow while the collision hardware reports a hit, else the menu colors
 void raflesia::gameLeds(CRGB *leds) {
-  if (!collided()) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  fill_solid(leds, NUM_LEDS, RAFLESIA_LED_A);
+  ledSolidIf(leds, collided(), RAFLESIA_LED_A, MENU_LEDS);
 }
 #endif
 

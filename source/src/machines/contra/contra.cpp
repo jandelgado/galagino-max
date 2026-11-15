@@ -571,11 +571,7 @@ const CRGB contra::MENU_LEDS[NUM_LEDS] = {
 
 // red while FIRE is held
 void contra::gameLeds(CRGB *leds) {
-  if (input->buttons_get() & BUTTON_FIRE) {
-    fill_solid(leds, NUM_LEDS, CONTRA_LED_RED);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, input->buttons_get() & BUTTON_FIRE, CONTRA_LED_RED, MENU_LEDS);
 }
 #endif
 

@@ -332,11 +332,7 @@ const CRGB yiear::MENU_LEDS[NUM_LEDS] = {
 
 // yellow while the VLM5030 speaks (fighters' shouts), else the menu colors
 void yiear::gameLeds(CRGB *leds) {
-  if (vlm.bsy()) {
-    fill_solid(leds, NUM_LEDS, YIEAR_LED_YELLOW);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, vlm.bsy(), YIEAR_LED_YELLOW, MENU_LEDS);
 }
 #endif
 

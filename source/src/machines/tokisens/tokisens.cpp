@@ -45,11 +45,7 @@ const CRGB tokisens::MENU_LEDS[NUM_LEDS] = {
 
 // green while the collision hardware reports a hit, else the menu colors
 void tokisens::gameLeds(CRGB *leds) {
-  if (!collided()) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  fill_solid(leds, NUM_LEDS, TOKISENS_LED_HIT);
+  ledSolidIf(leds, collided(), TOKISENS_LED_HIT, MENU_LEDS);
 }
 #endif
 

@@ -597,21 +597,10 @@ const Logo &scramble::logo(void) {
 
 #ifdef LED_PIN
 void scramble::gameLeds(CRGB *leds) {
-  static char sub_cnt = 0;
-  if(sub_cnt++ == 12) {
-    sub_cnt = 0;
-    static char pos = 0;
-    for(char c = 0; c < NUM_LEDS; c++) {
-      if(c == pos) {
-        leds[c] = LED_WHITE;
-      } else if(c == (pos + NUM_LEDS - 1) % NUM_LEDS) {
-        leds[c] = LED_CYAN;
-      } else {
-        leds[c] = (c % 2 == 0) ? LED_BLUE : LED_BLACK;
-      }
-    }
-    pos = (pos + 1) % NUM_LEDS;
-  }
+  static constexpr LedDotFx DOT = {13, LedPath::WRAP_TRAIL, LED_WHITE, LED_CYAN,
+                                   {LED_BLUE, LED_BLACK, LED_BLUE, LED_BLACK,
+                                    LED_BLUE, LED_BLACK, LED_BLUE}};
+  ledDot(leds, led_state, DOT);
 }
 
 const CRGB scramble::MENU_LEDS[NUM_LEDS] = {LED_GREEN, LED_CYAN, LED_BLUE, LED_WHITE, LED_BLUE, LED_CYAN, LED_GREEN};

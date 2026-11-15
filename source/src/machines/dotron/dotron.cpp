@@ -424,11 +424,7 @@ const CRGB dotron::MENU_LEDS[NUM_LEDS] = {
 
 // magenta flash on each new sound command (throws, hits, derez)
 void dotron::gameLeds(CRGB *leds) {
-  if (led_flash) {
-    fill_solid(leds, NUM_LEDS, DOTRON_LED_MAGENTA);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, led_flash, DOTRON_LED_MAGENTA, MENU_LEDS);
 }
 #endif
 

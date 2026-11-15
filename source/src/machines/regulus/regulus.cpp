@@ -34,11 +34,7 @@ const CRGB regulus::MENU_LEDS[NUM_LEDS] = {
 
 // white while the collision hardware reports a hit, else the menu colors
 void regulus::gameLeds(CRGB *leds) {
-  if (!collided()) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  fill_solid(leds, NUM_LEDS, REGULUS_LED_HIT);
+  ledSolidIf(leds, collided(), REGULUS_LED_HIT, MENU_LEDS);
 }
 #endif
 

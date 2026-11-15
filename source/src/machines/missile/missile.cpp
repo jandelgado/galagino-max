@@ -359,7 +359,6 @@ void missile::render_row(short row) {
 #ifdef LED_PIN
 // logo colors: red, blue, yellow
 static constexpr CRGB MISSILE_LED_A(0xd91e1e), MISSILE_LED_B(0x2655e0), MISSILE_LED_C(0xe8c800);
-static const uint8_t FIRE_BLINK = 4; // frames per blink phase
 
 const CRGB missile::MENU_LEDS[NUM_LEDS] = {
     MISSILE_LED_A, MISSILE_LED_B, MISSILE_LED_C, MISSILE_LED_C,
@@ -367,13 +366,8 @@ const CRGB missile::MENU_LEDS[NUM_LEDS] = {
 
 // red alarm blink while FIRE is held, else the menu colors
 void missile::gameLeds(CRGB *leds) {
-  if (!(input->buttons_get() & BUTTON_FIRE)) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-
-  led_frame++;
-  fill_solid(leds, NUM_LEDS, (led_frame & FIRE_BLINK) ? MISSILE_LED_A : CRGB::Black);
+  ledBlinkIf(leds, led_state, input->buttons_get() & BUTTON_FIRE, MISSILE_LED_A,
+             MENU_LEDS);
 }
 #endif
 

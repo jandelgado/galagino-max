@@ -484,7 +484,7 @@ const CRGB scotrsht::MENU_LEDS[NUM_LEDS] = {
 
 // blink pink while FIRE is held, else the menu colors
 void scotrsht::gameLeds(CRGB *leds) {
-  fireBlinkLeds(leds, input, led_frame, SCOTRSHT_LED_PINK, MENU_LEDS);
+  ledBlinkIf(leds, led_state, input->buttons_get() & BUTTON_FIRE, SCOTRSHT_LED_PINK, MENU_LEDS);
 }
 #endif
 

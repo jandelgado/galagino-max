@@ -442,11 +442,7 @@ const CRGB mario::MENU_LEDS[NUM_LEDS] = {
 
 // POW hit bumps the screen (scroll y off its rest value): all LEDs red
 void mario::gameLeds(CRGB *leds) {
-  if (video.scroll != SCROLL_REST) {
-    fill_solid(leds, NUM_LEDS, MARIO_LED_RED);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, video.scroll != SCROLL_REST, MARIO_LED_RED, MENU_LEDS);
 }
 #endif
 

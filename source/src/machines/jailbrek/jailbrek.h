@@ -92,7 +92,6 @@ private:
   void render_line(unsigned short *dst, int line);
 
 #ifdef LED_PIN
-  uint8_t led_frame = 0;  // gameLeds() blink counter
 #endif
 
   m6809_state main_cpu;

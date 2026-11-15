@@ -80,11 +80,7 @@ const CRGB tylz::MENU_LEDS[NUM_LEDS] = {
 
 // red while a sound command was sent in the last frame
 void tylz::gameLeds(CRGB *leds) {
-  if (soundCmdSeen) {
-    fill_solid(leds, NUM_LEDS, TYLZ_LED_RED);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, soundCmdSeen, TYLZ_LED_RED, MENU_LEDS);
 }
 #endif
 

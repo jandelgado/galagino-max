@@ -457,11 +457,7 @@ const CRGB trackfld::MENU_LEDS[NUM_LEDS] = {
 
 // yellow while the VLM5030 announcer speaks, else the menu colors
 void trackfld::gameLeds(CRGB *leds) {
-  if (vlm.bsy()) {
-    fill_solid(leds, NUM_LEDS, TRACKFLD_LED_YELLOW);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, vlm.bsy(), TRACKFLD_LED_YELLOW, MENU_LEDS);
 }
 #endif
 

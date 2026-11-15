@@ -38,11 +38,7 @@ const CRGB imsorry::MENU_LEDS[NUM_LEDS] = {
 
 // white while the collision hardware reports a hit, else the menu colors
 void imsorry::gameLeds(CRGB *leds) {
-  if (!collided()) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  fill_solid(leds, NUM_LEDS, IMSORRY_LED_HIT);
+  ledSolidIf(leds, collided(), IMSORRY_LED_HIT, MENU_LEDS);
 }
 #endif
 

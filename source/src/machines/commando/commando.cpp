@@ -546,14 +546,11 @@ const CRGB commando::MENU_LEDS[NUM_LEDS] = {OLIVE, BROWN, SAND, SAND, SAND, BROW
 
 // logo colors, red while the player dies
 void commando::gameLeds(CRGB *leds) {
-  if (led_flash) {
+  const bool flash = led_flash != 0;
+  if (flash) {
     led_flash--;
-    for (int i = 0; i < NUM_LEDS; i++) {
-      leds[i] = LED_RED;
-    }
-    return;
   }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, flash, LED_RED, MENU_LEDS);
 }
 #endif
 

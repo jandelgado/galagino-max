@@ -597,15 +597,9 @@ const Logo &pbaction::logo(void) {
 #ifdef LED_PIN
 void pbaction::gameLeds(CRGB *leds) {
   // pbaction: yellow on red "knight rider"
-  static char sub_cnt = 0;
-  if (sub_cnt++ == 4) {
-    sub_cnt = 0;
-    static char led = 0;
-    char il = (led < NUM_LEDS) ? led : ((2 * NUM_LEDS - 2) - led);
-    for (char c = 0; c < NUM_LEDS; c++)
-      leds[c] = (c == il) ? LED_YELLOW : LED_RED;
-    led = (led + 1) % (2 * NUM_LEDS - 2);
-  }
+  static constexpr LedDotFx DOT = {5, LedPath::BOUNCE, LED_YELLOW, LED_BLACK,
+                                   {LED_RED, LED_RED, LED_RED, LED_RED, LED_RED, LED_RED, LED_RED}};
+  ledDot(leds, led_state, DOT);
 }
 
 const CRGB pbaction::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_YELLOW, LED_RED, LED_WHITE, LED_RED, LED_YELLOW, LED_RED};

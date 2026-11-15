@@ -541,13 +541,7 @@ const CRGB digdug2::MENU_LEDS[NUM_LEDS] = {
 
 // drill (jackhammer) lights the strip white, else the menu gradient
 void digdug2::gameLeds(CRGB *leds) {
-  if (!drill_active) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  for (unsigned char c = 0; c < NUM_LEDS; c++) {
-    leds[c] = LED_DD2_WHITE;
-  }
+  ledSolidIf(leds, drill_active, LED_DD2_WHITE, MENU_LEDS);
 }
 #endif
 

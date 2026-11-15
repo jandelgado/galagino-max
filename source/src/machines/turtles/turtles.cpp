@@ -256,15 +256,10 @@ const Logo &turtles::logo(void) {
 
 #ifdef LED_PIN
 void turtles::gameLeds(CRGB *leds) {
-  static char sub_cnt = 0;
-  if (sub_cnt++ == 12) {
-    sub_cnt = 0;
-    static char pos = 0;
-    for (char c = 0; c < NUM_LEDS; c++) {
-      leds[c] = (c == pos) ? LED_YELLOW : ((c % 2 == 0) ? LED_GREEN : LED_BLACK);
-    }
-    pos = (pos + 1) % NUM_LEDS;
-  }
+  static constexpr LedDotFx DOT = {13, LedPath::WRAP, LED_YELLOW, LED_BLACK,
+                                   {LED_GREEN, LED_BLACK, LED_GREEN, LED_BLACK,
+                                    LED_GREEN, LED_BLACK, LED_GREEN}};
+  ledDot(leds, led_state, DOT);
 }
 
 const CRGB turtles::MENU_LEDS[NUM_LEDS] = {LED_GREEN, LED_YELLOW, LED_GREEN, LED_WHITE, LED_GREEN, LED_YELLOW, LED_GREEN};

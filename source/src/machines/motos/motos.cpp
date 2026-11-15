@@ -29,13 +29,7 @@ const CRGB motos::MENU_LEDS[NUM_LEDS] = {
 
 // white while button 2 (jump) is held
 void motos::gameLeds(CRGB *leds) {
-  if (!drill_active) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  for (unsigned char c = 0; c < NUM_LEDS; c++) {
-    leds[c] = CRGB(0xffffff);
-  }
+  ledSolidIf(leds, drill_active, CRGB(0xffffff), MENU_LEDS);
 }
 #endif
 

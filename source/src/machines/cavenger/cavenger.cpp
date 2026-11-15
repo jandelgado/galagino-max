@@ -212,11 +212,7 @@ const CRGB cavenger::MENU_LEDS[NUM_LEDS] = {
 
 // bomb key flashes orange, else the menu colors
 void cavenger::gameLeds(CRGB *leds) {
-  if (input->buttons_get() & BUTTON_START) {
-    fill_solid(leds, NUM_LEDS, CAVENGER_LED_B);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, input->buttons_get() & BUTTON_START, CAVENGER_LED_B, MENU_LEDS);
 }
 #endif
 

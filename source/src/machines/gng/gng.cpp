@@ -564,14 +564,11 @@ const CRGB gng::MENU_LEDS[NUM_LEDS] = {RED, BLUE, GREY, GREY, GREY, BLUE, RED};
 
 // logo colors, red while Arthur dies
 void gng::gameLeds(CRGB *leds) {
-  if (led_flash) {
+  const bool flash = led_flash != 0;
+  if (flash) {
     led_flash--;
-    for (int i = 0; i < NUM_LEDS; i++) {
-      leds[i] = LED_RED;
-    }
-    return;
   }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, flash, LED_RED, MENU_LEDS);
 }
 #endif
 

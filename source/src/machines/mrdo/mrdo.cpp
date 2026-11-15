@@ -395,22 +395,11 @@ const Logo &mrdo::logo(void) {
 #ifdef LED_PIN
 void mrdo::gameLeds(CRGB *leds) {
   // mrdo: slow yellow on green "knight rider" ...
-  static char sub_cnt = 0;
-  if (sub_cnt++ == 32) {
-    sub_cnt = 0;
-
     // and also do the marquee LEDs
-    static char led = 0;
-
-    char il = (led < NUM_LEDS) ? led : ((2 * NUM_LEDS - 2) - led);
-    for (char c = 0; c < NUM_LEDS; c++) {
-      if (c == il)
-        leds[c] = LED_YELLOW;
-      else
-        leds[c] = LED_GREEN;
-    }
-    led = (led + 1) % (2 * NUM_LEDS - 2);
-  }
+  static constexpr LedDotFx DOT = {33, LedPath::BOUNCE, LED_YELLOW, LED_BLACK,
+                                   {LED_GREEN, LED_GREEN, LED_GREEN, LED_GREEN,
+                                    LED_GREEN, LED_GREEN, LED_GREEN}};
+  ledDot(leds, led_state, DOT);
 }
 
 const CRGB mrdo::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_GREEN, LED_YELLOW, LED_YELLOW, LED_YELLOW, LED_GREEN, LED_RED};

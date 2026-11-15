@@ -110,16 +110,10 @@ const Logo &lizwiz::logo(void) {
 const CRGB lizwiz::MENU_LEDS[NUM_LEDS] = {LED_GREEN, LED_MAGENTA, LED_GREEN, LED_WHITE, LED_GREEN, LED_MAGENTA, LED_GREEN};
 
 void lizwiz::gameLeds(CRGB *leds) {
-  static char sub_cnt = 0;
-  if(sub_cnt++ == 16) {
-    sub_cnt = 0;
-    static char pos = 0;
-    for(char c = 0; c < NUM_LEDS; c++) {
-      if(c == pos) leds[c] = LED_MAGENTA;
-      else         leds[c] = LED_GREEN;
-    }
-    pos = (pos + 1) % NUM_LEDS;
-  }
+  static constexpr LedDotFx DOT = {17, LedPath::WRAP, LED_MAGENTA, LED_BLACK,
+                                   {LED_GREEN, LED_GREEN, LED_GREEN, LED_GREEN,
+                                    LED_GREEN, LED_GREEN, LED_GREEN}};
+  ledDot(leds, led_state, DOT);
 }
 #endif
 

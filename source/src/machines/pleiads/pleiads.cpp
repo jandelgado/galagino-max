@@ -167,11 +167,7 @@ const CRGB pleiads::MENU_LEDS[NUM_LEDS] = {
 
 // cyan while the noise generator plays (latch A bit 7, explosions)
 void pleiads::gameLeds(CRGB *leds) {
-  if (soundregs[0] & 0x80) {
-    fill_solid(leds, NUM_LEDS, PLEIADS_LED_B);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, soundregs[0] & 0x80, PLEIADS_LED_B, MENU_LEDS);
 }
 #endif
 

@@ -91,11 +91,7 @@ const CRGB qbert::MENU_LEDS[NUM_LEDS] = {
 
 // red while the knocker (Q*bert falls off the pyramid) is driven
 void qbert::gameLeds(CRGB *leds) {
-  if (outputLatch & OUT_KNOCKER) {
-    fill_solid(leds, NUM_LEDS, QBERT_LED_RED);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, outputLatch & OUT_KNOCKER, QBERT_LED_RED, MENU_LEDS);
 }
 #endif
 

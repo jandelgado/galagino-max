@@ -57,7 +57,7 @@ const CRGB mrgoemon::MENU_LEDS[NUM_LEDS] = {
 
 // blink red while the pipe (FIRE) is held, else the menu colors
 void mrgoemon::gameLeds(CRGB *leds) {
-  fireBlinkLeds(leds, input, led_frame, MRGOEMON_LED_RED, MENU_LEDS);
+  ledBlinkIf(leds, led_state, input->buttons_get() & BUTTON_FIRE, MRGOEMON_LED_RED, MENU_LEDS);
 }
 #endif
 

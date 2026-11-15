@@ -559,14 +559,11 @@ const CRGB _1943::MENU_LEDS[NUM_LEDS] = {DARK_BLUE, BLUE, RED, WHITE, RED, BLUE,
 
 // logo colors, red while the player's plane explodes
 void _1943::gameLeds(CRGB *leds) {
-  if (led_flash) {
+  const bool flash = led_flash != 0;
+  if (flash) {
     led_flash--;
-    for (int i = 0; i < NUM_LEDS; i++) {
-      leds[i] = LED_RED;
-    }
-    return;
   }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, flash, LED_RED, MENU_LEDS);
 }
 #endif
 

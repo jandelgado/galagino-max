@@ -173,18 +173,10 @@ const Logo &theglob::logo(void) {
 const CRGB theglob::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_BLUE, LED_YELLOW, LED_WHITE, LED_YELLOW, LED_BLUE, LED_RED};
 
 void theglob::gameLeds(CRGB *leds) {
-  static char sub_cnt = 0;
-  if(sub_cnt++ == 20) {
-    sub_cnt = 0;
-    static char pos = 0;
-    static char dir = 1;
-    for(char c = 0; c < NUM_LEDS; c++) {
-      if(c == pos) leds[c] = LED_RED;
-      else         leds[c] = (c % 2 == 0) ? LED_YELLOW : LED_BLACK;
-    }
-    pos += dir;
-    if(pos == 0 || pos == NUM_LEDS - 1) dir = -dir;
-  }
+  static constexpr LedDotFx DOT = {21, LedPath::BOUNCE, LED_RED, LED_BLACK,
+                                   {LED_YELLOW, LED_BLACK, LED_YELLOW, LED_BLACK,
+                                    LED_YELLOW, LED_BLACK, LED_YELLOW}};
+  ledDot(leds, led_state, DOT);
 }
 #endif
 

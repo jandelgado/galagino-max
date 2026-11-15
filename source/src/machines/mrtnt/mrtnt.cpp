@@ -103,17 +103,9 @@ const Logo &mrtnt::logo(void) {
 const CRGB mrtnt::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_YELLOW, LED_RED, LED_BLACK, LED_RED, LED_YELLOW, LED_RED};
 
 void mrtnt::gameLeds(CRGB *leds) {
-  static char sub_cnt = 0;
-  if(sub_cnt++ == 16) {
-    sub_cnt = 0;
-    static char pos = 0;
-    for(char c = 0; c < NUM_LEDS; c++) {
-      if(c == pos)                                leds[c] = LED_WHITE;
-      else if(c == (pos + NUM_LEDS - 1) % NUM_LEDS) leds[c] = LED_YELLOW;
-      else                                        leds[c] = LED_RED;
-    }
-    pos = (pos + 1) % NUM_LEDS;
-  }
+  static constexpr LedDotFx DOT = {17, LedPath::WRAP_TRAIL, LED_WHITE, LED_YELLOW,
+                                   {LED_RED, LED_RED, LED_RED, LED_RED, LED_RED, LED_RED, LED_RED}};
+  ledDot(leds, led_state, DOT);
 }
 #endif
 

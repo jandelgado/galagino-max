@@ -185,11 +185,7 @@ const CRGB arkanoid::MENU_LEDS[NUM_LEDS] = {
 
 // FIRE (launch / laser) flashes white, else the menu colors
 void arkanoid::gameLeds(CRGB *leds) {
-  if (input->buttons_get() & BUTTON_FIRE) {
-    fill_solid(leds, NUM_LEDS, ARKANOID_LED_C);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, input->buttons_get() & BUTTON_FIRE, ARKANOID_LED_C, MENU_LEDS);
 }
 #endif
 

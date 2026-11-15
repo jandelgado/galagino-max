@@ -29,13 +29,7 @@ const CRGB defender::MENU_LEDS[NUM_LEDS] = { CRGB(0xff0000), CRGB(0xffff00), CRG
 
 // white while a smart bomb fires, else the menu colors
 void defender::gameLeds(CRGB *leds) {
-  if (hw.smartBomb()) {
-    for (int i = 0; i < NUM_LEDS; i++) {
-      leds[i] = CRGB(0xffffff);
-    }
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, hw.smartBomb(), CRGB(0xffffff), MENU_LEDS);
 }
 #endif
 

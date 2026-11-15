@@ -382,7 +382,7 @@ const CRGB jailbrek::MENU_LEDS[NUM_LEDS] = {
 
 // blink red while FIRE is held, else the menu colors
 void jailbrek::gameLeds(CRGB *leds) {
-  fireBlinkLeds(leds, input, led_frame, JAILBREK_LED_RED, MENU_LEDS);
+  ledBlinkIf(leds, led_state, input->buttons_get() & BUTTON_FIRE, JAILBREK_LED_RED, MENU_LEDS);
 }
 #endif
 

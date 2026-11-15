@@ -514,11 +514,7 @@ const CRGB cbdash::MENU_LEDS[NUM_LEDS] = {
 
 // gold flash for a few frames after each sound command (diamonds, rocks)
 void cbdash::gameLeds(CRGB *leds) {
-  if (!led_flash) {
-    ledShow(leds, MENU_LEDS);
-    return;
-  }
-  fill_solid(leds, NUM_LEDS, CBDASH_LED_GOLD);
+  ledSolidIf(leds, led_flash, CBDASH_LED_GOLD, MENU_LEDS);
 }
 #endif
 

@@ -111,7 +111,6 @@ private:
   uint8_t sound_latch = 0;
   uint8_t ay_address[3] = {0, 0, 0};
 #ifdef LED_PIN
-  uint8_t led_frame = 0;
 #endif
 
   // Cached: hot path reads these per access; data() checks the cache on every call.

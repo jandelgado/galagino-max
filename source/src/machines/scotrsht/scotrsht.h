@@ -108,7 +108,6 @@ private:
   uint8_t soundlatch = 0;
   bool latch_pending = false;  // drives the Z80 IRQ until 8000 is read
 #ifdef LED_PIN
-  uint8_t led_frame = 0;  // gameLeds() blink counter
 #endif
   bool idle_ok = false;        // sound idle loop found in the ROM
 

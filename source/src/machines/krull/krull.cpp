@@ -92,11 +92,7 @@ const CRGB krull::MENU_LEDS[NUM_LEDS] = {
 
 // bright while a sound command was sent in the last frame
 void krull::gameLeds(CRGB *leds) {
-  if (soundCmdSeen) {
-    fill_solid(leds, NUM_LEDS, KRULL_LED_BRIGHT);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, soundCmdSeen, KRULL_LED_BRIGHT, MENU_LEDS);
 }
 #endif
 

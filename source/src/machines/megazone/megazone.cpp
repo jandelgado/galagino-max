@@ -387,13 +387,7 @@ const CRGB megazone::MENU_LEDS[NUM_LEDS] = {
 
 // bright while FIRE is held
 void megazone::gameLeds(CRGB *leds) {
-  if (input->buttons_get() & BUTTON_FIRE) {
-    for (int i = 0; i < NUM_LEDS; i++) {
-      leds[i] = MEGAZONE_LED_A;
-    }
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, input->buttons_get() & BUTTON_FIRE, MEGAZONE_LED_A, MENU_LEDS);
 }
 #endif
 

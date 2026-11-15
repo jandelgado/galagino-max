@@ -318,11 +318,7 @@ const CRGB mikie::MENU_LEDS[NUM_LEDS] = {
 
 // heart red while a button is held, else the menu colors
 void mikie::gameLeds(CRGB *leds) {
-  if (input->buttons_get() & (BUTTON_FIRE | BUTTON_START)) {
-    fill_solid(leds, NUM_LEDS, MIKIE_LED_C);
-    return;
-  }
-  ledShow(leds, MENU_LEDS);
+  ledSolidIf(leds, input->buttons_get() & (BUTTON_FIRE | BUTTON_START), MIKIE_LED_C, MENU_LEDS);
 }
 #endif
 
