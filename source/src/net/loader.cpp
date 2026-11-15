@@ -19,7 +19,7 @@
 
 // event line, 28 chars + 0 (loader screen width)
 static constexpr uint32_t LINE_BYTES = 29;
-// RP2350: a join takes ~4 s and may need a retry (hal/rp2350/wifi.cpp)
+// RP2350: a join takes ~4 s and may need a retry (hal/wifi.cpp)
 static constexpr uint32_t CONNECT_TIMEOUT_MS = 20000;
 // from Arena, outside the WiFi heap so the driver never competes for it;
 // static DRAM is too tight (solomon low-water 2.9 KB)

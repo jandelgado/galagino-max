@@ -30,6 +30,9 @@
 #include <assert.h>
 #include "emulation/vector2d.h"
 #endif
+#ifdef WIFI_TEST
+  #include "net/wifi_test.h"
+#endif
 #ifdef ASSETS_REMOTE
   #include "net/loader.h"
   #include "ui/loader_screen.h"
@@ -151,6 +154,9 @@ void galagino_setup(void) {
 #endif
 
   hal::printPlatformInfo();
+#ifdef WIFI_TEST
+  wifiTest();
+#endif
 
 #ifdef HAL_VIDEO_SPI_TFT
   printf("TFT_SPI_PORT:  SPI%d\n", TFT_SPI_PORT);  // esp32 SPI2 HSPI | esp32-s3 FSPI, SPI3 VSPI | HSPI

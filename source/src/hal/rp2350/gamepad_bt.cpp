@@ -28,6 +28,8 @@ GamepadState state;
 // pad connected; WiFi holds the scans off (btScan)
 volatile bool padReady;
 volatile bool scanPaused;
+// Gamepad::begin() done: before it, a Bluepad32 call faults in the BTstack run loop
+volatile bool btStarted;
 
 int16_t clampAxis(int32_t v) {
   if (v < GamepadState::STICK_MIN) {
@@ -86,7 +88,9 @@ void onInit(int, const char **) {
 
 void onInitComplete() {
   // stored link keys stay: a paired pad reconnects without pairing
-  uni_bt_start_scanning_and_autoconnect_unsafe();
+  if (!scanPaused) {
+    uni_bt_start_scanning_and_autoconnect_unsafe();
+  }
   printf("Bluetooth: ready, pairing open\n");
 }
 
@@ -166,11 +170,16 @@ void Gamepad::begin() {
   async_context_acquire_lock_blocking(context);
   uni_platform_set_custom(&platform);
   uni_init(0, nullptr);
+  btStarted = true;
   async_context_release_lock(context);
 }
 
 void btScan(BtScan scan) {
   scanPaused = scan == BtScan::PAUSED;
+  if (!btStarted) {
+    return;
+  }
+
   if (scanPaused) {
     uni_bt_stop_scanning_safe();
   } else if (!padReady) {

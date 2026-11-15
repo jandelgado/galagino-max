@@ -1,6 +1,6 @@
-// WiFi for the game loader (ASSETS_REMOTE builds): up, one HTTP GET
-// streamed to a receive callback, down. Only between game select and game ctor,
-// never during gameplay. Every fix below was measured on the device.
+// ESP32 radio for hal::Wifi (ASSETS_REMOTE builds, wifi_radio.h): driver
+// up, scan, join, down. Only between game select and game ctor, never during
+// gameplay. Every fix below was measured on the device.
 //
 // Why
 //   No PSRAM. After Arena, the system heap has ~25 KB free, largest block
@@ -79,19 +79,14 @@
 #include <esp_heap_caps.h>
 #include <esp_private/wifi_os_adapter.h>
 #include <multi_heap.h>
-#include <lwip/sockets.h>
-#include <lwip/netdb.h>
+#include "../../config.h"
+#include "../wifi_radio.h"
 #include "rtos.h"
-#include "time.h"
-#include "wifi.h"
 
 namespace hal {
 
 static constexpr uint32_t SETTLE_POLL_MS = 10;
 static constexpr uint32_t SETTLE_POLLS_MAX = 20;
-static constexpr uint16_t HTTP_DEFAULT_PORT = 80;
-static constexpr uint32_t RECV_TIMEOUT_S = 5;
-static constexpr uint32_t CONNECT_TCP_TIMEOUT_S = 5;
 
 static wifi_osi_funcs_t osi;
 static multi_heap_handle_t wifiHeap = nullptr;
@@ -348,13 +343,34 @@ static void heapClose() {
   heapStart = heapEnd = nullptr;
 }
 
-static volatile bool gotIp = false;
+// failed driver call: print it, the boot log shows which step broke
+static bool ok(esp_err_t err, const char *call) {
+  if (err != ESP_OK) {
+    printf("wifi: %s: %s\n", call, esp_err_to_name(err));
+  }
+  return err == ESP_OK;
+}
 
-static void onEvent(void *, esp_event_base_t base, int32_t id, void *) {
+// set by join(), then by the driver's events (event loop task)
+static volatile WifiRadio::Link linkState = WifiRadio::Link::FAILED;
+
+static void onEvent(void *, esp_event_base_t base, int32_t id, void *data) {
   if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-    gotIp = true;
-  } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-    esp_wifi_connect();
+    linkState = WifiRadio::Link::UP;
+    return;
+  }
+  if (base != WIFI_EVENT) {
+    return;
+  }
+
+  if (id == WIFI_EVENT_STA_CONNECTED) {
+    const wifi_event_sta_connected_t *e = (const wifi_event_sta_connected_t *)data;
+    printf("wifi: associated, channel %u, auth %u\n", e->channel, e->authmode);
+  } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
+    // reason codes: wifi_err_reason_t (201 no AP found, 2 auth expired, 8 we left)
+    const wifi_event_sta_disconnected_t *e = (const wifi_event_sta_disconnected_t *)data;
+    printf("wifi: disconnected, reason %u, rssi %d\n", e->reason, e->rssi);
+    linkState = WifiRadio::Link::FAILED;
   }
 }
 
@@ -374,7 +390,7 @@ static void initOnce() {
 
 // a task that deleted itself (the emulation task, just stopped) is counted
 // until the idle task frees it: wait until the count settles, or the
-// tasksGone() check in down() could free a WiFi task stack too early
+// tasksGone() check in stop() could free a WiFi task stack too early
 static void tasksSettle() {
   UBaseType_t n = uxTaskGetNumberOfTasks();
   for (uint32_t i = 0; i < SETTLE_POLLS_MAX; i++) {
@@ -387,11 +403,8 @@ static void tasksSettle() {
   }
 }
 
-static uint32_t connectStart = 0;
-static bool started = false;
-
-// init + start; connecting goes on in the WiFi task
-static bool wifiStart(const char *ssid, const char *pass) {
+// driver init on the Arena heap + start, station mode, no connect
+static bool driverStart() {
   osi = g_wifi_osi_funcs;
   osi._malloc = wMalloc32;
   osi._free = wFree;
@@ -419,145 +432,73 @@ static bool wifiStart(const char *ssid, const char *pass) {
   cfg.cache_tx_buf_num = 4;
   cfg.static_rx_buf_num = 4;
   cfg.dynamic_rx_buf_num = 32;
-  if (esp_wifi_init(&cfg) != ESP_OK) {
-    printf("wifi: esp_wifi_init failed\n");
+  if (!ok(esp_wifi_init(&cfg), "esp_wifi_init")) {
     return false;
   }
 
+  ok(esp_wifi_set_storage(WIFI_STORAGE_RAM), "esp_wifi_set_storage");
+  ok(esp_wifi_set_mode(WIFI_MODE_STA), "esp_wifi_set_mode");
+#ifdef GALAGINO_WIFI_COUNTRY
+  // default "01" (world safe) scans channels 1-11 only: fixed country, AP's
+  // 802.11d country ignored
+  ok(esp_wifi_set_country_code(GALAGINO_WIFI_COUNTRY, false), "esp_wifi_set_country_code");
+#endif
+  linkState = WifiRadio::Link::FAILED;
+  return ok(esp_wifi_start(), "esp_wifi_start");
+}
+
+bool WifiRadio::start(uint8_t *heap, uint32_t heapBytes) {
+  initOnce();
+  heapOpen(heap, heapBytes);
+  return driverStart();
+}
+
+// blocking all-channel scan (~1.5 s); the records are driver memory, fetched one by one
+uint32_t WifiRadio::scan(const char *ssid, Ap *out, uint32_t max) {
+  wifi_scan_config_t cfg = {};
+  cfg.ssid = (uint8_t *)ssid;
+  cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+  if (!ok(esp_wifi_scan_start(&cfg, true), "esp_wifi_scan_start")) {
+    return 0;
+  }
+
+  uint32_t count = 0;
+  wifi_ap_record_t record;
+  while (esp_wifi_scan_get_ap_record(&record) == ESP_OK) {
+    Ap ap;
+    memcpy(ap.bssid, record.bssid, sizeof(ap.bssid));
+    ap.channel = record.primary;
+    ap.rssi = record.rssi;
+    addAp(out, count, max, ap);
+  }
+  esp_wifi_clear_ap_list();
+  return count;
+}
+
+// this BSSID only: the driver probes the AP's channel, no scan
+bool WifiRadio::join(const char *ssid, const char *pass, const Ap &ap) {
   wifi_config_t sta = {};
   strncpy((char *)sta.sta.ssid, ssid, sizeof(sta.sta.ssid));
   strncpy((char *)sta.sta.password, pass, sizeof(sta.sta.password));
-  esp_wifi_set_storage(WIFI_STORAGE_RAM);
-  esp_wifi_set_mode(WIFI_MODE_STA);
-  esp_wifi_set_config(WIFI_IF_STA, &sta);
+  sta.sta.bssid_set = true;
+  memcpy(sta.sta.bssid, ap.bssid, sizeof(ap.bssid));
+  sta.sta.channel = ap.channel;
+  sta.sta.scan_method = WIFI_FAST_SCAN;
 
-  gotIp = false;
-  connectStart = millis();
-  esp_wifi_start();
+  linkState = Link::JOINING;
+  if (!ok(esp_wifi_set_config(WIFI_IF_STA, &sta), "esp_wifi_set_config") ||
+      !ok(esp_wifi_connect(), "esp_wifi_connect")) {
+    linkState = Link::FAILED;
+    return false;
+  }
   return true;
 }
 
-static bool wifiWait(uint32_t timeoutMs) {
-  while (!gotIp && millis() - connectStart < timeoutMs) {
-    sleepMs(50);
-  }
-  if (!gotIp) {
-    printf("wifi: connect timeout\n");
-    return false;
-  }
-  printf("wifi: connected %u ms after begin\n", millis() - connectStart);
-  return true;
+WifiRadio::Link WifiRadio::link() {
+  return linkState;
 }
 
-// Blocking connect() retries SYN/ARP for 18 s or more when the host is
-// unreachable, freezing the loop: connect non-blocking, wait at most
-// CONNECT_TCP_TIMEOUT_S.
-static bool connectTimeout(int s, const sockaddr_in &addr) {
-  const int flags = fcntl(s, F_GETFL, 0);
-  fcntl(s, F_SETFL, flags | O_NONBLOCK);
-  if (connect(s, (const sockaddr *)&addr, sizeof(addr)) && errno != EINPROGRESS) {
-    return false;
-  }
-
-  fd_set writable;
-  FD_ZERO(&writable);
-  FD_SET(s, &writable);
-  timeval timeout = {CONNECT_TCP_TIMEOUT_S, 0};
-  if (select(s + 1, nullptr, &writable, nullptr, &timeout) != 1) {
-    return false;
-  }
-
-  int err = 0;
-  socklen_t len = sizeof(err);
-  getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len);
-  fcntl(s, F_SETFL, flags);
-  return err == 0;
-}
-
-// host: a dotted IP, else a name for the DNS server DHCP handed out
-static bool resolve(const char *host, in_addr *out) {
-  if (inet_aton(host, out)) {
-    return true;
-  }
-
-  addrinfo hints;
-  memset(&hints, 0, sizeof(hints));
-  hints.ai_family = AF_INET;
-  hints.ai_socktype = SOCK_STREAM;
-  addrinfo *res = nullptr;
-  if (getaddrinfo(host, nullptr, &hints, &res) != 0 || !res) {
-    printf("wifi: cannot resolve %s\n", host);
-    return false;
-  }
-  *out = ((const sockaddr_in *)res->ai_addr)->sin_addr;
-  freeaddrinfo(res);
-  return true;
-}
-
-// url: http://host[:port]/path, host an IP or a DNS name
-bool Wifi::get(const char *url, uint8_t *buf, uint32_t bufBytes, Receive receive, void *ctx) {
-  static const char PREFIX[] = "http://";
-  if (strncmp(url, PREFIX, sizeof(PREFIX) - 1)) {
-    printf("wifi: bad url %s\n", url);
-    return false;
-  }
-  char host[64];
-  const char *h = url + sizeof(PREFIX) - 1;
-  const char *slash = strchr(h, '/');
-  const char *path = slash ? slash : "/";
-  const size_t hostLen = slash ? slash - h : strlen(h);
-  snprintf(host, sizeof(host), "%.*s", (int)hostLen, h);
-  uint16_t port = HTTP_DEFAULT_PORT;
-  char *colon = strchr(host, ':');
-  if (colon) {
-    *colon = 0;
-    port = atoi(colon + 1);
-  }
-
-  sockaddr_in addr = {};
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons(port);
-  if (!resolve(host, &addr.sin_addr)) {
-    return false;
-  }
-
-  const int s = socket(AF_INET, SOCK_STREAM, 0);
-  if (s < 0 || !connectTimeout(s, addr)) {
-    printf("wifi: tcp connect failed\n");
-    if (s >= 0) {
-      close(s);
-    }
-    return false;
-  }
-
-  // a stalled server ends the download instead of hanging the loader
-  const timeval timeout = {RECV_TIMEOUT_S, 0};
-  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-
-  char req[160];
-  const int n = snprintf(req, sizeof(req), "GET %s HTTP/1.0\r\nHost: %s\r\n\r\n", path, host);
-  send(s, req, n, 0);
-
-  int r;
-  while ((r = recv(s, buf, bufBytes, 0)) > 0 && receive(ctx, buf, r)) {
-  }
-  close(s);
-  return true;
-}
-
-bool Wifi::begin(const char *ssid, const char *pass, uint8_t *heap, uint32_t heapBytes) {
-  initOnce();
-  heapOpen(heap, heapBytes);
-  started = wifiStart(ssid, pass);
-  return started;
-}
-
-bool Wifi::up(uint32_t timeoutMs) {
-  return started && wifiWait(timeoutMs);
-}
-
-void Wifi::down() {
-  started = false;
+void WifiRadio::stop() {
   esp_wifi_disconnect();
   esp_wifi_stop();
   esp_wifi_deinit();

@@ -39,7 +39,13 @@ async_context *cyw43Begin() {
     return nullptr;
   }
   cyw43_arch_set_async_context(&context.core);
-  if (cyw43_arch_init()) {
+#ifdef GALAGINO_WIFI_COUNTRY
+  // default worldwide scans channels 1-11 only
+  const uint32_t country = CYW43_COUNTRY(GALAGINO_WIFI_COUNTRY[0], GALAGINO_WIFI_COUNTRY[1], 0);
+#else
+  const uint32_t country = PICO_CYW43_ARCH_DEFAULT_COUNTRY_CODE;
+#endif
+  if (cyw43_arch_init_with_country(country)) {
     printf("CYW43: init failed\n");
     return nullptr;
   }

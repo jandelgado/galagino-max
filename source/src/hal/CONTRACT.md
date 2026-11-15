@@ -113,16 +113,31 @@ emulation core in RAM (the DVI scanout IRQ keeps running).
 - `const uint8_t *map()` (whole region, nullptr on failure), `void unmap()`
 
 ## WiFi (`wifi.h`, not in `hal.h`; ESP, RP2350 remote builds and host)
-`namespace Wifi`, station mode for the game loader. ESP: remote builds only (`-Wl,--wrap=free`).
-RP2350: Pico 2 W CYW43 + lwIP, static memory, the heap argument unused. Host: never starts.
+`namespace Wifi`, station mode for the game loader. One implementation (`wifi.cpp`): join
+policy and HTTP over BSD sockets (lwIP on the devices). ESP: remote builds only
+(`-Wl,--wrap=free`). RP2350: Pico 2 W CYW43 + lwIP, static memory, the heap argument unused.
+Host: no radio; native tests include `wifi.cpp` with a fake `WifiRadio` (`test/test_wifi`).
 - `HEAP_BYTES`: driver memory the caller passes to `begin()`.
 - `typedef bool (*Receive)(void *ctx, const uint8_t *data, uint32_t length)`: false stops.
 - `bool begin(const char *ssid, const char *pass, uint8_t *heap, uint32_t heapBytes)`: starts
-  connecting, returns at once. The heap belongs to the driver until `down()` returns.
-- `bool up(uint32_t timeoutMs)`: waits for an IP, at most `timeoutMs` after `begin()`.
+  the driver, joins the remembered AP if any, returns at once. The heap belongs to the driver
+  until `down()` returns.
+- `bool up(uint32_t timeoutMs)`: waits for an IP, at most `timeoutMs` after `begin()`. Nothing
+  remembered or a failed join: scans, joins the strongest AP of the SSID, then the next.
 - `bool get(const char *url, uint8_t *buf, uint32_t bufBytes, Receive receive, void *ctx)`:
-  `http://a.b.c.d[:port]/path`, received bytes to `receive`. False: request not sent.
-- `void down()`: always after `begin()`; aborts if driver memory is left in the heap.
+  `http://host[:port]/path`, received bytes to `receive`. False: request not sent.
+- `void down()`: always after `begin()`; aborts if driver memory is left in the heap. The
+  joined AP stays remembered (RAM, until reboot).
+
+`namespace WifiRadio` (`wifi_radio.h`): the backend's radio, called only by `wifi.cpp`.
+- `struct Ap { bssid[6]; channel; rssi; }`, `enum class Link { JOINING, UP, FAILED }`.
+- `bool start(uint8_t *heap, uint32_t heapBytes)`: driver on, station mode, country
+  (`GALAGINO_WIFI_COUNTRY`), no connect.
+- `uint32_t scan(const char *ssid, Ap *out, uint32_t max)`: blocking, all channels, this SSID
+  only, one entry per BSSID (`addAp`), unsorted. Never while joined or joining.
+- `bool join(const char *ssid, const char *pass, const Ap &ap)`: this BSSID, async; result via
+  `link()`. `FAILED` stays until the next `join()`.
+- `void stop()`: leave, driver off.
 
 ## Entry (`entry.h`, not a backend)
 - the application defines `galagino_setup()` and `galagino_loop()`; the entry backend calls them.

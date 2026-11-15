@@ -1,5 +1,5 @@
 # ESP-IDF build (PlatformIO framework = espidf). Everything under src/; the WiFi loader (src/net,
-# hal/esp/wifi.cpp) compiles to nothing without ASSETS_REMOTE.
+# hal/wifi.cpp, hal/esp/wifi_radio.cpp) compiles to nothing without ASSETS_REMOTE.
 # C sources first: PlatformIO's espidf builder takes C/C++ compile groups in
 # order of the first source; a .cpp first hands C-only options
 # (-Wno-old-style-declaration) to every C++ file, which -Werror rejects.

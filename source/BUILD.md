@@ -49,7 +49,11 @@ code.
 
 RP2350 remote mode (Pico 2 W DVI only): env `pico2w_dvi-remote`. WiFi over the same CYW43
 with lwIP (`ports/rp2350/lwipopts.h`, static, ~20 KB). WiFi and server: `GALAGINO_WIFI_SSID/PASS` and `GALAGINO_ASSETS_URL` in
-`config_local.h`. The asset cache
+`config_local.h`. `GALAGINO_WIFI_COUNTRY "DE"` (ISO 3166 code, ESP32 and RP2350) sets the
+regulatory country: without it both radios use only channels 1-11.
+WiFi joins the strongest AP of the SSID (scan) and remembers it in RAM for later joins (no
+scan), policy in `src/hal/wifi.cpp`, radios in `hal/<backend>/wifi_radio.cpp`.
+WiFi debug: `DEFINES=WIFI_TEST` boots into connect/GET/disconnect cycles (`src/net/wifi_test.cpp`). The asset cache
 is all flash between the image (4 KB up) and the Bluetooth key bank (~1.3 MB with every
 built-in game); erase and write park the emulation core in RAM so the HDMI scanout keeps
 running. Bluetooth inquiry scans pause while WiFi is up (they take the shared radio).
