@@ -11,8 +11,8 @@
 #include "../../src/machines/menu/menu.cpp"
 
 static const int COUNT = 10;
-// int8_t holds 127: the menu is 1-based
-static const int MANY = 128;
+// the remote image's 131 games: indices above 127 do not fit int8_t
+static const int MANY = 131;
 
 
 static unsigned int keys;
@@ -171,8 +171,8 @@ static void test_wrap_both_ways(void) {
   assertCentred(0);
 }
 
-// 128 machines: highlight 128 does not fit int8_t
-static void test_wrap_128_machines(void) {
+// MANY machines: the wrap shows the logos above index 127
+static void test_wrap_many_machines(void) {
   open(0, 0, MANY);
   frame();
   keys = BUTTON_UP;
@@ -251,7 +251,7 @@ int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_fast_navigation_keeps_highlight_on_screen);
   RUN_TEST(test_wrap_both_ways);
-  RUN_TEST(test_wrap_128_machines);
+  RUN_TEST(test_wrap_many_machines);
   RUN_TEST(test_scroll_one_logo);
   RUN_TEST(test_preselect_skips_uncached);
   RUN_TEST(test_attract_scrolls_to_cached_game_first);

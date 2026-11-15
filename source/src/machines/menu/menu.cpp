@@ -425,7 +425,7 @@ void Menu::refreshLogoCache() {
   const Logo *needed[LOGO_CACHE_SIZE] = { };
   unsigned char needed_count = 0;
 
-  auto addNeeded = [&](signed char idx) {
+  auto addNeeded = [&](int16_t idx) {
     const Logo *r = &machines[idx].logo();
     for(unsigned char i = 0; i < needed_count; i++) {
       if(needed[i] == r) { return; }
