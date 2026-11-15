@@ -162,6 +162,16 @@ static void test_szaxxon(void) {
   check<szaxxon>("szaxxon", &szaxxon_arena_plan, 12000, true, 0xbed621ca);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells
+static void test_frames(void) {
+  boot<zaxxon>(&zaxxon_arena_plan);
+  checkFrames("zaxxon", machine, frame_buffer, keys, 0x8f07e1df);
+  boot<szaxxon>(&szaxxon_arena_plan);
+  checkFrames("szaxxon", machine, frame_buffer, keys, 0xf92e0f1e);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -178,6 +188,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_zaxxon);
   RUN_TEST(test_szaxxon);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
