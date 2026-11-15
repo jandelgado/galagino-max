@@ -5,6 +5,7 @@
 #include "missile_dipswitches.h"
 #include "missile_video.h"
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../machineBase.h"
 #include "../../emulation/pokey.h"
 #include "../../emulation/seqlock.h"
@@ -41,6 +42,7 @@ public:
 #endif
 
 private:
+  void mapMemory();
   static uint8_t main_read(m6502_t *, uint16_t);
   static void main_write(m6502_t *, uint16_t, uint8_t);
   static uint8_t main_fetch(m6502_t *, uint16_t);
@@ -71,6 +73,7 @@ private:
   static const uint16_t AMMO = 0x00a0;  // left, center, right base
 
   m6502_t m_cpu;
+  MemMap map;  // RAM and ROM pages of m_cpu, off while MADSEL is armed
   const unsigned char *rom = nullptr;
   const unsigned char *wprom = nullptr;
   uint8_t ctrld = 0;

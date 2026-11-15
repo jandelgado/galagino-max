@@ -78,7 +78,20 @@ void missile::reset() {
   random_base = 0;
   allpot = 0;
   in_vblank = false;
+  mapMemory();  // before the reset vector is read
   m6502_reset(&m_cpu);
+}
+
+// RAM and ROM in the 6502's map, in both mirrors of the 15 bit bus; the
+// POKEY and I/O pages between them go to read / write
+void missile::mapMemory() {
+  static const uint32_t MIRROR = ADDR_MASK + 1;
+  for (uint32_t base = 0; base < 0x10000; base += MIRROR) {
+    map.mapRead(base, base + VRAM_END - 1, memory);
+    map.mapWrite(base, base + VRAM_END - 1, memory);
+    map.mapRead(base + ROM_BASE, base + ADDR_MASK, rom);
+  }
+  m_cpu.map = map.pages();
 }
 
 // CTRLD selects trackball counters or switches
@@ -199,7 +212,11 @@ void missile::pokey_write(uint8_t reg, uint8_t v) {
 
 // true on the data access of an armed (zp,X) instruction
 bool missile::madsel_access() {
-  return madsel && --madsel == 0;
+  if (!madsel || --madsel) {
+    return false;
+  }
+  m_cpu.map = map.pages(); // count done, see main_fetch
+  return true;
 }
 
 uint8_t missile::read(uint16_t a) {
@@ -210,13 +227,13 @@ uint8_t missile::read(uint16_t a) {
     return madRead(memory, a);
   }
 
+  // RAM and ROM while the map is off, and opcodes (main_fetch)
+  const uint8_t *page = map.readPage(a);
+  if (page) {
+    return page[MemMap::offset(a)];
+  }
+
   a &= ADDR_MASK;
-  if (a >= ROM_BASE) {
-    return rom[a - ROM_BASE];
-  }
-  if (a < VRAM_END) {
-    return memory[a];
-  }
   if (a < POKEY_END) {
     return pokey_read(a & 0x0f);
   }
@@ -238,11 +255,14 @@ void missile::write(uint16_t a, uint8_t v) {
     return;
   }
 
-  a &= ADDR_MASK;
-  if (a < VRAM_END) {
-    memory[a] = v;
+  // RAM while the map is off
+  uint8_t *page = map.writePage(a);
+  if (page) {
+    page[MemMap::offset(a)] = v;
     return;
   }
+
+  a &= ADDR_MASK;
   if (a < POKEY_END) {
     pokey_write(a & 0x0f, v);
     return;
@@ -260,7 +280,10 @@ uint8_t missile::main_fetch(m6502_t *cpu, uint16_t a) {
   missile *m = static_cast<missile *>(cpu->user);
   const uint8_t op = m->read(a);
   if ((op & MADSEL_OPCODE_MASK) == MADSEL_OPCODE && !cpu->irq) {
+    // map off: the operand, pointer and data accesses all reach read / write,
+    // which count them down to the VRAM one
     m->madsel = MADSEL_ACCESSES;
+    cpu->map = &m6502_no_map;
   }
   return op;
 }
