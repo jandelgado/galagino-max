@@ -138,6 +138,16 @@ static void test_bnj(void) {
   TEST_ASSERT_EQUAL_HEX32(0x3e053d9d, attract2);
   TEST_ASSERT_EQUAL_HEX32(0x448bf680, play);
 }
+
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells
+static void test_frames(void) {
+  boot<burgertime>(&burgertime_arena_plan);
+  checkFrames("burgertime", machine, frame_buffer, keys, 0x1d8b8078);
+  boot<bnj>(&bnj_arena_plan);
+  checkFrames("bnj", machine, frame_buffer, keys, 0x2f5b9fd6);
+}
 #endif
 
 int main(int, char **) {
@@ -145,6 +155,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_burgertime);
   RUN_TEST(test_bnj);
+  RUN_TEST(test_frames);
 #endif
   return UNITY_END();
 }
