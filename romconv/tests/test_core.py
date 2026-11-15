@@ -74,10 +74,11 @@ def test_header_written_on_clean_exit_only(paths, log):
 def test_header_plan_and_remote_flags(paths, log):
     ctx = Context(_job("x", machine="m", plan=True), paths, (), log)
     f = ctx.header("a.h")
-    assert (f.plan_game, f.remote_dir, f.machine) == ("x", "m", "m")
+    # the plan header is per machine dir: <machine>_arena_plan.h (plan/arena.py)
+    assert (f.plan_game, f.remote_dir, f.machine) == ("m", "m", "m")
     assert f.manifest is ctx.manifest
     f = ctx.header("a.h", machine="namco54")
-    assert (f.plan_game, f.remote_dir, f.machine) == ("x", None, "namco54")
+    assert (f.plan_game, f.remote_dir, f.machine) == ("m", None, "namco54")
     f = ctx.header("a.h", plan=False, remote=False)
     assert (f.plan_game, f.remote_dir) == (None, None)
     ctx = Context(_job("y", machine="m"), paths, (), log)

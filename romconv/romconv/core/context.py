@@ -81,7 +81,7 @@ class Context:
         return HeaderWriter(
             path=self.paths.machines / dir / filename,
             machine=dir,
-            plan_game=self.job.name if self.job.plan and plan else None,
+            plan_game=self.job.machine if self.job.plan and plan else None,
             remote_dir=dir if remote and dir not in SHARED_DIRS else None,
             manifest=self.manifest,
         )
