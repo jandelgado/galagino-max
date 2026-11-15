@@ -131,6 +131,18 @@ void centipede::start() {
   }
 }
 
+// RAM and ROM in the 6502's map, in each of the 4 mirrors of the 14 bit
+// bus; the I/O pages between them go to main_read / main_write
+void centipede::mapMemory() {
+  static const uint32_t MIRROR = ADDR_MASK + 1;
+  for (uint32_t base = 0; base < 0x10000; base += MIRROR) {
+    map.mapRead(base, base + RAM_END - 1, memory);
+    map.mapWrite(base, base + RAM_END - 1, memory);
+    map.mapRead(base + ROM_BASE, base + ADDR_MASK, rom);
+  }
+  m_cpu.map = map.pages();
+}
+
 void centipede::reset() {
   machineBase::reset();
   frame_cycles = total_cycles = random_base = 0;
@@ -139,6 +151,7 @@ void centipede::reset() {
   start_lamp = false;
   coin_leds = 0;
   earom.reset();
+  mapMemory();  // before the reset vector is read
   m6502_reset(&m_cpu);
 }
 
@@ -178,13 +191,6 @@ uint8_t centipede::in3() const {
 uint8_t centipede::main_read(m6502_t *cpu, uint16_t a) {
   centipede *s = static_cast<centipede *>(cpu->user);
   a &= ADDR_MASK;
-  if (a >= ROM_BASE) {
-    return s->rom[a - ROM_BASE];
-  }
-  if (a < RAM_END) {
-    return s->memory[a];
-  }
-
   switch (a) {
     case DSW1: return CENTIPEDE_DSW1;
     case DSW2: return CENTIPEDE_DSW2;
@@ -216,11 +222,6 @@ uint8_t centipede::main_read(m6502_t *cpu, uint16_t a) {
 void centipede::main_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   centipede *s = static_cast<centipede *>(cpu->user);
   a &= ADDR_MASK;
-  if (a < RAM_END) {
-    s->memory[a] = v;
-    return;
-  }
-
   // POKEY: AUDF1..AUDC4, AUDCTL, SKCTL go to soundregs (layout in pokey.h)
   if ((a & REG_BLOCK_MASK) == POKEY_BASE) {
     const uint8_t r = a & 0x0f;
