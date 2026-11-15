@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include "../../cpus/m6502/m6502.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/pokey.h"
 #include "../../emulation/ym2203fm.h"
 #include "marble_opm.h"
@@ -40,7 +41,7 @@ private:
   static const uint8_t QUEUE = 16;
 
   m6502_t cpu = {};
-  const uint8_t *rom = nullptr;
+  MemMap map;  // RAM and ROM pages of cpu
   uint8_t ram[RAM_SIZE];
   Ym2203Fm fm;
   MarbleOpm opm;

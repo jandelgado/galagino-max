@@ -32,7 +32,6 @@ static const uint8_t FM_SHIFT = 6;
 static const int32_t POKEY_MUL = 3, POKEY_SHIFT = 2;
 
 void MarbleSoundBoard::reset(const uint8_t *program) {
-  rom = program;
   memset(ram, 0, sizeof(ram));
   memset(pokey_regs, 0, sizeof(pokey_regs));
   fm.reset();
@@ -51,6 +50,12 @@ void MarbleSoundBoard::reset(const uint8_t *program) {
   cpu.read = read;
   cpu.write = write;
   cpu.user = this;
+
+  // RAM and ROM in the map; chips, latches and open bus ($1000-$7fff) go to read / write
+  map.mapRead(0, RAM_END - 1, ram);
+  map.mapWrite(0, RAM_END - 1, ram);
+  map.mapRead(ROM_START, 0xffff, program);
+  cpu.map = map.pages();
   m6502_reset(&cpu);
 }
 
@@ -161,9 +166,6 @@ void MarbleSoundBoard::ymWrite(uint8_t value) {
 
 uint8_t MarbleSoundBoard::read(m6502_t *cpu, uint16_t addr) {
   MarbleSoundBoard &b = *(MarbleSoundBoard *)cpu->user;
-  if (addr >= ROM_START) { return b.rom[addr - ROM_START]; }
-  if (addr < RAM_END) { return b.ram[addr]; }
-
   switch (addr) {
     case YM_ADDR:
     case YM_DATA: return b.ym_status;
@@ -175,10 +177,6 @@ uint8_t MarbleSoundBoard::read(m6502_t *cpu, uint16_t addr) {
 
 void MarbleSoundBoard::write(m6502_t *cpu, uint16_t addr, uint8_t value) {
   MarbleSoundBoard &b = *(MarbleSoundBoard *)cpu->user;
-  if (addr < RAM_END) {
-    b.ram[addr] = value;
-    return;
-  }
   if (addr == YM_ADDR) {
     b.ym_addr = value;
     return;
