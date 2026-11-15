@@ -173,12 +173,24 @@ static void test_gng(void) {
   check<gng>("gng", &gng_arena_plan, 12000, true, 0x41381c91);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<gng>(&gng_arena_plan);
+  checkLeds("gng", machine, keys, gng::menuLeds, 0xf04a1d65, 0x9b1b5f77);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_gng);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

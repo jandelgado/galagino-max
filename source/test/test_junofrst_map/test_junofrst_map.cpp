@@ -181,12 +181,24 @@ static void test_junofrst(void) {
   check<junofrst>("junofrst", nullptr, 12000, true, 0xa36e7c57);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<junofrst>(nullptr);
+  checkLeds("junofrst", machine, keys, junofrst::menuLeds, 0x411f7fe9, 0xd5c16cf0);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_junofrst);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

@@ -175,6 +175,17 @@ static void test_shollow(void) {
   check<shollow>("shollow", nullptr, 12000, true, 0xf73bfc34);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<tron>(nullptr);
+  checkLeds("tron", machine, keys, tron::menuLeds, 0xf85f62dd, 0xec2c9511);
+  boot<shollow>(nullptr);
+  checkLeds("shollow", machine, keys, shollow::menuLeds, 0x2c555135, 0x887f32af);
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -182,6 +193,9 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_tron);
   RUN_TEST(test_shollow);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

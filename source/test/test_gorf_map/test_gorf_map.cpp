@@ -164,12 +164,24 @@ static void test_gorf(void) {
   check<gorf>("gorf", nullptr, 12000, true, 0x073dbe61);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<gorf>(nullptr);
+  checkLeds("gorf", machine, keys, gorf::menuLeds, 0x29e57925, 0x09dc9317);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_gorf);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

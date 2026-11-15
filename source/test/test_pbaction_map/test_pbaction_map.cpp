@@ -164,12 +164,24 @@ static void test_pbaction(void) {
   check<pbaction>("pbaction", &pbaction_arena_plan, 12000, true, 0xeb2b2f52);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<pbaction>(&pbaction_arena_plan);
+  checkLeds("pbaction", machine, keys, pbaction::menuLeds, 0x1a82bd3d, 0x891ee4c2);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_pbaction);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

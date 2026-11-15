@@ -155,12 +155,24 @@ static void test_bagman(void) {
   check<bagman>("bagman", nullptr, 12000, true, 0xbfef26cb);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<bagman>(nullptr);
+  checkLeds("bagman", machine, keys, bagman::menuLeds, 0xa732e963, 0x74dad40d);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_bagman);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

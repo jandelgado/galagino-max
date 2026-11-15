@@ -160,12 +160,24 @@ static void test_solomon(void) {
   check<solomon>("solomon", &solomon_arena_plan, 12000, true, 0xd2c20383);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<solomon>(&solomon_arena_plan);
+  checkLeds("solomon", machine, keys, solomon::menuLeds, 0xa418c217, 0xcc39b9ec);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_solomon);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

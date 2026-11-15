@@ -155,12 +155,24 @@ static void test_galaxian(void) {
   check<galaxian>("galaxian", nullptr, 12000, true, 0xca4f3316);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<galaxian>(nullptr);
+  checkLeds("galaxian", machine, keys, galaxian::menuLeds, 0x2a810eb9, 0xa0fc1819);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_galaxian);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

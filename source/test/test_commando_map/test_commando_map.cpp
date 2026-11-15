@@ -167,12 +167,24 @@ static void test_commando(void) {
   check<commando>("commando", &commando_arena_plan, 12000, true, 0x9fa95ad4);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<commando>(&commando_arena_plan);
+  checkLeds("commando", machine, keys, commando::menuLeds, 0x0ab589a5, 0xd089f57d);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_commando);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

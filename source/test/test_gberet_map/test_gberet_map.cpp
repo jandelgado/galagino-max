@@ -166,6 +166,17 @@ static void test_mrgoemon(void) {
   check<mrgoemon>("mrgoemon", &mrgoemon_arena_plan, 12000, true, 0xe6bb6006);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<gberet>(nullptr);
+  checkLeds("gberet", machine, keys, gberet::menuLeds, 0x05161c84, 0xc7b97f5e);
+  boot<mrgoemon>(&mrgoemon_arena_plan);
+  checkLeds("mrgoemon", machine, keys, mrgoemon::menuLeds, 0x345112a3, 0x061552ff);
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -173,6 +184,9 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_gberet);
   RUN_TEST(test_mrgoemon);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

@@ -156,12 +156,24 @@ static void test_pleiads(void) {
   check<pleiads>("pleiads", nullptr, 12000, true, 0x4d8d094f);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<pleiads>(nullptr);
+  checkLeds("pleiads", machine, keys, pleiads::menuLeds, 0x91383d79, 0x83552cea);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_pleiads);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

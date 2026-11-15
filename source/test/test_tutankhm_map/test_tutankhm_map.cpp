@@ -169,12 +169,24 @@ static void test_tutankhm(void) {
   check<tutankhm>("tutankhm", nullptr, 12000, true, 0x83ac29f9);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<tutankhm>(nullptr);
+  checkLeds("tutankhm", machine, keys, tutankhm::menuLeds, 0xb1438a0d, 0x2f905182);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_tutankhm);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

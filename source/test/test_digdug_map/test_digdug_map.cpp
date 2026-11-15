@@ -133,12 +133,25 @@ static void test_digdug(void) {
   check<digdug>("digdug", 6000, false, 0x3c31b2a2);
   check<digdug>("digdug", 12000, true, 0x9c67cbb3);
 }
+
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<digdug>();
+  checkLeds("digdug", machine, keys, digdug::menuLeds, 0x6f0a1f8d, 0x526d54b4);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_digdug);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

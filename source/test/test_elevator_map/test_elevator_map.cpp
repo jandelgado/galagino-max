@@ -179,6 +179,17 @@ static void test_jungleh(void) {
   check<jungleh>("jungleh", nullptr, 12000, true, 0x80871a9b);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<elevator>(nullptr);
+  checkLeds("elevator", machine, keys, elevator::menuLeds, 0xf3817525, 0x9f917fa1);
+  boot<jungleh>(nullptr);
+  checkLeds("jungleh", machine, keys, jungleh::menuLeds, 0xfe9fc449, 0x379b9216);
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -186,6 +197,9 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_elevator);
   RUN_TEST(test_jungleh);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

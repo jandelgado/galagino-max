@@ -264,6 +264,28 @@ static void test_mrtnt(void) {
   check<mrtnt>("mrtnt", 12000, true, 0x256a6476);
 }
 #endif
+
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<pacman>();
+  checkLeds("pacman", machine, keys, pacman::menuLeds, 0xd406f5fd, 0x629cf4ad);
+#ifdef HAVE_FAMILY
+  boot<theglob>();
+  checkLeds("theglob", machine, keys, theglob::menuLeds, 0x56300a81, 0xf5980436);
+  boot<crush>();
+  checkLeds("crush", machine, keys, crush::menuLeds, 0x763f6322, 0xfb3e5544);
+  boot<eyes>();
+  checkLeds("eyes", machine, keys, eyes::menuLeds, 0x3f99a17b, 0xada0726b);
+  boot<lizwiz>();
+  checkLeds("lizwiz", machine, keys, lizwiz::menuLeds, 0x205f54d5, 0xfd477ba2);
+  boot<mrtnt>();
+  checkLeds("mrtnt", machine, keys, mrtnt::menuLeds, 0x39c7e92f, 0x11b08213);
+#endif
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -282,6 +304,9 @@ int main(int, char **) {
   RUN_TEST(test_eyes);
   RUN_TEST(test_lizwiz);
   RUN_TEST(test_mrtnt);
+#endif
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
 #endif
 #endif
   return UNITY_END();

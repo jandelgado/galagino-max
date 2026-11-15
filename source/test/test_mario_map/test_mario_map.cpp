@@ -167,12 +167,24 @@ static void test_mario(void) {
   check<mario>("mario", nullptr, 12000, true, 0x46f6dd14);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<mario>(nullptr);
+  checkLeds("mario", machine, keys, mario::menuLeds, 0x529c4939, 0x708d1248);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_mario);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

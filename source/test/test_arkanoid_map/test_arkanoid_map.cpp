@@ -157,12 +157,24 @@ static void test_arkanoid(void) {
   check<arkanoid>("arkanoid", nullptr, 12000, true, 0x81757ed1);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<arkanoid>(nullptr);
+  checkLeds("arkanoid", machine, keys, arkanoid::menuLeds, 0x742195fd, 0x0ff08cdf);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_arkanoid);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

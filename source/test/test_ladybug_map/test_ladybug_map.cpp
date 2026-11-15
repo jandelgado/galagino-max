@@ -158,12 +158,24 @@ static void test_ladybug(void) {
   check<ladybug>("ladybug", nullptr, 12000, true, 0xd4313518);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<ladybug>(nullptr);
+  checkLeds("ladybug", machine, keys, ladybug::menuLeds, 0x9ae83629, 0x73055dd4);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_ladybug);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

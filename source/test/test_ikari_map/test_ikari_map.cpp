@@ -166,12 +166,24 @@ static void test_ikari(void) {
   check<ikari>("ikari", &ikari_arena_plan, 12000, true, 0xaa832a7b);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<ikari>(&ikari_arena_plan);
+  checkLeds("ikari", machine, keys, ikari::menuLeds, 0xb6f52b71, 0xb4d9b1d7);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_ikari);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

@@ -163,12 +163,24 @@ static void test__1943(void) {
   check<_1943>("_1943", &_1943_arena_plan, 12000, true, 0xb0b61096);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<_1943>(&_1943_arena_plan);
+  checkLeds("_1943", machine, keys, _1943::menuLeds, 0xb7a6e0b1, 0xf2775742);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test__1943);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

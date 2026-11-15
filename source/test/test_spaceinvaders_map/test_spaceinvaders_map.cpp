@@ -156,12 +156,24 @@ static void test_spaceinvaders(void) {
   check<spaceinvaders>("spaceinvaders", nullptr, 12000, true, 0x1b4f4f73);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<spaceinvaders>(nullptr);
+  checkLeds("spaceinvaders", machine, keys, spaceinvaders::menuLeds, 0x5d6e7735, 0x99ebbf62);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_spaceinvaders);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

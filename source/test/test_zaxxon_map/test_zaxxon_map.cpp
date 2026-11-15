@@ -162,6 +162,15 @@ static void test_szaxxon(void) {
   check<szaxxon>("szaxxon", &szaxxon_arena_plan, 12000, true, 0xbed621ca);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<zaxxon>(&zaxxon_arena_plan);
+  checkLeds("zaxxon", machine, keys, zaxxon::menuLeds, 0x42b24cb4, 0xbf61dd61);
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -169,6 +178,9 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_zaxxon);
   RUN_TEST(test_szaxxon);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

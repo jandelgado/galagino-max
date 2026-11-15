@@ -157,6 +157,22 @@ static void test_amidar(void) {
   check<amidar>("amidar", 6000, false, 0x563ca0f8);
   check<amidar>("amidar", 12000, true, 0xb354c1ca);
 }
+
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<scramble>();
+  checkLeds("scramble", machine, keys, scramble::menuLeds, 0x94e21904, 0xe740dbc2);
+  boot<supercobra>();
+  checkLeds("supercobra", machine, keys, supercobra::menuLeds, 0xf702a8dd, 0x891ee4c2);
+  boot<turtles>();
+  checkLeds("turtles", machine, keys, turtles::menuLeds, 0x549fe0d9, 0x62b18202);
+  boot<amidar>();
+  checkLeds("amidar", machine, keys, amidar::menuLeds, 0x7d34bf38, 0x891ee4c2);
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -166,6 +182,9 @@ int main(int, char **) {
   RUN_TEST(test_supercobra);
   RUN_TEST(test_turtles);
   RUN_TEST(test_amidar);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

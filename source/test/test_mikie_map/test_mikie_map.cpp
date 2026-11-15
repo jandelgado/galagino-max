@@ -169,12 +169,24 @@ static void test_mikie(void) {
   check<mikie>("mikie", nullptr, 12000, true, 0x030c0112);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<mikie>(nullptr);
+  checkLeds("mikie", machine, keys, mikie::menuLeds, 0xac60bffb, 0xa266cf4e);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_mikie);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

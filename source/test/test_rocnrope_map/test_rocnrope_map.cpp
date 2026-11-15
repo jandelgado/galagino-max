@@ -170,12 +170,24 @@ static void test_rocnrope(void) {
   check<rocnrope>("rocnrope", nullptr, 12000, true, 0xecb13b31);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<rocnrope>(nullptr);
+  checkLeds("rocnrope", machine, keys, rocnrope::menuLeds, 0x22ef749d, 0x7b5fdfa2);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_rocnrope);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

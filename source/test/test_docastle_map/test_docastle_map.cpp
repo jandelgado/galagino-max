@@ -165,12 +165,24 @@ static void test_docastle(void) {
   check<docastle>("docastle", &docastle_arena_plan, 12000, true, 0x304d5557);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<docastle>(&docastle_arena_plan);
+  checkLeds("docastle", machine, keys, docastle::menuLeds, 0x924c0131, 0x45ec0f77);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_docastle);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

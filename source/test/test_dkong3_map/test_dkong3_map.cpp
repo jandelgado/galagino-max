@@ -164,12 +164,24 @@ static void test_dkong3(void) {
   check<dkong3>("dkong3", nullptr, 12000, true, 0x06af425f);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<dkong3>(nullptr);
+  checkLeds("dkong3", machine, keys, dkong3::menuLeds, 0x784f1a83, 0xcc9aa65e);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_dkong3);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

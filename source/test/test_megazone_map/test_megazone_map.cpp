@@ -177,12 +177,24 @@ static void test_megazone(void) {
   check<megazone>("megazone", nullptr, 12000, true, 0xd4434863);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<megazone>(nullptr);
+  checkLeds("megazone", machine, keys, megazone::menuLeds, 0x701a13b5, 0x7b5942ef);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_megazone);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

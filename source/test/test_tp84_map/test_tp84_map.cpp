@@ -172,12 +172,24 @@ static void test_tp84(void) {
   check<tp84>("tp84", nullptr, 12000, true, 0x18599be7);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<tp84>(nullptr);
+  checkLeds("tp84", machine, keys, tp84::menuLeds, 0x8de953d9, 0x143c18ec);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_tp84);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

@@ -160,12 +160,24 @@ static void test_mrdo(void) {
   check<mrdo>("mrdo", nullptr, 12000, true, 0x14a65b7a);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<mrdo>(nullptr);
+  checkLeds("mrdo", machine, keys, mrdo::menuLeds, 0xb0624e5d, 0xb131c26d);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_mrdo);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

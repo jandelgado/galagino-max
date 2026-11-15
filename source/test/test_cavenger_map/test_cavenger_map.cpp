@@ -157,12 +157,24 @@ static void test_cavenger(void) {
   check<cavenger>("cavenger", nullptr, 12000, true, 0x73eade7b);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<cavenger>(nullptr);
+  checkLeds("cavenger", machine, keys, cavenger::menuLeds, 0x5d4e2379, 0x3213cd32);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_cavenger);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

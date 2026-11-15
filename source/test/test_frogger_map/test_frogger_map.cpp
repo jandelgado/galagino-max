@@ -142,6 +142,18 @@ static void test_anteater(void) {
   check<anteater>("anteater", 6000, false, 0xc1a06b86);
   check<anteater>("anteater", 12000, true, 0xd304477d);
 }
+
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<frogger>();
+  checkLeds("frogger", machine, keys, frogger::menuLeds, 0xb0624e5d, 0xb131c26d);
+  boot<anteater>();
+  checkLeds("anteater", machine, keys, anteater::menuLeds, 0xd3148866, 0xcbf17c4b);
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -149,6 +161,9 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_frogger);
   RUN_TEST(test_anteater);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

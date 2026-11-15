@@ -145,6 +145,18 @@ static void test_baluba(void) {
   check<baluba>("baluba", &baluba_arena_plan, 6000, false, 0xbe8152f9);
   check<baluba>("baluba", &baluba_arena_plan, 12000, true, 0x3c844285);
 }
+
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<starforce>(&starforce_arena_plan);
+  checkLeds("starforce", machine, keys, starforce::menuLeds, 0x796a4929, 0xdb965402);
+  boot<baluba>(&baluba_arena_plan);
+  checkLeds("baluba", machine, keys, baluba::menuLeds, 0x1e998d4d, 0x6419af4e);
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -152,6 +164,9 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_starforce);
   RUN_TEST(test_baluba);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

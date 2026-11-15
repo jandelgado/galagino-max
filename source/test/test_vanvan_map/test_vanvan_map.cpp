@@ -156,12 +156,24 @@ static void test_vanvan(void) {
   check<vanvan>("vanvan", nullptr, 12000, true, 0x23a94633);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<vanvan>(nullptr);
+  checkLeds("vanvan", machine, keys, vanvan::menuLeds, 0x71e6507d, 0x891ee4c2);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_vanvan);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

@@ -170,12 +170,24 @@ static void test_trackfld(void) {
   check<trackfld>("trackfld", nullptr, 12000, true, 0xfbf5b37a);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<trackfld>(nullptr);
+  checkLeds("trackfld", machine, keys, trackfld::menuLeds, 0x81cb6188, 0x50bac2a4);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_trackfld);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

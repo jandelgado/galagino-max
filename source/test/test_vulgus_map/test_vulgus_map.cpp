@@ -159,12 +159,24 @@ static void test_vulgus(void) {
   check<vulgus>("vulgus", nullptr, 12000, true, 0xe82e773f);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<vulgus>(nullptr);
+  checkLeds("vulgus", machine, keys, vulgus::menuLeds, 0x7f9418ef, 0xfa65b3f3);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_vulgus);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

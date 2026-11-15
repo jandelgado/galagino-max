@@ -157,12 +157,24 @@ static void test_timeplt(void) {
   check<timeplt>("timeplt", nullptr, 12000, true, 0x97f30ed2);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<timeplt>(nullptr);
+  checkLeds("timeplt", machine, keys, timeplt::menuLeds, 0x351d7691, 0xa5f6a6c2);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_timeplt);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

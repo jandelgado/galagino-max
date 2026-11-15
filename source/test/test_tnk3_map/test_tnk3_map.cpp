@@ -166,12 +166,24 @@ static void test_tnk3(void) {
   check<tnk3>("tnk3", &tnk3_arena_plan, 12000, true, 0xed979a3f);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<tnk3>(&tnk3_arena_plan);
+  checkLeds("tnk3", machine, keys, tnk3::menuLeds, 0xabd793e5, 0xdccb0193);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_tnk3);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

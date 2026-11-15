@@ -159,12 +159,24 @@ static void test_berzerk(void) {
   check<berzerk>("berzerk", nullptr, 12000, true, 0x4526da36);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<berzerk>(nullptr);
+  checkLeds("berzerk", machine, keys, berzerk::menuLeds, 0x54cceb2d, 0x036c0bff);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_berzerk);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

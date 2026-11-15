@@ -161,12 +161,24 @@ static void test_tapper(void) {
   check<tapper>("tapper", &tapper_arena_plan, 12000, true, 0xe8ee8460);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<tapper>(&tapper_arena_plan);
+  checkLeds("tapper", machine, keys, tapper::menuLeds, 0xb28946a9, 0x4797f782);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_tapper);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

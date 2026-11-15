@@ -154,12 +154,24 @@ static void test_thepit(void) {
   check<thepit>("thepit", nullptr, 12000, true, 0xbd7c0c5b);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<thepit>(nullptr);
+  checkLeds("thepit", machine, keys, thepit::menuLeds, 0xae0f9235, 0xc411ae29);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_thepit);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

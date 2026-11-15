@@ -173,12 +173,24 @@ static void test_scotrsht(void) {
   check<scotrsht>("scotrsht", &scotrsht_arena_plan, 12000, true, 0x80f02ed4);
 }
 
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+// LED colors per frame and menu colors, recorded before the LED helpers
+static void test_leds(void) {
+  boot<scotrsht>(&scotrsht_arena_plan);
+  checkLeds("scotrsht", machine, keys, scotrsht::menuLeds, 0xd252ab12, 0x6d4c30cd);
+}
+#endif
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_scotrsht);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }
