@@ -67,6 +67,7 @@ bool SidPlayer::load(const PsidInfo &tune, uint8_t *mem, uint16_t mem_size) {
   alias_from = alias_to = alias_size = 0;
   samples_per_play = Sid::SAMPLE_RATE / (tune.clock == SID_NTSC ? NTSC_PLAY_HZ : PAL_PLAY_HZ);
   playing = false;
+  mapMemory();
   return true;
 }
 
@@ -81,6 +82,7 @@ void SidPlayer::start(uint8_t song) {
   cpu.read = read;
   cpu.write = write;
   cpu.user = this;
+  cpu.map = map.pages();
 
   stray_count = 0;
   samples_to_play = 0; // first play with the first sample
@@ -98,6 +100,43 @@ void SidPlayer::alias(uint16_t from, uint16_t to, uint16_t size) {
   alias_from = from;
   alias_to = to;
   alias_size = size;
+  mapMemory();
+}
+
+// Pages that are RAM window or alias as a whole in the map, read and write.
+// Page 0 (low[] is only $0000-$01FF), the SID and pages partly covered go
+// to read / write.
+void SidPlayer::mapMemory() {
+  for (uint32_t base = MemMap::PAGE_BYTES; base < ADDR_END; base += MemMap::PAGE_BYTES) {
+    const uint16_t last = base + MemMap::PAGE_BYTES - 1;
+    uint8_t *mem = pageMemory(base);
+    if (!mem) {
+      map.unmap(base, last);
+      continue;
+    }
+    map.mapRead(base, last, mem);
+    map.mapWrite(base, last, mem);
+  }
+}
+
+// RAM behind the whole page at base, in read()'s order: window, then
+// alias; nullptr if any byte of it goes elsewhere
+uint8_t *SidPlayer::pageMemory(uint16_t base) const {
+  const uint32_t ofs = (uint16_t)(base - info.load);
+  const uint32_t end = ofs + MemMap::PAGE_BYTES;  // past 0xffff: wraps to the window start
+  if (end <= ram_size) {
+    return ram + ofs;
+  }
+  if (ofs < ram_size || end > ADDR_END) {
+    return nullptr;  // partly in the window
+  }
+
+  const uint32_t aofs = (uint16_t)(base - alias_from);
+  if (aofs + MemMap::PAGE_BYTES > alias_size) {
+    return nullptr;
+  }
+  const uint32_t target = (uint16_t)(alias_to + aofs - info.load);
+  return target + MemMap::PAGE_BYTES <= ram_size ? ram + target : nullptr;
 }
 
 // RAM byte behind an aliased address, nullptr outside the alias

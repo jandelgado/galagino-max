@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "sid.h"
 #include "../cpus/m6502/m6502.h"
+#include "mem_map.h"
 
 // PSID fields the player needs (HVSC SID_file_format.txt)
 struct PsidInfo {
@@ -55,13 +56,17 @@ private:
   static const uint16_t RETURN_PC = 0xffff;      // fake JSR return address
   static const uint16_t SID_BASE = 0xd400;
   static const uint16_t SID_END = 0xd420;        // $D400-$D41F incl. read-only
+  static const uint32_t ADDR_END = 0x10000;
 
   static uint8_t read(m6502_t *cpu, uint16_t addr);
   static void write(m6502_t *cpu, uint16_t addr, uint8_t val);
   bool call(uint16_t addr, uint8_t a, uint32_t max_cycles);
   uint8_t *aliased(uint16_t addr);
+  void mapMemory();
+  uint8_t *pageMemory(uint16_t base) const;
 
   m6502_t cpu;
+  MemMap map;  // RAM window and alias pages of cpu
   Sid sid;
   PsidInfo info = {};
   uint8_t *ram = nullptr;
