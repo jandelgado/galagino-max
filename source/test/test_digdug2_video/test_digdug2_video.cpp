@@ -17,6 +17,7 @@
 #include "../../src/emulation/namco_wsg.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/namcosuperpac/namco_superpac_board.cpp"
 #include "../../src/machines/digdug2/digdug2.cpp"
 #undef private
 #undef protected
@@ -36,6 +37,7 @@ static unsigned char memory[RAMSIZE];
 static digdug2 *machine;
 
 unsigned int Input::buttons_get(void) { return 0; }
+bool Input::demoSoundsOff(void) { return false; }
 extern "C" void ResetZ80(Z80 *) {}
 unsigned char m6809_read(m6809_state *s, uint16_t a) { return machine->m6809_read(s, a); }
 unsigned char m6809_read_opcode(m6809_state *s, uint16_t a) { return machine->m6809_read_opcode(s, a); }
@@ -63,14 +65,14 @@ static void boot(void) {
 // RAM as the game wrote it, then the vblank latch and the render
 static void load(const MameFrame &m) {
   memcpy(memory, m.vram, sizeof(m.vram));
-  memcpy(memory + SPRITE_TAB1, m.tab1, sizeof(m.tab1));
-  memcpy(memory + SPRITE_TAB2, m.tab2, sizeof(m.tab2));
-  memcpy(memory + SPRITE_TAB3, m.tab3, sizeof(m.tab3));
+  memcpy(memory + SP_SPRITE_TAB1, m.tab1, sizeof(m.tab1));
+  memcpy(memory + SP_SPRITE_TAB2, m.tab2, sizeof(m.tab2));
+  memcpy(memory + SP_SPRITE_TAB3, m.tab3, sizeof(m.tab3));
   machine->m6809_write(&machine->main_cpu, 0x3800 + (m.scroll << 3), 0);
-  machine->vblank.publish([](digdug2::VideoState &v) {
-    memcpy(v.tab1, memory + SPRITE_TAB1, sizeof(v.tab1));
-    memcpy(v.tab2, memory + SPRITE_TAB2, sizeof(v.tab2));
-    memcpy(v.tab3, memory + SPRITE_TAB3, sizeof(v.tab3));
+  machine->vblank.publish([](namcoSuperPacBoard::VideoState &v) {
+    memcpy(v.tab1, memory + SP_SPRITE_TAB1, sizeof(v.tab1));
+    memcpy(v.tab2, memory + SP_SPRITE_TAB2, sizeof(v.tab2));
+    memcpy(v.tab3, memory + SP_SPRITE_TAB3, sizeof(v.tab3));
     v.scroll = machine->scroll;
   });
   machine->prepare_frame();
@@ -120,8 +122,7 @@ static void test_high_sprite_code(void) {
   boot();
   int code = -1;
   for (int c = 0x80; c < 0x100 && code < 0; c++) {
-    if (memcmp(machine->digdug2_sprites[c], machine->digdug2_sprites[c & 0x7F],
-               sizeof(machine->digdug2_sprites[c])) != 0) {
+    if (memcmp(machine->sprites[c], machine->sprites[c & 0x7F], sizeof(machine->sprites[c])) != 0) {
       code = c;
     }
   }

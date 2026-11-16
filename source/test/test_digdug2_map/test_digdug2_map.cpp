@@ -18,6 +18,7 @@
 #include "../../src/emulation/namco_wsg.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/namcosuperpac/namco_superpac_board.cpp"
 #include "../../src/machines/digdug2/digdug2.cpp"
 #include "../../src/machines/motos/motos.cpp"
 #undef private
@@ -34,7 +35,7 @@ bool Input::demoSoundsOff(void) { return false; }
 
 template <class M> static void check(const char *name, int frames, bool play, uint32_t expect) {
   M *m = boot<M>();
-  uint32_t h = runHash(frames, play, {DIGDUG2_SHARED_OFF, WSG_REGS});
+  uint32_t h = runHash(frames, play, {NAMCO_SUPERPAC_SHARED_OFF, WSG_REGS});
   h = cpuHash(h, m->main_cpu);
   h = cpuHash(h, m->sub_cpu);
   checkHash(name, frames, play, h, expect);

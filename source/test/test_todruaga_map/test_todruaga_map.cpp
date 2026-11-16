@@ -16,6 +16,7 @@
 #include "../../src/emulation/namco_wsg.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/namcosuperpac/namco_superpac_board.cpp"
 #include "../../src/machines/todruaga/todruaga.cpp"
 #undef private
 #undef protected
@@ -31,7 +32,7 @@ bool Input::demoSoundsOff(void) { return false; }
 
 static void check(int frames, bool play, uint32_t expect) {
   todruaga *m = boot<todruaga>();
-  uint32_t h = runHash(frames, play, {TODRUAGA_SHARED_OFF, WSG_REGS});
+  uint32_t h = runHash(frames, play, {NAMCO_SUPERPAC_SHARED_OFF, WSG_REGS});
   h = cpuHash(h, m->main_cpu);
   h = cpuHash(h, m->sub_cpu);
   checkHash("todruaga", frames, play, h, expect);

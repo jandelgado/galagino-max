@@ -26,6 +26,7 @@
 #include "../../emulation/namco_wsg.h"
 #include "../../emulation/mem_map.h"
 #include "../../emulation/blit.h"
+#include "../namcoio.h"
 #include "../../emulation/ima_adpcm.h"
 #include "../../cpus/m6809/m6809.h"
 #include "../tileaddr.h"
@@ -108,18 +109,7 @@ private:
     // --- Namco 56XX (input, chip0) + 58XX (dip, chip1) — protocollo
     // fedele a MAME namcoio.cpp, riuso diretto da todruaga.cpp (qui i
     // ruoli sono INVERTITI: 56xx=input, 58xx=dip, vedi project_gaplus.md) ---
-    struct nio_S {
-        unsigned char ram[16];
-        int lastcoins, lastbuttons;
-        int credits;
-        int coins[2];
-        int coins_per_cred[2];
-        int creds_per_coin[2];
-    };
     void io_chips_reset(void);
-    void customio_run_56(unsigned char chip);
-    void customio_run_58(unsigned char chip);
-    void handle_coins(unsigned char chip, unsigned char swap);
     unsigned char io_in(unsigned char chip, unsigned char port);
 
     m6809_state main_cpu;
@@ -144,8 +134,7 @@ private:
     };
     CpuMaps *maps;
 
-    nio_S io[2];
-    unsigned char dipmux_sel;
+    NamcoIO io[2];   // 0 = 56XX inputs, 1 = 58XX DIPs (no multiplexer)
     unsigned char customio3_ram[16];   // chip semplice @0x6820 (IN2 cabinet/service)
 
     // controllo indirizzo-decodificato (vedi gaplus.cpp per i range esatti)

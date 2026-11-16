@@ -36,7 +36,6 @@ void gaplus::reset() {
   subs_reset = 1;     // sreset_w: al power-on sub+sub2 in reset, suono muto
   wsg_enable = 0;
   io_reset = 1;       // freset_w: namcoio in reset al power-on
-  dipmux_sel = 0;
 
   snd_bang.stop();
 
@@ -79,14 +78,8 @@ void gaplus::map_cpus(void) {
 }
 
 void gaplus::io_chips_reset(void) {
-  for (int c = 0; c < 2; c++) {
-    memset(io[c].ram, 0, sizeof(io[c].ram));
-    io[c].lastcoins = io[c].lastbuttons = 0;
-    io[c].credits = 0;
-    io[c].coins[0] = io[c].coins[1] = 0;
-    io[c].coins_per_cred[0] = io[c].coins_per_cred[1] = 1;
-    io[c].creds_per_coin[0] = io[c].creds_per_coin[1] = 1;
-  }
+  io[0].reset();
+  io[1].reset();
   memset(customio3_ram, 0, sizeof(customio3_ram));
 }
 
@@ -117,8 +110,8 @@ unsigned char gaplus::m6809_read(m6809_state *s, uint16_t addr) {
   if (s != &main_cpu) {
     return 0xFF;
   }
-  if ((addr & 0xFFF0) == 0x6800) return 0xF0 | io[0].ram[addr & 0x0F];   // 56XX input
-  if ((addr & 0xFFF0) == 0x6810) return 0xF0 | io[1].ram[addr & 0x0F];  // 58XX dip
+  if ((addr & 0xFFF0) == 0x6800) return io[0].read(addr);   // 56XX input
+  if ((addr & 0xFFF0) == 0x6810) return io[1].read(addr);   // 58XX dip
   if ((addr & 0xFFF0) == 0x6820) return customio3_r(addr & 0x0F);
   return 0xFF;
 }
@@ -151,8 +144,8 @@ void gaplus::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
     return;
   }
 
-  if ((addr & 0xFFF0) == 0x6800) { io[0].ram[addr & 0x0F] = val & 0x0F; return; }
-  if ((addr & 0xFFF0) == 0x6810) { io[1].ram[addr & 0x0F] = val & 0x0F; return; }
+  if ((addr & 0xFFF0) == 0x6800) { io[0].write(addr, val); return; }
+  if ((addr & 0xFFF0) == 0x6810) { io[1].write(addr, val); return; }
   if ((addr & 0xFFF0) == 0x6820) {
     unsigned char off = addr & 0x0F;
     if (off == 9 && val >= 0x0F) {
@@ -217,8 +210,9 @@ void gaplus::run_frame(void) {
   }
 
   if (!io_reset) {
-    customio_run_56(0);   // namcoio_1 = 56XX (input)
-    customio_run_58(1);   // namcoio_2 = 58XX (dip)
+    // namcoio_1 = 56XX (input), namcoio_2 = 58XX (dip); no DIP multiplexer
+    io[0].run56([this](uint8_t p) { return io_in(0, p); }, [](uint8_t) {});
+    io[1].run58([this](uint8_t p) { return io_in(1, p); }, [](uint8_t) {});
   }
 
   starfield_advance();
@@ -266,197 +260,6 @@ unsigned char gaplus::io_in(unsigned char chip, unsigned char port) {
     case 3: return dswa_low & 0x0F;
   }
   return 0x0F;
-}
-
-// credit mode: il chip conta monete/start da solo, crediti in BCD.
-// swap=0 (56XX): decine/unita' in ram[0]/ram[1]; ram[4]=P1,ram[6]=P2,
-// ram[5]/[7]=bottoni/start "level|edge" (identico a mappy/todruaga)
-void gaplus::handle_coins(unsigned char chip, unsigned char swap) {
-  nio_S *c = &io[chip];
-  int credit_add = 0, credit_sub = 0;
-
-  int val = ~io_in(chip, 0);
-  int toggled = val ^ c->lastcoins;
-  c->lastcoins = val;
-
-  if (val & toggled & 0x01) {
-    c->coins[0]++;
-    if (c->coins[0] >= (c->coins_per_cred[0] & 7)) {
-      credit_add = c->creds_per_coin[0] - (c->coins_per_cred[0] >> 3);
-      c->coins[0] -= c->coins_per_cred[0] & 7;
-    } else if (c->coins_per_cred[0] & 8)
-      credit_add = 1;
-  }
-  if (val & toggled & 0x02) {
-    c->coins[1]++;
-    if (c->coins[1] >= (c->coins_per_cred[1] & 7)) {
-      credit_add = c->creds_per_coin[1] - (c->coins_per_cred[1] >> 3);
-      c->coins[1] -= c->coins_per_cred[1] & 7;
-    } else if (c->coins_per_cred[1] & 8)
-      credit_add = 1;
-  }
-  if (val & toggled & 0x08)
-    credit_add = 1;
-
-  val = ~io_in(chip, 3);
-  toggled = val ^ c->lastbuttons;
-  c->lastbuttons = val;
-
-  if ((c->ram[8 + 1] & 0x0F) == 0) {
-    if (val & toggled & 0x04) {
-      if (c->credits >= 1) credit_sub = 1;
-    } else if (val & toggled & 0x08) {
-      if (c->credits >= 2) credit_sub = 2;
-    }
-  }
-
-  c->credits += credit_add - credit_sub;
-
-  c->ram[0 ^ swap] = (c->credits / 10) & 0x0F;
-  c->ram[1 ^ swap] = (c->credits % 10) & 0x0F;
-  if (credit_add) c->ram[2 ^ swap] = credit_add & 0x0F;
-  if (credit_sub) c->ram[3 ^ swap] = credit_sub & 0x0F;
-
-  c->ram[4] = (~io_in(chip, 1)) & 0x0F;
-  c->ram[5] = (((val & 0x05) << 1) | (val & toggled & 0x05)) & 0x0F;
-  c->ram[6] = (~io_in(chip, 2)) & 0x0F;
-  c->ram[7] = ((val & 0x0A) | ((val & toggled & 0x0A) >> 1)) & 0x0F;
-}
-
-void gaplus::customio_run_56(unsigned char chip) {
-  nio_S *c = &io[chip];
-
-  switch (c->ram[8] & 0x0F) {
-    case 0:   // nop
-      break;
-
-    case 1:   // lettura diretta degli switch (56XX: scrive ram[0..3]!)
-      c->ram[0] = (~io_in(chip, 0)) & 0x0F;
-      c->ram[1] = (~io_in(chip, 1)) & 0x0F;
-      c->ram[2] = (~io_in(chip, 2)) & 0x0F;
-      c->ram[3] = (~io_in(chip, 3)) & 0x0F;
-      dipmux_sel = c->ram[9] & 1;
-      break;
-
-    case 2:   // coinage
-      c->coins_per_cred[0] = c->ram[9]  & 0x0F;
-      c->creds_per_coin[0] = c->ram[10] & 0x0F;
-      c->coins_per_cred[1] = c->ram[11] & 0x0F;
-      c->creds_per_coin[1] = c->ram[12] & 0x0F;
-      break;
-
-    case 4:   // credit mode (56XX: BCD in ram[0]/ram[1], swap=0)
-      handle_coins(chip, 0);
-      break;
-
-    case 8: { // bootup check a checksum: ram[0..1] = somma di ram[9..15]
-      int sum = 0;
-      for (int i = 9; i < 16; i++)
-        sum += c->ram[i] & 0x0F;
-      c->ram[0] = (sum >> 4) & 0x0F;
-      c->ram[1] = sum & 0x0F;
-      break;
-    }
-
-    case 9:   // lettura DIP multiplexata (pin 13 -> LS157 select)
-      dipmux_sel = 0;
-      c->ram[0] = (~io_in(chip, 0)) & 0x0F;
-      c->ram[2] = (~io_in(chip, 1)) & 0x0F;
-      c->ram[4] = (~io_in(chip, 2)) & 0x0F;
-      c->ram[6] = (~io_in(chip, 3)) & 0x0F;
-      dipmux_sel = 1;
-      c->ram[1] = (~io_in(chip, 0)) & 0x0F;
-      c->ram[3] = (~io_in(chip, 1)) & 0x0F;
-      c->ram[5] = (~io_in(chip, 2)) & 0x0F;
-      c->ram[7] = (~io_in(chip, 3)) & 0x0F;
-      break;
-  }
-}
-
-void gaplus::customio_run_58(unsigned char chip) {
-  nio_S *c = &io[chip];
-
-  switch (c->ram[8] & 0x0F) {
-    case 0:   // nop
-      break;
-
-    case 1:   // lettura diretta degli switch
-      c->ram[4] = (~io_in(chip, 0)) & 0x0F;
-      c->ram[5] = (~io_in(chip, 1)) & 0x0F;
-      c->ram[6] = (~io_in(chip, 2)) & 0x0F;
-      c->ram[7] = (~io_in(chip, 3)) & 0x0F;
-      break;
-
-    case 2:   // coinage
-      c->coins_per_cred[0] = c->ram[9]  & 0x0F;
-      c->creds_per_coin[0] = c->ram[10] & 0x0F;
-      c->coins_per_cred[1] = c->ram[11] & 0x0F;
-      c->creds_per_coin[1] = c->ram[12] & 0x0F;
-      break;
-
-    case 3:   // credit mode (58XX: BCD in ram[2]/ram[3], swap=2)
-      handle_coins(chip, 2);
-      break;
-
-    case 4:   // lettura DIP multiplexata (pin 13 -> LS157 select)
-      dipmux_sel = 0;
-      c->ram[0] = (~io_in(chip, 0)) & 0x0F;
-      c->ram[2] = (~io_in(chip, 1)) & 0x0F;
-      c->ram[4] = (~io_in(chip, 2)) & 0x0F;
-      c->ram[6] = (~io_in(chip, 3)) & 0x0F;
-      dipmux_sel = 1;
-      c->ram[1] = (~io_in(chip, 0)) & 0x0F;
-      c->ram[3] = (~io_in(chip, 1)) & 0x0F;
-      c->ram[5] = (~io_in(chip, 2)) & 0x0F;
-      c->ram[7] = (~io_in(chip, 3)) & 0x0F;
-      break;
-
-    case 5: {
-      // src/mame/namco/namcoio.cpp#417
-      // bootup check
-      // mode 5 values are checked against these numbers during power up
-      // gaplus: 9-15 = f f f f f f f, expects 0-1 = f f
-      /*
-         This has been determined to be the result of repeated XORs,
-         controlled by a 7-bit LFSR. The following algorithm should be
-         equivalent to the original one (though probably less efficient).
-         The first nibble of the result however is uncertain. It is usually
-         0, but in some cases it toggles between 0 and F. We use a kludge
-         to give Gaplus the F it expects.
-      */
-      #define NEXT(n) ((((n) & 1) ? (n) ^ 0x90 : (n)) >> 1)
-      int i, n, rng, seed;
-
-      n = ((c->ram[9] & 0x0F) * 16 + (c->ram[10] & 0x0F)) & 0x7F;
-      seed = 0x22;
-      for (i = 0; i < n; i++)
-        seed = NEXT(seed);
-
-      for (i = 1; i < 8; i++) {
-        n = 0;
-        rng = seed;
-        if (rng & 1) n ^= ~(c->ram[11] & 0x0F);
-        rng = NEXT(rng);
-        seed = rng;
-        if (rng & 1) n ^= ~(c->ram[10] & 0x0F);
-        rng = NEXT(rng);
-        if (rng & 1) n ^= ~(c->ram[9] & 0x0F);
-        rng = NEXT(rng);
-        if (rng & 1) n ^= ~(c->ram[15] & 0x0F);
-        rng = NEXT(rng);
-        if (rng & 1) n ^= ~(c->ram[14] & 0x0F);
-        rng = NEXT(rng);
-        if (rng & 1) n ^= ~(c->ram[13] & 0x0F);
-        rng = NEXT(rng);
-        if (rng & 1) n ^= ~(c->ram[12] & 0x0F);
-
-        c->ram[i] = (~n) & 0x0F;
-      }
-      c->ram[0] = (c->ram[9] & 0x0F) == 0x0F ? 0x0F : 0x00;
-      #undef NEXT
-      break;
-    }
-  }
 }
 
 // ============================================================================

@@ -11,9 +11,9 @@
 #include "motos_wavetable.h"
 
 motos::motos()
-  : digdug2(Board{motos_colormap_sprites_blob, motos_rom_main_blob, motos_rom_sub_blob,
-                  motos_sprites_blob, motos_tilemap_blob, motos_colormap_tiles,
-                  motos_colormap_tiles_prio, motos_wavetable, IO_56XX}) { }
+  : digdug2(Game{motos_rom_main_blob, motos_rom_sub_blob, motos_tilemap_blob, motos_sprites_blob,
+                 motos_colormap_sprites_blob, motos_colormap_tiles, motos_colormap_tiles_prio,
+                 motos_wavetable, IO_56XX}) { }
 
 const Logo &motos::logo(void) {
   return motos_logo;
