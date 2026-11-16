@@ -231,7 +231,7 @@ BLIT_IRAM void draw(const Strip &s, const Cells<uint16_t> &e, int x, int y, uint
                         const uint16_t *pal, uint16_t opaque) {
   int line, first, n;
   if (clipRows(s, e, y, line, first, n)) {
-    rowsT(s, e, x, line, first, n, flip, pal, opaque);
+    rows(s, e, x, line, first, n, flip, pal, opaque);
   }
 }
 
@@ -239,19 +239,22 @@ BLIT_IRAM void draw(const Strip &s, const Cells<uint32_t> &e, int x, int y, uint
                         const uint16_t *pal, uint16_t opaque) {
   int line, first, n;
   if (clipRows(s, e, y, line, first, n)) {
-    rowsT(s, e, x, line, first, n, flip, pal, opaque);
+    rows(s, e, x, line, first, n, flip, pal, opaque);
   }
 }
 
-BLIT_IRAM void rows(const Strip &s, const Cells<uint16_t> &e, int x, uint8_t line,
-                        uint8_t first, uint8_t n, uint8_t flip, const uint16_t *pal,
-                        uint16_t opaque) {
+// noinline: draw() calls it, so IRAM holds one copy of the drawing code
+__attribute__((noinline)) BLIT_IRAM void rows(const Strip &s, const Cells<uint16_t> &e, int x,
+                                              uint8_t line, uint8_t first, uint8_t n,
+                                              uint8_t flip, const uint16_t *pal,
+                                              uint16_t opaque) {
   rowsT(s, e, x, line, first, n, flip, pal, opaque);
 }
 
-BLIT_IRAM void rows(const Strip &s, const Cells<uint32_t> &e, int x, uint8_t line,
-                        uint8_t first, uint8_t n, uint8_t flip, const uint16_t *pal,
-                        uint16_t opaque) {
+__attribute__((noinline)) BLIT_IRAM void rows(const Strip &s, const Cells<uint32_t> &e, int x,
+                                              uint8_t line, uint8_t first, uint8_t n,
+                                              uint8_t flip, const uint16_t *pal,
+                                              uint16_t opaque) {
   rowsT(s, e, x, line, first, n, flip, pal, opaque);
 }
 
