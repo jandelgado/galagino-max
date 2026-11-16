@@ -53,9 +53,7 @@ static const uint8_t LATCH_SOUND_IRQ = 1, LATCH_IRQ_MASK = 7;
 static const uint16_t VLM_ST_LINE = 0x0100, VLM_RST_LINE = 0x0200;
 static const uint8_t VLM_BSY = 0x10;  // 0xe002
 
-// sprite_S::flags
-static const uint8_t SPR_FLIPX = 0x01;
-static const uint8_t SPR_FLIPY = 0x02;
+// sprite_S::flags: SpriteFlip bits
 
 trackfld::trackfld()
   : trackfld_rom_main(trackfld_rom_main_blob), trackfld_rom_sound(trackfld_rom_sound_blob),
@@ -342,7 +340,7 @@ void trackfld::add_sprite(int x, int y, uint8_t code, uint8_t attr) {
   spr.y = y;
   spr.code = code;
   spr.color = attr & 0x0f;
-  spr.flags = ((attr & 0x40) ? 0 : SPR_FLIPX) | ((attr & 0x80) ? SPR_FLIPY : 0);
+  spr.flags = ((attr & 0x40) ? 0 : FLIP_PIXELS) | ((attr & 0x80) ? FLIP_ROWS : 0);
 }
 
 // MAME draws from the last sprite to the first (later entries on top), each
@@ -361,63 +359,47 @@ void trackfld::prepare_frame(void) {
   }
 }
 
-// Opaque tiles with row scroll, then sprites (pens with lookup 0 clear).
-void trackfld::render_line(unsigned short *dst, int line) {
-  const int ny = line + FIRST_TILE_ROW * 8;
-  const int ty = ny & 7;
-  const int trow = (ny >> 3) - FIRST_TILE_ROW;
+// One opaque tile row per strip, scrolled by its row scroll; 31 tiles cover
+// the width when the row starts inside a tile.
+void trackfld::drawTiles(const blit::Strip &strip, int trow) {
   const uint8_t *vram = video.vram + trow * 64;
   const uint8_t *cram = video.cram + trow * 64;
-  uint16_t tx = (uint16_t)((CROP + video.scroll[trow]) & 511);
-  int x = 0;
-  while (x < OUT_WIDTH) {
-    const int px0 = tx & 7;
-    int n = 8 - px0;
-    if (n > OUT_WIDTH - x) { n = OUT_WIDTH - x; }
-    const int idx = tx >> 3;
-    const uint8_t attr = cram[idx];
-    const uint16_t code = (vram[idx] | ((attr & 0xc0) << 2)) % TILE_COUNT;
-    const uint32_t bits = tiles[code][(attr & 0x20) ? 7 - ty : ty];
-    const unsigned short *cmap = trackfld_tile_cmap[attr & 0x0f];
-    const bool flipx = attr & 0x10;
-    for (int k = 0; k < n; k++) {
-      const int px = flipx ? 7 - (px0 + k) : px0 + k;
-      dst[x + k] = cmap[(bits >> ((7 - px) * 4)) & 15];
-    }
-    x += n;
-    tx = (tx + n) & 511;
-  }
+  const uint16_t tx = (uint16_t)((CROP + video.scroll[trow]) & 511);
 
+  int col = tx >> 3;
+  for (int x = -(tx & 7); x < OUT_WIDTH; x += 8, col = (col + 1) & 63) {
+    const uint8_t attr = cram[col];
+    const uint16_t code = (vram[col] | ((attr & 0xc0) << 2)) % TILE_COUNT;
+    const uint8_t flip = ((attr & 0x10) ? FLIP_PIXELS : 0) | ((attr & 0x20) ? FLIP_ROWS : 0);
+    const blit::Cells<uint32_t> tile = {tiles[code], 8, 8};
+    blit::draw(strip, tile, x, strip.top, flip, trackfld_tile_cmap[attr & 0x0f], blit::ALL);
+  }
+}
+
+// Sprites that touch the strip, pens with lookup 0 clear.
+void trackfld::drawSprites(const blit::Strip &strip) {
+  const int top = strip.top - FIRST_ROW;  // visible line of strip line 0
   for (int i = 0; i < active_sprites; i++) {
     const sprite_S &s = sprite[i];
-    int r = line - s.y;
-    if (r < 0 || r > 15) { continue; }
-    if (s.flags & SPR_FLIPY) { r = 15 - r; }
-    const uint32_t *bits = sprites[s.code][r];
-    const uint16_t transp = trackfld_spr_transp[s.color];
-    if (!(bits[0] | bits[1]) && (transp & 1)) { continue; }
-    const unsigned short *cmap = trackfld_spr_cmap[s.color];
-    const bool flipx = s.flags & SPR_FLIPX;
-    for (int c = 0; c < 16; c++) {
-      const int px = s.x + c;
-      if (px < 0 || px >= OUT_WIDTH) { continue; }
-      const int sc = flipx ? 15 - c : c;
-      const uint8_t pen = (bits[sc >> 3] >> ((7 - (sc & 7)) * 4)) & 15;
-      if (!((transp >> pen) & 1)) { dst[px] = cmap[pen]; }
+    if (s.y >= top + blit::LINES || s.y + 16 <= top) {
+      continue;
     }
+
+    const blit::Cells<uint32_t> cells = {sprites[s.code], 16, 16};
+    blit::draw(strip, cells, s.x, s.y + FIRST_ROW, s.flags, trackfld_spr_cmap[s.color],
+               ~trackfld_spr_transp[s.color]);
   }
 }
 
 void trackfld::render_row(short row) {
-  for (int sr = 0; sr < 8; sr++) {
-    unsigned short *dst = frame_buffer + sr * OUT_WIDTH;
-    const int line = row * 8 + sr - 32;
-    if (line < 0 || line >= VIS_LINES) {
-      memset(dst, 0, OUT_WIDTH * sizeof(unsigned short));
-      continue;
-    }
-    render_line(dst, line);
+  const int trow = row - FIRST_ROW / 8;
+  if (trow < 0 || trow >= VIS_LINES / 8) {
+    return;
   }
+
+  const blit::Strip strip = {frame_buffer, OUT_WIDTH, (int16_t)(8 * row)};
+  drawTiles(strip, trow);
+  drawSprites(strip);
 }
 
 // ── audio, video core ──

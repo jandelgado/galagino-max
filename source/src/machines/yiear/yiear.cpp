@@ -46,10 +46,9 @@ static const uint8_t CTRL_NMI = 0x02, CTRL_IRQ = 0x04;  // b0 flip, b3/b4 coin c
 // VLM control 0x4a00
 static const uint8_t VLM_ST = 0x02, VLM_RST = 0x04;
 
-// sprite_S::flags
-static const uint8_t SPR_FLIPX = 0x01;
-static const uint8_t SPR_FLIPY = 0x02;
-static const uint8_t SPR_HI = 0x04;  // code bit 8
+// sprite_S::flags: SpriteFlip bits + code bit 8
+static const uint8_t SPR_FLIP = FLIP_ROWS | FLIP_PIXELS;
+static const uint8_t SPR_HI = 0x04;
 
 static const int SPRITE_TOP_FIX = 0x26;  // MAME: offs below get sy + 1 (title screen)
 
@@ -248,58 +247,48 @@ void yiear::prepare_frame(void) {
     spr.x = x;
     spr.y = y;
     spr.code = video.spr1[offs + 1];
-    spr.flags = ((attr & 0x40) ? 0 : SPR_FLIPX) | ((attr & 0x80) ? SPR_FLIPY : 0) |
+    spr.flags = ((attr & 0x40) ? 0 : FLIP_PIXELS) | ((attr & 0x80) ? FLIP_ROWS : 0) |
                 ((attr & 0x01) ? SPR_HI : 0);
   }
 }
 
-// Opaque tiles (palette 16-31), then sprites (palette 0-15, pen 0 clear).
-void yiear::render_line(unsigned short *dst, int line) {
-  const int ny = line + FIRST_TILE_ROW * 8;
-  const int ty = ny & 7;
-  const uint8_t *vram = video.vram + ((ny >> 3) - FIRST_TILE_ROW) * 64;
-
-  // native x CROP..CROP + OUT_WIDTH - 1: tile columns 1..30 (0..31 on 256)
+// One opaque tile row per strip (palette 16-31), native x CROP..CROP +
+// OUT_WIDTH - 1: tile columns 1..30 (0..31 on 256).
+void yiear::drawTiles(const blit::Strip &strip, int trow) {
+  const uint8_t *vram = video.vram + trow * 64;
   for (int col = CROP / 8; col < (CROP + OUT_WIDTH) / 8; col++) {
     const uint8_t attr = vram[col * 2];
     const uint16_t code = vram[col * 2 + 1] | ((attr & 0x10) << 4);
-    const uint32_t bits = tiles[code][(attr & 0x40) ? 7 - ty : ty];
-    unsigned short *d = dst + col * 8 - CROP;
-    const bool flipx = attr & 0x80;
-    for (int px = 0; px < 8; px++) {
-      const int sx = flipx ? 7 - px : px;
-      d[px] = yiear_palette[16 + ((bits >> ((7 - sx) * 4)) & 15)];
-    }
+    const uint8_t flip = ((attr & 0x80) ? FLIP_PIXELS : 0) | ((attr & 0x40) ? FLIP_ROWS : 0);
+    const blit::Cells<uint32_t> tile = {tiles[code], 8, 8};
+    blit::draw(strip, tile, col * 8 - CROP, strip.top, flip, yiear_palette + 16, blit::ALL);
   }
+}
 
+// Sprites that touch the strip (palette 0-15, pen 0 clear).
+void yiear::drawSprites(const blit::Strip &strip) {
+  const int top = strip.top - FIRST_ROW;  // visible line of strip line 0
   for (int i = 0; i < active_sprites; i++) {
     const sprite_S &s = sprite[i];
-    int r = line - s.y;
-    if (r < 0 || r > 15) { continue; }
-    if (s.flags & SPR_FLIPY) { r = 15 - r; }
-    const uint32_t *bits = sprites[s.code | ((s.flags & SPR_HI) << 6)][r];
-    if (!(bits[0] | bits[1])) { continue; }
-    const bool flipx = s.flags & SPR_FLIPX;
-    for (int c = 0; c < 16; c++) {
-      const int px = s.x + c;
-      if (px < 0 || px >= OUT_WIDTH) { continue; }
-      const int sc = flipx ? 15 - c : c;
-      const uint8_t pen = (bits[sc >> 3] >> ((7 - (sc & 7)) * 4)) & 15;
-      if (pen) { dst[px] = yiear_palette[pen]; }
+    if (s.y >= top + blit::LINES || s.y + 16 <= top) {
+      continue;
     }
+
+    const blit::Cells<uint32_t> cells = {sprites[s.code | ((s.flags & SPR_HI) << 6)], 16, 16};
+    blit::draw(strip, cells, s.x, s.y + FIRST_ROW, s.flags & SPR_FLIP, yiear_palette,
+               blit::SKIP_PEN0);
   }
 }
 
 void yiear::render_row(short row) {
-  for (int sr = 0; sr < 8; sr++) {
-    unsigned short *dst = frame_buffer + sr * OUT_WIDTH;
-    const int line = row * 8 + sr - 32;
-    if (line < 0 || line >= VIS_LINES) {
-      memset(dst, 0, OUT_WIDTH * sizeof(unsigned short));
-      continue;
-    }
-    render_line(dst, line);
+  const int trow = row - FIRST_ROW / 8;
+  if (trow < 0 || trow >= VIS_LINES / 8) {
+    return;
   }
+
+  const blit::Strip strip = {frame_buffer, OUT_WIDTH, (int16_t)(8 * row)};
+  drawTiles(strip, trow);
+  drawSprites(strip);
 }
 
 // ── audio, video core ──

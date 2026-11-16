@@ -3,8 +3,8 @@
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
 from romconv.core.job import Job
-from romconv.emit.write import write_array, write_bytes
-from romconv.games.gberet import decode_sprites, decode_tiles, write_cmap
+from romconv.emit.write import write_bytes
+from romconv.games.gberet import decode_sprites, decode_tiles, write_cells, write_cmap
 from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.rom import rom_bytes, rom_bytes_all
 from romconv.plan.budget import log_sizes
@@ -56,15 +56,11 @@ def _convert(ctx: Context) -> None:
     # encrypted Konami-1 opcodes, decrypted at run time
     write_bytes(ctx, "jailbrek_rom.h", "jailbrek_rom", rom, "6809 ROM 0x8000-0xffff, Konami-1 encrypted", __file__)
     write_bytes(ctx, "jailbrek_vlm.h", "jailbrek_vlm", vlm, "VLM5030 speech ROM", __file__)
-    write_array(ctx, "jailbrek_tilemap.h", "jailbrek_tilemap", "uint32_t", "[8]", _TILE_COUNT, tiles,
-                "1024 chars 8x8 4 bpp, row = 8 pens, pixel 0 in bits 31-28", __file__)
-    write_array(ctx, "jailbrek_spritemap.h", "jailbrek_spritemap", "uint32_t", "[16][2]", _SPRITE_COUNT, sprites,
-                "512 sprites 16x16 4 bpp, [row][0] pixels 0-7, [row][1] pixels 8-15, first in bits 31-28",
-                __file__)
+    tile_size, sprite_size = write_cells(ctx, "jailbrek", tiles, sprites)
     write_cmap(ctx, "jailbrek", "Jail Break", _palette(rom_bytes(ctx, _PAL_RG), rom_bytes(ctx, _PAL_B)),
                rom_bytes(ctx, _TILE_CLUT), rom_bytes(ctx, _SPR_CLUT), ("507j13", "507j12"))
 
-    log_sizes(ctx, {"rom": len(rom), "vlm": len(vlm), "tilemap": len(tiles) * 4, "spritemap": len(sprites) * 4})
+    log_sizes(ctx, {"rom": len(rom), "vlm": len(vlm), "tilemap": tile_size, "spritemap": sprite_size})
 
 
 JOB = Job(name="jailbrek", convert=_convert, machine="jailbrek", zips=("jailbrek.zip",), plan=True)

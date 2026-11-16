@@ -1,10 +1,11 @@
 """Convert the MAME trackfld ROM set into galagino headers (MAME konami/trackfld.cpp)."""
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.write import write_array, write_asset, write_bytes, write_color_tables
+from romconv.emit.write import write_asset, write_bytes, write_color_tables
+from romconv.games.gberet import write_cells
 from romconv.gfx.bits import BIT
 from romconv.gfx.color import rgb565_swapped
-from romconv.gfx.gfxutil import mame_decode, pack_nibbles, pack_sprite_rows, step
+from romconv.gfx.gfxutil import mame_decode, step
 from romconv.gfx.resnet import combine, resistor_weights
 from romconv.gfx.rom import rom_bytes, rom_bytes_all
 from romconv.plan.budget import log_sizes
@@ -39,8 +40,7 @@ _VLM = ("c9_d15.bin", "caee3d8546eb7a75ce2a578c6a1a630246aec6b8")
 def _decode_tiles(rom):
     # gfx_8x8x4_packed_msb, 32 bytes per char
     count = len(rom) * 8 // 256
-    tiles = mame_decode(rom, 8, 8, step(0, 1, 4), step(0, 4, 8), step(0, 32, 8), 256, count)
-    return count, [pack_nibbles(row) for t in tiles for row in t]
+    return mame_decode(rom, 8, 8, step(0, 1, 4), step(0, 4, 8), step(0, 32, 8), 256, count)
 
 
 def _decode_sprites(rom):
@@ -50,8 +50,7 @@ def _decode_sprites(rom):
     planes = [half + 4, half, 4, 0]
     xoffs = [64 * c + i for c in range(4) for i in range(4)]
     yoffs = step(0, 8, 8) + step(256, 8, 8)
-    sprites = mame_decode(rom, 16, 16, planes, xoffs, yoffs, 512, count)
-    return count, pack_sprite_rows(sprites)
+    return mame_decode(rom, 16, 16, planes, xoffs, yoffs, 512, count)
 
 
 def _palette(prom):
@@ -84,24 +83,20 @@ def _convert(ctx: Context) -> None:
     main_rom = rom_bytes_all(ctx, _MAIN)
     sound_rom = rom_bytes(ctx, _SOUND)
     vlm = rom_bytes(ctx, _VLM)
-    tile_count, tiles = _decode_tiles(rom_bytes_all(ctx, _TILES))
-    sprite_count, sprites = _decode_sprites(rom_bytes_all(ctx, _SPRITES))
+    tiles = _decode_tiles(rom_bytes_all(ctx, _TILES))
+    sprites = _decode_sprites(rom_bytes_all(ctx, _SPRITES))
 
     write_bytes(ctx, "trackfld_rom_main.h", "trackfld_rom_main", main_rom,
                 "KONAMI-1 6809 ROM 0x6000-0xffff (encrypted opcodes)", __file__)
     write_bytes(ctx, "trackfld_rom_sound.h", "trackfld_rom_sound", sound_rom, "Z80 ROM 0x0000-0x1fff",
                 __file__)
     write_bytes(ctx, "trackfld_vlm.h", "trackfld_vlm", vlm, "VLM5030 speech ROM", __file__)
-    write_array(ctx, "trackfld_tilemap.h", "trackfld_tilemap", "uint32_t", "[8]", tile_count, tiles,
-                f"{tile_count} chars 8x8 4 bpp, row = 8 pens, pixel 0 in bits 31-28", __file__)
-    write_array(ctx, "trackfld_spritemap.h", "trackfld_spritemap", "uint32_t", "[16][2]", sprite_count, sprites,
-                f"{sprite_count} sprites 16x16 4 bpp, [row][0] pixels 0-7, [row][1] pixels 8-15, "
-                "first in bits 31-28", __file__)
+    tile_size, sprite_size = write_cells(ctx, "trackfld", tiles, sprites)
     _write_cmap(ctx, _palette(rom_bytes(ctx, _PAL)), rom_bytes(ctx, _TILE_CLUT), rom_bytes(ctx, _SPR_CLUT))
 
-    ctx.log.info(f"  tiles {tile_count}, sprites {sprite_count}")
+    ctx.log.info(f"  tiles {len(tiles)}, sprites {len(sprites)}")
     log_sizes(ctx, {"main": len(main_rom), "sound": len(sound_rom), "vlm": len(vlm),
-                    "tilemap": len(tiles) * 4, "spritemap": len(sprites) * 4})
+                    "tilemap": tile_size, "spritemap": sprite_size})
 
 
 JOB = Job(name="trackfld", convert=_convert, machine="trackfld", zips=("trackfld.zip",))

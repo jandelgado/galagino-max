@@ -28,10 +28,14 @@ static const unsigned int ACTION_KEY = BUTTON_EXTRA;
 
 using namespace gberet_hw;
 
-// sprite_S::flags
-static const uint8_t SPR_FLIPX = 0x01;  // attr b4
-static const uint8_t SPR_FLIPY = 0x02;  // attr b5
-static const uint8_t SPR_HI    = 0x04;  // attr b6, code bit 8
+// sprite_S::flags: SpriteFlip bits + code bit 8
+static const uint8_t SPR_FLIP = FLIP_ROWS | FLIP_PIXELS;
+static const uint8_t SPR_HI   = 0x04;  // attr b6
+
+// tile attr: b4 flip x, b5 flip y
+static uint8_t tileFlip(uint8_t attr) {
+  return ((attr & 0x10) ? FLIP_PIXELS : 0) | ((attr & 0x20) ? FLIP_ROWS : 0);
+}
 
 // 3.072 MHz Z80 ~ 5000 instructions per frame, as mpatrol
 static const int STEPS_PER_TICK = INST_PER_FRAME * 4 / TICKS_PER_FRAME;
@@ -177,69 +181,63 @@ void gberet::prepare_frame(void) {
     spr.y = y;
     spr.code = s[0];
     spr.color = s[1] & 0x0f;
-    spr.flags = ((s[1] >> 4) & 3) | ((s[1] & 0x40) ? SPR_HI : 0);  // SPR_FLIPX, SPR_FLIPY
+    spr.flags = tileFlip(s[1]) | ((s[1] & 0x40) ? SPR_HI : 0);  // same flip bits as tiles
   }
 }
 
-// Tiles opaque; front[x] marks category-0 pixels on non-transparent pens, which
-// MAME redraws over the sprites. Sprites then skip those pixels.
-void gberet::render_line(unsigned short *dst, int line) {
-  uint8_t front[OUT_WIDTH];
-  const int trow = tileRow(line) - FIRST_TILE_ROW;
-  const int ty = tileLine(line);
+// One tile row per strip, scrolled by its row scroll; 31 tiles cover the
+// width when the row starts inside a tile.
+void gberet::drawTiles(const blit::Strip &strip, int trow, TilePass pass) {
   const uint8_t *cram = video.cram + trow * 64;
   const uint8_t *vram = video.vram + trow * 64;
-  uint16_t tx = tileX(0, video.scroll[trow]);
-  int x = 0;
-  while (x < OUT_WIDTH) {
-    const int px0 = tx & 7;
-    int n = 8 - px0;
-    if (n > OUT_WIDTH - x) { n = OUT_WIDTH - x; }
-    const int idx = tx >> 3;
-    const uint8_t attr = cram[idx];
-    const uint32_t bits = tiles[vram[idx] | ((attr & 0x40) << 2)][(attr & 0x20) ? 7 - ty : ty];
-    const unsigned short *cmap = tile_cmap[attr & 0x0f];
-    const uint16_t transp = tile_transp[attr & 0x0f];
-    const bool over = !(attr & 0x80);
-    for (int k = 0; k < n; k++) {
-      const int px = (attr & 0x10) ? 7 - (px0 + k) : px0 + k;
-      const uint8_t pen = (bits >> ((7 - px) * 4)) & 15;
-      dst[x + k] = cmap[pen];
-      front[x + k] = over && !((transp >> pen) & 1);
-    }
-    x += n;
-    tx = (tx + n) & 511;
-  }
+  const uint16_t tx = tileX(0, video.scroll[trow]);
 
-  for (int i = 0; i < active_sprites; i++) {
-    const sprite_S &s = sprite[i];
-    int r = line - s.y;
-    if (r < 0 || r > 15) { continue; }
-    if (s.flags & SPR_FLIPY) { r = 15 - r; }
-    const uint32_t *bits = sprites[s.code | ((s.flags & SPR_HI) << 6)][r];
-    const uint16_t transp = spr_transp[s.color];
-    if (!(bits[0] | bits[1]) && (transp & 1)) { continue; }
-    const unsigned short *cmap = spr_cmap[s.color];
-    const bool flipx = s.flags & SPR_FLIPX;
-    for (int c = 0; c < 16; c++) {
-      const int px = s.x + c;
-      if (px < 0 || px >= OUT_WIDTH || front[px]) { continue; }
-      const int sc = flipx ? 15 - c : c;
-      const uint8_t pen = (bits[sc >> 3] >> ((7 - (sc & 7)) * 4)) & 15;
-      if (!((transp >> pen) & 1)) { dst[px] = cmap[pen]; }
+  int col = tx >> 3;
+  for (int x = -(tx & 7); x < OUT_WIDTH; x += 8, col = (col + 1) & 63) {
+    const uint8_t attr = cram[col];
+    uint16_t opaque = blit::ALL;
+    if (pass == FRONT) {
+      if (attr & 0x80) {
+        continue;
+      }
+      opaque = ~tile_transp[attr & 0x0f];
     }
+
+    const blit::Cells<uint32_t> tile = {tiles[vram[col] | ((attr & 0x40) << 2)], 8, 8};
+    blit::draw(strip, tile, x, strip.top, tileFlip(attr), tile_cmap[attr & 0x0f], opaque);
   }
 }
 
-void gberet::render_row(short row) {
-  for (int sr = 0; sr < 8; sr++) {
-    unsigned short *dst = frame_buffer + sr * OUT_WIDTH;
-    const int line = row * 8 + sr - FIRST_ROW;
-    if (line < 0 || line >= VIS_LINES) {
-      memset(dst, 0, OUT_WIDTH * sizeof(unsigned short));
+// Sprites that touch the strip; true if there was one.
+bool gberet::drawSprites(const blit::Strip &strip) {
+  const int top = strip.top - FIRST_ROW;  // visible line of strip line 0
+  bool drawn = false;
+  for (int i = 0; i < active_sprites; i++) {
+    const sprite_S &s = sprite[i];
+    if (s.y >= top + blit::LINES || s.y + 16 <= top) {
       continue;
     }
-    render_line(dst, line);
+
+    const blit::Cells<uint32_t> cells = {sprites[s.code | ((s.flags & SPR_HI) << 6)], 16, 16};
+    blit::draw(strip, cells, s.x, s.y + FIRST_ROW, s.flags & SPR_FLIP, spr_cmap[s.color],
+               ~spr_transp[s.color]);
+    drawn = true;
+  }
+  return drawn;
+}
+
+// Opaque tiles, sprites, then the category-0 tiles again on their
+// non-transparent pens (MAME draws them over the sprites).
+void gberet::render_row(short row) {
+  const int trow = row - FIRST_ROW / 8;
+  if (trow < 0 || trow >= VIS_TILE_ROWS) {
+    return;
+  }
+
+  const blit::Strip strip = {frame_buffer, OUT_WIDTH, (int16_t)(8 * row)};
+  drawTiles(strip, trow, BACK);
+  if (drawSprites(strip)) {
+    drawTiles(strip, trow, FRONT);
   }
 }
 

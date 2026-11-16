@@ -141,8 +141,8 @@ def test_trackfld_and_yiear_palettes():
     assert trackfld._palette(bytes([0, 0xff]))[0] == 0
     # yiear: red/green as 0x21/0x47/0x97, blue 0x52/0xad
     assert yiear._palette(bytes([0xff]))[0] == rgb565_swapped(255, 255, 0x52 + 0xad)
-    count, words = trackfld._decode_tiles(bytes(32 * 3))
-    assert count == 3 and len(words) == 24
+    tiles = trackfld._decode_tiles(bytes(32 * 3))
+    assert len(tiles) == 3 and len(tiles[0]) == 8
 
 
 def test_vulgus_line_packing():

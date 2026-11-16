@@ -12,6 +12,7 @@
 #include "gberet_dipswitches.h"
 #include "gberet_hw.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 
 // memory[] = CPU address - 0xc000 for c000-dfff, scroll RAM appended
 #define GB_MEM_CRAM   0x0000  // c000-c7ff color RAM
@@ -29,7 +30,7 @@ public:
   struct Assets {
     AssetRef<unsigned char> rom;
     AssetRef<uint32_t[8]> tilemap;
-    AssetRef<uint32_t[16][2]> spritemap;
+    AssetRef<uint32_t[32]> spritemap;
     const unsigned short (*tile_cmap)[16];
     const unsigned short *tile_transp;
     const unsigned short (*spr_cmap)[16];
@@ -47,7 +48,7 @@ protected:
 private:
   AnyAsset<unsigned char> rom_asset;
   AnyAsset<uint32_t[8]> tilemap_asset;
-  AnyAsset<uint32_t[16][2]> spritemap_asset;
+  AnyAsset<uint32_t[32]> spritemap_asset;
 
 public:
   gberet();
@@ -80,8 +81,12 @@ private:
   Seqlock<VideoState> vblank;
   VideoState video;  // render copy, video core only
 
+  // BACK: all tiles opaque; FRONT: category-0 tiles over the sprites
+  enum TilePass : uint8_t { BACK, FRONT };
+
   void interrupt_tick();
-  void render_line(unsigned short *dst, int line);
+  void drawTiles(const blit::Strip &strip, int trow, TilePass pass);
+  bool drawSprites(const blit::Strip &strip);
 
   uint8_t int_mask = 0;     // e044 b0 NMI, b1/b2 IRQ enable
   uint8_t int_ticks = 0;
@@ -92,7 +97,7 @@ private:
 
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const uint32_t (*tiles)[8] = nullptr;
-  const uint32_t (*sprites)[16][2] = nullptr;
+  const uint32_t (*sprites)[32] = nullptr;
 
 protected:
 #ifdef LED_PIN

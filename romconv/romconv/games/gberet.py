@@ -2,9 +2,10 @@
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
 from romconv.core.job import Job
-from romconv.emit.write import write_array, write_asset, write_bytes, write_color_tables
+from romconv.emit.write import write_asset, write_bytes, write_color_tables
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import prom_rgb_332, rgb565_swapped
-from romconv.gfx.gfxutil import mame_decode, pack_nibbles, pack_sprite_rows, step
+from romconv.gfx.gfxutil import mame_decode, step
 from romconv.gfx.rom import rom_bytes, rom_bytes_all
 from romconv.plan import layout
 from romconv.plan.budget import log_sizes
@@ -29,20 +30,27 @@ _SPR_CLUT = ("577h10.5f", "406b8dfe54e6176082005cc5545e79c098672547")
 
 def decode_tiles(rom, count=512):
     # gfx_8x8x4_packed_msb
-    tiles = mame_decode(rom, 8, 8, step(0, 1, 4), step(0, 4, 8), step(0, 32, 8), 256, count)
-    return [pack_nibbles(row) for t in tiles for row in t]
+    return mame_decode(rom, 8, 8, step(0, 1, 4), step(0, 4, 8), step(0, 32, 8), 256, count)
 
 
 def decode_sprites(rom, count=512):
     # gfx_8x8x4_row_2x2_group_packed_msb
     xoffs = step(0, 4, 8) + step(256, 4, 8)
     yoffs = step(0, 32, 8) + step(512, 32, 8)
-    sprites = mame_decode(rom, 16, 16, step(0, 1, 4), xoffs, yoffs, 1024, count)
-    return pack_sprite_rows(sprites)
+    return mame_decode(rom, 16, 16, step(0, 1, 4), xoffs, yoffs, 1024, count)
 
 
 def _palette(prom):
     return [rgb565_swapped(*prom_rgb_332(v)) for v in prom]
+
+
+def write_cells(ctx, prefix, tiles, sprites):
+    """`<prefix>_tilemap.h` (8x8) and `<prefix>_spritemap.h` (16x16), 4 bpp cells; returns their sizes."""
+    def cells(name, items, what):
+        return write_asset(ctx, f"{prefix}_{name}.h", f"{len(items)} {what} 4 bpp cells",
+                           lambda f: emit_cells(f, f"{prefix}_{name}", items, 4), __file__)
+
+    return cells("tilemap", tiles, "chars 8x8"), cells("spritemap", sprites, "sprites 16x16")
 
 
 def write_cmap(ctx, prefix, title, pal, tile_clut, spr_clut, lut_names):
@@ -64,15 +72,11 @@ def convert_set(ctx: Context, prefix: str, title: str, files: dict, rom_comment:
     sprites = decode_sprites(rom_bytes_all(ctx, files["sprites"]))
 
     write_bytes(ctx, f"{prefix}_rom.h", f"{prefix}_rom", rom, rom_comment, __file__)
-    write_array(ctx, f"{prefix}_tilemap.h", f"{prefix}_tilemap", "uint32_t", "[8]", 512, tiles,
-                "512 chars 8x8 4 bpp, row = 8 pens, pixel 0 in bits 31-28", __file__)
-    write_array(ctx, f"{prefix}_spritemap.h", f"{prefix}_spritemap", "uint32_t", "[16][2]", 512, sprites,
-                "512 sprites 16x16 4 bpp, [row][0] pixels 0-7, [row][1] pixels 8-15, first in bits 31-28",
-                __file__)
+    tile_size, sprite_size = write_cells(ctx, prefix, tiles, sprites)
     write_cmap(ctx, prefix, title, _palette(rom_bytes(ctx, files["pal"])), rom_bytes(ctx, files["tile_clut"]),
                 rom_bytes(ctx, files["spr_clut"]), lut_names)
 
-    sizes = {"rom": len(rom), "tilemap": len(tiles) * 4, "spritemap": len(sprites) * 4}
+    sizes = {"rom": len(rom), "tilemap": tile_size, "spritemap": sprite_size}
     log_sizes(ctx, sizes)
     if check_arena:
         # rom + tilemap in one block, spritemap in the other, in the tightest layout

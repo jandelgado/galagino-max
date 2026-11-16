@@ -1,10 +1,11 @@
 """Convert the MAME yiear ROM set into galagino headers (MAME konami/yiear.cpp)."""
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.write import write_array, write_asset, write_bytes
+from romconv.emit.write import write_asset, write_bytes
+from romconv.games.gberet import write_cells
 from romconv.gfx.bits import BIT
 from romconv.gfx.color import rgb565_swapped
-from romconv.gfx.gfxutil import mame_decode, pack_nibbles, pack_sprite_rows, step
+from romconv.gfx.gfxutil import mame_decode, step
 from romconv.gfx.rom import rom_bytes, rom_bytes_all
 from romconv.plan.budget import log_sizes
 
@@ -36,8 +37,7 @@ def _decode_tiles(rom):
     half = len(rom) * 4
     planes = [4, 0, half + 4, half]
     xoffs = step(0, 1, 4) + step(64, 1, 4)
-    tiles = mame_decode(rom, 8, 8, planes, xoffs, step(0, 8, 8), 128, _TILE_COUNT)
-    return [pack_nibbles(row) for t in tiles for row in t]
+    return mame_decode(rom, 8, 8, planes, xoffs, step(0, 8, 8), 128, _TILE_COUNT)
 
 
 def _decode_sprites(rom):
@@ -46,8 +46,7 @@ def _decode_sprites(rom):
     planes = [4, 0, half + 4, half]
     xoffs = [64 * c + i for c in range(4) for i in range(4)]
     yoffs = step(0, 8, 8) + step(256, 8, 8)
-    sprites = mame_decode(rom, 16, 16, planes, xoffs, yoffs, 512, _SPRITE_COUNT)
-    return pack_sprite_rows(sprites)
+    return mame_decode(rom, 16, 16, planes, xoffs, yoffs, 512, _SPRITE_COUNT)
 
 
 def _palette(prom):
@@ -74,14 +73,10 @@ def _convert(ctx: Context) -> None:
 
     write_bytes(ctx, "yiear_rom.h", "yiear_rom", rom, "6809 ROM 0x8000-0xffff", __file__)
     write_bytes(ctx, "yiear_vlm.h", "yiear_vlm", vlm, "VLM5030 speech ROM", __file__)
-    write_array(ctx, "yiear_tilemap.h", "yiear_tilemap", "uint32_t", "[8]", _TILE_COUNT, tiles,
-                "512 chars 8x8 4 bpp, row = 8 pens, pixel 0 in bits 31-28", __file__)
-    write_array(ctx, "yiear_spritemap.h", "yiear_spritemap", "uint32_t", "[16][2]", _SPRITE_COUNT, sprites,
-                "512 sprites 16x16 4 bpp, [row][0] pixels 0-7, [row][1] pixels 8-15, first in bits 31-28",
-                __file__)
+    tile_size, sprite_size = write_cells(ctx, "yiear", tiles, sprites)
     _write_palette(ctx, _palette(rom_bytes(ctx, _PROM)))
 
-    log_sizes(ctx, {"rom": len(rom), "vlm": len(vlm), "tilemap": len(tiles) * 4, "spritemap": len(sprites) * 4})
+    log_sizes(ctx, {"rom": len(rom), "vlm": len(vlm), "tilemap": tile_size, "spritemap": sprite_size})
 
 
 JOB = Job(name="yiear", convert=_convert, machine="yiear", zips=("yiear.zip",))

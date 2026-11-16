@@ -45,9 +45,8 @@ static const uint8_t CTRL4_NMI = 0x01, CTRL4_IRQ = 0x02;  // b3 flip ignored (up
 static const uint8_t VLM_ST = 0x02, VLM_RST = 0x04;
 
 // sprite_S::flags
-static const uint8_t SPR_FLIPX = 0x01;  // attr b4
-static const uint8_t SPR_FLIPY = 0x02;  // attr b5
-static const uint8_t SPR_HI = 0x04;     // attr b6, code bit 8
+static const uint8_t SPR_FLIP = FLIP_ROWS | FLIP_PIXELS;  // attr b5, b4
+static const uint8_t SPR_HI = 0x04;                       // attr b6, code bit 8
 
 // order: largest first, as the Arena plan packs them
 jailbrek::jailbrek()
@@ -268,100 +267,86 @@ void jailbrek::prepare_frame(void) {
     spr.y = y;
     spr.code = s[0];
     spr.color = attr & 0x0f;
-    spr.flags = ((attr >> 4) & 3) | ((attr & 0x40) ? SPR_HI : 0);  // SPR_FLIPX, SPR_FLIPY
+    spr.flags = ((attr & 0x10) ? FLIP_PIXELS : 0) | ((attr & 0x20) ? FLIP_ROWS : 0) |
+                ((attr & 0x40) ? SPR_HI : 0);
   }
 }
 
-// 8 pens of one tile row into dst, opaque
-static inline void put_tile_row(unsigned short *dst, uint32_t bits,
-                                const unsigned short *cmap, int px0, int n) {
-  for (int k = 0; k < n; k++) {
-    dst[k] = cmap[(bits >> ((7 - (px0 + k)) * 4)) & 15];
+// Opaque tile of native tile row nrow (0..31) at panel (x, y). Rows outside
+// the snapshot are read live (column scroll only: credits, edge garbage).
+void jailbrek::drawTile(const blit::Strip &strip, int nrow, int col, int x, int y) {
+  const int vis = nrow - FIRST_TILE_ROW;
+  uint8_t attr, code;
+  if (vis >= 0 && vis < VIS_TILE_ROWS) {
+    attr = video.cram[vis * 64 + col];
+    code = video.vram[vis * 64 + col];
+  } else {
+    attr = memory[JB_MEM_CRAM + nrow * 64 + col];
+    code = memory[JB_MEM_VRAM + nrow * 64 + col];
   }
+
+  const blit::Cells<uint32_t> tile = {tiles[code | ((attr & 0xc0) << 2)], 8, 8};
+  blit::draw(strip, tile, x, y, FLIP_NONE, jailbrek_tile_cmap[attr & 0x0f], blit::ALL);
 }
 
-// Row scroll: tile row of this line scrolled by its 9 bit x value.
-void jailbrek::render_tiles_rows(unsigned short *dst, int line) {
-  const int nrow = (line + 16) >> 3;
-  const int ty = (line + 16) & 7;
-  const uint8_t *cram = video.cram + (nrow - FIRST_TILE_ROW) * 64;
-  const uint8_t *vram = video.vram + (nrow - FIRST_TILE_ROW) * 64;
+// Row scroll: the strip's tile row scrolled by its 9 bit x value.
+void jailbrek::drawTileRows(const blit::Strip &strip, int trow) {
+  const int nrow = trow + FIRST_TILE_ROW;
   const uint16_t scroll = video.scroll[nrow] | ((video.scroll[nrow + 0x20] & 1) << 8);
-  uint16_t tx = (8 + scroll) & 511;
-  int x = 0;
-  while (x < OUT_WIDTH) {
-    const int px0 = tx & 7;
-    int n = 8 - px0;
-    if (n > OUT_WIDTH - x) { n = OUT_WIDTH - x; }
-    const int idx = tx >> 3;
-    const uint8_t attr = cram[idx];
-    const uint32_t bits = tiles[vram[idx] | ((attr & 0xc0) << 2)][ty];
-    put_tile_row(dst + x, bits, jailbrek_tile_cmap[attr & 0x0f], px0, n);
-    x += n;
-    tx = (tx + n) & 511;
+  const uint16_t tx = (8 + scroll) & 511;
+
+  int col = tx >> 3;
+  for (int x = -(tx & 7); x < OUT_WIDTH; x += 8, col = (col + 1) & 63) {
+    drawTile(strip, nrow, col, x, strip.top);
   }
 }
 
 // Column scroll: each 16 px group scrolled by its own y value, wraps at 256.
-// Rows outside the snapshot are read live (credits only, edge garbage).
-void jailbrek::render_tiles_cols(unsigned short *dst, int line) {
+// The strip shows the lower part of one tile row and the upper part of the next.
+void jailbrek::drawTileCols(const blit::Strip &strip, int trow) {
   for (int col = 1; col <= 30; col++) {  // native x 8..247
     const int g = col >> 1;
     const uint16_t scroll = video.scroll[g] | ((video.scroll[g + 0x20] & 1) << 8);
-    const int ny = (line + 16 + scroll) & 255;
-    const int nrow = ny >> 3;
-    const int vis = nrow - FIRST_TILE_ROW;
-    uint8_t attr, code;
-    if (vis >= 0 && vis < VIS_TILE_ROWS) {
-      attr = video.cram[vis * 64 + col];
-      code = video.vram[vis * 64 + col];
-    } else {
-      attr = memory[JB_MEM_CRAM + nrow * 64 + col];
-      code = memory[JB_MEM_VRAM + nrow * 64 + col];
+    const int ny = (8 * trow + 16 + scroll) & 255;
+    const int x = (col - 1) * 8;
+    const int y = strip.top - (ny & 7);
+
+    drawTile(strip, ny >> 3, col, x, y);
+    if (ny & 7) {
+      drawTile(strip, ((ny >> 3) + 1) & 31, col, x, y + 8);
     }
-    const uint32_t bits = tiles[code | ((attr & 0xc0) << 2)][ny & 7];
-    put_tile_row(dst + (col - 1) * 8, bits, jailbrek_tile_cmap[attr & 0x0f], 0, 8);
   }
 }
 
-// Opaque tiles, then sprites on top (pens with lookup nibble 0 clear).
-void jailbrek::render_line(unsigned short *dst, int line) {
-  if (video.ctrl[2] & CTRL2_COLSCROLL) {
-    render_tiles_cols(dst, line);
-  } else {
-    render_tiles_rows(dst, line);
-  }
-
+// Sprites that touch the strip, pens with lookup nibble 0 clear.
+void jailbrek::drawSprites(const blit::Strip &strip) {
+  const int top = strip.top - FIRST_ROW;  // visible line of strip line 0
   for (int i = 0; i < active_sprites; i++) {
     const sprite_S &s = sprite[i];
-    int r = line - s.y;
-    if (r < 0 || r > 15) { continue; }
-    if (s.flags & SPR_FLIPY) { r = 15 - r; }
-    const uint32_t *bits = sprites[s.code | ((s.flags & SPR_HI) << 6)][r];
-    const uint16_t transp = jailbrek_spr_transp[s.color];
-    if (!(bits[0] | bits[1]) && (transp & 1)) { continue; }
-    const unsigned short *cmap = jailbrek_spr_cmap[s.color];
-    const bool flipx = s.flags & SPR_FLIPX;
-    for (int c = 0; c < 16; c++) {
-      const int px = s.x + c;
-      if (px < 0 || px >= OUT_WIDTH) { continue; }
-      const int sc = flipx ? 15 - c : c;
-      const uint8_t pen = (bits[sc >> 3] >> ((7 - (sc & 7)) * 4)) & 15;
-      if (!((transp >> pen) & 1)) { dst[px] = cmap[pen]; }
+    if (s.y >= top + blit::LINES || s.y + 16 <= top) {
+      continue;
     }
+
+    const blit::Cells<uint32_t> cells = {sprites[s.code | ((s.flags & SPR_HI) << 6)], 16, 16};
+    blit::draw(strip, cells, s.x, s.y + FIRST_ROW, s.flags & SPR_FLIP, jailbrek_spr_cmap[s.color],
+               ~jailbrek_spr_transp[s.color]);
   }
 }
 
+// Opaque tiles, then sprites on top.
 void jailbrek::render_row(short row) {
-  for (int sr = 0; sr < 8; sr++) {
-    unsigned short *dst = frame_buffer + sr * OUT_WIDTH;
-    const int line = row * 8 + sr - 32;
-    if (line < 0 || line >= VIS_LINES) {
-      memset(dst, 0, OUT_WIDTH * sizeof(unsigned short));
-      continue;
-    }
-    render_line(dst, line);
+  const int trow = row - FIRST_ROW / 8;
+  if (trow < 0 || trow >= VIS_TILE_ROWS) {
+    return;
   }
+
+  const blit::Strip strip = {frame_buffer, OUT_WIDTH, (int16_t)(8 * row)};
+  if (video.ctrl[2] & CTRL2_COLSCROLL) {
+    drawTileCols(strip, trow);
+  } else {
+    drawTileRows(strip, trow);
+  }
+  drawSprites(strip);
 }
 
 const Logo &jailbrek::logo(void) {

@@ -8,6 +8,7 @@
 #include "../../emulation/speech_ring.h"
 #include "../../emulation/dc_block.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 #include "../../cpus/m6809/m6809.h"
 #include "trackfld_dipswitches.h"
 #include "trackfld_logo.h"
@@ -36,7 +37,7 @@ protected:
   Asset<unsigned char, COMPRESSED> trackfld_rom_sound;
   Asset<unsigned char, COMPRESSED> trackfld_vlm;
   Asset<uint32_t[8], COMPRESSED> trackfld_tilemap;
-  Asset<uint32_t[16][2], COMPRESSED> trackfld_spritemap;
+  Asset<uint32_t[32], COMPRESSED> trackfld_spritemap;
 
 public:
   trackfld();
@@ -72,6 +73,7 @@ private:
   static constexpr int OUT_WIDTH = hal::fitWidth(NATIVE_WIDTH, 240);
   static constexpr int CROP = (NATIVE_WIDTH - OUT_WIDTH) / 2;
   static const int VIS_LINES = 224;
+  static const int FIRST_ROW = 32;  // line 0 on panel line 32, centered in 288
   static const int FIRST_TILE_ROW = 2;  // native y 16
   static const int VIS_TILE_ROWS = 28;
   static const int SPRITE_BYTES = 0x40; // 32 sprites x 2 bytes per bank
@@ -95,7 +97,8 @@ private:
   void dac_tick();
   uint8_t read_io(uint16_t addr);
   void add_sprite(int x, int y, uint8_t code, uint8_t attr);
-  void render_line(unsigned short *dst, int line);
+  void drawTiles(const blit::Strip &strip, int trow);
+  void drawSprites(const blit::Strip &strip);
 
   m6809_state main_cpu;
   uint32_t main_cycles = 0;  // 6809 cycles since reset, timeline for VLM and timer
@@ -124,7 +127,7 @@ private:
   void map_main();
   const unsigned char *vlm_rom = nullptr;
   const uint32_t (*tiles)[8] = nullptr;
-  const uint32_t (*sprites)[16][2] = nullptr;
+  const uint32_t (*sprites)[32] = nullptr;
 
 protected:
   Sn76489 sn[1] = {Sn76489(Sn76489::INC_1789KHZ, Sn76489::HOLD_SHORT_NOTES)};

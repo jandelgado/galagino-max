@@ -63,12 +63,10 @@ def test_sprite_layout_matches_gberet():
     data = bytes((i * 13 + 5) & 255 for i in range(128))
     flat = scotrsht.sprites(data, 1)
     assert len(flat) == 128
-    g = gberet.decode_sprites(data, 1)  # [row][0|1] words, first pixel in bits 31-28
+    g = gberet.decode_sprites(data, 1)  # pens [sprite][row][col]
     for row in range(16):
         for col in range(16):
-            word = g[row * 2 + col // 8]
-            px = (word >> (28 - 4 * (col % 8))) & 15
-            assert (flat[row * 8 + col // 2] >> (4 * (col & 1))) & 15 == px
+            assert (flat[row * 8 + col // 2] >> (4 * (col & 1))) & 15 == g[0][row][col]
 
 
 def test_real_set():
