@@ -66,45 +66,41 @@ gyruss::gyruss()
   main_rom_ptr = gyruss_rom_main.data();
   audio_rom_ptr = gyruss_rom_audio.data();
   sub_raw_ptr = gyruss_rom_sub_raw.data();
+  sub_map = Arena::create<MemMap>();
 }
 
 // ============================================================
 // Sub 6809 memory map
 // ============================================================
 
+// RAM and ROM (E000-FFFF only, no mirror, as MAME); the core decrypts the
+// ROM opcodes. Opcodes from RAM go to m6809_read_opcode undecrypted, as
+// before the map.
+void gyruss::mapSub() {
+  sub_map->mapRead(SUB_RAM, SUB_RAM + sizeof(sub_ram) - 1, sub_ram);
+  sub_map->mapWrite(SUB_RAM, SUB_RAM + sizeof(sub_ram) - 1, sub_ram);
+  sub_map->mapRead(SUB_SHARED, SUB_SHARED + sizeof(shared_ram) - 1, shared_ram);
+  sub_map->mapWrite(SUB_SHARED, SUB_SHARED + sizeof(shared_ram) - 1, shared_ram);
+  sub_map->unmapFetch(SUB_RAM, SUB_SHARED + sizeof(shared_ram) - 1);
+  sub_map->mapRead(SUB_ROM, SUB_ROM + SUB_ROM_SIZE - 1, sub_raw_ptr);
+}
+
+// I/O only: RAM and ROM are in the map
 unsigned char gyruss::m6809_read(m6809_state *s, uint16_t addr) {
   if (addr == SUB_SCANLINE) {
     multiplexUsed = 1;
     return scanline_counter;
   }
-  if (addr >= SUB_RAM && addr < SUB_RAM + sizeof(sub_ram)) {
-    return sub_ram[addr - SUB_RAM];
-  }
-  if (addr >= SUB_SHARED && addr < SUB_SHARED + sizeof(shared_ram)) {
-    return shared_ram[addr - SUB_SHARED];
-  }
-  // ROM at E000-FFFF only (no mirror, as MAME)
-  if (addr >= SUB_ROM) {
-    return sub_raw_ptr[addr - SUB_ROM];
-  }
   return OPEN_BUS;
 }
 
 void gyruss::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
-  if (addr >= SUB_RAM && addr < SUB_RAM + sizeof(sub_ram)) {
-    sub_ram[addr - SUB_RAM] = val;
-    return;
-  }
-  if (addr >= SUB_SHARED && addr < SUB_SHARED + sizeof(shared_ram)) {
-    shared_ram[addr - SUB_SHARED] = val;
-    return;
-  }
   // SUB_IRQ_ACK (MAME gyruss_irq_clear_w): the IRQ mask is the main CPU's
   // LS259 Q1 (C181), the ack needs no state here
 }
 
 unsigned char gyruss::m6809_read_opcode(m6809_state *s, uint16_t addr) {
-  // ROM opcodes come from rom_direct, Konami-1 decrypted by the core
+  // ROM opcodes come from the map, Konami-1 decrypted by the core
   return m6809_read(s, addr);
 }
 
@@ -169,13 +165,8 @@ void gyruss::start() {
 }
 
 void gyruss::reset() {
-  m6809_reset(&sub_cpu);
-
-  // instruction fetches straight from ROM, decrypted by the core, skipping
-  // the per-byte callback chain; must follow m6809_reset(), which clears it
-  sub_cpu.rom_direct = sub_raw_ptr;
-  sub_cpu.rom_base = SUB_ROM;
-  sub_cpu.rom_size = SUB_ROM_SIZE;
+  mapSub();
+  m6809_reset_map(&sub_cpu, sub_map->pages());
   sub_cpu.konami1 = 1;
 
   machineBase::reset();

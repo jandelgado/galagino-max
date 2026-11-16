@@ -109,6 +109,7 @@ private:
   static const uint8_t DAC_CENTER = 128;
 
   void mapMain();
+  void mapSub();
   void runAudio(int steps);
   uint8_t audioTimer() const;
   bool mainIdle();
@@ -130,6 +131,7 @@ private:
   }
 
   Z80Map maps[2];  // main and audio Z80
+  MemMap *sub_map = nullptr;  // sub 6809, in the Arena
 
   // sub 6809
   m6809_state sub_cpu;
