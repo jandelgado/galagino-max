@@ -162,6 +162,32 @@ static void test_mpatrol(void) {
   check<mpatrol>("mpatrol", nullptr, 12000, true, 0xacc7832d);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<mpatrol>(nullptr);
+  checkFrames("mpatrol", machine, frame_buffer, keys, 0x01d9b0d7);
+}
+
+// the city image and sprite flips, which the frames above never reach:
+// bg control and sprite flip bits cycle per rendered frame
+static void forceBgFlips(machineBase *m, int n) {
+  static const uint8_t CTL[4] = {0x02, 0x12, 0x06, 0x16};  // city, city only, hills, none
+  static const uint8_t FLIP[4] = {0x40, 0x80, 0xc0, 0x00};
+  ((mpatrol *)m)->vblank.publish([n](mpatrol::VideoState &s) {
+    s.bgctl = CTL[n & 3];
+    for (int o = 0; o < (int)sizeof(s.spr); o += 4) {
+      s.spr[o + 1] ^= FLIP[(n >> 2) & 3];
+    }
+  });
+}
+
+static void test_frames_bg(void) {
+  boot<mpatrol>(nullptr);
+  checkFrames("mpatrol bg", machine, frame_buffer, keys, 0xf00150bd, forceBgFlips);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -177,6 +203,8 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_mpatrol);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_frames_bg);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

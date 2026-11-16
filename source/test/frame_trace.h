@@ -19,10 +19,14 @@ static uint32_t frameBytesHash(uint32_t h, const void *p, uint32_t n) {
   return h;
 }
 
+// Changes the latched video state of a rendered frame (e.g. flags the
+// recorded frames never reach), called before prepare_frame()
+typedef void (*FrameForce)(machineBase *m, int n);
+
 // every `every` frames all strips: attract, coin, start, then play with a
 // pseudo random stick and FIRE toggled every 16 frames
 static uint32_t framesHash(machineBase *m, uint16_t *fb, unsigned int &keys, int frames,
-                           int every) {
+                           int every, FrameForce force) {
   static const int COIN = 200, START = 300, PLAY = 400, PRESS = 10;
   static const int STRIPS = 36;  // 288 panel lines, as main.cpp
   static const unsigned int DIRS[4] = {BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT};
@@ -41,6 +45,9 @@ static uint32_t framesHash(machineBase *m, uint16_t *fb, unsigned int &keys, int
       continue;
     }
 
+    if (force) {
+      force(m, f / every);
+    }
     m->prepare_frame();
     for (int strip = 0; strip < STRIPS; strip++) {
       memset(fb, 0, m->renderBuffer());
@@ -54,9 +61,9 @@ static uint32_t framesHash(machineBase *m, uint16_t *fb, unsigned int &keys, int
 
 // The frame hash of a booted machine against the recorded one
 static void checkFrames(const char *name, machineBase *m, uint16_t *fb, unsigned int &keys,
-                        uint32_t expect) {
+                        uint32_t expect, FrameForce force = nullptr) {
   static const int FRAMES = 3000, EVERY = 25;
-  const uint32_t h = framesHash(m, fb, keys, FRAMES, EVERY);
+  const uint32_t h = framesHash(m, fb, keys, FRAMES, EVERY, force);
   printf("%s frames: 0x%08x\n", name, h);
 #ifndef FRAME_RECORD  // -D FRAME_RECORD: print the hash only
   TEST_ASSERT_EQUAL_HEX32(expect, h);

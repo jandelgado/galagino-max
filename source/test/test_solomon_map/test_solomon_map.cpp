@@ -160,6 +160,50 @@ static void test_solomon(void) {
   check<solomon>("solomon", &solomon_arena_plan, 12000, true, 0xd2c20383);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change. The output
+// column mapping is a build variant: test_solomon_scale and
+// test_solomon_scroll include this file with SOLOMON_SCALE / SOLOMON_SCROLL.
+#if defined(SOLOMON_SCALE)
+static const uint32_t FRAMES_HASH = 0x7ead6e85;
+#elif defined(SOLOMON_SCROLL)
+static const uint32_t FRAMES_HASH = 0x2dec617a;
+#else
+static const uint32_t FRAMES_HASH = 0xdfb42405;
+#endif
+
+// booted up to the title, so the coin and start of checkFrames reach the game
+static void bootTitle(void) {
+  static const int BOOT = 1800;
+  boot<solomon>(&solomon_arena_plan);
+  for (int f = 0; f < BOOT; f++) {
+    machine->run_frame();
+  }
+}
+
+static void test_frames(void) {
+  bootTitle();
+  checkFrames("solomon", machine, frame_buffer, keys, FRAMES_HASH);
+}
+
+// bg tile and sprite y flips, which the frames above never reach
+static void forceFlips(machineBase *m, int) {
+  ((solomon *)m)->vblank.publish([](solomon::VideoState &s) {
+    for (int i = 0; i < VIS_TILES; i++) {
+      s.bg_color[i] ^= 0x08;
+    }
+    for (int o = 0; o < SPRITE_BYTES; o += 4) {
+      s.spr[o + 1] ^= 0x80;
+    }
+  });
+}
+
+static void test_frames_flip(void) {
+  bootTitle();
+  checkFrames("solomon flip", machine, frame_buffer, keys, 0xbbab315f, forceFlips);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -174,7 +218,11 @@ static void test_leds(void) {
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
+#ifndef FRAMES_ONLY  // variant builds: frames only
   RUN_TEST(test_solomon);
+  RUN_TEST(test_frames_flip);
+#endif
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
