@@ -14,20 +14,33 @@ tutankhm::tutankhm()
 	rom_ptr = tutankhm_rom.data();
 	bank_rom_ptr = tutankhm_bank_rom.data();
 	snd_rom_ptr = tutankhm_snd_rom.data();
+	main_map = Arena::create<MemMap>();
 }
 
 void tutankhm::reset() {
   machineBase::reset();
   aylog.reset();
-  m6809_reset(&main_cpu);
-
-  // instruction fetches straight from the fixed ROM, skipping the per-byte
-  // callback chain; must follow m6809_reset(), which clears the window
-  main_cpu.rom_direct = rom_ptr;
-  main_cpu.rom_base = 0xA000;
-  main_cpu.rom_size = 0x6000;
+  map_main();
+  m6809_reset_map(&main_cpu, main_map->pages());
 
   videoram = nullptr;  // arena memory, reclaimed by Arena::reset()
+}
+
+// Work RAM, the ROM bank and the fixed ROM; video RAM in start(). Opcodes
+// come from the fixed ROM only: m6809_read_opcode answers the rest, as
+// before the map.
+void tutankhm::map_main() {
+  main_map->unmap(0x0000, 0x7fff);   // reset() drops the video RAM
+  main_map->mapRead(0x8800, 0x8fff, memory + TUT_WORKRAM);
+  main_map->mapWrite(0x8800, 0x8fff, memory + TUT_WORKRAM);
+  map_bank();
+  main_map->unmapFetch(0x8800, 0x9fff);
+  main_map->mapRead(0xa000, 0xffff, rom_ptr);
+}
+
+// ROM bank window 0x9000-0x9fff (data reads)
+void tutankhm::map_bank() {
+  main_map->mapRead(0x9000, 0x9fff, bank_rom_ptr + (bank_select & 0x0f) * 0x1000);
 }
 
 void tutankhm::start() {
@@ -36,6 +49,9 @@ void tutankhm::start() {
     videoram = Arena::alloc(32768);
     memset(videoram, 0, 32768);
   }
+  // reads; the first write maps the writes (game_started)
+  main_map->mapRead(0x0000, 0x7fff, videoram);
+  main_map->unmapFetch(0x0000, 0x7fff);
 
   memset(palette_rgb565, 0, sizeof(palette_rgb565) / 2);
   memset(snd_ram, 0, sizeof(snd_ram));
@@ -59,11 +75,8 @@ unsigned char tutankhm::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   return 0xff;
 }
 
+// I/O and palette: RAM and ROM are in the map
 unsigned char tutankhm::m6809_read(m6809_state *s, uint16_t addr) {
-  // Video RAM 0x0000-0x7FFF (32KB bitmap)
-  if (addr < 0x8000)
-    return videoram[addr];
-
   // Palette RAM 0x8000-0x800F (mirror 0x00F0)
   if (addr >= 0x8000 && addr <= 0x80FF)
     return memory[TUT_PALETTE + (addr & 0x0F)];
@@ -114,26 +127,15 @@ unsigned char tutankhm::m6809_read(m6809_state *s, uint16_t addr) {
   if ((addr & 0xFFF0) == 0x81E0)
     return TUTANKHM_DSW1;
 
-  // Work RAM 0x8800-0x8FFF (2KB)
-  if (addr >= 0x8800 && addr <= 0x8FFF)
-    return memory[TUT_WORKRAM + (addr - 0x8800)];
-
-  // Banked ROM 0x9000-0x9FFF (4KB, selected by write to 0x8300)
-  if (addr >= 0x9000 && addr <= 0x9FFF)
-    return bank_rom_ptr[bank_select * 0x1000 + (addr - 0x9000)];
-
-  // Fixed ROM 0xA000-0xFFFF (24KB: m1+m2+3j+m4+m5+j6)
-  if (addr >= 0xA000)
-    return rom_ptr[addr - 0xA000];
-
   return 0xFF;
 }
 
 void tutankhm::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   // Video RAM 0x0000-0x7FFF (32KB bitmap)
   if (addr < 0x8000) {
-    if (!game_started) game_started = 1;
+    game_started = 1;
     videoram[addr] = val;
+    main_map->mapWrite(0x0000, 0x7fff, videoram);
     return;
   }
 
@@ -173,6 +175,7 @@ void tutankhm::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   // Bank select 0x8300 (mirror 0x00FF)
   if ((addr & 0xFF00) == 0x8300) {
     bank_select = val & 0x0F;
+    map_bank();
     return;
   }
 
@@ -190,11 +193,6 @@ void tutankhm::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
     return;
   }
 
-  // Work RAM 0x8800-0x8FFF
-  if (addr >= 0x8800 && addr <= 0x8FFF) {
-    memory[TUT_WORKRAM + (addr - 0x8800)] = val;
-    return;
-  }
 }
 
 unsigned short tutankhm::palette_to_rgb565(uint8_t val) {

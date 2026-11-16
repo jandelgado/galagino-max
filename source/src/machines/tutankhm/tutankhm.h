@@ -94,6 +94,9 @@ private:
 
     // ROM bank select
     unsigned char bank_select;
+    MemMap *main_map = nullptr;  // 6809 RAM and ROM, in the Arena
+    void map_main();
+    void map_bank();
 
     // Cached: hot path reads these per access; data() checks the cache on every call.
     const unsigned char *rom_ptr = nullptr;
