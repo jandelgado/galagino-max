@@ -89,6 +89,8 @@ private:
 
   const uint8_t *main_rom = nullptr, *audio_rom = nullptr;
   Z80Map map;  // sound Z80
+  MemMap *main_map = nullptr;  // 6809 RAM and ROM, in the Arena
+  void map_main();
   const uint32_t (*tiles)[8] = nullptr;
   const uint8_t (*sprite_gfx)[16][8] = nullptr;
   const uint16_t *rgb = nullptr;

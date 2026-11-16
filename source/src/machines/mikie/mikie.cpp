@@ -32,6 +32,7 @@ mikie::mikie()
   sprite_gfx = mikie_sprites.data();
   rgb = mikie_rgb.data();
   lut = mikie_lut.data();
+  main_map = Arena::create<MemMap>();
 }
 
 void mikie::reset() {
@@ -42,10 +43,16 @@ void mikie::reset() {
   snd_cycles = 0;
   cmap_bank = -1;
 
-  m6809_reset(&main_cpu);
-  main_cpu.rom_direct = main_rom;     // must follow m6809_reset()
-  main_cpu.rom_base = MAIN_ROM_BASE;
-  main_cpu.rom_size = 0x10000 - MAIN_ROM_BASE;
+  map_main();
+  m6809_reset_map(&main_cpu, main_map->pages());
+}
+
+// RAM and ROM pages. The zero page 0x0000-0x00ff stays with the handlers:
+// the rest of its 1 KB page is I/O.
+void mikie::map_main() {
+  main_map->mapRead(0x2800, 0x3fff, memory + MIKIE_RAM);
+  main_map->mapWrite(0x2800, 0x3fff, memory + MIKIE_RAM);
+  main_map->mapRead(MAIN_ROM_BASE, 0xffff, main_rom);
 }
 
 // sound Z80: ROM and RAM through the map, latch, timer and SN76489s are
@@ -65,18 +72,10 @@ unsigned char GAME_IRAM mikie::m6809_read_opcode(m6809_state *s, uint16_t addr) 
   return m6809_read(s, addr);
 }
 
+// zero page and I/O: the other RAM and ROM are in the map
 unsigned char GAME_IRAM mikie::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= MAIN_ROM_BASE) {
-    return main_rom[addr - MAIN_ROM_BASE];
-  }
   if (addr < 0x0100) {
     return memory[MIKIE_ZP + addr];
-  }
-  if (addr >= 0x2800 && addr < 0x3800) {
-    return memory[MIKIE_RAM + (addr - 0x2800)];
-  }
-  if (addr >= 0x3800 && addr < 0x4000) {
-    return memory[MIKIE_CRAM + (addr - 0x3800)];   // colorram, then videoram
   }
   if (addr >= 0x4000) {
     return 0x00;                                    // empty ROM socket 0x4000-0x5FFF
@@ -128,8 +127,6 @@ void mikie::write_latch(uint8_t bit, uint8_t val) {
 
 void GAME_IRAM mikie::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (addr < 0x0100) { memory[MIKIE_ZP + addr] = val; return; }
-  if (addr >= 0x2800 && addr < 0x3800) { memory[MIKIE_RAM + (addr - 0x2800)] = val; return; }
-  if (addr >= 0x3800 && addr < 0x4000) { memory[MIKIE_CRAM + (addr - 0x3800)] = val; return; }
   if ((addr & 0xFFF8) == 0x2000) { write_latch(addr & 7, val); return; }
   if (addr == 0x2200) { palette_bank = val & 0x07; return; }
   if (addr == 0x2400) { soundlatch = val; return; }
@@ -179,12 +176,12 @@ bool mikie::main_idle() {
     return false;
   }
   const uint16_t dp = main_cpu.DP << 8;
-  if (m6809_read(&main_cpu, dp | IDLE_BUSY_DP)) {
+  if (m6809_peek(&main_cpu, dp | IDLE_BUSY_DP)) {
     return false;
   }
   const uint16_t ptr = dp | IDLE_PTR_DP;
-  const uint16_t slot = (m6809_read(&main_cpu, ptr) << 8) | m6809_read(&main_cpu, ptr + 1);
-  return m6809_read(&main_cpu, slot) & IDLE_SLOT_EMPTY;
+  const uint16_t slot = (m6809_peek(&main_cpu, ptr) << 8) | m6809_peek(&main_cpu, ptr + 1);
+  return m6809_peek(&main_cpu, slot) & IDLE_SLOT_EMPTY;
 }
 
 void mikie::run_frame(void) {
