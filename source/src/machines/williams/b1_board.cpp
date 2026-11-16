@@ -7,19 +7,29 @@ static const uint16_t PAGE_MASK = 0xff00, ROM_SELECT = 0xc900, BLITTER = 0xca00;
 static const uint16_t COUNTER = 0xcb00, CMOS_MASK = 0xfc00, CMOS = 0xcc00;
 static const uint8_t ROM_SELECT_BIT = 0x01, WINDOW_BIT = 0x04;
 
-B1Board::B1Board(const BoardConfig &cfg, uint8_t *ram, uint8_t *scanA, uint8_t *scanB,
+B1Board::B1Board(const BoardConfig &cfg, Ram *ram, uint8_t *scanA, uint8_t *scanB,
                  const uint8_t *r, const uint8_t *soundRom, const B1Map &m)
   : WilliamsBoard(cfg, ram, scanA, scanB, soundRom), rom(r), map(m) {}
 
-void B1Board::bindSram(uint8_t *s) { sram = s; }
+// SRAM reads through the map, writes through writeHigh
+void B1Board::bindSram(uint8_t *s) {
+  sram = s;
+  mem.mapRead(SRAM_BASE, SRAM_BASE + SRAM_SIZE - 1, sram);
+}
 
-void B1Board::installRomWindow() {
+void B1Board::mapRom() {
   romSelected = false;
   windowed = false;
   blitter.reset();
-  cpu6809.rom_direct = rom + FIXED_OFS;
-  cpu6809.rom_base = map.fixedBase;
-  cpu6809.rom_size = 0x10000 - map.fixedBase;
+  if (sram) {
+    mem.mapRead(SRAM_BASE, SRAM_BASE + SRAM_SIZE - 1, sram);
+  }
+  mem.mapRead(map.fixedBase, 0xffff, rom + FIXED_OFS);
+}
+
+// 0x0000-0x8fff reads: ROM while selected, else RAM
+void B1Board::mapOverlay() {
+  mem.mapRead(0x0000, BANK_END - 1, romSelected ? rom : ram);
 }
 
 uint8_t B1Board::readLow(uint16_t addr) {
@@ -61,6 +71,7 @@ void B1Board::writeHigh(uint16_t addr, uint8_t val) {
   } else if ((addr & PAGE_MASK) == ROM_SELECT) {
     romSelected = val & ROM_SELECT_BIT;
     windowed = map.clipAddress && (val & WINDOW_BIT);
+    mapOverlay();
   } else if ((addr & PAGE_MASK) == BLITTER) {
     Bus bus(*this);
     addStall(blitter.write(addr & 7, val, bus));

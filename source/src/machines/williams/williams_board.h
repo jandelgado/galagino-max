@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include "../../cpus/m6809/m6809.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/board_keys.h"
 #include "pia6821.h"
 #include "williams_sound.h"
@@ -29,7 +30,14 @@ public:
   static const uint16_t RAM_SIZE = 0xc000;
   static const int ADVANCE_FRAMES = 20;
 
-  WilliamsBoard(const BoardConfig &cfg, uint8_t *ram, uint8_t *scanA, uint8_t *scanB,
+  // main RAM and the 6809 map, one Arena block (the Williams games' four
+  // Arena extras are the most romconv plans in any order)
+  struct Ram {
+    uint8_t bytes[RAM_SIZE];
+    MemMap map;
+  };
+
+  WilliamsBoard(const BoardConfig &cfg, Ram *ram, uint8_t *scanA, uint8_t *scanB,
                 const uint8_t *soundRom);
   virtual ~WilliamsBoard() {}
 
@@ -53,7 +61,9 @@ protected:
   virtual uint8_t readLow(uint16_t addr);       // below 0xc000 (ROM overlay)
   virtual uint8_t in0() = 0;
   virtual uint8_t in1() = 0;
-  virtual void installRomWindow() = 0;          // rom_direct after m6809_reset
+  // ROM pages of the map, on reset (RAM reads are mapped). Writes stay
+  // unmapped: write() marks the idle pass as touched (skipIdle).
+  virtual void mapRom() = 0;
   virtual void frameInputs() {}                 // once per frame, before the CPU runs
   uint8_t in2();
   bool piaCb2(uint8_t index) const { return pia[index].cb2(); }
@@ -67,6 +77,7 @@ protected:
   unsigned int keys() const;
 
   uint8_t *ram;
+  MemMap &mem;
   m6809_state cpu6809;
 
 private:

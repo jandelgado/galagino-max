@@ -17,7 +17,7 @@ static const B1Map B1_SINISTAR = { 0xe000, 0x7400 };
 // Sinistar adds 4 KB SRAM at 0xd000 and the blitter window.
 class B1Board : public WilliamsBoard {
 public:
-  B1Board(const BoardConfig &cfg, uint8_t *ram, uint8_t *scanA, uint8_t *scanB,
+  B1Board(const BoardConfig &cfg, Ram *ram, uint8_t *scanA, uint8_t *scanB,
           const uint8_t *rom, const uint8_t *soundRom, const B1Map &map = B1_STANDARD);
 
   void bindSram(uint8_t *sram4k);  // 0xd000-0xdfff (Sinistar); before the CPU runs
@@ -26,7 +26,7 @@ protected:
   uint8_t readLow(uint16_t addr) override;
   uint8_t readHigh(uint16_t addr) override;
   void writeHigh(uint16_t addr, uint8_t val) override;
-  void installRomWindow() override;
+  void mapRom() override;
 
 private:
   // Blitter bus: CPU view for reads, RAM below 0xc000 for writes. Holds
@@ -63,6 +63,7 @@ private:
   static const uint16_t BANK_END = 0x9000, FIXED_OFS = 0x9000;
   static const uint16_t SRAM_BASE = 0xd000, SRAM_SIZE = 0x1000;
 
+  void mapOverlay();
   bool isSram(uint16_t a) const { return sram && a >= SRAM_BASE && a < SRAM_BASE + SRAM_SIZE; }
 
   const uint8_t *rom;

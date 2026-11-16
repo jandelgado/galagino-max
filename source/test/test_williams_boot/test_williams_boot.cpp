@@ -68,7 +68,8 @@ static uint32_t frameHash() {
 // test builds a fresh board on the same buffers. Never Arena::reset() here:
 // the static assets live in it.
 static DefenderBoard *bootDefender(unsigned int action = BOARD_KEY_EXTRA) {
-  static uint8_t *ram = nullptr, *a = nullptr, *b = nullptr;
+  static WilliamsBoard::Ram *ram = nullptr;
+  static uint8_t *a = nullptr, *b = nullptr;
   static const uint8_t *main = nullptr, *banked = nullptr, *snd = nullptr;
   if (!ram) {
     Arena::init();
@@ -79,7 +80,7 @@ static DefenderBoard *bootDefender(unsigned int action = BOARD_KEY_EXTRA) {
     main = m.data();
     banked = k.data();
     snd = s.data();
-    ram = Arena::alloc(WilliamsBoard::RAM_SIZE);
+    ram = Arena::create<WilliamsBoard::Ram>();
     a = Arena::alloc(Scanout::BUF_BYTES);
     b = Arena::alloc(Scanout::BUF_BYTES);
   }

@@ -19,7 +19,7 @@ sinistar::sinistar()
   : williams(hw),
     sinistar_rom_main(sinistar_rom_main_blob), sinistar_rom_sound(sinistar_rom_sound_blob),
     romMain(sinistar_rom_main.data()), romSound(sinistar_rom_sound.data()),
-    hw(Arena::alloc(WilliamsBoard::RAM_SIZE), Arena::alloc(Scanout::BUF_BYTES),
+    hw(Arena::create<WilliamsBoard::Ram>(), Arena::alloc(Scanout::BUF_BYTES),
        Arena::alloc(Scanout::BUF_BYTES), romMain, romSound, ACTION_KEY) {}
 
 // SRAM binds after machineBase::reset() cleared memory[], before the CPU runs

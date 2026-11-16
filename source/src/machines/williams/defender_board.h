@@ -10,7 +10,7 @@ class DefenderBoard : public WilliamsBoard {
 public:
   static const BoardConfig CONFIG;
   bool smartBomb() const { return controls.bombActive(); }
-  DefenderBoard(uint8_t *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *mainRom,
+  DefenderBoard(Ram *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *mainRom,
                 const uint8_t *bankedRom, const uint8_t *soundRom, unsigned int actionKey);
 
 protected:
@@ -18,7 +18,7 @@ protected:
   void writeHigh(uint16_t addr, uint8_t val) override;
   uint8_t in0() override;
   uint8_t in1() override;
-  void installRomWindow() override;
+  void mapRom() override;
   void frameInputs() override;
 
 private:
@@ -27,6 +27,7 @@ private:
 
   uint8_t readIo(uint16_t addr);
   void writeIo(uint16_t addr, uint8_t val);
+  void mapBank();
 
   const uint8_t *mainRom, *bankedRom;
   unsigned int actionKey;

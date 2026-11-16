@@ -8,9 +8,9 @@ static const uint8_t PIA_INPUTS = 0, PIA_SYSTEM = 1;
 static const uint8_t CMOS_HIGH_BITS = 0xf0;  // 4 bit CMOS reads 1 in b4-7
 static const uint32_t IRQ_ENTRY_CYCLES = 19;  // push entire state + vector
 
-WilliamsBoard::WilliamsBoard(const BoardConfig &c, uint8_t *r, uint8_t *scanA, uint8_t *scanB,
+WilliamsBoard::WilliamsBoard(const BoardConfig &c, Ram *r, uint8_t *scanA, uint8_t *scanB,
                              const uint8_t *soundRom)
-  : ram(r), cfg(c), soundRomPtr(soundRom) {
+  : ram(r->bytes), mem(r->map), cfg(c), soundRomPtr(soundRom) {
   scan.attach(scanA, scanB);
 }
 
@@ -31,8 +31,9 @@ void WilliamsBoard::reset() {
   touched = true;  // no pass recorded yet
   keyState = 0;
   memset(&cpu6809, 0, sizeof(cpu6809));
-  m6809_reset(&cpu6809);
-  installRomWindow();  // m6809_reset() cleared it
+  mem.mapRead(0x0000, RAM_SIZE - 1, ram);
+  mapRom();
+  m6809_reset_map(&cpu6809, mem.pages());
 }
 
 bool WilliamsBoard::booted() const { return frame >= cfg.advanceFrame + ADVANCE_FRAMES; }

@@ -43,7 +43,8 @@ void tearDown(void) {}
 
 #ifdef HAVE_ROBOTRON
 static uint8_t cmos[1024], soundRam[256];
-static uint8_t ram[WilliamsBoard::RAM_SIZE], scanA[Scanout::BUF_BYTES], scanB[Scanout::BUF_BYTES];
+static WilliamsBoard::Ram ram;
+static uint8_t scanA[Scanout::BUF_BYTES], scanB[Scanout::BUF_BYTES];
 static const int NATIVE_WIDTH = 292;
 static const int ATTRACT_STEP = 150;  // frames between hashes
 
@@ -119,7 +120,7 @@ static RobotronBoard *bootRobotron() {
   static const uint8_t *m = blobData(robotron_rom_main_blob);
   static const uint8_t *s = blobData(robotron_rom_sound_blob);
   delete board;
-  RobotronBoard *r = new RobotronBoard(ram, scanA, scanB, m, s);
+  RobotronBoard *r = new RobotronBoard(&ram, scanA, scanB, m, s);
   board = r;
   r->bindMemory(cmos, soundRam);
   r->reset();
@@ -138,7 +139,7 @@ static JoustBoard *bootJoust() {
   static const uint8_t *m = blobData(joust_rom_main_blob);
   static const uint8_t *s = blobData(joust_rom_sound_blob);
   delete board;
-  JoustBoard *j = new JoustBoard(ram, scanA, scanB, m, s);
+  JoustBoard *j = new JoustBoard(&ram, scanA, scanB, m, s);
   board = j;
   j->bindMemory(cmos, soundRam);
   j->reset();
@@ -172,7 +173,7 @@ static SinistarBoard *bootSinistar(unsigned int actionKey = BOARD_KEY_EXTRA) {
   static const uint8_t *m = blobData(sinistar_rom_main_blob);
   static const uint8_t *s = blobData(sinistar_rom_sound_blob);
   delete board;
-  SinistarBoard *b = new SinistarBoard(ram, scanA, scanB, m, s, actionKey);
+  SinistarBoard *b = new SinistarBoard(&ram, scanA, scanB, m, s, actionKey);
   board = b;
   b->bindMemory(cmos, soundRam);
   b->bindSram(sram);

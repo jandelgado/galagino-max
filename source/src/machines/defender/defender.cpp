@@ -19,7 +19,7 @@ defender::defender()
     defender_rom_sound(defender_rom_sound_blob),
     romMain(defender_rom_main.data()), romBanked(defender_rom_banked.data()),
     romSound(defender_rom_sound.data()),
-    hw(Arena::alloc(WilliamsBoard::RAM_SIZE), Arena::alloc(Scanout::BUF_BYTES),
+    hw(Arena::create<WilliamsBoard::Ram>(), Arena::alloc(Scanout::BUF_BYTES),
        Arena::alloc(Scanout::BUF_BYTES), romMain, romBanked, romSound, ACTION_KEY) {}
 
 #ifdef LED_PIN

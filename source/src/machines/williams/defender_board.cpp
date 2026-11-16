@@ -12,15 +12,23 @@ static const uint16_t IO_CMOS_MASK = 0xfc00, IO_CMOS = 0xc400, IO_COUNTER = 0xc8
 static const uint16_t IO_PIA_MASK = 0xfc18, IO_PIA = 0xcc00, IO_PIA0_BIT = 0x0004;
 static const uint16_t BANK_SELECT_END = 0xe000;
 
-DefenderBoard::DefenderBoard(uint8_t *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *m,
+DefenderBoard::DefenderBoard(Ram *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *m,
                              const uint8_t *b, const uint8_t *s, unsigned int action)
   : WilliamsBoard(CONFIG, ram, scanA, scanB, s), mainRom(m), bankedRom(b), actionKey(action) {}
 
-void DefenderBoard::installRomWindow() {
+void DefenderBoard::mapRom() {
   bank = 0;
-  cpu6809.rom_direct = mainRom;
-  cpu6809.rom_base = ROM_BASE;
-  cpu6809.rom_size = ROM_SIZE;
+  mapBank();
+  mem.mapRead(ROM_BASE, ROM_BASE + ROM_SIZE - 1, mainRom);
+}
+
+// 0xc000-0xcfff: ROM pages 1-7; bank 0 (I/O) and 8-15 stay with readHigh
+void DefenderBoard::mapBank() {
+  if (bank == 0 || bank > PAGES) {
+    mem.unmap(RAM_SIZE, ROM_BASE - 1);
+    return;
+  }
+  mem.mapRead(RAM_SIZE, ROM_BASE - 1, bankedRom + (bank - 1) * PAGE_SIZE);
 }
 
 uint8_t DefenderBoard::readHigh(uint16_t addr) {
@@ -53,6 +61,7 @@ void DefenderBoard::writeHigh(uint16_t addr, uint8_t val) {
   if (addr >= ROM_BASE) {
     if (addr < BANK_SELECT_END) {
       bank = val & BANK_MASK;
+      mapBank();
     }
     return;
   }

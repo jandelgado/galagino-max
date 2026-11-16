@@ -7,7 +7,7 @@
 // IN1 fire, sinibomb (action key), start. Speech board on the sound PIA.
 class SinistarBoard : public B1Board {
 public:
-  SinistarBoard(uint8_t *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *rom,
+  SinistarBoard(Ram *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *rom,
                 const uint8_t *soundRom, unsigned int actionKey)
     : B1Board(config(), ram, scanA, scanB, rom, soundRom, B1_SINISTAR), actionKey(actionKey) {}
 

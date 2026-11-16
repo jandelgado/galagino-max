@@ -7,7 +7,7 @@
 // Robotron: 2084, twin sticks mapped to one stick + FIRE (strafe lock)
 class RobotronBoard : public B1Board {
 public:
-  RobotronBoard(uint8_t *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *rom,
+  RobotronBoard(Ram *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *rom,
                 const uint8_t *soundRom)
     : B1Board(config(), ram, scanA, scanB, rom, soundRom) {}
 

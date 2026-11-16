@@ -7,7 +7,7 @@
 // select = PIA0 CB2. Player 1 only: left, right, flap on FIRE.
 class JoustBoard : public B1Board {
 public:
-  JoustBoard(uint8_t *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *rom,
+  JoustBoard(Ram *ram, uint8_t *scanA, uint8_t *scanB, const uint8_t *rom,
              const uint8_t *soundRom)
     : B1Board(config(), ram, scanA, scanB, rom, soundRom) {}
 

@@ -9,7 +9,7 @@ robotron::robotron()
   : williams(hw, fit(ROBOTRON_COLUMNS, ROBOTRON_COLUMNS_256)),
     robotron_rom_main(robotron_rom_main_blob), robotron_rom_sound(robotron_rom_sound_blob),
     romMain(robotron_rom_main.data()), romSound(robotron_rom_sound.data()),
-    hw(Arena::alloc(WilliamsBoard::RAM_SIZE), Arena::alloc(Scanout::BUF_BYTES),
+    hw(Arena::create<WilliamsBoard::Ram>(), Arena::alloc(Scanout::BUF_BYTES),
        Arena::alloc(Scanout::BUF_BYTES), romMain, romSound) {}
 
 #ifdef LED_PIN

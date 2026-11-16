@@ -9,7 +9,7 @@ joust::joust()
   : williams(hw, fit(JOUST_COLUMNS, JOUST_COLUMNS_256)),
     joust_rom_main(joust_rom_main_blob), joust_rom_sound(joust_rom_sound_blob),
     romMain(joust_rom_main.data()), romSound(joust_rom_sound.data()),
-    hw(Arena::alloc(WilliamsBoard::RAM_SIZE), Arena::alloc(Scanout::BUF_BYTES),
+    hw(Arena::create<WilliamsBoard::Ram>(), Arena::alloc(Scanout::BUF_BYTES),
        Arena::alloc(Scanout::BUF_BYTES), romMain, romSound) {}
 
 #ifdef LED_PIN
