@@ -170,6 +170,14 @@ static void test_trackfld(void) {
   check<trackfld>("trackfld", nullptr, 12000, true, 0xfbf5b37a);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<trackfld>(nullptr);
+  checkFrames("trackfld", machine, frame_buffer, keys, 0x52c57bed);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -185,6 +193,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_trackfld);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

@@ -120,12 +120,21 @@ static void test_yiear(void) {
   check(6000, false, 0x60cd6dc8);
   check(12000, true, 0xa2ba72a7);
 }
+
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot();
+  checkFrames("yiear", machine, frame_buffer, keys, 0xd998b8fd);
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_yiear);
+  RUN_TEST(test_frames);
 #endif
   return UNITY_END();
 }

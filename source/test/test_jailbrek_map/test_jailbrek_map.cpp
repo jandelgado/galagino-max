@@ -121,12 +121,48 @@ static void test_jailbrek(void) {
   check(6000, false, 0x86f3e21a);
   check(12000, true, 0x736a2433);
 }
+
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot();
+  checkFrames("jailbrek", machine, frame_buffer, keys, 0xf75749c2);
+}
+
+// column scroll mode, which the frames above never reach: forced in the
+// snapshot of attract frames
+static void test_frames_colscroll(void) {
+  static const int FRAMES = 1500, EVERY = 25;
+  boot();
+  uint32_t h = 2166136261u;
+  for (int f = 0; f < FRAMES; f++) {
+    machine->run_frame();
+    if (f % EVERY != EVERY - 1) {
+      continue;
+    }
+
+    machine->prepare_frame();
+    machine->video.ctrl[2] |= CTRL2_COLSCROLL;
+    for (int strip = 0; strip < 36; strip++) {
+      memset(frame_buffer, 0, machine->renderBuffer());
+      machine->render_row(strip);
+      h = frameBytesHash(h, frame_buffer, machine->renderBuffer());
+    }
+  }
+  printf("jailbrek colscroll frames: 0x%08x\n", h);
+#ifndef FRAME_RECORD
+  TEST_ASSERT_EQUAL_HEX32(0x40524ff6, h);
+#endif
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_jailbrek);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_frames_colscroll);
 #endif
   return UNITY_END();
 }
