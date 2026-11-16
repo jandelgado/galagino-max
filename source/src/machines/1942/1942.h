@@ -18,6 +18,7 @@
 #include "../tileaddr.h"
 #include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/seqlock.h"
 
 class _1942 : public mappedZ80
@@ -55,13 +56,11 @@ protected:
 	unsigned char ioRead(unsigned short Addr) override;
 	void ioWrite(unsigned short Addr, unsigned char Value) override;
 
-	void blit_tile(short row, char col) override;
-	void blit_sprite(short row, unsigned char s) override;
-
 private:
-	void blit_bgtile_row(short row);
-	void lsl64(unsigned long *mask, int pix);
-	void lsr64(unsigned long *mask, int pix);
+	void drawBg(const blit::Strip &strip);
+	void drawBgRow(const blit::Strip &strip, int trow, int y);
+	void drawChar(const blit::Strip &strip, int col);
+	void drawSprite(const blit::Strip &strip, const sprite_S &spr);
 	// Cached: hot path reads these per access; data() checks the cache on every call.
 	const unsigned char *rom_cpu1_ptr = nullptr;
 	const unsigned char *rom_cpu2_ptr = nullptr;

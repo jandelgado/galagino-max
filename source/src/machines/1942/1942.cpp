@@ -282,217 +282,94 @@ void _1942::prepare_frame(void) {
   }
 }
 
-// Mirrors eight 4-bit pixels for hflip.
-static inline uint32_t reverse_nibbles(uint32_t x) {
-  x = ((x & 0xF0F0F0F0u) >> 4) | ((x & 0x0F0F0F0Fu) << 4);
-  x = ((x & 0xFF00FF00u) >> 8) | ((x & 0x00FF00FFu) << 8);
-  return (x >> 16) | (x << 16);
-}
+// bg: 16 x 16 tiles, 14 per row of the 512 line plane. A strip shows the
+// tile row at panel line y and, when that row ends inside the strip, the
+// next one.
+void _1942::drawBg(const blit::Strip &strip) {
+  static const int HIDDEN_LINES = 8 * (32 - 2);  // top two unused rows, scroll 0
+  const int line = (video.scroll - strip.top - HIDDEN_LINES) & 511;
+  const int trow = ((line - 1) & 511) >> 4;
+  const int y = strip.top - ((16 - line) & 15);
 
-// Tile: 16 rows x 2 words, 4 bpp, low nibble first. Caller handles vflip
-// via row order.
-static inline void tile_row_words(const uint32_t *tile, int my, bool hflip,
-                                   uint32_t &w0, uint32_t &w1) {
-  const uint32_t *row = tile + 2 * my;
-  if (!hflip) {
-    w0 = row[0];
-    w1 = row[1];
-  } else {
-    w0 = reverse_nibbles(row[1]);
-    w1 = reverse_nibbles(row[0]);
+  drawBgRow(strip, trow, y);
+  if (y + 16 < strip.top + blit::LINES) {
+    drawBgRow(strip, (trow - 1) & 31, y + 16);
   }
 }
 
-void _1942::blit_bgtile_row(short row) {
-  row += 32 - 2;  // adjust for top two unused rows and scrolling to zero
-
-  // calculate first pixel line to be displayed from row and
-  // scroll register
-  int line = (-8 * row + video.scroll) & 511;
-  char yoffset = (16 - line) & 15;
-  
-  // if yoffset > 8, then the data is not sufficient for a full
-  // row. The remaining bits have to be taken from the next tile row
-  int lines2draw = (yoffset > 8) ? (16 - yoffset) : 8;
-  
-  // determine memory address of first tile to draw
-  unsigned short addr = 0x2000 + 32 * (((line - 1) & 511) / 16) + 1;
-
-  // tiles are 16x16, thus render 14 tiles
-  for(char col = 0; col < 14; col++) {   
-    unsigned short *ptr = frame_buffer + 16 * col;
-    
-    unsigned char attr = memory[addr + col + 16];
-    const unsigned short *colors = _1942_colormap_tiles[video.palette][attr & 31];
-    unsigned short chr = memory[addr + col] + ((attr & 0x80) <<1);
-    bool xflip = (attr >> 6) & 1;
-    bool yflip = (attr >> 5) & 1;
-    const uint32_t *tile = _1942_tilemap[chr];
-    int my = yflip ? (15 - yoffset) : yoffset;
-    int myStep = yflip ? -1 : 1;
-
-    // draw up to 8 pixel rows
-    char r;
-    for(r = 0; r < lines2draw; r++, ptr += (224 -16), my += myStep) {
-      uint32_t w0, w1;
-      tile_row_words(tile, my, xflip, w0, w1);
-      uint32_t pix = w0;
-      for(char c = 0; c < 8; c++, pix >>= 4) *ptr++ = colors[pix & 7];
-      pix = w1;
-      for(char c = 0; c < 8; c++,pix >>= 4) *ptr++ = colors[pix & 7];
-    }
-
-    // more lines from next tile to draw?
-    if(r != 8) {
-      int next_line = (line - 16) & 511;
-      unsigned short next_addr = 0x2000 + 32 * (((line - 17) & 511) / 16) + 1;
-      attr = memory[next_addr + col + 16];
-      colors = _1942_colormap_tiles[video.palette][attr & 31];
-      chr = memory[next_addr + col] + ((attr & 0x80) << 1);
-      xflip = (attr >> 6) & 1;
-      yflip = (attr >> 5) & 1;
-      tile = _1942_tilemap[chr];
-      my = yflip ? 15 : 0;
-      myStep = yflip ? -1 : 1;
-
-      for(; r < 8; r++, ptr += (224 - 16), my += myStep) {
-	      uint32_t w0, w1;
-	      tile_row_words(tile, my, xflip, w0, w1);
-	      uint32_t pix = w0;
-	      for(char c = 0; c < 8; c++, pix >>= 4) *ptr++ = colors[pix & 7];
-	      pix = w1;
-      	for(char c = 0; c < 8; c++, pix >>= 4) *ptr++ = colors[pix & 7];
-      }
-    }
+void _1942::drawBgRow(const blit::Strip &strip, int trow, int y) {
+  const unsigned short addr = 0x2000 + 32 * trow + 1;
+  for (int col = 0; col < 14; col++) {
+    const unsigned char attr = memory[addr + col + 16];
+    const unsigned short chr = memory[addr + col] + ((attr & 0x80) << 1);
+    const uint8_t flip = ((attr & 0x40) ? FLIP_PIXELS : FLIP_NONE) |
+                         ((attr & 0x20) ? FLIP_ROWS : FLIP_NONE);
+    const blit::Cells<uint32_t> tile = {_1942_tilemap[chr], 16, 16};
+    blit::draw(strip, tile, 16 * col, y, flip, _1942_colormap_tiles[video.palette][attr & 31],
+               blit::ALL);
   }
 }
-  
-void _1942::blit_tile(short row, char col) {
+
+void _1942::drawChar(const blit::Strip &strip, int col) {
   // screen is rotated
-  unsigned short addr = tileaddr[35 - row][27 - col];    
+  const unsigned short addr = tileaddr[35 - (strip.top >> 3)][27 - col];
   unsigned short chr = memory[0x1000 + addr];
-  if(chr == 0x30) return; // empty space
-  
-  unsigned char attr = memory[0x1400 + addr];
-  if(attr & 0x80) chr += 256;
+  if (chr == 0x30) {  // empty space
+    return;
+  }
 
-  const unsigned short *tile = _1942_charmap[chr];
+  const unsigned char attr = memory[0x1400 + addr];
+  if (attr & 0x80) {
+    chr += 256;
+  }
 
   // colorprom sb-0.f1 contains 64 color groups
-  const unsigned short *colors = _1942_colormap_chars[attr & 63];
-
-  unsigned short *ptr = frame_buffer + 8*col;
-
-  // 8 pixel rows per tile
-  for(char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    unsigned short pix = *tile++;
-    // 8 pixel columns per tile
-    for(char c = 0; c < 8; c++, pix >>= 2) {
-      if(pix & 3) *ptr = colors[pix & 3];
-      ptr++;
-    }
-  }
+  const blit::Cells<uint16_t> cells = {_1942_charmap[chr], 8, 8};
+  blit::draw(strip, cells, 8 * col, strip.top, FLIP_NONE, _1942_colormap_chars[attr & 63],
+             blit::SKIP_PEN0);
 }
 
-void _1942::blit_sprite(short row, unsigned char s) {
-  const uint32_t *spr = _1942_sprites[sprite[s].code + 256 * (sprite[s].flags & 1)];
-  const unsigned short *colors = _1942_colormap_sprites[4 * (sprite[s].color & 15)];
+// Sprites 0-7 show only right of column 113, 8-15 only left of it.
+void _1942::drawSprite(const blit::Strip &strip, const sprite_S &spr) {
+  static const int HALF = 113;
+  static const uint16_t PEN_CLEAR = 15;
 
-  // create mask for sprites that clip left or right
-  // avoid 64 arithmetic
-  unsigned long mask[2] = { 0xffffffff, 0xffffffff };
-  if(sprite[s].x < 0)        lsl64(mask, -sprite[s].x);
-  if(sprite[s].x > 224 - 16) lsr64(mask,  sprite[s].x - (224 - 16));
-
-  // set mask for "left screen half only sprites"
-  if(sprite[s].flags & 0x80) {
-    if(sprite[s].x >= 113)    return;
-    if(sprite[s].x > 113 - 16)  lsr64(mask, sprite[s].x - (113 -16));
+  blit::Strip half = strip;
+  if (spr.flags & 0x80) {
+    half.right = HALF;
+  }
+  if (spr.flags & 0x40) {
+    half.left = HALF;
   }
 
-  // set mask for "right screen half only sprites"
-  if(sprite[s].flags & 0x40) {
-    if(sprite[s].x <= 113 - 16) return;
-    if(sprite[s].x < 113)     lsl64(mask, 113 - sprite[s].x);
-  }
-
-  mask[0] = ~mask[0]; mask[1] = ~mask[1];
-  short y_offset = sprite[s].y - 8 * row;
-
-  // check if there are less than 8 lines to be drawn in this row
-  unsigned char lines2draw = 8;
-  if(y_offset < -8) lines2draw = 16 + y_offset;
-
-  // check which sprite line to begin with
-  unsigned short startline = 0;
-  if(y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  // if we are not starting to draw with the first line, then
-  // skip into the sprite image
-  if(y_offset < 0) spr -= 2 * y_offset;  
-
-  // calculate pixel lines to paint  
-  unsigned short *ptr = frame_buffer + sprite[s].x + 224 * startline;
-  
-  // 16 pixel rows per sprite
-  for(char r = 0; r < lines2draw; r++, ptr += (224 - 16)) {
-    // 16 pixel columns per tile
-
-    unsigned long pix = *spr++ | mask[0];
-    for(char c = 0; c < 8; c++, pix >>= 4) {
-      if((pix & 15) != 15) *ptr = colors[pix & 15];
-      ptr++;
-    }
-    
-    pix = *spr++ | mask[1];
-    for(char c = 0; c < 8; c++, pix >>= 4) {
-      if((pix & 15) != 15) *ptr = colors[pix & 15];
-      ptr++;
-    }
-  }
+  const blit::Cells<uint32_t> cells = {_1942_sprites[spr.code + 256 * (spr.flags & 1)], 16, 16};
+  blit::draw(half, cells, spr.x, spr.y, FLIP_NONE, _1942_colormap_sprites[4 * (spr.color & 15)],
+             (uint16_t)~(1u << PEN_CLEAR));
 }
 
 void _1942::render_row(short row) {
-  if((row < 2) || (row >= 34)) return;
-  
-  // render one row of background tiles
-  blit_bgtile_row(row);
-  
-  // render sprites
-  for(unsigned char s = 0; s < active_sprites; s++) {
-    // check if sprite is visible on this row
-    if((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
+  if ((row < 2) || (row >= 34)) {
+    return;
   }
-  
+
+  const blit::Strip strip(frame_buffer, 224, 8 * row);
+  drawBg(strip);
+
+  for (unsigned char s = 0; s < active_sprites; s++) {
+    // check if sprite is visible on this row
+    if ((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row)) {
+      drawSprite(strip, sprite[s]);
+    }
+  }
+
   // render 28 tile character columns per row
-  for(char col = 0; col < 28; col++)
-    blit_tile(row, col);
+  for (int col = 0; col < 28; col++) {
+    drawChar(strip, col);
+  }
 }
 
 const Logo &_1942::logo(void) {
   return _1942_logo;
-}
-
-void _1942::lsl64(unsigned long *mask, int pix) {
-  if(pix < 8)
-    mask[0] <<= 4 * pix;
-  else {
-    mask[0] = 0;
-    mask[1] <<= 4 * (pix - 8);
-  }
-}
-  
-void _1942::lsr64(unsigned long *mask, int pix) {
-  if(pix < 8)
-    mask[1] >>= 4 * pix;
-  else {
-    mask[1] = 0;
-    mask[0] >>= 4 * (pix - 8);
-  }
 }
 
 #ifdef LED_PIN
