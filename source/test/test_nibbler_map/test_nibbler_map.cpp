@@ -122,12 +122,38 @@ static void test_nibbler(void) {
   TEST_ASSERT_EQUAL_HEX32(0x86a82f25, attract2);
   TEST_ASSERT_EQUAL_HEX32(0xf5724f81, play);
 }
+
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot();
+  checkFrames("nibbler", machine, frame_buffer, keys, 0xade9916f);
+}
+
+// paths the frames above miss: flipped screen, back colors, both char
+// banks, scroll phases (no seqlock: the latches render reads)
+static void forceFlip(machineBase *m, int n) {
+  nibbler *g = (nibbler *)m;
+  g->flip_screen = (n & 1) ? 0x80 : 0;
+  g->backcolor = (uint8_t)(n % 8);
+  g->charbank = (n >> 1) & 1;
+  g->scroll_x = (uint8_t)(n * 3);
+  g->scroll_y = (uint8_t)(n * 5);
+}
+
+static void test_frames_forced(void) {
+  boot();
+  checkFrames("nibbler forced", machine, frame_buffer, keys, 0x056edfc8, forceFlip);
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_nibbler);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_frames_forced);
 #endif
   return UNITY_END();
 }

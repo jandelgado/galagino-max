@@ -125,12 +125,38 @@ static void test_fantasy(void) {
   TEST_ASSERT_EQUAL_HEX32(0x703afd35, attract2);
   TEST_ASSERT_EQUAL_HEX32(0x6e8babef, play);
 }
+
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot();
+  checkFrames("fantasy", machine, frame_buffer, keys, 0xbdbeb03e);
+}
+
+// paths the frames above miss: flipped screen, back colors, both char
+// banks, scroll phases (no seqlock: the latches render reads)
+static void forceFlip(machineBase *m, int n) {
+  fantasy *g = (fantasy *)m;
+  g->flip_screen = (n & 1) ? 0x80 : 0;
+  g->backcolor = (uint8_t)(n % 8);
+  g->charbank = (n >> 1) & 1;
+  g->scroll_x = (uint8_t)(n * 3);
+  g->scroll_y = (uint8_t)(n * 5);
+}
+
+static void test_frames_forced(void) {
+  boot();
+  checkFrames("fantasy forced", machine, frame_buffer, keys, 0x29bf374a, forceFlip);
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_fantasy);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_frames_forced);
 #endif
   return UNITY_END();
 }

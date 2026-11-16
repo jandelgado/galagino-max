@@ -163,6 +163,33 @@ static void test__1943(void) {
   check<_1943>("_1943", &_1943_arena_plan, 12000, true, 0xb0b61096);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<_1943>(&_1943_arena_plan);
+  checkFrames("_1943", machine, frame_buffer, keys, 0x142a5747);
+}
+
+// paths the frames above miss: bg1 native x scroll phases, bg2 map parts
+// with flipped tiles, each layer switched off
+static void forceLayers(machineBase *m, int n) {
+  ((_1943 *)m)->vblank.publish([n](_1943::VideoState &v) {
+    v.bg1_y = (uint8_t)(n * 5);
+    v.bg2_x = (uint16_t)(n * 2341);
+    static const uint8_t D806_OFF[4] = {0, D806_BG2, D806_BG1, D806_SPRITES};
+    v.d806 &= (uint8_t)~D806_OFF[n % 4];
+    if (n % 5 == 4) {
+      v.c804 &= (uint8_t)~C804_CHARS;
+    }
+  });
+}
+
+static void test_frames_forced(void) {
+  boot<_1943>(&_1943_arena_plan);
+  checkFrames("_1943 forced", machine, frame_buffer, keys, 0x5dfe55be, forceLayers);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -178,6 +205,8 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test__1943);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_frames_forced);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

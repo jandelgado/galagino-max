@@ -167,6 +167,49 @@ static void test_commando(void) {
   check<commando>("commando", &commando_arena_plan, 12000, true, 0x9fa95ad4);
 }
 
+#include "../frame_trace.h"
+
+// START during the copyright warning enters test mode: boot past it
+static void bootPastWarning(void) {
+  static const int WARNING_FRAMES = 1000;
+  boot<commando>(&commando_arena_plan);
+  keys = 0;
+  for (int f = 0; f < WARNING_FRAMES; f++) {
+    machine->run_frame();
+  }
+}
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  bootPastWarning();
+  checkFrames("commando", machine, frame_buffer, keys, 0x863d60ba);
+}
+
+// paths the frames above miss: bg flip x, native y scroll phases, char
+// flips, a sprite clipped at the left edge
+static void forceFlips(machineBase *m, int n) {
+  ((commando *)m)->vblank.publish([n](commando::VideoState &v) {
+    v.scroll_y = (uint16_t)(n * 5);
+    for (int i = n % 3; i < 0x400; i += 3) {
+      v.bg[0x400 + i] ^= ATTR_FLIPX;
+    }
+    for (int offs = 0; offs < commando::SPRITE_BYTES; offs += 4) {
+      if (v.sprites[offs + 1] >> 6 != SPR_BANK_HIDDEN) {
+        v.sprites[offs + 2] = (uint8_t)(SPRITE_Y_OFFSET - 1 - n % 15);
+        break;
+      }
+    }
+  });
+  for (int i = n % 5; i < 0x400; i += 5) {
+    memory[commando::FG_ATTR + i] ^= ATTR_FLIPX | ATTR_FLIPY;
+  }
+}
+
+static void test_frames_forced(void) {
+  bootPastWarning();
+  checkFrames("commando forced", machine, frame_buffer, keys, 0x7ea17d89, forceFlips);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -182,6 +225,8 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_commando);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_frames_forced);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

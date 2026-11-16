@@ -175,6 +175,19 @@ static void test_shollow(void) {
   check<shollow>("shollow", nullptr, 12000, true, 0xf73bfc34);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames_tron(void) {
+  boot<tron>(nullptr);
+  checkFrames("tron", machine, frame_buffer, keys, 0x87598ab9);
+}
+
+static void test_frames_shollow(void) {
+  boot<shollow>(nullptr);
+  checkFrames("shollow", machine, frame_buffer, keys, 0x3ef924b3);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -193,6 +206,8 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_tron);
   RUN_TEST(test_shollow);
+  RUN_TEST(test_frames_tron);
+  RUN_TEST(test_frames_shollow);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

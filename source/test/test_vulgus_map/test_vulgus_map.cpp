@@ -159,6 +159,34 @@ static void test_vulgus(void) {
   check<vulgus>("vulgus", nullptr, 12000, true, 0xe82e773f);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<vulgus>(nullptr);
+  checkFrames("vulgus", machine, frame_buffer, keys, 0x79f1e8bb);
+}
+
+// paths the frames above miss: bg flips, 4 tall sprites
+static void forceFlips(machineBase *m, int n) {
+  ((vulgus *)m)->vblank.publish([n](vulgus::VideoState &v) {
+    for (int i = n % 3; i < 0x400; i += 3) {
+      v.bg[0x400 + i] ^= (i & 1) ? 0x20 : 0x60;
+    }
+    for (int offs = 0; offs < VULGUS_SPRITE_BYTES; offs += 4) {
+      if (v.sprites[offs + 2]) {
+        v.sprites[offs + 1] |= 0xc0;
+        break;
+      }
+    }
+  });
+}
+
+static void test_frames_forced(void) {
+  boot<vulgus>(nullptr);
+  checkFrames("vulgus forced", machine, frame_buffer, keys, 0x0d3b4346, forceFlips);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -174,6 +202,8 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_vulgus);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_frames_forced);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

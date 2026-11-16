@@ -124,12 +124,36 @@ static void test_vanguard(void) {
   TEST_ASSERT_EQUAL_HEX32(0xd2ebdba6, attract2);
   TEST_ASSERT_EQUAL_HEX32(0xf5907c25, play);
 }
+
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot();
+  checkFrames("vanguard", machine, frame_buffer, keys, 0xc8afc603);
+}
+
+// paths the frames above miss: flipped screen, back colors, scroll phases
+static void forceFlip(machineBase *m, int n) {
+  ((vanguard *)m)->vblank.publish([n](vanguard::VideoState &v) {
+    v.flip_screen = n & 1;
+    v.backcolor = (uint8_t)(n % 8);
+    v.scroll_x = (uint8_t)(n * 3);
+  });
+}
+
+static void test_frames_forced(void) {
+  boot();
+  checkFrames("vanguard forced", machine, frame_buffer, keys, 0xfaf4c887, forceFlip);
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_vanguard);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_frames_forced);
 #endif
   return UNITY_END();
 }

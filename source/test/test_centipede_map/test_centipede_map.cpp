@@ -112,12 +112,40 @@ static void test_centipede(void) {
   check(12000, false, 0xf83fe6a9);
   check(12000, true, 0xf1a23fdc);
 }
+
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot();
+  checkFrames("centipede", machine, frame_buffer, keys, 0x0abf388d);
+}
+
+// paths the frames above miss: flipped and high bank tiles, sprites with a
+// transparent pen color
+static void forceTiles(machineBase *m, int n) {
+  ((centipede *)m)->vblank.publish([n](centipede::VideoState &v) {
+    for (int i = n % 3; i < centipede::SPRITE_OFS; i += 3) {
+      v.ram[i] ^= (i & 1) ? 0x40 : 0xc0;
+    }
+    for (int i = 0; i < 16; i++) {
+      v.ram[centipede::SPRITE_OFS + 0x30 + i] &= (uint8_t)~(3 << (2 * (n % 3)));
+    }
+  });
+}
+
+static void test_frames_forced(void) {
+  boot();
+  checkFrames("centipede forced", machine, frame_buffer, keys, 0x0fb3478d, forceTiles);
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_centipede);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_frames_forced);
 #endif
   return UNITY_END();
 }

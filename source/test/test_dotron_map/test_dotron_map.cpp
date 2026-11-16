@@ -162,6 +162,14 @@ static void test_dotron(void) {
   check<dotron>("dotron", nullptr, 12000, true, 0x29633527);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<dotron>(nullptr);
+  checkFrames("dotron", machine, frame_buffer, keys, 0xef8fedd1);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -177,6 +185,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_dotron);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

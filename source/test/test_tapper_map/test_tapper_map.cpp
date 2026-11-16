@@ -161,6 +161,14 @@ static void test_tapper(void) {
   check<tapper>("tapper", &tapper_arena_plan, 12000, true, 0xe8ee8460);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<tapper>(&tapper_arena_plan);
+  checkFrames("tapper", machine, frame_buffer, keys, 0x50096d0b);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -176,6 +184,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_tapper);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
