@@ -13,7 +13,6 @@
 #include "gng_music.h"
 #include "gng_hud.h"
 #include "../../emulation/arena.h"
-#include "../../emulation/spriteflip.h"
 
 // main 6809: E clock 1.5 MHz, IRQ at vblank. Run in quarters, the sound
 // Z80 between them (its IRQ comes 4 x per frame).
@@ -365,68 +364,43 @@ void gng::prepare_frame() {
   }
 }
 
-// One native line y' of the 512 x 512 bg plane, panel columns 0..WIDTH - 1.
-// Group 1 tiles are also recorded for the front pass.
-void gng::blit_bg_line(uint8_t line, int y) {
-  uint16_t *dst = frame_buffer + WIDTH * line;
-  const int ty = (y + BG_Y_OFFSET + video.scroll_y) & 511;
-  const uint8_t trow = ty >> 4;
-  const int py = ty & 15;
-  const int tx0 = (CROP + video.scroll_x) & 511;
+// bg: 16 x 16 tiles of the 512 x 512 plane (TILEMAP_SCAN_COLS). A strip
+// crosses at most two tile rows. BG_FRONT redraws only group 1 tiles over
+// the sprites, pens 0 and 6 behind them (MAME transmask split 1: 0x41 back,
+// 0xbe front).
+void gng::drawBg(const blit::Strip &strip, BgPass pass) {
+  const int ty = (strip.top - 8 * FIRST_ROW + BG_Y_OFFSET + video.scroll_y) & 511;
+  int y = strip.top - (ty & 15);
+  for (int trow = ty >> 4; y < strip.top + blit::LINES; trow = (trow + 1) & 31, y += 16) {
+    drawBgRow(strip, trow, y, pass);
+  }
+}
 
-  int tx = tx0 & ~15;
-  int first = tx0 & 15; // pixels of the first tile left of the panel
-  for (int u = 0; u < WIDTH; tx += 16) {
-    const uint16_t idx = ((tx >> 4) & 31) * 32 + trow; // TILEMAP_SCAN_COLS
+// tile row trow with its top line at panel line y
+void gng::drawBgRow(const blit::Strip &strip, int trow, int y, BgPass pass) {
+  static const uint16_t FRONT_PENS = (uint16_t)~(1u << PEN_BG_BACK0 | 1u << PEN_BG_BACK6);
+  const int tx = (CROP + video.scroll_x) & 511;
+  int tcol = tx >> 4;
+  for (int x = -(tx & 15); x < WIDTH; x += 16, tcol = (tcol + 1) & 31) {
+    const uint16_t idx = tcol * 32 + trow;
     const uint8_t attr = video.bg[0x400 + idx];
-    const uint32_t *tile = tiles[tile_map[video.bg[idx] + ((attr & 0xc0) << 2)]];
-    const int gy = (attr & ATTR_FLIPY) ? 15 - py : py;
-
-    uint32_t w[2] = {tile[2 * gy], tile[2 * gy + 1]};
-    if (attr & ATTR_FLIPX) {
-      const uint32_t w0 = w[0];
-      w[0] = rev4bpp(w[1]);
-      w[1] = rev4bpp(w0);
+    if (pass == BG_FRONT && !(attr & ATTR_FRONT)) {
+      continue;
     }
 
-    const uint16_t *pal = colors + BG_PALETTE + 8 * (attr & 7);
-    if ((attr & ATTR_FRONT) && front_count < 8 * MAX_FRONT) {
-      FrontRun &f = front[front_count++];
-      f.w[0] = w[0];
-      f.w[1] = w[1];
-      f.x = u - first;
-      f.line = line;
-      f.pal = BG_PALETTE + 8 * (attr & 7);
-    }
-
-    for (int i = first; i < 16 && u < WIDTH; i++, u++) {
-      dst[u] = pal[(w[i >> 3] >> ((i & 7) << 2)) & 7];
-    }
-    first = 0;
+    const blit::Cells<uint32_t> tile = {tiles[tile_map[video.bg[idx] + ((attr & 0xc0) << 2)]], 16,
+                                        16};
+    const uint8_t flip = ((attr & ATTR_FLIPY) ? FLIP_ROWS : FLIP_NONE) |
+                         ((attr & ATTR_FLIPX) ? FLIP_PIXELS : FLIP_NONE);
+    blit::draw(strip, tile, x, y, flip, colors + BG_PALETTE + 8 * (attr & 7),
+               pass == BG_FRONT ? FRONT_PENS : blit::ALL);
   }
 }
 
-// group 1 bg pixels over the sprites: pens 0 and 6 stay behind (MAME
-// transmask split 1: 0x41 back, 0xbe front)
-void gng::blit_front(short row) {
-  for (uint8_t n = 0; n < front_count; n++) {
-    const FrontRun &f = front[n];
-    uint16_t *dst = frame_buffer + WIDTH * f.line;
-    const uint16_t *pal = colors + f.pal;
-    for (int i = 0; i < 16; i++) {
-      const int x = f.x + i;
-      const uint8_t pen = (f.w[i >> 3] >> ((i & 7) << 2)) & 7;
-      if (x < 0 || x >= WIDTH || pen == PEN_BG_BACK0 || pen == PEN_BG_BACK6) {
-        continue;
-      }
-      dst[x] = pal[pen];
-    }
-  }
-}
-
-void gng::blit_tile(short row, char col) {
+void gng::drawChar(const blit::Strip &strip, int col) {
   static_assert(CROP == 8 || CROP == 0, "gngFgColumn() crops one fg column");
   const uint8_t fg_col = CROP ? gngFgColumn(col, fg_lead) : col;
+  const int row = strip.top >> 3;
   const uint16_t idx = (row - FIRST_ROW + FG_ROW_OFFSET) * 32 + fg_col; // SCAN_ROWS
   const uint8_t attr = memory[FG_ATTR + idx];
   const uint16_t code = memory[FG_CODE + idx] + ((attr & 0xc0) << 2);
@@ -434,65 +408,17 @@ void gng::blit_tile(short row, char col) {
     return;
   }
 
-  const unsigned short *chr = chars[code];
-  const uint16_t *pal = colors + FG_PALETTE + 4 * (attr & 15);
-  unsigned short *ptr = frame_buffer + 8 * col;
-  for (int r = 0; r < 8; r++, ptr += WIDTH - 8) {
-    uint32_t pix = chr[(attr & ATTR_FLIPY) ? 7 - r : r];
-    if (attr & ATTR_FLIPX) {
-      pix = rev2bpp(pix) >> 16;
-    }
-    for (int c = 0; c < 8; c++, pix >>= 2, ptr++) {
-      if ((pix & 3) != PEN_CHAR_CLEAR) {
-        *ptr = pal[pix & 3];
-      }
-    }
-  }
+  const blit::Cells<uint16_t> chr = {chars[code], 8, 8};
+  const uint8_t flip = ((attr & ATTR_FLIPY) ? FLIP_ROWS : FLIP_NONE) |
+                       ((attr & ATTR_FLIPX) ? FLIP_PIXELS : FLIP_NONE);
+  blit::draw(strip, chr, 8 * col, strip.top, flip, colors + FG_PALETTE + 4 * (attr & 15),
+             (uint16_t)~(1u << PEN_CHAR_CLEAR));
 }
 
-void gng::blit_sprite(short row, unsigned char s) {
-  const sprite_S &spr = sprite[s];
-  const uint16_t *pal = colors + SPRITE_PALETTE + 16 * spr.color;
-
-  // set nibbles = pixels clipped at the panel's left/right edge
-  uint32_t mask[2] = {0, 0};
-  if (spr.x < 0) {
-    const int n = -spr.x;
-    mask[0] = n >= 8 ? 0xffffffff : ~(0xffffffff << (4 * n));
-    mask[1] = n <= 8 ? 0 : ~(0xffffffff << (4 * (n - 8)));
-  }
-  if (spr.x > WIDTH - 16) {
-    const int n = spr.x - (WIDTH - 16);
-    mask[1] = n >= 8 ? 0xffffffff : ~(0xffffffff >> (4 * n));
-    mask[0] = n <= 8 ? 0 : ~(0xffffffff >> (4 * (n - 8)));
-  }
-
-  const int y_offset = spr.y - 8 * row;
-  int lines = y_offset < -8 ? 16 + y_offset : 8;
-  int start = 0;
-  if (y_offset > 0) {
-    start = y_offset;
-    lines = 8 - y_offset;
-  }
-
-  SpriteRows4bpp rows(sprite_banks[spr.color_block][spr.code], spr.flags);
-  if (y_offset < 0) {
-    rows.skip(-y_offset);
-  }
-
-  unsigned short *ptr = frame_buffer + spr.x + WIDTH * start;
-  for (int r = 0; r < lines; r++, ptr += WIDTH - 16) {
-    uint32_t w[2];
-    rows.next(w);
-    for (int h = 0; h < 2; h++) {
-      uint32_t pix = w[h] | mask[h];
-      for (int c = 0; c < 8; c++, pix >>= 4, ptr++) {
-        if ((pix & 15) != PEN_SPRITE_CLEAR) {
-          *ptr = pal[pix & 15];
-        }
-      }
-    }
-  }
+void gng::drawSprite(const blit::Strip &strip, const sprite_S &spr) {
+  const blit::Cells<uint32_t> cells = {sprite_banks[spr.color_block][spr.code], 16, 16};
+  blit::draw(strip, cells, spr.x, spr.y, spr.flags, colors + SPRITE_PALETTE + 16 * spr.color,
+             (uint16_t)~(1u << PEN_SPRITE_CLEAR));
 }
 
 void gng::render_row(short row) {
@@ -501,27 +427,25 @@ void gng::render_row(short row) {
     return;
   }
 
-  front_count = 0;
-  for (uint8_t l = 0; l < 8; l++) {
-    blit_bg_line(l, 8 * (row - FIRST_ROW) + l);
-  }
+  const blit::Strip strip(frame_buffer, WIDTH, 8 * row);
+  drawBg(strip, BG_ALL);
 
   bool sprites_drawn = false;
   for (unsigned char s = 0; s < active_sprites; s++) {
     if (sprite[s].y < 8 * (row + 1) && sprite[s].y + 16 > 8 * row) {
-      blit_sprite(row, s);
+      drawSprite(strip, sprite[s]);
       sprites_drawn = true;
     }
   }
   if (sprites_drawn) {
-    blit_front(row);
+    drawBg(strip, BG_FRONT);
   }
 
   const uint16_t fg_row = (row - FIRST_ROW + FG_ROW_OFFSET) * 32;
   // the lead run moves right only where the crop hides native column 0
   fg_lead = CROP ? gngLeadRun(memory + FG_CODE + fg_row, memory + FG_ATTR + fg_row, blank_chars) : 0;
-  for (char col = 0; col < WIDTH / 8; col++) {
-    blit_tile(row, col);
+  for (int col = 0; col < WIDTH / 8; col++) {
+    drawChar(strip, col);
   }
 }
 

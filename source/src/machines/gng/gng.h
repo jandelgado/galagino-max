@@ -6,6 +6,7 @@
 #include "gng_logo.h"
 #include "../mappedZ80.h"
 #include "../../emulation/ym2203.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/sidplayer.h"
 
@@ -60,9 +61,6 @@ protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
 
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
-
 private:
   // memory[] layout
   static const uint16_t MAIN_RAM = 0x0000;     // $0000-$2FFF 1:1
@@ -94,7 +92,6 @@ private:
   static constexpr int CROP = (NATIVE_WIDTH - WIDTH) / 2;  // native columns cropped per side
   static const short FIRST_ROW = 4;   // panel rows 4..31 show the game
   static const short LAST_ROW = 32;
-  static constexpr int MAX_FRONT = WIDTH / 16 + 1;  // priority tile runs per line
 
   // cached Asset::data(), read per pixel/tile
   const unsigned char *rom = nullptr;  // CPU $4000-$FFFF
@@ -148,23 +145,16 @@ private:
   VideoState video = {};
   uint16_t colors[256] = {};  // video.palette as RGB565, per frame
 
-  // one bg tile row of a group 1 tile in the current strip: pens 1-5
-  // and 7 go in front of sprites
-  struct FrontRun {
-    uint32_t w[2];            // tile row, flips applied
-    int16_t x;                // panel column of the tile's first pixel
-    uint8_t line;
-    uint8_t pal;              // palette base
-  };
-  FrontRun front[8 * MAX_FRONT];
-  uint8_t front_count = 0;
-
   void wrLatch(uint8_t value);
   void map_bank();
   void runMain(int cycles);
   void runSound();
-  void blit_bg_line(uint8_t line, int y);
-  void blit_front(short row);
+  // bg passes: every tile opaque, then group 1 tiles in front of sprites
+  enum BgPass { BG_ALL, BG_FRONT };
+  void drawBg(const blit::Strip &strip, BgPass pass);
+  void drawBgRow(const blit::Strip &strip, int trow, int y, BgPass pass);
+  void drawChar(const blit::Strip &strip, int col);
+  void drawSprite(const blit::Strip &strip, const sprite_S &spr);
 
 private:
   static const uint8_t AY_INC = 4;
