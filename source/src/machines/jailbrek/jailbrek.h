@@ -8,6 +8,7 @@
 #include "../../emulation/sn76489.h"
 #include "../../emulation/vlm5030.h"
 #include "../../emulation/speech_ring.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/seqlock.h"
 #include "../../cpus/m6809/m6809.h"
 #include "jailbrek_arena_plan.h"
@@ -53,6 +54,12 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
+  // the 6809 map (size on 32 bit targets; the host Arena is not planned)
+  static constexpr uint32_t ARENA_EXTRA[] = { 768 };
+  static_assert(sizeof(void *) != 4 || sizeof(MemMap) == ARENA_EXTRA[0], "update ARENA_EXTRA");
+  static_assert(arenaExtrasKey(ARENA_EXTRA, sizeof(ARENA_EXTRA) / sizeof(uint32_t), false) ==
+                    jailbrek_arena_extras_key, "ARENA_EXTRA changed: rerun romconv");
+
   void reset() override;
   void run_frame(void) override;
   void prepare_frame(void) override;
@@ -95,6 +102,7 @@ private:
 #endif
 
   m6809_state main_cpu;
+  MemMap *main_map = nullptr;  // RAM and ROM, in the Arena
   uint32_t main_cycles = 0;  // 6809 cycles since reset
   uint8_t ctrl[8] = {};      // K005849 control registers 2040-2047
   bool nmi_line = false, irq_line = false;  // held until the enable bit clears

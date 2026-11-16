@@ -57,6 +57,7 @@ jailbrek::jailbrek()
   rom_ptr = jailbrek_rom.data();
   tiles = jailbrek_tilemap.data();
   vlm_rom = jailbrek_vlm.data();
+  main_map = Arena::create<MemMap>();   // ARENA_EXTRA[0]
 }
 
 void jailbrek::reset() {
@@ -69,27 +70,24 @@ void jailbrek::reset() {
   vlm_next = 0;
   speech.reset(VLM_HZ, AUDIO_HZ);
 
-  m6809_reset(&main_cpu);
-  // opcode fetches from ROM straight from rom_direct, Konami-1 decrypted by
-  // the core; must follow m6809_reset(), which clears it
-  main_cpu.rom_direct = rom_ptr;
-  main_cpu.rom_base = ROM_BASE;
-  main_cpu.rom_size = 0x10000 - ROM_BASE;
+  // RAM below the scroll / control page, and ROM
+  main_map->mapRead(0x0000, JB_MEM_SCROLL - 1, memory);
+  main_map->mapWrite(0x0000, JB_MEM_SCROLL - 1, memory);
+  main_map->mapRead(ROM_BASE, 0xffff, rom_ptr);
+  m6809_reset_map(&main_cpu, main_map->pages());
   main_cpu.konami1 = 1;
 }
 
 // ── 6809 ──
 
-// Konami-1 decrypts every opcode fetch; ROM fetches never get here
-unsigned char GAME_IRAM jailbrek::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+// Konami-1 decrypts every opcode fetch; the core does it for mapped pages
+unsigned char jailbrek::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   const uint8_t x = ((addr & 0x02) ? 0x80 : 0x20) | ((addr & 0x08) ? 0x08 : 0x02);
   return m6809_read(s, addr) ^ x;
 }
 
-unsigned char GAME_IRAM jailbrek::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= ROM_BASE) {
-    return rom_ptr[addr - ROM_BASE];
-  }
+// scroll RAM and I/O: the other RAM and ROM are in the map
+unsigned char jailbrek::m6809_read(m6809_state *s, uint16_t addr) {
   if (addr < JB_MEM_END) {
     return memory[addr];
   }
@@ -130,7 +128,7 @@ uint8_t jailbrek::read_io(uint16_t addr) {
   }
 }
 
-void GAME_IRAM jailbrek::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
+void jailbrek::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (addr < JB_MEM_END) {
     memory[addr] = val;
     return;
@@ -201,8 +199,8 @@ bool jailbrek::main_idle() {
     return false;
   }
   const uint16_t ptr = (main_cpu.DP << 8) | IDLE_PTR_DP;
-  const uint16_t slot = (m6809_read(&main_cpu, ptr) << 8) | m6809_read(&main_cpu, ptr + 1);
-  return m6809_read(&main_cpu, slot) & IDLE_SLOT_EMPTY;
+  const uint16_t slot = (m6809_peek(&main_cpu, ptr) << 8) | m6809_peek(&main_cpu, ptr + 1);
+  return m6809_peek(&main_cpu, slot) & IDLE_SLOT_EMPTY;
 }
 
 // One frame from line 0. NMI is edge triggered: asserting a held line

@@ -32,9 +32,15 @@ bool Input::demoSoundsOff(void) { return false; }
 static jailbrek *machine;
 static uint32_t nmis, irqs;  // vector fetches, as the MAME read tap counts them
 
+// data reads of the vector page come here: boot() takes it out of the map
+static const uint16_t VECTOR_PAGE = 0xfc00;
+
 unsigned char m6809_read(m6809_state *s, uint16_t a) {
   nmis += a == 0xfffc;
   irqs += a == 0xfff8;
+  if (a >= VECTOR_PAGE) {
+    return machine->rom_ptr[a - ROM_BASE];
+  }
   return machine->m6809_read(s, a);
 }
 unsigned char m6809_read_opcode(m6809_state *s, uint16_t a) {
@@ -72,6 +78,8 @@ static void boot(void) {
   machine->reset();
   machine->start();
   machine->start();
+  machine->main_map->unmap(VECTOR_PAGE, 0xffff);
+  machine->main_map->mapFetch(VECTOR_PAGE, 0xffff, machine->rom_ptr + (VECTOR_PAGE - ROM_BASE));
 }
 
 static void runTo(uint32_t f) {
