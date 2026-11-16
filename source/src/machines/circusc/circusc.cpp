@@ -16,6 +16,7 @@ circusc::circusc()
 	// In ctor: m6809_reset() reads the reset vector through these.
 	main_rom_ptr = circusc_main_rom.data();
 	audio_rom_ptr = circusc_audio_rom.data();
+	main_map = Arena::create<MemMap>();
 }
 
 void circusc::reset() {
@@ -32,14 +33,18 @@ void circusc::reset() {
   dac_wr = dac_rd = 0;
   dac_val = dac_last = 128;
   dac_acc = 0;
-  m6809_reset(&main_cpu);   // vettore reset da 0xFFFE (ROM, KONAMI-1)
-
-  // instruction fetches straight from ROM, decrypted by the core, skipping
-  // the per-byte callback chain; must follow m6809_reset(), which clears it
-  main_cpu.rom_direct = main_rom_ptr;
-  main_cpu.rom_base = 0x6000;
-  main_cpu.rom_size = 0xA000;
+  map_main();
+  m6809_reset_map(&main_cpu, main_map->pages());
   main_cpu.konami1 = 1;
+}
+
+// RAM and ROM pages; the core decrypts the ROM opcodes. Opcodes from RAM
+// go to m6809_read_opcode undecrypted, as before the map.
+void circusc::map_main() {
+  main_map->mapRead(0x2000, 0x3fff, memory);
+  main_map->mapWrite(0x2000, 0x3fff, memory);
+  main_map->unmapFetch(0x2000, 0x3fff);
+  main_map->mapRead(0x6000, 0xffff, main_rom_ptr);
 }
 
 // sound Z80: ROM and the 1 KB RAM with its mirrors to 0x5fff; latch,
@@ -61,7 +66,7 @@ void circusc::start() {
 // rocnrope: mask = (a&0x02 ? 0x80:0x20) | (a&0x08 ? 0x08:0x02), solo
 // per fetch dalla ROM >= 0x6000).
 // ============================================================
-unsigned char GAME_IRAM circusc::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+unsigned char circusc::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   if (addr >= 0x6000) {
     uint8_t xormask = ((addr & 0x02) ? 0x80 : 0x20) | ((addr & 0x08) ? 0x08 : 0x02);
     return main_rom_ptr[addr - 0x6000] ^ xormask;
@@ -69,13 +74,8 @@ unsigned char GAME_IRAM circusc::m6809_read_opcode(m6809_state *s, uint16_t addr
   return m6809_read(s, addr);
 }
 
-unsigned char GAME_IRAM circusc::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= 0x6000)
-    return main_rom_ptr[addr - 0x6000];
-
-  if ((addr & 0xE000) == 0x2000)          // RAM 0x2000-0x3FFF
-    return memory[addr - 0x2000];
-
+// I/O only: RAM and ROM are in the map
+unsigned char circusc::m6809_read(m6809_state *s, uint16_t addr) {
   if ((addr & 0xFC00) == 0x1000) {        // input (mirror 0x3FC)
     uint8_t keys = input->buttons_get();
     uint8_t val = 0xFF;
@@ -107,12 +107,7 @@ unsigned char GAME_IRAM circusc::m6809_read(m6809_state *s, uint16_t addr) {
   return 0xFF;
 }
 
-void GAME_IRAM circusc::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
-  if ((addr & 0xE000) == 0x2000) {        // RAM 0x2000-0x3FFF
-    memory[addr - 0x2000] = val;
-    return;
-  }
-
+void circusc::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (addr < 0x0400) {                    // LS259 (mirror 0x3F8, A0-A2 = Q)
     uint8_t bval = val & 1;
     switch (addr & 7) {
@@ -202,8 +197,8 @@ bool circusc::main_idle() {
     return false;
   }
   const uint16_t ptr = (main_cpu.DP << 8) | IDLE_PTR_DP;
-  const uint16_t slot = (m6809_read(&main_cpu, ptr) << 8) | m6809_read(&main_cpu, ptr + 1);
-  return m6809_read(&main_cpu, slot) & IDLE_SLOT_EMPTY;
+  const uint16_t slot = (m6809_peek(&main_cpu, ptr) << 8) | m6809_peek(&main_cpu, ptr + 1);
+  return m6809_peek(&main_cpu, slot) & IDLE_SLOT_EMPTY;
 }
 
 void circusc::run_frame(void) {

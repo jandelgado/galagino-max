@@ -92,6 +92,7 @@ public:
 
   void run_frame(void) override;
   bool main_idle();
+  void map_main();
   void prepare_frame(void) override;
   void render_row(short row) override;
   static const Logo &logo(void) { return circusc_logo; }
@@ -124,6 +125,7 @@ private:
   uint8_t sn_latch = 0;
   unsigned long snd_icnt = 0;   // per il timer 0x8000 (vedi ioRead)
   Z80Map map;
+  MemMap *main_map = nullptr;      // 6809 RAM and ROM, in the Arena
 
   // DAC ring (producer: run_frame, ~400 samples/frame a 24kHz)
   volatile uint8_t  dac_ring[CC_DAC_RING];
