@@ -17,6 +17,11 @@ circusc::circusc()
 	main_rom_ptr = circusc_main_rom.data();
 	audio_rom_ptr = circusc_audio_rom.data();
 	main_map = Arena::create<MemMap>();
+
+	// sprite pens whose color is 0 are clear (transpen_mask, in the cmap)
+	for (int c = 0; c < 16; c++) {
+		spr_opaque[c] = blit::opaqueByColor(circusc_colormap_sprites[c], 16);
+	}
 }
 
 void circusc::reset() {
@@ -260,108 +265,54 @@ void circusc::prepare_frame(void) {
     spr.code  = code & 0xFF;
     spr.color_block = code >> 8;        // bit8 del codice (384 sprite)
     spr.color = attr & 0x0F;
-    spr.flags = ((attr >> 6) & 1) |     // bit0 = flipx nativo (colonne)
-                ((attr >> 6) & 2);      // bit1 = flipy nativo (righe)
+    spr.flags = ((attr & 0x40) ? FLIP_ROWS : 0) |    // flipx nativo: righe panel
+                ((attr & 0x80) ? FLIP_PIXELS : 0);   // flipy nativo: pixel
 
     if (spr.x > -16 && spr.x < 224 && spr.y > -16 && spr.y < 304)
       sprite[active_sprites++] = spr;
   }
 }
 
-// blit trasposto stile rocnrope (dati landscape, una sola copia, flip a
-// runtime) con la geometria ROT90: riga ROM r -> screen_x = spr_x + 15 - r,
-// colonna ROM c -> screen_y = spr_y + c. pen trasparente = cmap 0.
-void circusc::blit_sprite(short row, unsigned char s) {
-  unsigned short code = sprite[s].code | (sprite[s].color_block << 8);
-  const uint8_t (*spr)[8] = circusc_spritemap[code];
-  const uint16_t *pal = circusc_colormap_sprites[sprite[s].color & 0x0F];
-
-  uint8_t flipx = sprite[s].flags & 1;        // inverte le colonne (gal_y)
-  uint8_t flipy = (sprite[s].flags >> 1) & 1; // inverte le righe (gal_x)
-
-  int spr_x = sprite[s].x;
-  int spr_y = sprite[s].y;
-  int row_start = 8 * row;
-
-  int y_begin = (spr_y > row_start) ? spr_y : row_start;
-  int y_end   = ((spr_y + 15) < (row_start + 7)) ? (spr_y + 15) : (row_start + 7);
-  if (y_begin > y_end) return;
-
-  for (int r = 0; r < 16; r++) {
-    int screen_x = spr_x + 15 - r;
-    if (screen_x < 0 || screen_x >= 224) continue;
-    const uint8_t *row_data = spr[flipy ? 15 - r : r];
-
-    for (int screen_y = y_begin; screen_y <= y_end; screen_y++) {
-      int c = screen_y - spr_y;
-      int sc = flipx ? 15 - c : c;
-      uint8_t px = (row_data[sc >> 1] >> ((sc & 1) << 2)) & 0x0F;
-      if (px) {
-        uint16_t col = pal[px];
-        if (col) frame_buffer[(screen_y - row_start) * 224 + screen_x] = col;
-      }
-    }
-  }
+// sprite cells ruotati ROT90 come i tile; pen trasparente = cmap 0
+void circusc::drawSprite(const blit::Strip &strip, const sprite_S &s) {
+  const unsigned short code = s.code | (s.color_block << 8);
+  const uint8_t color = s.color & 0x0F;
+  const blit::Cells<uint32_t> cells = {circusc_spritemap[code], 16, 16};
+  blit::draw(strip, cells, s.x, s.y, s.flags, circusc_colormap_sprites[color], spr_opaque[color]);
 }
 
 // ============================================================
-// Tile: 8x8 4bpp pre-ruotati, blit con offset x arbitrario (per lo
-// scroll) e clipping. pass 0 = tile con attr bit4=1 (categoria 1, sotto
-// gli sprite), pass 1 = tile con attr bit4=0 (categoria 0, OPACHI sopra
-// gli sprite). Ogni tile una sola volta.
+// Tile: 8x8 4bpp pre-ruotati, a x arbitrario (scroll), opachi. pass 0 =
+// tile con attr bit4=1 (categoria 1, sotto gli sprite), pass 1 = tile con
+// attr bit4=0 (categoria 0, OPACHI sopra gli sprite). Ogni tile una sola
+// volta.
 // ============================================================
-void circusc::blit_tile_x(unsigned short addr, short x, unsigned char pass) {
-  uint8_t attr = memory[CC_COLORRAM + addr];
+void circusc::drawTile(const blit::Strip &strip, unsigned short addr, short x, unsigned char pass) {
+  const uint8_t attr = memory[CC_COLORRAM + addr];
   const uint8_t category = (attr & 0x10) ? 1 : 0;
   if (category == pass) {
     return;   // pass 0: categoria 1, pass 1: categoria 0
   }
 
-  unsigned short code = memory[CC_VIDEORAM + addr] + ((attr & 0x20) << 3);
-  const uint8_t (*tile)[4] = circusc_tilemap[code];
-  const uint16_t *pal = circusc_colormap_tiles[attr & 0x0F];
-
-  // flip nativi: bit6=flipX (asse X MAME = gal_y) -> portrait flip_y;
-  //              bit7=flipY (asse Y MAME = gal_x) -> portrait flip_x
-  uint8_t flip_y = (attr >> 6) & 1;
-  uint8_t flip_x = (attr >> 7) & 1;
-
-  uint8_t c0 = (x < 0) ? -x : 0;
-  uint8_t c1 = (x > 224 - 8) ? 224 - x : 8;
-
-  unsigned short *ptr = frame_buffer + x;
-  for (uint8_t r = 0; r < 8; r++, ptr += 224) {
-    const uint8_t *trow = tile[flip_y ? 7 - r : r];
-
-    // unclipped: 2 pixels per byte, low nibble first
-    if (c0 == 0 && c1 == 8) {
-      for (uint8_t i = 0; i < 4; i++) {
-        const uint8_t b = trow[flip_x ? 3 - i : i];
-        ptr[2 * i]     = pal[flip_x ? b >> 4 : b & 0x0F];
-        ptr[2 * i + 1] = pal[flip_x ? b & 0x0F : b >> 4];
-      }
-      continue;
-    }
-
-    for (uint8_t c = c0; c < c1; c++) {
-      uint8_t sc = flip_x ? 7 - c : c;
-      ptr[c] = pal[(trow[sc >> 1] >> ((sc & 1) << 2)) & 0x0F];
-    }
-  }
+  // flip nativi: bit6=flipX (asse X MAME = righe panel), bit7=flipY (pixel)
+  const uint8_t flip = ((attr & 0x40) ? FLIP_ROWS : 0) | ((attr & 0x80) ? FLIP_PIXELS : 0);
+  const unsigned short code = memory[CC_VIDEORAM + addr] + ((attr & 0x20) << 3);
+  const blit::Cells<uint32_t> tile = {circusc_tilemap[code], 8, 8};
+  blit::draw(strip, tile, x, strip.top, flip, circusc_colormap_tiles[attr & 0x0F], blit::ALL);
 }
 
 // strip r: colonna MAME tx = r-2. Strip 2-11 (colonne 0-9) = HUD fisso;
 // strip 12-33 scrollate. Un tile ty (0..31) appare a
 // gal_x = ((232 - 8*ty + scroll) & 0xFF), wrap sul tilemap alto 256.
-void circusc::render_tiles(short row, unsigned char pass) {
-  uint8_t tx = row - 2;
+void circusc::drawTiles(const blit::Strip &strip, unsigned char pass) {
+  uint8_t tx = (strip.top >> 3) - 2;
   uint8_t scr = (tx >= 10) ? scroll : 0;
 
   for (uint8_t ty = 0; ty < 32; ty++) {
     short x = (232 - 8 * ty + scr) & 0xFF;
     if (x >= 224) x -= 256;
     if (x > -8)
-      blit_tile_x((ty << 5) + tx, x, pass);
+      drawTile(strip, (ty << 5) + tx, x, pass);
   }
 }
 
@@ -372,13 +323,14 @@ void circusc::render_row(short row) {
   // MAME: fill(0) + tile categoria 1 -> sprite -> tile categoria 0 opachi.
   // frame_buffer arriva azzerato (fill(0)); i tile categoria 0 sono opachi,
   // quindi coprono comunque tutto cio' che sta sotto.
-  render_tiles(row, 0);
+  const blit::Strip strip = {frame_buffer, 224, 8 * row};
+  drawTiles(strip, 0);
 
   for (unsigned char s = 0; s < active_sprites; s++)
     if ((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
+      drawSprite(strip, sprite[s]);
 
-  render_tiles(row, 1);
+  drawTiles(strip, 1);
 }
 
 #endif // GAME_CIRCUSC

@@ -6,6 +6,7 @@
 #include "../tileaddr.h"
 #include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
+#include "../../emulation/blit.h"
 #include "../../cpus/m6809/m6809.h"
 
 // ============================================================
@@ -61,8 +62,8 @@ protected:
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> rocnrope_audio_rom;
   Asset<unsigned char, COMPRESSED> rocnrope_main_rom;
-  Asset<unsigned char[16][8], COMPRESSED> rocnrope_spritemap;
-  Asset<unsigned char[8][4], COMPRESSED> rocnrope_tilemap;
+  Asset<uint32_t[32], COMPRESSED> rocnrope_spritemap;
+  Asset<uint32_t[8], COMPRESSED> rocnrope_tilemap;
 public:
   rocnrope();
 
@@ -93,8 +94,8 @@ protected:
   // unmapped pages fetch 0xff, as the old opZ80 did
   unsigned char ioFetch(unsigned short Addr) override { return 0xff; }
 
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
+  void drawTile(const blit::Strip &strip, char col);
+  void drawSprite(const blit::Strip &strip, const sprite_S &s);
 
 private:
   // Work RAM: CPU 0x0000-0x3FFF (8KB, mirrored: addr & 0x1FFF)

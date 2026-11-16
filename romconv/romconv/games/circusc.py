@@ -10,18 +10,14 @@
 #   transpen_mask(color, 0): pen p trasparente se lut[c*16+p]==lut[c*16+0]
 #
 # Formati output:
-# - tiles PRE-RUOTATI ROT90 galagino (out[y][x] = mame[7-x][y], come
-#   mappy/todruaga) e impacchettati [8][4] nibble LSB-first (nibble basso
-#   = colonna pari) -> blit stile timeplt con ptr[c]
-# - sprite in ORIENTAMENTO LANDSCAPE nativo [16][8] nibble LSB-first,
-#   senza varianti flip (48KB una copia sola): la rotazione la fa il blit
-#   trasposto (screen_x = spr_x + 15 - r) e i flip si fanno a runtime,
-#   come rocnrope
+# - tiles e sprite come cells (gfx/cells.py) PRE-RUOTATI ROT90 galagino
+#   (out[y][x] = mame[n-1-x][y], come mappy/todruaga), una copia sola:
+#   i flip si fanno a runtime
 # ============================================================
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_bytes
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import rgb565_swapped_packed
 from romconv.gfx.gfxutil import rot_galagino
 from romconv.hw.namco import nudge
@@ -70,33 +66,10 @@ def _decode_packed(data, base, w, h):
 # ------------------------------------------------------------
 # scritture header
 # ------------------------------------------------------------
-def _write_tiles(ctx, tiles):
-    # pre-ruotati; [8][4] nibble LSB-first (nibble basso = colonna pari)
-    with ctx.header("circusc_tilemap.h") as f:
-        print("// Circus Charlie tiles — 512 tile 8x8 4bpp", file=f)
-        print("// PRE-ROTATED ROT90 galagino; nibble LSB-first:", file=f)
-        print("//   px = (tile[r][c>>1] >> ((c&1)*4)) & 0xF", file=f)
-        flat = []
-        for t in tiles:
-            for y in range(8):
-                for xb in range(4):
-                    flat.append(t[y][2 * xb] | (t[y][2 * xb + 1] << 4))
-        emit_compressed(f, "circusc_tilemap", "unsigned char", "[8][4]", len(tiles), flat)
-
-
-def _write_sprites(ctx, sprites):
-    # orientamento LANDSCAPE nativo (rotazione nel blit trasposto), una
-    # sola copia (flip a runtime): [16][8] nibble LSB-first
-    with ctx.header("circusc_spritemap.h") as f:
-        print("// Circus Charlie sprites — 384 sprite 16x16 4bpp", file=f)
-        print("// LANDSCAPE orientation, flip at runtime (like rocnrope):", file=f)
-        print("//   px = (spr[row][col>>1] >> ((col&1)*4)) & 0xF", file=f)
-        flat = []
-        for s in sprites:
-            for y in range(16):
-                for xb in range(8):
-                    flat.append(s[y][2 * xb] | (s[y][2 * xb + 1] << 4))
-        emit_compressed(f, "circusc_spritemap", "unsigned char", "[16][8]", len(sprites), flat)
+def _write_cells(ctx, name, items, what):
+    with ctx.header(f"circusc_{name}.h") as f:
+        print(f"// Circus Charlie {what} 4bpp, cells PRE-ROTATED ROT90 galagino", file=f)
+        emit_cells(f, f"circusc_{name}", items, 4)
 
 
 def _write_colormaps(ctx, pal_prom, char_lut, spr_lut):
@@ -133,13 +106,13 @@ def _convert(ctx: Context) -> None:
     # tiles: 16KB -> 512 tile pre-rotated
     tdata = roms["380_j12.4a"] + roms["380_j13.5a"]
     tiles = [rot_galagino(_decode_packed(tdata, 32 * t, 8, 8)) for t in range(512)]
-    _write_tiles(ctx, tiles)
+    _write_cells(ctx, "tilemap", tiles, "512 tiles 8x8")
 
-    # sprites: 48KB -> 384 sprites in landscape
+    # sprites: 48KB -> 384 sprites pre-rotated
     sdata = (roms["380_j06.11e"] + roms["380_j07.12e"] + roms["380_j08.13e"] +
              roms["380_j09.14e"] + roms["380_j10.15e"] + roms["380_j11.16e"])
-    sprites = [_decode_packed(sdata, 128 * s, 16, 16) for s in range(384)]
-    _write_sprites(ctx, sprites)
+    sprites = [rot_galagino(_decode_packed(sdata, 128 * s, 16, 16)) for s in range(384)]
+    _write_cells(ctx, "spritemap", sprites, "384 sprites 16x16")
 
     _write_colormaps(ctx, roms["380_j18.2a"], roms["380_j17.7b"], roms["380_j16.10c"])
 

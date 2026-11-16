@@ -1,8 +1,7 @@
 # Mikie (Konami 1984), MAME konami/mikie.cpp, set mikie.
-# Tiles: 8x8 4bpp, 512 codes, stored per native x line (uint32_t[8]):
-#   word[nx] nibble k = pixel at native y k, for the ROT270 line render.
-# Sprites: 16x16 4bpp native [16][8], low nibble = even x, 2 x 256 codes
-#   (MAME gfx 1 at bit 0, gfx 2 at bit 8 of the same region).
+# Tiles: 8x8 4bpp, 512 codes; sprites: 16x16 4bpp, 2 x 256 codes (MAME gfx 1
+#   at bit 0, gfx 2 at bit 8 of the same region). Both as cells turned to the
+#   ROT270 panel: panel row = native x reversed, panel pixel = native y.
 # Palette: 256 RGB565 from the 3 PROMs (MAME resnet weights) + char and
 #   sprite lookups; per-bank color maps are built at runtime.
 from romconv.core.context import Context
@@ -10,7 +9,8 @@ from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_asset
 from romconv.gfx.color import rgb565_swapped
-from romconv.gfx.gfxutil import column_words, mame_decode, pack_pairs
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import mame_decode, rot_ccw
 from romconv.gfx.resnet import combine, resistor_weights
 from romconv.plan.budget import log_sizes
 
@@ -46,14 +46,14 @@ def _convert(ctx: Context) -> None:
     # --- tiles: gfx_8x8x4_packed_msb ---
     tiles_dec = mame_decode(tiles, 8, 8, [0, 1, 2, 3], [4 * i for i in range(8)],
                             [32 * i for i in range(8)], 256, _TILE_COUNT)
-    tile_words = column_words(tiles_dec, 4)
+    tile_cells = [rot_ccw(t) for t in tiles_dec]
 
     # --- sprites: MAME spritelayout, two gfx sets one byte apart ---
     spr_dec = []
     for bank_bit in (0, 8):
         spr_dec += mame_decode(sprites, 16, 16, _SPR_PLANES, _SPR_XOFFS, _SPR_YOFFS, 128 * 8, 256,
                                base_bit=bank_bit)
-    spr_bytes = pack_pairs(spr_dec)
+    spr_cells = [rot_ccw(s) for s in spr_dec]
 
     # --- palette: compute_resistor_weights(0, 255, -1, 4, {2200,1000,470,220}, w, 470, 0) ---
     (w,), _ = resistor_weights(0, 255, -1.0, [([2200, 1000, 470, 220], 470, 0)])
@@ -68,13 +68,11 @@ def _convert(ctx: Context) -> None:
     def write(name, fn):
         write_asset(ctx, name, None, fn)
 
-    # uint16_t == unsigned short, uint32_t == unsigned int for emit_compressed
     write("mikie_rom_main.h", lambda f: emit_compressed(f, "mikie_rom_main", "unsigned char", "", len(main), main))
     write("mikie_rom_audio.h",
           lambda f: emit_compressed(f, "mikie_rom_audio", "unsigned char", "", len(audio), audio))
-    write("mikie_tiles.h", lambda f: emit_compressed(f, "mikie_tiles", "uint32_t", "[8]", _TILE_COUNT, tile_words))
-    write("mikie_sprites.h",
-          lambda f: emit_compressed(f, "mikie_sprites", "unsigned char", "[16][8]", _SPRITE_COUNT, spr_bytes))
+    write("mikie_tiles.h", lambda f: emit_cells(f, "mikie_tiles", tile_cells, 4))
+    write("mikie_sprites.h", lambda f: emit_cells(f, "mikie_sprites", spr_cells, 4))
 
     def palette(f):
         emit_compressed(f, "mikie_rgb", "unsigned short", "", 256, rgb565)

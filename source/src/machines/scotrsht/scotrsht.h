@@ -8,6 +8,7 @@
 #include "../../emulation/ym2203.h"
 #include "../../emulation/ym2203fm.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 #include "../../cpus/m6809/m6809.h"
 #include "scotrsht_arena_plan.h"
 #include "scotrsht_dipswitches.h"
@@ -101,8 +102,8 @@ private:
   bool sound_idle() const;
   int step_sound();
   void build_cmaps(uint8_t bank);
-  void blit_tile(unsigned short addr, short x);
-  void blit_spr(short row, unsigned char s);
+  void drawTile(const blit::Strip &strip, unsigned short addr, short x);
+  void drawSprite(const blit::Strip &strip, const sprite_S &sp);
 
   m6809_state main_cpu;
   int main_debt = 0;
@@ -128,8 +129,8 @@ private:
   const unsigned char *sound_ptr = nullptr;
   Z80Map map;  // sound Z80
   MemMap *main_map = nullptr;  // 6809 RAM and ROM, in the Arena
-  const unsigned char (*tiles)[8][4] = nullptr;
-  const unsigned char (*sprites)[16][8] = nullptr;
+  const uint32_t (*tiles)[8] = nullptr;
+  const uint32_t (*sprites)[32] = nullptr;
 
   static const uint8_t AY_INC = 4;   // SSG 3.072 MHz / 4 = 768 kHz
   static const uint8_t AY_GAIN = 5;

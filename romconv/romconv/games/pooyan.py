@@ -21,7 +21,8 @@ from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped
-from romconv.gfx.gfxutil import hex16
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import hex16, rot_galagino
 
 
 # ---- Palette PROM (pr1, 32 colori) -> RGB565 byte-swapped ----
@@ -67,32 +68,23 @@ def _convert_tiles(half1, half2):
         base = t * 16
         landscape = [[_pixel4(half1, half2, base + row + (8 if col >= 4 else 0), col % 4)
                       for col in range(8)] for row in range(8)]
-        packed = []
-        for py in range(8):
-            row_val = 0
-            for px in range(8):
-                row_val |= landscape[7 - px][py] << (px * 4)
-            packed.append(row_val)
-        tiles.append(packed)
+        tiles.append(rot_galagino(landscape))
     return tiles
 
 # ---- Sprites 16x16 4bpp: 64 sprite, 64 byte/sprite per meta' ----
 # xoffset {0-3, 64-67, 128-131, 192-195} -> gruppo col*8 byte
 # yoffset {0..56, 256..312} -> righe 8-15 a +32 byte (24+row)
-# Landscape senza rotazione, non flippati (pooyan::blit_sprite applica il
-# flip a runtime), riga impacchettata come 8 byte nibble (col pari = nibble basso).
+# Ruotati 90 CW per portrait come i tile, non flippati (flip a runtime)
 def _convert_sprites(half1, half2):
     sprites = []
     for s in range(64):
         base = s * 64
-        rows = []
+        landscape = []
         for row in range(16):
             row_byte = row if row < 8 else 24 + row
-            row_bytes = [0] * 8
-            for col in range(16):
-                row_bytes[col >> 1] |= _pixel4(half1, half2, base + row_byte + (col // 4) * 8, col % 4) << ((col & 1) * 4)
-            rows.append(row_bytes)
-        sprites.append(rows)
+            landscape.append([_pixel4(half1, half2, base + row_byte + (col // 4) * 8, col % 4)
+                              for col in range(16)])
+        sprites.append(rot_galagino(landscape))
     return sprites
 
 # ---- Scrittura header ----
@@ -105,9 +97,7 @@ def _write_bytes(ctx, filename, comment, name, data):
 def _write_tilemap(ctx, filename, tiles, char_colors):
     with ctx.header(filename) as f:
         f.write("// Pooyan tilemap: {} tile, 8x8, 4bpp, ruotati 90CW (portrait)\n".format(len(tiles)))
-        f.write("// pixel = (riga >> (px*4)) & 0xF\n")
-        flat = [r for rows in tiles for r in rows]
-        emit_compressed(f, "pooyan_tilemap", "uint32_t", "[8]", len(tiles), flat)
+        emit_cells(f, "pooyan_tilemap", tiles, 4)
         f.write("\n// Pooyan char colormap: 16 gruppi x 16 pen, RGB565 byte-swapped\n")
         f.write("const unsigned short pooyan_char_colormap[][16] = {\n")
         for grp in range(16):
@@ -121,10 +111,8 @@ def _write_tilemap(ctx, filename, tiles, char_colors):
 def _write_spritemap(ctx, filename, sprites, sprite_colors, transmask):
     num = len(sprites)
     with ctx.header(filename) as f:
-        f.write("// Pooyan spritemap: {} sprite, 16x16, 4bpp, non flippati, landscape\n".format(num))
-        f.write("// pixel col c = (riga[c>>1] >> ((c&1)*4)) & 0xF\n")
-        flat = [b for rows in sprites for rb in rows for b in rb]
-        emit_compressed(f, "pooyan_spritemap", "unsigned char", "[16][8]", num, flat)
+        f.write("// Pooyan spritemap: {} sprite, 16x16, 4bpp, ruotati 90CW (portrait)\n".format(num))
+        emit_cells(f, "pooyan_spritemap", sprites, 4)
         f.write("\n// Pooyan sprite colormap: 16 gruppi x 16 pen, RGB565 byte-swapped\n")
         f.write("const unsigned short pooyan_sprite_colormap[][16] = {\n")
         for grp in range(16):

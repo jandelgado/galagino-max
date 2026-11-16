@@ -100,8 +100,8 @@ def test_gfxutil_packing():
     tile = [[(x == 2) * (y + 1) for x in range(8)] for y in range(8)]
     assert gfxutil.column_words([tile], 4)[2] == gfxutil.pack_pens(range(1, 9), 4)
     assert gfxutil.column_words([tile], 4)[0] == 0
-    sprite = [[x for x in range(16)] for _ in range(16)]
-    assert gfxutil.pack_pairs([sprite])[:2] == [0x10, 0x32] and len(gfxutil.pack_pairs([sprite])) == 128
+    tile = [[8 * y + x for x in range(4)] for y in range(4)]
+    assert gfxutil.rot_ccw(tile)[0] == [3, 11, 19, 27]  # panel row 0 = native column 3
 
 
 def test_encode_samples_needs_the_pack(ctx):

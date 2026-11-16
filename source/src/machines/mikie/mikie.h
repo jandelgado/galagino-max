@@ -5,6 +5,7 @@
 #include "../../emulation/sn76489.h"
 #include "../../cpus/m6809/m6809.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 #include "mikie_dipswitches.h"
 #include "mikie_logo.h"
 
@@ -33,7 +34,7 @@ protected:
   Asset<unsigned char, COMPRESSED> mikie_rom_main;
   Asset<unsigned char, COMPRESSED> mikie_rom_audio;
   Asset<uint32_t[8], COMPRESSED> mikie_tiles;
-  Asset<unsigned char[16][8], COMPRESSED> mikie_sprites;
+  Asset<uint32_t[32], COMPRESSED> mikie_sprites;
   Asset<uint16_t, COMPRESSED> mikie_rgb;
   Asset<unsigned char, COMPRESSED> mikie_lut;
 
@@ -76,7 +77,8 @@ private:
   void write_latch(uint8_t bit, uint8_t val);
   void publish_video();
   void build_cmaps(uint8_t bank);
-  void blit_sprite(short row, const uint8_t *s, uint32_t front);
+  uint32_t drawTile(const blit::Strip &strip, uint16_t idx, int ty);
+  void drawSprite(const blit::Strip &strip, const uint8_t *s);
 
   m6809_state main_cpu;
   Seqlock<VideoState> vblank;
@@ -92,7 +94,7 @@ private:
   MemMap *main_map = nullptr;  // 6809 RAM and ROM, in the Arena
   void map_main();
   const uint32_t (*tiles)[8] = nullptr;
-  const uint8_t (*sprite_gfx)[16][8] = nullptr;
+  const uint32_t (*sprite_gfx)[32] = nullptr;
   const uint16_t *rgb = nullptr;
   const uint8_t *lut = nullptr;
 

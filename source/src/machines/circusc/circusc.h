@@ -39,6 +39,7 @@
 #include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 #include "../../emulation/dc_block.h"
+#include "../../emulation/blit.h"
 #include "../../cpus/m6809/m6809.h"
 
 // Offset in memory[] (= CPU addr - 0x2000, regione RAM 0x2000-0x3FFF)
@@ -60,8 +61,8 @@ protected:
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> circusc_audio_rom;
   Asset<unsigned char, COMPRESSED> circusc_main_rom;
-  Asset<unsigned char[16][8], COMPRESSED> circusc_spritemap;
-  Asset<unsigned char[8][4], COMPRESSED> circusc_tilemap;
+  Asset<uint32_t[32], COMPRESSED> circusc_spritemap;
+  Asset<uint32_t[8], COMPRESSED> circusc_tilemap;
 public:
   circusc();
 
@@ -102,11 +103,12 @@ protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
 
-  void blit_sprite(short row, unsigned char s) override;
-
 private:
-  void blit_tile_x(unsigned short addr, short x, unsigned char pass);
-  void render_tiles(short row, unsigned char pass);
+  void drawSprite(const blit::Strip &strip, const sprite_S &s);
+  void drawTile(const blit::Strip &strip, unsigned short addr, short x, unsigned char pass);
+  void drawTiles(const blit::Strip &strip, unsigned char pass);
+
+  uint16_t spr_opaque[16];   // per color: pens with a color != 0
 
   m6809_state main_cpu;
 

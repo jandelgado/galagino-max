@@ -311,7 +311,7 @@ void rocnrope::prepare_frame(void) {
     spr.code  = code;
     spr.color = color;
     // 180° vs ROT90 recipe: both flip senses inverted
-    spr.flags = (flip_y ? 0 : 1) | (flip_x ? 0 : 2);
+    spr.flags = (flip_y ? 0 : FLIP_PIXELS) | (flip_x ? 0 : FLIP_ROWS);
 
     if (spr.y > -16 && spr.y < 304 && spr.x > -16 && spr.x < 224)
       sprite[active_sprites++] = spr;
@@ -319,85 +319,29 @@ void rocnrope::prepare_frame(void) {
 }
 
 // ============================================================
-// Tile rendering: 4bpp with tileaddr mapping + flip support
-// Tile code: 8-bit from videoRAM + bit7 of colorRAM extends to 512
-// Color: bits 3:0 of colorRAM (16 palettes × 16 colors)
-// Flip: bit6=flipX, bit5=flipY of colorRAM
+// Tile: 4bpp, code = videoRAM + bit7 of colorRAM (512), color = colorRAM
+// bits 3:0, flip bit6 / bit5 of colorRAM. Cells in ROT270 orientation.
 // ============================================================
-void rocnrope::blit_tile(short row, char col) {
-  if (row < 2 || row >= 34) return;
-
+void rocnrope::drawTile(const blit::Strip &strip, char col) {
   // ROT270 scan_rows mapping (NOT the Pacman/TimePlt tileaddr[][] table,
   // which encodes the opposite ROT90 rotation): native tile row my = col+2
   // (portrait col → native row, forward), native tile col mx = 33-row
   // (portrait row → native col, reversed). addr = my*32 + mx.
-  unsigned short ta   = 32 * (col + 2) + (33 - row);
-  uint8_t tile_code   = memory[RNR_VIDEORAM + ta];
-  uint8_t attr        = memory[RNR_COLORRAM + ta];
+  const unsigned short ta = 32 * (col + 2) + (33 - (strip.top >> 3));
+  const uint8_t attr = memory[RNR_COLORRAM + ta];
+  const unsigned short code = memory[RNR_VIDEORAM + ta] + ((attr & 0x80) ? 256 : 0);
 
-  unsigned short code = tile_code + ((attr & 0x80) ? 256 : 0);
-  uint8_t color  = attr & 0x0F;
-  // 90° rotation swaps the flip axes: MAME native FLIPX (bit6) becomes a
-  // vertical flip on the portrait screen (our flip_y) and native FLIPY (bit5)
-  // a horizontal one (our flip_x).
-  uint8_t flip_x = (attr >> 5) & 1;
-  uint8_t flip_y = (attr >> 6) & 1;
-
-  const uint8_t (*tile)[4] = rocnrope_tilemap[code];
-  const uint16_t *pal = rocnrope_tile_cmap[color];
-
-  unsigned short *ptr = frame_buffer + 8 * col;
-  // 180° vs the ROT90 tile pre-rotation in the header: both axes reversed,
-  // which is the same as inverting both flip senses.
-  for (int r = 0; r < 8; r++, ptr += (224 - 8)) {
-    int sr = flip_y ? r : (7 - r);
-    for (int c = 0; c < 8; c++) {
-      int sc = flip_x ? c : (7 - c);
-      uint8_t px = (tile[sr][sc >> 1] >> ((sc & 1) << 2)) & 0x0F;
-      ptr[c] = pal[px];
-    }
-    ptr += 8;
-  }
+  // 90° rotation swaps the flip axes: MAME native FLIPX (bit6) mirrors the
+  // panel rows, native FLIPY (bit5) the pixels of a row.
+  const uint8_t flip = ((attr & 0x40) ? FLIP_ROWS : 0) | ((attr & 0x20) ? FLIP_PIXELS : 0);
+  const blit::Cells<uint32_t> tile = {rocnrope_tilemap[code], 8, 8};
+  blit::draw(strip, tile, 8 * col, strip.top, flip, rocnrope_tile_cmap[attr & 0x0F], blit::ALL);
 }
 
-// ============================================================
-// Sprite rendering (transposed, landscape orientation)
-// ROM row (landscape dy) → screen X offset (15-r reversed)
-// ROM col (landscape dx) → screen Y offset (forward)
-// pixel==0 is transparent
-// ============================================================
-void rocnrope::blit_sprite(short row, unsigned char s) {
-  uint8_t  code   = sprite[s].code;
-  uint8_t  color  = sprite[s].color;
-  uint8_t  flags  = sprite[s].flags;
-  int      spr_x  = sprite[s].x;
-  int      spr_y  = sprite[s].y;
-
-  uint8_t flip_y = flags & 1;
-  uint8_t flip_x = (flags >> 1) & 1;
-
-  const uint16_t *pal = rocnrope_sprite_cmap[color];
-  int row_start = 8 * row;
-
-  int y_begin = (spr_y > row_start)      ? spr_y      : row_start;
-  int y_end   = (spr_y + 15 < row_start + 7) ? (spr_y + 15) : (row_start + 7);
-  if (y_begin > y_end) return;
-
-  for (int r = 0; r < 16; r++) {
-    int sr = flip_y ? (15 - r) : r;
-    int screen_x = spr_x + 15 - r;  // reversed rows → screen X
-    if (screen_x < 0 || screen_x >= 224) continue;
-
-    const uint8_t *row_data = rocnrope_spritemap[code][sr];
-
-    for (int screen_y = y_begin; screen_y <= y_end; screen_y++) {
-      int dc = screen_y - spr_y;
-      int sc = flip_x ? (15 - dc) : dc;
-      uint8_t px = (row_data[sc >> 1] >> ((sc & 1) << 2)) & 0x0F;
-      if (px)
-        frame_buffer[(screen_y - row_start) * 224 + screen_x] = pal[px];
-    }
-  }
+// Sprite: pen 0 transparent
+void rocnrope::drawSprite(const blit::Strip &strip, const sprite_S &s) {
+  const blit::Cells<uint32_t> cells = {rocnrope_spritemap[s.code], 16, 16};
+  blit::draw(strip, cells, s.x, s.y, s.flags, rocnrope_sprite_cmap[s.color], blit::SKIP_PEN0);
 }
 
 // ============================================================
@@ -407,12 +351,13 @@ void rocnrope::render_row(short row) {
   if (row < 2 || row >= 34) return;
   if (!game_started) return;
 
+  const blit::Strip strip = {frame_buffer, 224, 8 * row};
   for (char col = 0; col < 28; col++)
-    blit_tile(row, col);
+    drawTile(strip, col);
 
   for (unsigned char s = 0; s < active_sprites; s++) {
     if (sprite[s].y < 8 * (row + 1) && (sprite[s].y + 16) > 8 * row)
-      blit_sprite(row, s);
+      drawSprite(strip, sprite[s]);
   }
 }
 

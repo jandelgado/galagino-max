@@ -348,78 +348,28 @@ void scotrsht::prepare_frame(void) {
     spr.code = s[0];
     spr.color_block = (attr >> 6) & 1;  // code bit 8
     spr.color = attr & 0x0f;
-    spr.flags = (attr >> 4) & 3;        // b0 native flipx, b1 native flipy
+    // native flipx mirrors panel rows, native flipy panel pixels
+    spr.flags = ((attr & 0x10) ? FLIP_ROWS : 0) | ((attr & 0x20) ? FLIP_PIXELS : 0);
     sprite[active_sprites++] = spr;
   }
 }
 
-// Landscape sprite data, rotated while drawn: ROM row r -> panel x
-// spr_x + 15 - r, ROM column c -> panel y spr_y + c (circusc).
-void scotrsht::blit_spr(short row, unsigned char s) {
-  const sprite_S &sp = sprite[s];
-  const uint8_t (*spr)[8] = sprites[sp.code | (sp.color_block << 8)];
-  const uint16_t *pal = spr_cmap[sp.color];
-  const uint16_t transp = spr_transp[sp.color];
-  const uint8_t flipx = sp.flags & 1;         // native columns (panel y)
-  const uint8_t flipy = (sp.flags >> 1) & 1;  // native rows (panel x)
-  const int row_start = 8 * row;
-
-  const int y_begin = sp.y > row_start ? sp.y : row_start;
-  const int y_end = sp.y + 15 < row_start + 7 ? sp.y + 15 : row_start + 7;
-  if (y_begin > y_end) {
-    return;
-  }
-
-  for (int r = 0; r < 16; r++) {
-    const int screen_x = sp.x + 15 - r;
-    if (screen_x < 0 || screen_x >= 224) {
-      continue;
-    }
-    const uint8_t *row_data = spr[flipy ? 15 - r : r];
-    for (int screen_y = y_begin; screen_y <= y_end; screen_y++) {
-      const int c = screen_y - sp.y;
-      const int sc = flipx ? 15 - c : c;
-      const uint8_t px = (row_data[sc >> 1] >> ((sc & 1) << 2)) & 0x0f;
-      if (!((transp >> px) & 1)) {
-        frame_buffer[(screen_y - row_start) * 224 + screen_x] = pal[px];
-      }
-    }
-  }
+// Sprite cells rotated for the panel by romconv.
+void scotrsht::drawSprite(const blit::Strip &strip, const sprite_S &sp) {
+  const blit::Cells<uint32_t> cells = {sprites[sp.code | (sp.color_block << 8)], 16, 16};
+  blit::draw(strip, cells, sp.x, sp.y, sp.flags, spr_cmap[sp.color],
+             (uint16_t)~spr_transp[sp.color]);
 }
 
 // Pre-rotated 8x8 tile at panel x (may be clipped), opaque.
-void scotrsht::blit_tile(unsigned short addr, short x) {
+void scotrsht::drawTile(const blit::Strip &strip, unsigned short addr, short x) {
   const uint8_t attr = video.cram[addr];
   const unsigned short code = video.vram[addr] + (video.charbank << 9) + ((attr & 0x40) << 2);
-  const uint8_t (*tile)[4] = tiles[code];
-  const uint16_t *pal = tile_cmap[attr & 0x0f];
 
   // native flipx (b4) mirrors panel rows, native flipy (b5) panel columns
-  const uint8_t flip_y = (attr >> 4) & 1;
-  const uint8_t flip_x = (attr >> 5) & 1;
-
-  const uint8_t c0 = x < 0 ? -x : 0;
-  const uint8_t c1 = x > 224 - 8 ? 224 - x : 8;
-
-  unsigned short *ptr = frame_buffer + x;
-  for (uint8_t r = 0; r < 8; r++, ptr += 224) {
-    const uint8_t *trow = tile[flip_y ? 7 - r : r];
-
-    // unclipped: 2 pixels per byte, low nibble first
-    if (c0 == 0 && c1 == 8) {
-      for (uint8_t i = 0; i < 4; i++) {
-        const uint8_t b = trow[flip_x ? 3 - i : i];
-        ptr[2 * i] = pal[flip_x ? b >> 4 : b & 0x0f];
-        ptr[2 * i + 1] = pal[flip_x ? b & 0x0f : b >> 4];
-      }
-      continue;
-    }
-
-    for (uint8_t c = c0; c < c1; c++) {
-      const uint8_t sc = flip_x ? 7 - c : c;
-      ptr[c] = pal[(trow[sc >> 1] >> ((sc & 1) << 2)) & 0x0f];
-    }
-  }
+  const uint8_t flip = ((attr & 0x10) ? FLIP_ROWS : 0) | ((attr & 0x20) ? FLIP_PIXELS : 0);
+  const blit::Cells<uint32_t> tile = {tiles[code], 8, 8};
+  blit::draw(strip, tile, x, strip.top, flip, tile_cmap[attr & 0x0f], blit::ALL);
 }
 
 // Strip r shows native tile column tx = r - 2, scrolled by scroll[tx]:
@@ -429,6 +379,7 @@ void scotrsht::render_row(short row) {
     return;
   }
 
+  const blit::Strip strip = {frame_buffer, 224, 8 * row};
   const uint8_t tx = row - 2;
   const uint8_t scr = video.scroll[tx];
   for (uint8_t ty = 0; ty < TILE_ROWS; ty++) {
@@ -437,13 +388,13 @@ void scotrsht::render_row(short row) {
       x -= 256;
     }
     if (x > -8) {
-      blit_tile(ty * VIS_COLS + tx, x);
+      drawTile(strip, ty * VIS_COLS + tx, x);
     }
   }
 
   for (unsigned char s = 0; s < active_sprites; s++) {
     if (sprite[s].y < 8 * (row + 1) && sprite[s].y + 16 > 8 * row) {
-      blit_spr(row, s);
+      drawSprite(strip, sprite[s]);
     }
   }
 }

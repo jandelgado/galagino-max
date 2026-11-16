@@ -5,6 +5,7 @@
 #include "../../emulation/ay8910.h"
 #include "../../emulation/i8039_dac.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 #include "../../cpus/m6809/m6809.h"
 #include "megazone_dipswitches.h"
 #include "megazone_logo.h"
@@ -37,7 +38,7 @@ protected:
   Asset<unsigned char, COMPRESSED> megazone_rom_sound;
   Asset<unsigned char, COMPRESSED> megazone_rom_i8039;
   Asset<uint32_t[8], COMPRESSED> megazone_chars;
-  Asset<unsigned char[16][8], COMPRESSED> megazone_sprites;
+  Asset<uint32_t[32], COMPRESSED> megazone_sprites;
   Asset<uint16_t, COMPRESSED> megazone_rgb;
   Asset<unsigned char, COMPRESSED> megazone_lut;
 
@@ -90,9 +91,9 @@ private:
 
   uint8_t ayPortA(void);
   void publishVideo(void);
-  void drawTileColumn(const uint8_t *vram, const uint8_t *cram, uint8_t stride, uint8_t tx,
-                      uint8_t nx, uint8_t sy, uint16_t *dst);
-  void drawSprite(short row, const uint8_t *s);
+  void drawTiles(const blit::Strip &strip, const uint8_t *vram, const uint8_t *cram,
+                 uint8_t stride, uint8_t tc, int y, uint8_t sy);
+  void drawSprite(const blit::Strip &strip, const uint8_t *s);
 
   m6809_state main_cpu;
   I8039Dac dac{7159090 / 15, 2};   // (P1 - 128) * 2 next to the AY
@@ -111,7 +112,7 @@ private:
   MemMap *main_map = nullptr;  // 6809 RAM and ROM, in the Arena
   void map_main();
   const uint32_t (*chars)[8] = nullptr;
-  const uint8_t (*sprite_gfx)[16][8] = nullptr;
+  const uint32_t (*sprite_gfx)[32] = nullptr;
 
   uint16_t cmap_chars[16][16];     // RGB565 per char color and pen
   uint16_t cmap_sprites[16][16];

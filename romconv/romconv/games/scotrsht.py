@@ -5,7 +5,8 @@ even column), sprites landscape [16][8]. The palette bank is chosen at run time,
 and both lookups are emitted raw; the machine builds the per-bank color maps."""
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.write import write_array, write_asset, write_bytes
+from romconv.emit.write import write_asset, write_bytes
+from romconv.games.gberet import write_cells
 from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, rot_galagino, step
 from romconv.gfx.rom import rom_bytes, rom_bytes_all
@@ -47,25 +48,16 @@ def lut(prom: bytes) -> bytes:
     return bytes(v & 0x0f for v in prom)
 
 
-def tiles(rom: bytes, count: int = _TILE_COUNT) -> list[int]:
-    """gfx_8x8x4_packed_msb, rotated for the panel, [8][4] bytes, even column in the low nibble."""
-    flat = []
-    for t in mame_decode(rom, 8, 8, step(0, 1, 4), step(0, 4, 8), step(0, 32, 8), 256, count):
-        r = rot_galagino(t)
-        for row in r:
-            flat.extend(row[2 * i] | (row[2 * i + 1] << 4) for i in range(4))
-    return flat
+def tiles(rom: bytes, count: int = _TILE_COUNT) -> list[list[list[int]]]:
+    """gfx_8x8x4_packed_msb, pens [tile][row][col] rotated for the panel."""
+    return [rot_galagino(t) for t in mame_decode(rom, 8, 8, step(0, 1, 4), step(0, 4, 8), step(0, 32, 8), 256, count)]
 
 
-def sprites(rom: bytes, count: int = _SPRITE_COUNT) -> list[int]:
-    """16x16 (same layout as gberet), landscape, [16][8] bytes, even column in the low nibble."""
+def sprites(rom: bytes, count: int = _SPRITE_COUNT) -> list[list[list[int]]]:
+    """16x16 (same layout as gberet), pens [sprite][row][col] rotated for the panel."""
     xoffs = step(0, 4, 8) + step(256, 4, 8)
     yoffs = step(0, 32, 8) + step(512, 32, 8)
-    flat = []
-    for s in mame_decode(rom, 16, 16, step(0, 1, 4), xoffs, yoffs, 1024, count):
-        for row in s:
-            flat.extend(row[2 * i] | (row[2 * i + 1] << 4) for i in range(8))
-    return flat
+    return [rot_galagino(s) for s in mame_decode(rom, 16, 16, step(0, 1, 4), xoffs, yoffs, 1024, count)]
 
 
 def _write_colors(ctx, pal, tile_lut, spr_lut):
@@ -98,13 +90,10 @@ def _convert(ctx: Context) -> None:
 
     write_bytes(ctx, "scotrsht_rom.h", "scotrsht_rom", main, "6809 ROM 0x4000-0xffff", __file__)
     write_bytes(ctx, "scotrsht_sound.h", "scotrsht_sound", sound, "Z80 sound ROM 0x0000-0x3fff", __file__)
-    write_array(ctx, "scotrsht_tilemap.h", "scotrsht_tilemap", "unsigned char", "[8][4]", _TILE_COUNT, tile_data,
-                "1024 tiles 8x8 4 bpp, rotated, nibble LSB-first", __file__)
-    write_array(ctx, "scotrsht_spritemap.h", "scotrsht_spritemap", "unsigned char", "[16][8]", _SPRITE_COUNT,
-                spr_data, "512 sprites 16x16 4 bpp, landscape, nibble LSB-first", __file__)
+    tile_size, sprite_size = write_cells(ctx, "scotrsht", tile_data, spr_data)
     _write_colors(ctx, pal, lut(rom_bytes(ctx, _TILE_LUT)), lut(rom_bytes(ctx, _SPR_LUT)))
 
-    log_sizes(ctx, {"rom": len(main), "sound": len(sound), "tilemap": len(tile_data), "spritemap": len(spr_data)})
+    log_sizes(ctx, {"rom": len(main), "sound": len(sound), "tilemap": tile_size, "spritemap": sprite_size})
 
 
 JOB = Job(name="scotrsht", convert=_convert, machine="scotrsht", zips=("scotrsht.zip",), plan=True)

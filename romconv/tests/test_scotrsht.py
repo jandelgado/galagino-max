@@ -49,24 +49,21 @@ def test_lut_low_nibble():
     assert scotrsht.lut(bytes([0xf3, 0x1a])) == bytes([3, 10])
 
 
-def test_tile_rotated_nibble_lsb_first():
+def test_tile_rotated():
     # high nibble = left pixel; native (x=1, y=0) = 5 -> panel line 1, column 7
     data = bytes([0x05]) + bytes(31)
     t = scotrsht.tiles(data, 1)
-    assert len(t) == 32
-    line1 = t[4:8]
-    assert line1 == [0, 0, 0, 0x50]
-    assert sum(t) == 0x50
+    assert t[0][1][7] == 5
+    assert sum(p for row in t[0] for p in row) == 5
 
 
-def test_sprite_layout_matches_gberet():
+def test_sprite_layout_matches_gberet_rotated():
     data = bytes((i * 13 + 5) & 255 for i in range(128))
-    flat = scotrsht.sprites(data, 1)
-    assert len(flat) == 128
-    g = gberet.decode_sprites(data, 1)  # pens [sprite][row][col]
+    s = scotrsht.sprites(data, 1)
+    g = gberet.decode_sprites(data, 1)  # pens [sprite][row][col], native
     for row in range(16):
         for col in range(16):
-            assert (flat[row * 8 + col // 2] >> (4 * (col & 1))) & 15 == g[0][row][col]
+            assert s[0][row][col] == g[0][15 - col][row]
 
 
 def test_real_set():

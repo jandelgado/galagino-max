@@ -6,6 +6,7 @@
 #include "../tileaddr.h"
 #include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
+#include "../../emulation/blit.h"
 
 // Pooyan (Konami 1982) memory map — hardware gemello di Time Pilot, gfx 4bpp:
 //   Main CPU (Z80 @ 3.072 MHz):
@@ -46,7 +47,7 @@ protected:
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> pooyan_rom;
   Asset<unsigned char, COMPRESSED> pooyan_snd_rom;
-  Asset<unsigned char[16][8], COMPRESSED> pooyan_spritemap;
+  Asset<uint32_t[32], COMPRESSED> pooyan_spritemap;
   Asset<uint32_t[8], COMPRESSED> pooyan_tilemap;
 public:
 	pooyan();
@@ -71,8 +72,8 @@ protected:
 	// fetches outside ROM and RAM read open bus
 	unsigned char ioFetch(unsigned short Addr) override { return 0xff; }
 
-	void blit_tile(short row, char col) override;
-	void blit_sprite(short row, unsigned char s) override;
+	void drawTile(const blit::Strip &strip, char col);
+	void drawSprite(const blit::Strip &strip, const sprite_S &s);
 
 private:
 	unsigned char nmi_enable;

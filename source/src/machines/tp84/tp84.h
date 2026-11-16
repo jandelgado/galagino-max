@@ -5,6 +5,7 @@
 #include "../../emulation/sn76489.h"
 #include "../../cpus/m6809/m6809.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 #include "tp84_hw.h"
 #include "tp84_dipswitches.h"
 #include "tp84_logo.h"
@@ -45,7 +46,7 @@ protected:
   Asset<unsigned char, COMPRESSED> tp84_rom_sub;
   Asset<unsigned char, COMPRESSED> tp84_rom_audio;
   Asset<uint16_t[8], COMPRESSED> tp84_tiles;
-  Asset<unsigned char[16][8], COMPRESSED> tp84_sprites;
+  Asset<uint32_t[32], COMPRESSED> tp84_sprites;
   Asset<uint16_t, COMPRESSED> tp84_rgb;
   Asset<unsigned char, COMPRESSED> tp84_lut;
 
@@ -87,7 +88,9 @@ private:
   void map_cpus();
   void publish_video();
   void build_cmaps(uint8_t bank);
-  void blit_sprite(short row, const tp84_hw::Sprite &s);
+  void drawTiles(const blit::Strip &strip, const uint8_t *vram, const uint8_t *cram,
+                 uint8_t stride, uint8_t col, int y, uint8_t tm_y0);
+  void drawSprite(const blit::Strip &strip, const tp84_hw::Sprite &s);
   uint8_t sndPolls();
 
   m6809_state main_cpu, sub_cpu;
@@ -113,7 +116,7 @@ private:
 
   const uint8_t *main_rom = nullptr, *sub_rom = nullptr, *audio_rom = nullptr;
   const uint16_t (*tiles)[8] = nullptr;
-  const uint8_t (*sprite_gfx)[16][8] = nullptr;
+  const uint32_t (*sprite_gfx)[32] = nullptr;
   const uint16_t *rgb = nullptr;
   const uint8_t *lut = nullptr;
 

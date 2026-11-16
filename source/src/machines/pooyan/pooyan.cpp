@@ -239,8 +239,7 @@ void pooyan::run_frame(void) {
   }
 }
 
-// Sprites use LANDSCAPE orientation (no pre-rotation in romconv).
-// Transposed rendering in blit_sprite handles the ROT90 display rotation.
+// Sprites are cells turned to the ROT90 panel by romconv.
 // MAME disegna offs ASCENDING (0x10..0x3E): l'ultimo estratto finisce sopra,
 // stesso ordine della lista sprite (blit in ordine crescente di s).
 void pooyan::prepare_frame(void) {
@@ -267,17 +266,16 @@ void pooyan::prepare_frame(void) {
     // Skip offscreen sprites
     if(sy <= -16 || sy >= 256) continue;
 
-    // Transposed coordinate mapping (come timeplt, con offset -16 per sy=240-raw):
-    // ROM row (landscape dy) → screen X (reversed via 15-r in blit)
-    // ROM col (landscape dx) → screen Y (forward)
+    // ROT90 (come timeplt, con offset -16 per sy=240-raw): native Y ->
+    // panel x, native X -> panel line
     spr.x = (int)sy_raw - 16;
     spr.y = (int)sx_raw + 16;
 
     spr.code = code;
     spr.color = color;
 
-    // Landscape sprite orientations: [0]=normal, [1]=flipY, [2]=flipX, [3]=flipXY
-    spr.flags = (flipy ? 1 : 0) | (flipx ? 2 : 0);
+    // cells turned to the panel: native flipY mirrors panel columns
+    spr.flags = (flipy ? FLIP_PIXELS : 0) | (flipx ? FLIP_ROWS : 0);
 
     if((spr.y > -16) && (spr.y < 304) && (spr.x > -16) && (spr.x < 224)) {
       sprite[active_sprites++] = spr;
@@ -285,101 +283,38 @@ void pooyan::prepare_frame(void) {
   }
 }
 
-void pooyan::blit_tile(short row, char col) {
-  unsigned short addr = tileaddr[row][col];
-
-  if((row < 2) || (row >= 34))
-    return;
-
-  unsigned char vram_val = memory[POOYAN_VIDEORAM + addr];
-  unsigned char cram_val = memory[POOYAN_COLORRAM + addr];
+void pooyan::drawTile(const blit::Strip &strip, char col) {
+  const unsigned short addr = tileaddr[strip.top >> 3][col];
+  const unsigned char cram_val = memory[POOYAN_COLORRAM + addr];
 
   // MAME get_bg_tile_info: code = videoram (256 tile, no bank),
-  // color = attr & 0x0F, flip = TILE_FLIPYX(attr >> 6)
-  unsigned char tile_code = vram_val;
-  unsigned char color = cram_val & 0x0F;
-
-  // Flip flags: sotto ROT90 gli assi si scambiano (stesso fix di rocnrope #18a):
-  // MAME FLIPX nativo (bit6) = flip verticale screen (code flip_y),
-  // MAME FLIPY nativo (bit7) = flip orizzontale screen (code flip_x).
-  // Derivazione: screen[r][c] = header[r][c] = native[7-c][r].
-  unsigned char flip_x = (cram_val >> 7) & 1;
-  unsigned char flip_y = (cram_val >> 6) & 1;
-
-  const uint32_t *tile = pooyan_tilemap[tile_code];
-  const unsigned short *colors = pooyan_char_colormap[color];
-
-  unsigned short *ptr = frame_buffer + 8 * col;
-
-  for(char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    int src_r = flip_y ? (7 - r) : r;
-    unsigned long pix = tile[src_r];
-    if(flip_x) {
-      for(char c = 0; c < 8; c++) {
-        unsigned char p = (pix >> ((7 - c) * 4)) & 0x0F;
-        ptr[c] = colors[p];
-      }
-      ptr += 8;
-    } else {
-      for(char c = 0; c < 8; c++, pix >>= 4) {
-        *ptr = colors[pix & 0x0F];
-        ptr++;
-      }
-    }
-  }
+  // color = attr & 0x0F, flip = TILE_FLIPYX(attr >> 6); ROT90 swaps the
+  // axes: native FLIPX (bit6) mirrors panel rows, FLIPY (bit7) pixels.
+  const uint8_t flip = ((cram_val & 0x40) ? FLIP_ROWS : 0) | ((cram_val & 0x80) ? FLIP_PIXELS : 0);
+  const blit::Cells<uint32_t> tile = {pooyan_tilemap[memory[POOYAN_VIDEORAM + addr]], 8, 8};
+  blit::draw(strip, tile, 8 * col, strip.top, flip, pooyan_char_colormap[cram_val & 0x0F],
+             blit::ALL);
 }
 
-// Transposed sprite rendering for landscape-oriented sprite data (come timeplt).
-// ROM row (landscape dy) → screen X offset, ROM col (landscape dx) → screen Y offset.
-// Trasparenza: MAME transpen_mask — pen trasparente se LUT[group*16+pen]==0
-// (bitmask precalcolata nel converter, NON è il semplice pen==0).
-void pooyan::blit_sprite(short row, unsigned char s) {
-  const unsigned char (*spr_data)[8] = pooyan_spritemap[sprite[s].code];
-  uint8_t flip = sprite[s].flags & 3;
-  const unsigned short *colors = pooyan_sprite_colormap[sprite[s].color];
-  unsigned short transmask = pooyan_sprite_transmask[sprite[s].color];
-
-  int spr_x = sprite[s].x;   // screen X start (ROM rows map here)
-  int spr_y = sprite[s].y;   // screen Y start (ROM cols map here)
-  int row_start = 8 * row;
-
-  // Sprite occupies screen Y: [spr_y, spr_y + 15]
-  // Current tile row: screen Y [row_start, row_start + 7]
-  int y_begin = (spr_y > row_start) ? spr_y : row_start;
-  int y_end   = ((spr_y + 15) < (row_start + 7)) ? (spr_y + 15) : (row_start + 7);
-  if(y_begin > y_end) return;
-
-  // ROM row r → screen_x = spr_x + (15 - r)  [reversed row for correct orientation]
-  // ROM col c = screen_y - spr_y              [forward column for correct tiling]
-  for(int r = 0; r < 16; r++) {
-    int screen_x = spr_x + 15 - r;
-
-    if(screen_x < 0 || screen_x >= 224) continue;
-    const unsigned char *row_data = spr_data[(flip & FLIP_ROWS) ? 15 - r : r];
-
-    for(int screen_y = y_begin; screen_y <= y_end; screen_y++) {
-      int c = screen_y - spr_y;   // forward column mapping
-      if(flip & FLIP_PIXELS) {
-        c = 15 - c;
-      }
-      unsigned char px = (row_data[c >> 1] >> ((c & 1) * 4)) & 0x0F;
-      if(!((transmask >> px) & 1)) {
-        frame_buffer[(screen_y - row_start) * 224 + screen_x] = colors[px];
-      }
-    }
-  }
+// Transparency: MAME transpen_mask, a pen is clear if LUT[group*16+pen] == 0
+// (mask from the converter, not just pen 0).
+void pooyan::drawSprite(const blit::Strip &strip, const sprite_S &s) {
+  const blit::Cells<uint32_t> cells = {pooyan_spritemap[s.code], 16, 16};
+  blit::draw(strip, cells, s.x, s.y, s.flags, pooyan_sprite_colormap[s.color],
+             (uint16_t)~pooyan_sprite_transmask[s.color]);
 }
 
 void pooyan::render_row(short row) {
   if(row <= 1 || row >= 34) return;
 
-  // MAME render order: tilemap → sprites (nessuna category, passaggio singolo)
+  // MAME render order: tilemap -> sprites (no category, one pass)
+  const blit::Strip strip = {frame_buffer, 224, 8 * row};
   for(char col = 0; col < 28; col++)
-    blit_tile(row, col);
+    drawTile(strip, col);
 
   for(unsigned char s = 0; s < active_sprites; s++) {
     if((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
+      drawSprite(strip, sprite[s]);
   }
 }
 

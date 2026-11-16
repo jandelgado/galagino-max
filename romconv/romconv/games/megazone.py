@@ -1,8 +1,7 @@
 # Mega Zone (Konami 1983), MAME konami/megazone.cpp, set megazone.
-# Chars: 8x8 4bpp packed, 512 codes, stored per native x column
-#   (uint32_t[8]): word[nx] nibble k = pixel at native y k, for the ROT90
-#   line render (panel row = native x).
-# Sprites: 16x16 4bpp, 256 codes, native [16][8], low nibble = even x.
+# Chars: 8x8 4bpp packed, 512 codes; sprites: 16x16 4bpp, 256 codes. Both as
+#   cells turned to the ROT90 panel: panel row = native x, panel pixel =
+#   native y reversed.
 # Palette: 32 RGB565 from the palette PROM (MAME resnet weights, RGB565
 #   byte swapped), sprite and char lookups (MAME megazone_state::palette).
 from romconv.core.context import Context
@@ -10,7 +9,8 @@ from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_asset
 from romconv.gfx.color import rgb565_swapped
-from romconv.gfx.gfxutil import column_words, mame_decode, pack_pairs
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import mame_decode, rot_galagino
 from romconv.gfx.resnet import combine, resistor_weights
 from romconv.plan.budget import log_sizes
 
@@ -46,11 +46,11 @@ def _convert(ctx: Context) -> None:
     # --- chars: charlayout, nibble packed, plane 0 = MSB ---
     chars_dec = mame_decode(chars, 8, 8, [0, 1, 2, 3], [4 * i for i in range(8)],
                             [32 * i for i in range(8)], 256, _CHAR_COUNT)
-    char_words = column_words(chars_dec, 4)
+    char_cells = [rot_galagino(t) for t in chars_dec]
 
     # --- sprites: spritelayout ---
     spr_dec = mame_decode(sprites, 16, 16, _SPR_PLANES, _SPR_XOFFS, _SPR_YOFFS, 512, _SPRITE_COUNT)
-    spr_bytes = pack_pairs(spr_dec)
+    spr_cells = [rot_galagino(s) for s in spr_dec]
 
     # --- palette: compute_resistor_weights(0, 255, -1, 3 x {1000,470,220}, 3 x .., 2 x {470,220}, pulldown 1000) ---
     (rw, gw, bw), _ = resistor_weights(0, 255, -1.0, [([1000, 470, 220], 1000, 0),
@@ -75,10 +75,8 @@ def _convert(ctx: Context) -> None:
           lambda f: emit_compressed(f, "megazone_rom_sound", "unsigned char", "", len(sound), list(sound)))
     write("megazone_rom_i8039.h",
           lambda f: emit_compressed(f, "megazone_rom_i8039", "unsigned char", "", len(i8039), list(i8039)))
-    write("megazone_chars.h",
-          lambda f: emit_compressed(f, "megazone_chars", "uint32_t", "[8]", _CHAR_COUNT, char_words))
-    write("megazone_sprites.h",
-          lambda f: emit_compressed(f, "megazone_sprites", "unsigned char", "[16][8]", _SPRITE_COUNT, spr_bytes))
+    write("megazone_chars.h", lambda f: emit_cells(f, "megazone_chars", char_cells, 4))
+    write("megazone_sprites.h", lambda f: emit_cells(f, "megazone_sprites", spr_cells, 4))
 
     def palette(f):
         emit_compressed(f, "megazone_rgb", "unsigned short", "", 32, rgb565)

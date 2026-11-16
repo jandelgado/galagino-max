@@ -28,6 +28,13 @@ def rot_galagino(tile: Sequence[Sequence[int]]) -> list[list[int]]:
     return [[tile[n - 1 - x][y] for x in range(n)] for y in range(n)]
 
 
+def rot_ccw(tile: Sequence[Sequence[int]]) -> list[list[int]]:
+    """90 deg counterclockwise: panel row r = native column n - 1 - r, panel pixel c = native
+    row c (the ROT270 panel: mikie, rocnrope)."""
+    n = len(tile)
+    return [[tile[c][n - 1 - r] for c in range(n)] for r in range(n)]
+
+
 def rot180(tile: Sequence[Sequence[int]]) -> list[list[int]]:
     """Tile turned by 180 degrees: rows and pixels reversed."""
     return [list(row[::-1]) for row in tile[::-1]]
@@ -56,8 +63,3 @@ def pack_pens(pens: Sequence[int], bits: int) -> int:
 def column_words(tiles: Sequence[Sequence[Sequence[int]]], bits: int) -> list[int]:
     """8x8 tiles[t][y][x] as one word per native x column: the pens of y = 0..7, y = 0 lowest."""
     return [pack_pens([t[y][x] for y in range(8)], bits) for t in tiles for x in range(8)]
-
-
-def pack_pairs(sprites: Sequence[Sequence[Sequence[int]]]) -> list[int]:
-    """16x16 sprites[s][y][x] as 8 bytes per row, low nibble = even x."""
-    return [row[x] | (row[x + 1] << 4) for s in sprites for row in s for x in range(0, 16, 2)]

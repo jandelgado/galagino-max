@@ -1,8 +1,6 @@
 # Time Pilot '84 (Konami 1984), MAME konami/tp84.cpp, set tp84.
-# Tiles: 8x8 2bpp, stored rotated (row = native x, pixel k = native y 7-k),
-#   2 bits per pixel LSB first in a uint16_t, for tp84's per-line bg render.
-# Sprites: 16x16 4bpp native landscape [16][8], low nibble = even x; the
-#   blit rotates and flips at runtime (circusc).
+# Tiles: 8x8 2bpp, sprites: 16x16 4bpp, both as cells turned to the ROT90
+#   panel: panel row = native x, panel pixel k = native y 7 - k.
 # Palette: 256 RGB565 from the 3 PROMs (MAME resnet weights) + char and
 #   sprite lookups; the per-bank color maps are built at runtime.
 from romconv.core.context import Context
@@ -10,7 +8,8 @@ from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_asset
 from romconv.gfx.color import rgb565_swapped
-from romconv.gfx.gfxutil import mame_decode, pack_pairs, pack_pens, rot_galagino
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import mame_decode, rot_galagino
 from romconv.gfx.resnet import combine, resistor_weights
 from romconv.plan.budget import log_sizes
 
@@ -41,15 +40,14 @@ def _convert(ctx: Context) -> None:
     # --- tiles: MAME charlayout, rotated for galagino ---
     tiles_dec = mame_decode(tiles, 8, 8, [4, 0], [0, 1, 2, 3, 64, 65, 66, 67],
                             [8 * i for i in range(8)], 128, 1024)
-    # rot_galagino: r[nx][k] = t[7-k][nx]: row = native x, pixel k = native y 7-k
-    tile_words = [pack_pens(row, 2) for t in tiles_dec for row in rot_galagino(t)]
+    tile_cells = [rot_galagino(t) for t in tiles_dec]
 
     # --- sprites: MAME spritelayout, native orientation ---
     half = len(sprites) * 8 // 2
     spr_dec = mame_decode(sprites, 16, 16, [half + 4, half + 0, 4, 0],
                           [0, 1, 2, 3, 64, 65, 66, 67, 128, 129, 130, 131, 192, 193, 194, 195],
                           [8 * i for i in range(8)] + [256 + 8 * i for i in range(8)], 512, 256)
-    spr_bytes = pack_pairs(spr_dec)
+    spr_cells = [rot_galagino(s) for s in spr_dec]
 
     # --- palette: MAME compute_resistor_weights(0, 255, -1, 4, {1000,470,220,100}, w, 470, 0) ---
     (w,), _ = resistor_weights(0, 255, -1.0, [([1000, 470, 220, 100], 470, 0)])
@@ -70,14 +68,12 @@ def _convert(ctx: Context) -> None:
     def write(name, fn):
         write_asset(ctx, name, None, fn)
 
-    # uint16_t == unsigned short; emit_compressed knows the latter
     write("tp84_rom_main.h", lambda f: emit_compressed(f, "tp84_rom_main", "unsigned char", "", len(main), main))
     write("tp84_rom_sub.h", lambda f: emit_compressed(f, "tp84_rom_sub", "unsigned char", "", len(sub), sub))
     write("tp84_rom_audio.h",
           lambda f: emit_compressed(f, "tp84_rom_audio", "unsigned char", "", len(audio), audio))
-    write("tp84_tiles.h", lambda f: emit_compressed(f, "tp84_tiles", "unsigned short", "[8]", 1024, tile_words))
-    write("tp84_sprites.h",
-          lambda f: emit_compressed(f, "tp84_sprites", "unsigned char", "[16][8]", 256, spr_bytes))
+    write("tp84_tiles.h", lambda f: emit_cells(f, "tp84_tiles", tile_cells, 2))
+    write("tp84_sprites.h", lambda f: emit_cells(f, "tp84_sprites", spr_cells, 4))
 
     def palette(f):
         emit_compressed(f, "tp84_rgb", "unsigned short", "", 256, rgb565)

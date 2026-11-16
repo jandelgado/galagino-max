@@ -241,66 +241,52 @@ void mikie::prepare_frame(void) {
   if (video.palette_bank != cmap_bank) { build_cmaps(video.palette_bank); }
 }
 
-// Strip row 2..33 = display lines 8*(row-2)..+7 = native X 255-line, all
-// inside one tile column. Column c = native Y c + 16.
+// Strip row 2..33 = native X 255 - 8 * (row - 2) down to - 7: tile column
+// 33 - row. Panel x = native Y - VIS_TOP, panel line = 271 - native X.
 void GAME_IRAM mikie::render_row(short row) {
   if (row < 2 || row >= 34 || !game_started) { return; }   // frame_buffer arrives cleared
 
-  const uint8_t tx = (255 - 8 * (row - 2)) >> 3;
+  const blit::Strip strip = {frame_buffer, VIS_END - VIS_TOP, 8 * row};
+  const uint8_t tx = 33 - row;
   uint32_t front = 0;                                        // bit ty: tile ty over sprites
-
   for (int ty = VIS_TOP / 8; ty < VIS_END / 8; ty++) {
-    const uint16_t idx = ty * 32 + tx;
-    const uint8_t attr = video.cram[idx];
-    const uint32_t *gfx = tiles[video.vram[idx] | ((attr & 0x20) << 3)];
-    const uint16_t *pal = cmap_tiles[attr & 0x0F];
-    const bool flip_x = attr & 0x40, flip_y = attr & 0x80;
-    if (attr & TILE_PRIORITY) { front |= 1u << ty; }
-
-    uint16_t *dst = frame_buffer + 8 * ty - VIS_TOP;
-    for (int l = 0; l < 8; l++) {
-      const uint8_t nx = 7 - l;                              // line l = native X tx*8 + 7 - l
-      const uint32_t bits = gfx[flip_x ? 7 - nx : nx];
-      for (int k = 0; k < 8; k++) {
-        const int kk = flip_y ? 7 - k : k;
-        dst[l * 224 + k] = pal[(bits >> (4 * kk)) & 0x0F];
-      }
-    }
+    front |= drawTile(strip, ty * 32 + tx, ty) << ty;
   }
 
   for (int offs = 0; offs < MIKIE_SPRITE_BYTES; offs += 4) {
-    blit_sprite(row, &video.sprites[offs], front);
+    drawSprite(strip, &video.sprites[offs]);
+  }
+
+  // MAME draws the priority tiles over the sprites
+  for (int ty = VIS_TOP / 8; front; ty++) {
+    if (front & (1u << ty)) {
+      drawTile(strip, ty * 32 + tx, ty);
+      front &= ~(1u << ty);
+    }
   }
 }
 
+// Opaque tile at map index idx, tile row ty; returns its priority bit.
+uint32_t GAME_IRAM mikie::drawTile(const blit::Strip &strip, uint16_t idx, int ty) {
+  const uint8_t attr = video.cram[idx];
+  const blit::Cells<uint32_t> tile = {tiles[video.vram[idx] | ((attr & 0x20) << 3)], 8, 8};
+  const uint8_t flip = ((attr & 0x40) ? FLIP_ROWS : 0) | ((attr & 0x80) ? FLIP_PIXELS : 0);
+  blit::draw(strip, tile, 8 * ty - VIS_TOP, strip.top, flip, cmap_tiles[attr & 0x0F], blit::ALL);
+  return (attr & TILE_PRIORITY) ? 1 : 0;
+}
+
 // MAME draw_sprites: native box X [sx, sx+16), Y [sy, sy+16), pen 0
-// transparent, no wrap. Tiles flagged front hide the sprite.
-void GAME_IRAM mikie::blit_sprite(short row, const uint8_t *s, uint32_t front) {
-  const int x = s[3], y = 244 - (int)s[1];
-  const int x_hi = 255 - 8 * (row - 2), x_lo = x_hi - 7;      // native X of this strip
-  const int xa = x > x_lo ? x : x_lo;
-  const int xb = (x + 16) <= x_hi ? (x + 15) : x_hi;
-  if (xa > xb) { return; }
-  const int ya = y > VIS_TOP ? y : VIS_TOP;
-  const int yb = (y + 16) < VIS_END ? (y + 16) : VIS_END;
-  if (ya >= yb) { return; }
+// transparent, no wrap.
+void GAME_IRAM mikie::drawSprite(const blit::Strip &strip, const uint8_t *s) {
+  const int top = 256 - s[3];                                // panel line of native X s[3] + 15
+  if (top >= strip.top + blit::LINES || top + 16 <= strip.top) { return; }
 
   const uint16_t code = (s[2] & 0x3F) | ((s[2] & 0x80) >> 1) | ((s[0] & 0x40) << 1)
                         | ((s[2] & 0x40) << 2);              // bit 8: gfx bank 2
-  const uint8_t (*gfx)[8] = sprite_gfx[code];
-  const uint16_t *pal = cmap_sprites[s[0] & 0x0F];
-  const bool flip_x = !(s[0] & 0x10), flip_y = s[0] & 0x20;
-
-  for (int X = xa; X <= xb; X++) {
-    const int i = flip_x ? 15 - (X - x) : X - x;
-    uint16_t *dst = frame_buffer + (x_hi - X) * 224 - VIS_TOP;
-    for (int Y = ya; Y < yb; Y++) {
-      if (front & (1u << (Y >> 3))) { continue; }
-      const int j = flip_y ? 15 - (Y - y) : Y - y;
-      const uint8_t p = (gfx[j][i >> 1] >> ((i & 1) << 2)) & 0x0F;
-      if (p) { dst[Y] = pal[p]; }
-    }
-  }
+  const blit::Cells<uint32_t> cells = {sprite_gfx[code], 16, 16};
+  const uint8_t flip = ((s[0] & 0x10) ? 0 : FLIP_ROWS) | ((s[0] & 0x20) ? FLIP_PIXELS : 0);
+  blit::draw(strip, cells, 244 - (int)s[1] - VIS_TOP, top, flip, cmap_sprites[s[0] & 0x0F],
+             blit::SKIP_PEN0);
 }
 
 #ifdef LED_PIN

@@ -298,30 +298,21 @@ void megazone::prepare_frame(void) {
   }
 }
 
-// one native column X (= panel line) of a tilemap with stride tiles per
-// row: tile column tx, pixel column nx in the tile, native Y shifted by sy
-// (scroll), 8 rows per tile
-void GAME_IRAM megazone::drawTileColumn(const uint8_t *vram, const uint8_t *cram, uint8_t stride,
-                                        uint8_t tx, uint8_t nx, uint8_t sy, uint16_t *dst) {
-  int y = VIS_TOP;
-  while (y < VIS_END) {
-    const uint8_t by = (uint8_t)(y + sy);
-    const uint8_t k0 = by & 7;
-    const int n = (8 - k0) < (VIS_END - y) ? (8 - k0) : (VIS_END - y);
+// Tile column tc of a tilemap with stride tiles per row at panel line y,
+// native Y scrolled by sy: tile row tr shows at native Y 8 * tr - sy, panel
+// x = VIS_END - 8 - native Y.
+void GAME_IRAM megazone::drawTiles(const blit::Strip &strip, const uint8_t *vram,
+                                   const uint8_t *cram, uint8_t stride, uint8_t tc, int y,
+                                   uint8_t sy) {
+  const uint8_t first = (uint8_t)(VIS_TOP + sy);
+  uint8_t tr = first >> 3;
 
-    const uint16_t idx = (by >> 3) * stride + tx;
+  for (int ny = VIS_TOP - (first & 7); ny < VIS_END; ny += 8, tr = (tr + 1) & 31) {
+    const uint16_t idx = tr * stride + tc;
     const uint8_t attr = cram[idx];
-    const uint32_t *gfx = chars[vram[idx] | ((attr & 0x80) << 1)];
-    const uint16_t *pal = cmap_chars[attr & 0x0f];
-    const bool flip_x = attr & 0x40, flip_y = attr & 0x20;
-    const uint32_t bits = gfx[flip_x ? 7 - nx : nx];
-
-    uint16_t *d = dst + (VIS_END - 1 - y);
-    for (int k = k0; k < k0 + n; k++, d--) {
-      const int kk = flip_y ? 7 - k : k;
-      *d = pal[(bits >> (4 * kk)) & 0x0f];
-    }
-    y += n;
+    const blit::Cells<uint32_t> tile = {chars[vram[idx] | ((attr & 0x80) << 1)], 8, 8};
+    const uint8_t flip = ((attr & 0x40) ? FLIP_ROWS : 0) | ((attr & 0x20) ? FLIP_PIXELS : 0);
+    blit::draw(strip, tile, VIS_END - 8 - ny, y, flip, cmap_chars[attr & 0x0f], blit::ALL);
   }
 }
 
@@ -331,54 +322,34 @@ void GAME_IRAM megazone::render_row(short row) {
     return;
   }
 
+  const blit::Strip strip = {frame_buffer, WIDTH, 8 * row};
   if (row < PANEL_COLS) {
-    for (int l = 0; l < 8; l++) {
-      drawTileColumn(video.vram1, video.cram1, PANEL_COLS, row, l, 0, frame_buffer + l * WIDTH);
-    }
+    drawTiles(strip, video.vram1, video.cram1, PANEL_COLS, row, strip.top, 0);
     return;
   }
 
-  for (int l = 0; l < 8; l++) {
-    const uint8_t bx = (uint8_t)(8 * row + l + video.scroll_y - SCROLL_X_BASE);
-    drawTileColumn(video.vram0, video.cram0, 32, bx >> 3, bx & 7, video.scroll_x,
-                   frame_buffer + l * WIDTH);
+  // playfield column bx = native X + scroll: one or two tile columns
+  const uint8_t bx = (uint8_t)(strip.top + video.scroll_y - SCROLL_X_BASE);
+  const int y = strip.top - (bx & 7);
+  drawTiles(strip, video.vram0, video.cram0, 32, bx >> 3, y, video.scroll_x);
+  if (bx & 7) {
+    drawTiles(strip, video.vram0, video.cram0, 32, ((bx >> 3) + 1) & 31, y + 8, video.scroll_x);
   }
+
   for (int i = 0; i < visible_count; i++) {
-    drawSprite(row, &video.sprites[visible[i]]);
+    drawSprite(strip, &video.sprites[visible[i]]);
   }
 }
 
 // MAME draw_sprites: native box [sx, sx+16) x [sy, sy+16), no wrap, pens
 // with lookup color 0 transparent
-void GAME_IRAM megazone::drawSprite(short row, const uint8_t *s) {
+void GAME_IRAM megazone::drawSprite(const blit::Strip &strip, const uint8_t *s) {
   const int sx = s[3] + 32;
   const int sy = 255 - ((s[1] + 16) & 0xff);
-  const int x_lo = 8 * row, x_hi = x_lo + 7;
-  const int xa = sx > x_lo ? sx : x_lo;
-  const int xb = sx + 15 < x_hi ? sx + 15 : x_hi;
-  if (xa > xb) {
-    return;
-  }
-  const int ya = sy > VIS_TOP ? sy : VIS_TOP;
-  const int yb = sy + 16 < VIS_END ? sy + 16 : VIS_END;
-
-  const uint8_t (*gfx)[8] = sprite_gfx[s[2]];
   const uint8_t color = s[0] & 0x0f;
-  const uint16_t *pal = cmap_sprites[color];
-  const uint16_t opaque = sprite_opaque[color];
-  const bool flip_x = !(s[0] & 0x40), flip_y = s[0] & 0x80;
-
-  for (int x = xa; x <= xb; x++) {
-    const int i = flip_x ? 15 - (x - sx) : x - sx;
-    uint16_t *dst = frame_buffer + (x - x_lo) * WIDTH + (VIS_END - 1);
-    for (int y = ya; y < yb; y++) {
-      const int j = flip_y ? 15 - (y - sy) : y - sy;
-      const uint8_t p = (gfx[j][i >> 1] >> ((i & 1) << 2)) & 0x0f;
-      if (opaque & (1u << p)) {
-        dst[-y] = pal[p];
-      }
-    }
-  }
+  const blit::Cells<uint32_t> cells = {sprite_gfx[s[2]], 16, 16};
+  const uint8_t flip = ((s[0] & 0x40) ? 0 : FLIP_ROWS) | ((s[0] & 0x80) ? FLIP_PIXELS : 0);
+  blit::draw(strip, cells, VIS_END - 16 - sy, sx, flip, cmap_sprites[color], sprite_opaque[color]);
 }
 
 #ifdef LED_PIN

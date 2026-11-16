@@ -19,7 +19,8 @@ from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.gfx.color import rgb565_swapped
-from romconv.gfx.gfxutil import hex16
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import hex16, rot_ccw, rot_galagino
 
 
 def _write_rom(ctx, filename, name, data, comment):
@@ -96,34 +97,13 @@ def _decode_tile(half0, half1, tile):
     return pixels  # pixels[y][x], landscape orientation
 
 def _convert_tiles(half0, half1):
-    """
-    Convert 512 tiles, rotate 90 CW for portrait (same as TimePlt).
-    portrait[py][px] = landscape[7-px][py]
-    Output: list of 512 tiles, each tile = 8 rows of 4 bytes (8 nibble-packed pixels).
-    pixel = (tile[py][px>>1] >> ((px&1)*4)) & 0xF
-    """
-    num_tiles = len(half0) // 16
-    result = []
-    for t in range(num_tiles):
-        landscape = _decode_tile(half0, half1, t)
-        # Rotate 90 CW: portrait[py][px] = landscape[7-px][py]
-        tile_rows = []
-        for py in range(8):
-            packed = [0, 0, 0, 0]  # 4 bytes for 8 nibble-packed pixels
-            for px in range(8):
-                pixel = landscape[7 - px][py]
-                # pack pixel into nibble: low nibble for even px, high for odd
-                packed[px >> 1] |= (pixel << ((px & 1) * 4))
-            tile_rows.append(packed)
-        result.append(tile_rows)
-    return result
+    """512 tiles turned 90 deg counterclockwise to the ROT270 portrait panel."""
+    return [rot_ccw(_decode_tile(half0, half1, t)) for t in range(len(half0) // 16)]
 
 def _write_tilemap(ctx, filename, tiles, tile_cmap):
     with ctx.header(filename) as f:
         f.write(f"// Roc'n Rope tilemap: {len(tiles)} tiles, 8x8, 4bpp, portrait orientation\n")
-        f.write(f"// pixel = (rocnrope_tilemap[tile][row][col>>1] >> ((col&1)*4)) & 0xF\n")
-        flat = [b for tile in tiles for row in tile for b in row]
-        emit_compressed(f, "rocnrope_tilemap", "unsigned char", "[8][4]", len(tiles), flat)
+        emit_cells(f, "rocnrope_tilemap", tiles, 4)
 
         f.write("\n// Tile color map: 16 palettes x 16 colors, RGB565 byte-swapped\n")
         f.write("const unsigned short rocnrope_tile_cmap[16][16] = {\n")
@@ -167,34 +147,14 @@ def _decode_sprite(sprites_lo, sprites_hi, sprite):
     return pixels  # pixels[row][col], landscape orientation
 
 def _convert_sprites(sprites_lo, sprites_hi):
-    """
-    Convert 256 sprites in landscape orientation (no rotation).
-    Transposed rendering at runtime handles the ROT270 display rotation.
-    Output: list of 256 sprites, each = 16 rows of 8 bytes (16 nibble-packed pixels).
-    pixel = (sprite[row][col>>1] >> ((col&1)*4)) & 0xF
-    """
-    num_sprites = len(sprites_lo) // 64
-    result = []
-    for s in range(num_sprites):
-        landscape = _decode_sprite(sprites_lo, sprites_hi, s)
-        # Pack in landscape orientation (no rotation)
-        spr_rows = []
-        for row in range(16):
-            packed = [0] * 8  # 8 bytes for 16 nibble-packed pixels
-            for col in range(16):
-                pixel = landscape[row][col]
-                packed[col >> 1] |= (pixel << ((col & 1) * 4))
-            spr_rows.append(packed)
-        result.append(spr_rows)
-    return result
+    """256 sprites turned 90 deg clockwise; prepare_frame inverts both flips for ROT270
+    (the 180 deg left over)."""
+    return [rot_galagino(_decode_sprite(sprites_lo, sprites_hi, s)) for s in range(len(sprites_lo) // 64)]
 
 def _write_spritemap(ctx, filename, sprites, sprite_cmap):
     with ctx.header(filename) as f:
-        f.write(f"// Roc'n Rope spritemap: {len(sprites)} sprites, 16x16, 4bpp, landscape orientation\n")
-        f.write(f"// pixel = (rocnrope_spritemap[sprite][row][col>>1] >> ((col&1)*4)) & 0xF\n")
-        f.write(f"// pixel==0 is transparent\n")
-        flat = [b for spr in sprites for row in spr for b in row]
-        emit_compressed(f, "rocnrope_spritemap", "unsigned char", "[16][8]", len(sprites), flat)
+        f.write(f"// Roc'n Rope spritemap: {len(sprites)} sprites, 16x16, 4bpp, pen 0 transparent\n")
+        emit_cells(f, "rocnrope_spritemap", sprites, 4)
 
         f.write("\n// Sprite color map: 16 palettes x 16 colors, RGB565 byte-swapped\n")
         f.write("const unsigned short rocnrope_sprite_cmap[16][16] = {\n")
@@ -259,11 +219,11 @@ def _convert(ctx: Context) -> None:
     base_palette = _build_base_palette(prom_a17)
     sprite_cmap, tile_cmap = _build_colormaps(base_palette, prom_b16, prom_pr3)
 
-    # Convert tiles (4bpp, ROT90 for portrait)
+    # Convert tiles (4bpp, ROT270 for portrait)
     tiles = _convert_tiles(tile_h12, tile_h11)
     _write_tilemap(ctx, "rocnrope_tilemap.h", tiles, tile_cmap)
 
-    # Convert sprites (4bpp, landscape orientation)
+    # Convert sprites (4bpp)
     sprites_lo = bytearray(spr_a11 + spr_a12)
     sprites_hi = bytearray(spr_a9  + spr_a10)
     sprites = _convert_sprites(sprites_lo, sprites_hi)

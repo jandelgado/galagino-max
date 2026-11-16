@@ -306,82 +306,65 @@ void tp84::prepare_frame(void) {
   if (video.palette_bank != cmap_bank) build_cmaps(video.palette_bank);
 }
 
-// One galagino line of a tilemap. idx = ty * stride + col: bg passes the
-// full 32x32 map (stride 32, col = tile x), the HUD its 4 saved columns
-// (stride 4). xin = x inside the tile, tm_y0 = tilemap y of column 0
-// (native Y 239). Columns walk native Y down.
-static inline void GAME_IRAM tile_line(uint16_t *dst, const uint8_t *vram, const uint8_t *cram,
-    uint8_t stride, uint8_t col, const uint16_t (*tiles)[8], const uint16_t (*cmap)[4],
-    uint8_t xin, uint8_t tm_y0) {
+static constexpr int PANEL_W = 224;   // panel columns = native Y 239..16
+
+// Tile column col of a tilemap at panel line y, opaque. idx = ty * stride
+// + col: bg passes the full 32x32 map (stride 32), the HUD its 4 saved
+// columns (stride 4). tm_y0 = tilemap y of panel column 0 (native Y 239);
+// tile row ty shows at panel x tm_y0 - 8 * ty - 7, wrapping at 256.
+void GAME_IRAM tp84::drawTiles(const blit::Strip &strip, const uint8_t *vram,
+                               const uint8_t *cram, uint8_t stride, uint8_t col, int y,
+                               uint8_t tm_y0) {
   uint8_t ty = tm_y0 >> 3;
-  int k0 = 7 - (tm_y0 & 7);
-  int c = 0;
-  while (c < 224) {
+  for (int x = (tm_y0 & 7) - 7; x < PANEL_W; x += 8, ty = (ty - 1) & 31) {
     const uint16_t idx = ty * stride + col;
     const uint8_t attr = cram[idx];
-    const uint16_t code = ((attr & 0x30) << 4) | vram[idx];
-    const uint16_t bits = tiles[code][(attr & 0x40) ? 7 - xin : xin];  // bit6 flipX: native x
-    const uint16_t *pal = cmap[attr & 0x0F];
-    const bool flip_y = attr & 0x80;                                    // bit7 flipY: native y
-    for (int k = k0; k < 8 && c < 224; k++, c++) {
-      const int kk = flip_y ? 7 - k : k;
-      dst[c] = pal[(bits >> (2 * kk)) & 3];
-    }
-    k0 = 0;
-    ty = (ty - 1) & 31;
+    const blit::Cells<uint16_t> tile = {tiles[((attr & 0x30) << 4) | vram[idx]], 8, 8};
+    const uint8_t flip = ((attr & 0x40) ? FLIP_ROWS : 0) | ((attr & 0x80) ? FLIP_PIXELS : 0);
+    blit::draw(strip, tile, x, y, flip, cmap_tiles[attr & 0x0F], blit::ALL);
   }
 }
 
 // Strip row 2..33 = native X 8*(row-2) .. +7; column c = native Y 239 - c.
 void GAME_IRAM tp84::render_row(short row) {
   if (row < 2 || row >= 34 || !game_started) return;   // frame_buffer arrives cleared
-  const bool hud = row < 4 || row >= 32;               // native X 0-15 / 240-255
-  for (int l = 0; l < 8; l++) {
-    const uint8_t nx = 8 * (row - 2) + l;
-    uint16_t *dst = frame_buffer + l * 224;
-    if (hud) {                                         // fg, not scrolled, opaque
-      const uint8_t tx = nx >> 3;                      // 0, 1, 30 or 31
-      tile_line(dst, &video.hud_vram[0][0], &video.hud_cram[0][0], 4,
-                tx < 2 ? tx : tx - 28, tiles, cmap_tiles, nx & 7, 239);
-    } else {
-      const uint8_t tm_x = nx + video.scroll_x;
-      tile_line(dst, video.bg_vram, video.bg_cram, 32, tm_x >> 3, tiles, cmap_tiles,
-                tm_x & 7, (uint8_t)(239 + video.scroll_y));
-    }
+  const blit::Strip strip = {frame_buffer, PANEL_W, 8 * row};
+
+  // fg HUD, native X 0-15 / 240-255: not scrolled, opaque, covers sprites
+  if (row < 4 || row >= 32) {
+    const uint8_t tx = row - 2;                        // 0, 1, 30 or 31
+    drawTiles(strip, &video.hud_vram[0][0], &video.hud_cram[0][0], 4, tx < 2 ? tx : tx - 28,
+              strip.top, 239);
+    return;
   }
-  if (hud) return;                                     // fg covers sprites there
-  for (uint8_t i = 0; i < video.n_sprites; i++) blit_sprite(row, video.sprites[i]);
+
+  // bg column tm_x = native X + scroll: one or two tile columns
+  const uint8_t tm_x = 8 * (row - 2) + video.scroll_x;
+  const uint8_t tm_y0 = 239 + video.scroll_y;
+  const int y = strip.top - (tm_x & 7);
+  drawTiles(strip, video.bg_vram, video.bg_cram, 32, tm_x >> 3, y, tm_y0);
+  if (tm_x & 7) {
+    drawTiles(strip, video.bg_vram, video.bg_cram, 32, ((tm_x >> 3) + 1) & 31, y + 8, tm_y0);
+  }
+
+  for (uint8_t i = 0; i < video.n_sprites; i++) drawSprite(strip, video.sprites[i]);
 }
 
 // Native box X [x, x+16), Y [y, y+16), clipped to the slot's band
-// [top, end) and visible Y 16..239. No wrap (MAME transmask clips).
-void GAME_IRAM tp84::blit_sprite(short row, const tp84_hw::Sprite &s) {
-  const int x = s.x, y = 240 - (int)s.sy;
-  const int r0 = 8 * row - 16, r1 = r0 + 8;            // native X range of this strip
-  const int xa = x > r0 ? x : r0, xb = (x + 16) < r1 ? (x + 16) : r1;
-  if (xa >= xb) return;
-  int ya = y, yb = y + 16;
-  if (ya < s.top) ya = s.top;
-  if (yb > s.end) yb = s.end;
-  if (ya < 16) ya = 16;
-  if (yb > 240) yb = 240;
-  if (ya >= yb) return;
+// [top, end) of native Y (panel columns) and visible Y 16..239. No wrap
+// (MAME transmask clips).
+void GAME_IRAM tp84::drawSprite(const blit::Strip &strip, const tp84_hw::Sprite &s) {
+  const int ya = s.top > tp84_hw::VIS_TOP ? s.top : tp84_hw::VIS_TOP;
+  const int yb = s.end < tp84_hw::VIS_END ? s.end : tp84_hw::VIS_END;
+  blit::Strip band = strip;
+  band.left = (int16_t)(tp84_hw::VIS_END - yb);
+  band.right = (int16_t)(tp84_hw::VIS_END - ya);
+  if (band.left >= band.right) return;
 
-  const uint8_t (*gfx)[8] = sprite_gfx[s.code];
   const uint8_t color = s.attr & 0x0F;
-  const uint16_t *pal = cmap_sprites[color];
-  const uint16_t opaque = sprite_opaque[color];
-  const bool flip_x = !(s.attr & 0x40), flip_y = s.attr & 0x80;
-
-  for (int X = xa; X < xb; X++) {
-    const int i = flip_x ? 15 - (X - x) : X - x;
-    uint16_t *dst = frame_buffer + (X - r0) * 224;
-    for (int Y = ya; Y < yb; Y++) {
-      const int j = flip_y ? 15 - (Y - y) : Y - y;
-      const uint8_t p = (gfx[j][i >> 1] >> ((i & 1) << 2)) & 0x0F;
-      if (opaque & (1 << p)) dst[239 - Y] = pal[p];
-    }
-  }
+  const blit::Cells<uint32_t> cells = {sprite_gfx[s.code], 16, 16};
+  const uint8_t flip = ((s.attr & 0x40) ? 0 : FLIP_ROWS) | ((s.attr & 0x80) ? FLIP_PIXELS : 0);
+  blit::draw(band, cells, s.sy - 16, s.x + 16, flip, cmap_sprites[color], sprite_opaque[color]);
 }
 
 #ifdef LED_PIN
