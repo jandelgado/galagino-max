@@ -13,10 +13,13 @@
 #define ENABLE_NIBBLER
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
+#include "../../src/machines/vanguard/snk6502_video.cpp"
 #include "../../src/cpus/z80/Z80.c"  // machineBase::reset
 #include "../../src/cpus/m6502/m6502.c"
 #define private public
 #define protected public
+#include "../../src/machines/fantasy/fantasy_board.cpp"
 #include "../../src/machines/nibbler/nibbler.cpp"
 #undef private
 #undef protected

@@ -9,7 +9,7 @@
 #include "vanguard_samples.h"
 
 vanguard::vanguard()
-  : vanguard_gfx(vanguard_gfx_blob),
+  : vanguard_tiles(vanguard_tiles_blob),
     vanguard_rom(vanguard_rom_blob),
     vanguard_samples(vanguard_samples_blob),
     vanguard_sound_rom(vanguard_sound_rom_blob),
@@ -18,19 +18,6 @@ vanguard::vanguard()
 static_assert(VANGUARD_SAMPLE_COUNT == 18, "Unexpected Vanguard sample count");
 
 static const uint16_t PLANE_SIZE = 0x800; // 2 bitplanes, 256 codes x 8 rows each
-
-// set bit (row, plane) of the 8 column words of one code row byte
-static void set_cols(uint16_t *cols, uint16_t offset, uint8_t value) {
-  uint16_t *w = cols + (((offset & (PLANE_SIZE - 1)) >> 3) << 3);
-  const uint16_t mask = 1 << (((offset & 7) << 1) | (offset / PLANE_SIZE));
-  for (int c = 0; c < 8; c++) {
-    if ((value << c) & 0x80) {
-      w[c] |= mask;
-    } else {
-      w[c] &= ~mask;
-    }
-  }
-}
 
 uint8_t vanguard::soundRom(uint16_t addr) {
   return sound_rom_ptr[addr & 0x0fff];
@@ -63,13 +50,9 @@ void vanguard::start() {
   m_cpu.read=main_read; m_cpu.write=main_write; m_cpu.fetch=nullptr; m_cpu.user=this;
   rom_ptr = vanguard_rom.data();
 
-  if (!bg_cols) {
-    bg_cols = Arena::alloc<uint16_t>(COLS_WORDS);
-    fg_cols = Arena::alloc<uint16_t>(COLS_WORDS);
-    const unsigned char *gfx = vanguard_gfx.data();
-    for (uint16_t i = 0; i < 2 * PLANE_SIZE; i++) {
-      set_cols(bg_cols, i, gfx[i]);
-    }
+  if (!fg_tiles) {
+    bg_tiles = vanguard_tiles.data();
+    fg_tiles = reinterpret_cast<uint16_t (*)[8]>(Arena::alloc<uint16_t>(CHARS * 8));
   }
 
   // rule D7; last, where the late unpack was: same first-fit Arena order
@@ -78,7 +61,7 @@ void vanguard::start() {
 }
 
 // RAM and ROM in the 6502's map. Char RAM (0x1000) is mapped for reads
-// only: its writes go to main_write, which decodes them into fg_cols.
+// only: its writes go to main_write, which decodes them into fg_tiles.
 void vanguard::mapMemory() {
   map.mapRead(0x0000, 0x1fff, memory);
   map.mapWrite(0x0000, 0x0fff, memory);
@@ -99,8 +82,8 @@ void vanguard::reset() {
   }
 
   // char RAM was just cleared
-  if (fg_cols) {
-    memset(fg_cols, 0, COLS_WORDS * sizeof(uint16_t));
+  if (fg_tiles) {
+    memset(fg_tiles, 0, CHARS * sizeof(*fg_tiles));
   }
 }
 
@@ -109,7 +92,8 @@ void vanguard::char_write(uint16_t offset, uint8_t value) {
     return;
   }
   char_ram[offset] = value;
-  set_cols(fg_cols, offset, value);
+  snk6502Video::setRow(fg_tiles[(offset & (PLANE_SIZE - 1)) >> 3], offset & 7, offset / PLANE_SIZE,
+                       value);
 }
 
 uint8_t vanguard::main_read(m6502_t *cpu, uint16_t a) {
@@ -207,83 +191,12 @@ void vanguard::prepare_frame() {
   vblank.read(video);
 }
 
-// One output line = one native column sx, walked along native y (sy).
-// STEP is the frame buffer direction for increasing sy (-1 unflipped: sy
-// runs right to left), a template constant so the loops stay in registers.
-//
-// Two passes over whole tiles, one pre-rotated column word per tile (see
-// bg_cols): bg (scrolled, opaque through a 4-entry pen table), then fg
-// (fixed, pen 0 transparent, empty tiles skipped).
-template <int STEP>
-static void vanguard_line(uint16_t *p, int sx, int scroll_x, int scroll_y, uint16_t back,
-                          const uint16_t *pal, const uint16_t *bg_cols, const uint16_t *fg_cols,
-                          const unsigned char *bg, const unsigned char *fg, const unsigned char *col) {
-  uint16_t *const start = p; // pixel for sy == 0
-
-  // background: tile runs along by = sy + scroll_y, wrapping at 256
-  const int bx = (sx + scroll_x) & 255;
-  const unsigned char *bgcode = bg + (bx >> 3);
-  const unsigned char *bgcolor = col + (bx >> 3);
-  const uint16_t *bgcols = bg_cols + (bx & 7);
-  int by = scroll_y;
-  for (int sy = 0; sy < 224;) {
-    const int ti = (by >> 3) << 5;
-    const uint16_t *bpal = pal + 32 + ((bgcolor[ti] >> 3) & 7) * 4;
-    const uint16_t pens[4] = { back, bpal[1], bpal[2], bpal[3] };
-    const int r = by & 7;
-    int n = 8 - r;
-    if (n > 224 - sy) {
-      n = 224 - sy;
-    }
-    sy += n;
-    by = (by + n) & 255;
-
-    uint32_t w = bgcols[bgcode[ti] << 3] >> (r << 1);
-    for (; n; n--, w >>= 2, p += STEP) {
-      *p = pens[w & 3];
-    }
-  }
-
-  // foreground: 28 fixed tiles, 8 pixels each
-  const unsigned char *fgcode = fg + (sx >> 3);
-  const unsigned char *fgcolor = col + (sx >> 3);
-  const uint16_t *fgcols = fg_cols + (sx & 7);
-  p = start;
-  for (int ti = 0; ti < 28 << 5; ti += 32, p += 8 * STEP) {
-    uint32_t w = fgcols[fgcode[ti] << 3];
-    if (!w) {
-      continue;
-    }
-
-    const uint16_t *fpal = pal + (fgcolor[ti] & 7) * 4;
-    for (uint16_t *q = p; w; w >>= 2, q += STEP) {
-      if (w & 3) {
-        *q = fpal[w & 3];
-      }
-    }
-  }
-}
-
-void vanguard::render_row(short strip) {
-  // Vanguard is ROT90 in MAME: each output line is one native column.
-  const uint16_t back = palette[32 + video.backcolor * 4];
+void vanguard::render_row(short row) {
   const unsigned char *fg = video.tile_ram;
-  const unsigned char *bg = fg + 0x400, *col = fg + 0x800;
-  for (int oy = 0; oy < 8; oy++) {
-    const int py = strip * 8 + oy - 16;
-    if (py < 0 || py >= 256) {
-      continue;
-    }
-
-    uint16_t *line = frame_buffer + oy * 224;
-    if (video.flip_screen) {
-      vanguard_line<1>(line, 255 - py, video.scroll_x, video.scroll_y, back,
-                       palette, bg_cols, fg_cols, bg, fg, col);
-    } else {
-      vanguard_line<-1>(line + 223, py, video.scroll_x, video.scroll_y, back,
-                        palette, bg_cols, fg_cols, bg, fg, col);
-    }
-  }
+  const snk6502Video::Screen screen = {bg_tiles, fg_tiles, fg, fg + 0x400, fg + 0x800, palette,
+                                       video.scroll_x, video.scroll_y, video.backcolor,
+                                       video.flip_screen != 0};
+  snk6502Video::draw(frame_buffer, row, screen);
 }
 
 #endif // GAME_VANGUARD

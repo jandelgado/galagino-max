@@ -8,7 +8,7 @@ from types import MappingProxyType
 
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.hw.snk6502 import encode_samples, load, write_header, write_sample_pack
+from romconv.hw.snk6502 import encode_samples, load, write_header, write_sample_pack, write_tiles
 
 _SAMPLE_ZIP = "fantasy-samples.zip"  # romszip/
 _SAMPLE_NAMES = tuple(f"ft_voi-{x:x}.wav" for x in range(12))
@@ -49,8 +49,7 @@ def _convert(ctx: Context) -> None:
     sound = b"".join(load(ctx, _MANIFEST, name) for name in ("fs_b_51.bin", "fs_a_52.bin", "fs_c_53.bin"))
     write_header(ctx, "fantasy", "fantasy_rom.h", "fantasy_rom", program,
                   "Main M6502 ROMs mapped at 0x3000-0xbfff; IC14 is mirrored at 0xf000.")
-    write_header(ctx, "fantasy", "fantasy_gfx.h", "fantasy_gfx", gfx,
-                  "Fixed graphics: 512 characters, 8x8, 2 bpp, separated bitplanes.")
+    write_tiles(ctx, "fantasy", gfx, msb_plane=0)
     write_header(ctx, "fantasy", "fantasy_proms.h", "fantasy_proms", proms,
                   "64-byte foreground/background palette PROMs.", compress=False)
     write_header(ctx, "fantasy", "fantasy_sound_rom.h", "fantasy_sound_rom", sound,

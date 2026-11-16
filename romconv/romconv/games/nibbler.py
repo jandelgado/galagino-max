@@ -10,7 +10,7 @@ from types import MappingProxyType
 
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.hw.snk6502 import load, write_header
+from romconv.hw.snk6502 import load, write_header, write_tiles
 
 # mame 0.288 - nibblerp /* revision 6 + extra soundrom */
 _MANIFEST = MappingProxyType({
@@ -41,8 +41,7 @@ def _convert(ctx: Context) -> None:
     sound = b"".join(load(ctx, _MANIFEST, name) for name in ("sk7_ic51.bin", "g-0959-44.ic52", "g-0959-45.ic53"))
     write_header(ctx, "nibbler", "nibbler_rom.h", "nibbler_rom", program,
                  "Revision 6 main M6502 ROMs at 0x3000-0xbfff; IC14 is mirrored at 0xf000.")
-    write_header(ctx, "nibbler", "nibbler_gfx.h", "nibbler_gfx", gfx,
-                 "Fixed graphics: 512 characters, 8x8, 2 bpp, separated bitplanes.")
+    write_tiles(ctx, "nibbler", gfx, msb_plane=0)
     write_header(ctx, "nibbler", "nibbler_proms.h", "nibbler_proms", proms,
                  "64-byte foreground/background palette PROMs.", compress=False)
     write_header(ctx, "nibbler", "nibbler_sound_rom.h", "nibbler_sound_rom", sound,

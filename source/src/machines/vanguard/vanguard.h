@@ -7,12 +7,13 @@
 #include "../../emulation/mem_map.h"
 #include "../machineBase.h"
 #include "snk6502_sound.h"
+#include "snk6502_video.h"
 #include "../../emulation/seqlock.h"
 
 class vanguard : public machineBase, private Snk6502Sound::Host {
 protected:
   // ROM assets, unpacked into the Arena on first data()
-  Asset<unsigned char, COMPRESSED> vanguard_gfx;
+  Asset<uint16_t[8], COMPRESSED> vanguard_tiles;
   Asset<unsigned char, COMPRESSED> vanguard_rom;
   Asset<unsigned char, COMPRESSED> vanguard_samples;
   Asset<unsigned char, COMPRESSED> vanguard_sound_rom;
@@ -46,12 +47,11 @@ private:
   uint16_t pen(unsigned char prom) const;
   void char_write(uint16_t offset, uint8_t value);
 
-  // Tile gfx pre-rotated for the ROT90 renderer: one word per (code,
-  // column), 2 bits per tile row, so one load yields a whole 8 pixel run
-  // of an output line. bg_cols is built once from the static bg ROM;
-  // fg_cols tracks the CPU-written char RAM (updated in char_write()).
-  static const uint16_t COLS_WORDS = 256 * 8;
-  uint16_t *bg_cols = nullptr, *fg_cols = nullptr;
+  // 8 x 8 cells (snk6502_video.h): bg from ROM, fg tracks the CPU-written
+  // char RAM (updated in char_write())
+  static const uint16_t CHARS = 256;
+  const uint16_t (*bg_tiles)[8] = nullptr;
+  uint16_t (*fg_tiles)[8] = nullptr;
 
   m6502_t m_cpu;
   MemMap map;  // RAM and ROM pages of m_cpu
@@ -72,7 +72,7 @@ private:
   // the video core via Seqlock (see seqlock.h). render_row() reads video.*,
   // never the live state: snapshot scroll with live tile RAM wobbles, the
   // game rewrites bg rows while the scroll lags. Char RAM (4 KB, rarely
-  // written) stays live via fg_cols.
+  // written) stays live via fg_tiles.
   static const uint16_t TILE_RAM_OFFSET = 0x400; // fg, bg, color: 1 KB each
   static const uint16_t TILE_RAM_SIZE = 0xc00;
   struct VideoState {

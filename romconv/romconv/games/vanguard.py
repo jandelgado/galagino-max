@@ -6,7 +6,7 @@ from types import MappingProxyType
 
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.hw.snk6502 import encode_samples, load, write_header, write_sample_pack
+from romconv.hw.snk6502 import encode_samples, load, write_header, write_sample_pack, write_tiles
 
 _SAMPLE_ZIP = "vanguard-samples.zip"  # romszip/
 _SAMPLE_NAMES = tuple(["fire.wav", "explsion.wav"] + [f"vg_voi-{x:x}.wav" for x in range(16)])
@@ -51,8 +51,7 @@ def _convert(ctx: Context) -> None:
     sound = rom("sk4_ic51.bin") + rom("sk4_ic52.bin")
     write_header(ctx, "vanguard", "vanguard_rom.h", "vanguard_rom", program,
                  "Main M6502 ROM: eight 4 KiB ROMs mapped at 0x4000-0xbfff; IC13 is mirrored at 0xf000.")
-    write_header(ctx, "vanguard", "vanguard_gfx.h", "vanguard_gfx", gfx,
-                 "Fixed character graphics: 256 characters, 8x8, 2 bpp, separated bitplanes.")
+    write_tiles(ctx, "vanguard", gfx, msb_plane=1)
     write_header(ctx, "vanguard", "vanguard_proms.h", "vanguard_proms", proms,
                  "64-byte palette: foreground PROM followed by background PROM.", compress=False)
     write_header(ctx, "vanguard", "vanguard_sound_rom.h", "vanguard_sound_rom", sound,

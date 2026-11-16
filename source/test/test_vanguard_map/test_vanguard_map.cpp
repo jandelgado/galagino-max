@@ -13,6 +13,8 @@
 #define ENABLE_VANGUARD
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
+#include "../../src/machines/vanguard/snk6502_video.cpp"
 #include "../../src/cpus/z80/Z80.c"  // machineBase::reset
 #include "../../src/cpus/m6502/m6502.c"
 #define private public
@@ -75,7 +77,7 @@ static void boot(void) {
 
 static const uint16_t RAM_BYTES = 0x2000;  // work, tile and char RAM
 
-// RAM, CPU registers, char decode, video and sound state after `frames` frames
+// RAM (char RAM included), CPU registers, video and sound state after `frames` frames
 static uint32_t run(int frames, bool play) {
   boot();
   uint32_t seed = 3;
@@ -100,7 +102,6 @@ static uint32_t run(int frames, bool play) {
   uint32_t h = hash(2166136261u, &m->m_cpu, offsetof(m6502_t, read));
   h = hash(h, &m->m_cpu.irq, 2);
   h = hash(h, memory, RAM_BYTES);
-  h = hash(h, m->fg_cols, vanguard::COLS_WORDS * sizeof(uint16_t));
   h = hash(h, m->soundregs, sizeof(m->soundregs));
   const uint8_t regs[] = {m->scroll_x, m->scroll_y, m->backcolor, m->charbank, m->flip_screen,
                           m->fire_direction, m->music0_muted, m->music1_muted, m->coin_down,
@@ -120,9 +121,9 @@ static void test_vanguard(void) {
   const uint32_t attract = hashed(6000, false), attract2 = hashed(12000, false);
   const uint32_t play = hashed(12000, true);
   TEST_ASSERT_TRUE(play != attract2);
-  TEST_ASSERT_EQUAL_HEX32(0x7740d8ac, attract);
-  TEST_ASSERT_EQUAL_HEX32(0xd2ebdba6, attract2);
-  TEST_ASSERT_EQUAL_HEX32(0xf5907c25, play);
+  TEST_ASSERT_EQUAL_HEX32(0xae171145, attract);
+  TEST_ASSERT_EQUAL_HEX32(0xf00c3db3, attract2);
+  TEST_ASSERT_EQUAL_HEX32(0x0c0b85a3, play);
 }
 
 #include "../frame_trace.h"

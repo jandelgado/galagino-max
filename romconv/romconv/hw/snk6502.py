@@ -13,6 +13,8 @@ from romconv.core.errors import ConversionError
 from romconv.emit.asset import emit_compressed
 from romconv.emit.write import banner
 from romconv.gfx.adpcm import ima_encode
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import rot_galagino
 
 
 def load(ctx: Context, manifest: Mapping[str, tuple[int, int]], name: str) -> bytes:
@@ -41,6 +43,25 @@ def write_header(ctx: Context, game: str, filename: str, symbol: str, data: byte
                 out.write("  " + ",".join(f"0x{x:02x}" for x in data[offset:offset + 16]) + ",\n")
             out.write("};\n")
     ctx.log.info(f"  wrote {filename}: {len(data):#x} bytes")
+
+
+def write_tiles(ctx: Context, game: str, gfx: bytes, msb_plane: int) -> None:
+    """`<game>_gfx.h`: the bg tiles of the gfx ROMs (two bitplanes, one after the other) as 8x8
+    2bpp cells turned to the ROT90 panel. msb_plane: the plane of pen bit 1, 0 = the first
+    (Fantasy, Nibbler), 1 = the second (Vanguard)."""
+    plane = len(gfx) // 2
+    first, second = (1, 0) if msb_plane == 0 else (0, 1)
+    tiles = []
+    for code in range(plane // 8):
+        rows = [(gfx[8 * code + y], gfx[plane + 8 * code + y]) for y in range(8)]
+        tile = [[((a >> (7 - x)) & 1) << first | ((b >> (7 - x)) & 1) << second for x in range(8)]
+                for a, b in rows]
+        tiles.append(rot_galagino(tile))
+    with ctx.header(f"{game}_gfx.h") as out:
+        out.write(banner(__file__))
+        out.write(f"// bg tiles: {len(tiles)} cells, 8x8, 2 bpp, turned to the panel\n")
+        emit_cells(out, f"{game}_tiles", tiles, 2)
+    ctx.log.info(f"  wrote {game}_gfx.h: {len(tiles)} tiles")
 
 
 def read_sample(archive: zipfile.ZipFile, name: str, target_rate: int, pack: str) -> np.ndarray:
