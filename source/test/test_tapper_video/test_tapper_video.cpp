@@ -21,6 +21,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/mcr/mcr_board.cpp"
+#include "../../src/machines/mcr/mcr_91490.cpp"
 #include "../../src/machines/tapper/tapper.cpp"
 #undef private
 #undef protected
@@ -76,8 +78,8 @@ static void renderScreen(void) {
 // render MAME's RAM through publish/prepare/render_row
 static void render(const MameFrame &m) {
   machine->reset();
-  memcpy(memory + TAPPER_MEM_SPRITES, m.ram, SPRITE_RAM);
-  memcpy(memory + TAPPER_MEM_VIDEO, m.ram + SPRITE_RAM, 0x800);
+  memcpy(memory + MCR_MEM_SPRITES, m.ram, SPRITE_RAM);
+  memcpy(memory + MCR_MEM_VIDEO, m.ram + SPRITE_RAM, 0x800);
   memcpy(machine->palette9, m.pal9, sizeof(m.pal9));
   renderScreen();
 }
@@ -169,7 +171,7 @@ static void test_frame_2700(void) { check(6); }
 static const uint8_t CODE_OPAQUE = 91, CODE_PEN8 = 78;
 
 static void setSprite(int n, uint8_t code, uint8_t x, uint8_t y) {
-  uint8_t *sr = memory + TAPPER_MEM_SPRITES + n * 4;
+  uint8_t *sr = memory + MCR_MEM_SPRITES + n * 4;
   sr[0] = 241 - y;
   sr[1] = 0x03;  // color bits inverted: color 0
   sr[2] = code;

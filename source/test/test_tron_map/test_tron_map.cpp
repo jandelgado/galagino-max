@@ -22,6 +22,7 @@
 #define protected public
 #include "../../src/machines/mcr/mcr_ssio.cpp"
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/mcr/mcr_board.cpp"
 #include "../../src/machines/tron/tron.cpp"
 #include "../../src/machines/shollow/shollow.cpp"
 #undef private

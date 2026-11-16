@@ -20,6 +20,8 @@
 #define protected public
 #include "../../src/machines/mcr/mcr_ssio.cpp"
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/mcr/mcr_board.cpp"
+#include "../../src/machines/mcr/mcr_91490.cpp"
 #include "../../src/machines/tapper/tapper.cpp"
 #undef private
 #undef protected

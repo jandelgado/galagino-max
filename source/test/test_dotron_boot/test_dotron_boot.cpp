@@ -23,6 +23,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/mcr/mcr_board.cpp"
+#include "../../src/machines/mcr/mcr_91490.cpp"
 #include "../../src/machines/dotron/dotron.cpp"
 #undef private
 #undef protected

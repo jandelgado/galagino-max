@@ -21,6 +21,7 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/mcr/mcr_board.cpp"
 #include "../../src/machines/tron/tron.cpp"
 #include "../../src/machines/shollow/shollow.cpp"
 #undef private
@@ -66,8 +67,8 @@ static void boot(void) {
 // render MAME's RAM through publish/prepare/render_row
 static void render(const MameFrame &m) {
   machine->reset();
-  memcpy(memory + TRON_MEM_SPRITES, m.ram, 0x200);
-  memcpy(memory + TRON_MEM_VIDEO, m.ram + 0x800, 0x800);
+  memcpy(memory + MCR_MEM_SPRITES, m.ram, 0x200);
+  memcpy(memory + MCR_MEM_VIDEO, m.ram + 0x800, 0x800);
   memcpy(machine->palette9, m.pal9, sizeof(m.pal9));
   machine->publish_video();
   machine->prepare_frame();

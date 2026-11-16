@@ -1,10 +1,9 @@
 // ============================================================================
 // machines/tron/tron.cpp
 //
-// Tron (Bally Midway 1982), MAME midway/mcr.cpp, mcr_m.cpp, mcr_v.cpp.
-// One run_frame() is one 60 Hz field of the 30 Hz interlaced screen: CTC
-// trg2 every field, trg3 (the game's frame IRQ) every second field. Main
-// and sound CPU are interleaved in 240 slices per field.
+// Tron (Bally Midway 1982), MAME midway/mcr.cpp, mcr_v.cpp: the MCR 90010
+// CPU board's memory map and video on mcrBoard (mcr_board.h), and the
+// game's controls.
 // ============================================================================
 #include "../../catalog.h"
 #if defined(GAME_TRON) || defined(GAME_SHOLLOW)
@@ -20,26 +19,17 @@
 #endif
 
 static const uint16_t ROM_END = 0xc000;
-static const uint16_t SOUND_ROM_SIZE = 0x3000;  // SSIO ROM, 3 x 4 KB
 static const uint16_t NVRAM_END = 0xe000;
-static const uint16_t NVRAM_MASK = 0x07ff;
 static const uint16_t SPRITE_MASK = 0x01ff;
 static const uint16_t VIDEO_MASK = 0x07ff;
 static const uint16_t VIDEO_SELECT = 0x0800;  // e800 vs e000 in 0xe000-0xffff
 static const uint16_t PALETTE_AREA = 0x0780;  // video RAM offsets 780-7ff
 
-// 19.968 MHz / 8 main, 16 MHz / 8 sound, per 60 Hz field
-static const int MAIN_CYCLES = 41600;
-static const int SOUND_CYCLES = 33333;
-static const int SLICES = 240;
-
-// CTC triggers (mcr_interrupt): trg2 = VBLANK every field, trg3 = 30 Hz frame
-static const uint8_t CTC_VBLANK = 2, CTC_FRAME = 3;
-
-// main CPU I/O ports
-static const uint8_t PORT_SSIO_STATUS = 0x07;
-static const uint8_t PORT_LATCH = 0x1c;  // 1c-1f
-static const uint8_t PORT_CTC = 0xf0;    // f0-f3
+// 19.968 MHz / 8 main CPU per 60 Hz field, SSIO ROM 3 x 4 KB, no frame
+// wait skip, CTC clocked every instruction
+const mcrBoard::Layout tron::LAYOUT = {
+    /*main_cycles*/ 41600, /*sound_rom_size*/ 0x3000,
+    /*wait_pc*/ 0, /*wait_flag*/ 0, /*wait_cycles*/ 0, /*ctc_batch*/ 1};
 
 // SSIO IP0 / IP2, active low
 static const uint8_t IP0_COIN = 0x01, IP0_START = 0x04, IP0_FIRE = 0x10;
@@ -47,8 +37,6 @@ static const uint8_t IP2_LEFT = 0x01, IP2_RIGHT = 0x02, IP2_UP = 0x04, IP2_DOWN 
 
 // game RAM: aim angle 0-35 (c405, see tron_aim.h)
 static const uint16_t RAM_AIM_ANGLE = 0x0405;
-
-static const uint8_t LED_FLASH_FRAMES = 4;
 
 static const int PANEL_TOP = 16;  // first panel row of native X 0
 static const int SPRITE_CODES = 64, SPRITE_VARIANTS = 4;
@@ -64,8 +52,8 @@ tron::tron(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
            const FlashAsset<uint32_t[8], COMPRESSED> &tileBlob,
            const FlashAsset<uint32_t[32], COMPRESSED> &spriteBlob,
            const uint8_t *ssioGain)
-  : tron_rom(mainBlob), tron_snd_rom(soundBlob), tron_tilemap(tileBlob), tron_spritemap(spriteBlob),
-    ssio_gain(ssioGain) {
+  : mcrBoard(LAYOUT, ssioGain),
+    tron_rom(mainBlob), tron_snd_rom(soundBlob), tron_tilemap(tileBlob), tron_spritemap(spriteBlob) {
   main_rom = tron_rom.data();
   sound_rom = tron_snd_rom.data();
   tiles = tron_tilemap.data();
@@ -85,16 +73,7 @@ tron::tron(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
 }
 
 void tron::reset() {
-  machineBase::reset();
-  memset(memory + TRON_MEM_NVRAM, 0xff, NVRAM_MASK + 1);  // NVRAM_DEFAULT_ALL_1
-  memset(palette9, 0, sizeof(palette9));
-  ctc.reset();
-  ssio.attach(sound_rom, SOUND_ROM_SIZE, memory + TRON_MEM_SSIO, ssio_gain);
-  ssio.reset();
-  odd_field = false;
-  main_debt = 0;
-  last_command = 0;
-  led_flash = 0;
+  mcrBoard::reset();
   aim = TronAim();
 }
 
@@ -103,24 +82,21 @@ void tron::reset() {
 // Main CPU: ROM, NVRAM (2 KB, mirrored up to 0xdfff) and video RAM (with
 // its mirror at 0xf800); video RAM writes only in the page without the
 // palette area. Sprite RAM (512 bytes, mirrored inside a page) and palette
-// writes stay with ioRead / ioWrite. Sound CPU: the SSIO board maps its ROM
-// and RAM.
+// writes stay with ioRead / ioWrite.
 void tron::start() {
   static const uint32_t VIDEO_STEP = 2 * VIDEO_SELECT;  // e800, f800
 
+  mcrBoard::start();
   maps[0].mapRead(0x0000, ROM_END - 1, main_rom);
   for (uint32_t a = ROM_END; a < NVRAM_END; a += NVRAM_MASK + 1) {
-    maps[0].mapRead(a, a + NVRAM_MASK, memory + TRON_MEM_NVRAM);
-    maps[0].mapWrite(a, a + NVRAM_MASK, memory + TRON_MEM_NVRAM);
+    maps[0].mapRead(a, a + NVRAM_MASK, memory + MCR_MEM_NVRAM);
+    maps[0].mapWrite(a, a + NVRAM_MASK, memory + MCR_MEM_NVRAM);
   }
   for (uint32_t a = NVRAM_END | VIDEO_SELECT; a < 0x10000; a += VIDEO_STEP) {
-    maps[0].mapRead(a, a + VIDEO_MASK, memory + TRON_MEM_VIDEO);
-    maps[0].mapWrite(a, a + Z80Map::PAGE_BYTES - 1, memory + TRON_MEM_VIDEO);
+    maps[0].mapRead(a, a + VIDEO_MASK, memory + MCR_MEM_VIDEO);
+    maps[0].mapWrite(a, a + Z80Map::PAGE_BYTES - 1, memory + MCR_MEM_VIDEO);
   }
   static_assert(PALETTE_AREA >= Z80Map::PAGE_BYTES, "palette area must stay unmapped");
-
-  ssio.mapMemory(maps[1]);
-  selectCpu(0, maps[0]);
 }
 
 unsigned char tron::ioRead(unsigned short Addr) {
@@ -128,9 +104,9 @@ unsigned char tron::ioRead(unsigned short Addr) {
     return ssio.rd(Addr);
   }
   if (Addr & VIDEO_SELECT) {
-    return memory[TRON_MEM_VIDEO + (Addr & VIDEO_MASK)];
+    return memory[MCR_MEM_VIDEO + (Addr & VIDEO_MASK)];
   }
-  return memory[TRON_MEM_SPRITES + (Addr & SPRITE_MASK)];
+  return memory[MCR_MEM_SPRITES + (Addr & SPRITE_MASK)];
 }
 
 void tron::ioWrite(unsigned short Addr, unsigned char Value) {
@@ -142,12 +118,12 @@ void tron::ioWrite(unsigned short Addr, unsigned char Value) {
     return;  // ROM (NVRAM writes are mapped)
   }
   if (!(Addr & VIDEO_SELECT)) {
-    memory[TRON_MEM_SPRITES + (Addr & SPRITE_MASK)] = Value;
+    memory[MCR_MEM_SPRITES + (Addr & SPRITE_MASK)] = Value;
     return;
   }
 
   const uint16_t off = Addr & VIDEO_MASK;
-  memory[TRON_MEM_VIDEO + off] = Value;
+  memory[MCR_MEM_VIDEO + off] = Value;
 
   // the top 0x80 bytes also write the palette: color off / 2, bit 8 = off & 1
   if ((off & PALETTE_AREA) == PALETTE_AREA) {
@@ -156,7 +132,7 @@ void tron::ioWrite(unsigned short Addr, unsigned char Value) {
 }
 
 void tron::update_controls() {
-  aim.update(input->buttons_get(), memory[TRON_MEM_NVRAM + RAM_AIM_ANGLE]);
+  aim.update(input->buttons_get(), memory[MCR_MEM_NVRAM + RAM_AIM_ANGLE]);
 }
 
 // SSIO input ports 0-4 (mirror 0x18)
@@ -201,99 +177,10 @@ uint8_t tron::read_input(uint8_t n) {
   }
 }
 
-unsigned char tron::inZ80(unsigned short Port) {
-  const uint8_t p = Port & 0xff;
-  if ((p & 0xf0) == PORT_CTC) {
-    return ctc.read(p & 3);
-  }
-  if (p < 0x20 && (p & 7) <= 4) {
-    return read_input(p & 7);
-  }
-  if (p < 0x20 && (p & 7) == PORT_SSIO_STATUS) {
-    return ssio.status();
-  }
-  return 0xff;
-}
-
-// writes 00-07 (SSIO outputs: coin meters, flip, LEDs) and e0/e8 are ignored
-void tron::outZ80(unsigned short Port, unsigned char Value) {
-  const uint8_t p = Port & 0xff;
-  if ((p & 0xfc) == PORT_LATCH) {
-    ssio.latch(p & 3, Value);
-    if (p == PORT_LATCH && Value != last_command) {
-      last_command = Value;
-      led_flash = LED_FLASH_FRAMES;
-    }
-    return;
-  }
-  if ((p & 0xfc) == PORT_CTC) {
-    ctc.write(p & 3, Value);
-  }
-}
-
-// ── emulation core ──
-
-static uint16_t rgb565(uint16_t c9) {
-  // xRBG 9 bit: R bits 6-8, G bits 0-2, B bits 3-5, each pal3bit
-  const uint8_t r3 = (c9 >> 6) & 7, g3 = c9 & 7, b3 = (c9 >> 3) & 7;
-  const uint8_t r = (r3 << 5) | (r3 << 2) | (r3 >> 1);
-  const uint8_t g = (g3 << 5) | (g3 << 2) | (g3 >> 1);
-  const uint8_t b = (b3 << 5) | (b3 << 2) | (b3 >> 1);
-  const uint16_t v = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
-  return (uint16_t)((v << 8) | (v >> 8));
-}
-
-// Latch what render reads where MAME draws (VIDEO_UPDATE_BEFORE_VBLANK of
-// the 30 Hz frame, right before trg3).
-void tron::publish_video() {
-  vblank.publish([this](VideoState &s) {
-    memcpy(s.tiles, memory + TRON_MEM_VIDEO, sizeof(s.tiles));
-    memcpy(s.sprites, memory + TRON_MEM_SPRITES, sizeof(s.sprites));
-    for (int i = 0; i < COLORS; i++) {
-      s.pal[i] = rgb565(palette9[i]);
-    }
-  });
-}
-
-void tron::run_frame(void) {
-  ctc.trigger(CTC_VBLANK);
-  if (!odd_field) {
-    publish_video();
-    ctc.trigger(CTC_FRAME);
-  }
-  odd_field = !odd_field;
-  if (led_flash) {
-    led_flash--;
-  }
-  update_controls();
-
-  Z80 &z = cpu[0];
-  for (int slice = 0; slice < SLICES; slice++) {
-    selectCpu(0, maps[0]);
-    main_debt += (slice + 1) * MAIN_CYCLES / SLICES - slice * MAIN_CYCLES / SLICES;
-    while (main_debt > 0) {
-      if (ctc.irq() && (z.IFF & IFF_1)) {
-        IntZ80(&z, ctc.ack());
-        game_started = 1;
-      }
-      const int used = mcrStepZ80(z);
-      main_debt -= used;
-      ctc.tick(used);
-      if (ctc.zc(0)) {
-        ctc.trigger(1);  // ZC/TO0 -> CLK/TRG1
-      }
-    }
-
-    selectCpu(1, maps[1]);
-    ssio.run(cpu[1], (slice + 1) * SOUND_CYCLES / SLICES - slice * SOUND_CYCLES / SLICES);
-  }
-  selectCpu(0, maps[0]);
-}
-
 // ── video core ──
 
 void tron::prepare_frame(void) {
-  vblank.read(video);
+  mcrBoard::prepare_frame();
 
   // sprites that can show: half-res position, non-blank code
   active_sprites = 0;
@@ -384,13 +271,6 @@ void tron::render_row(short row) {
   const blit::Strip strip(frame_buffer, OUT_WIDTH, 8 * row);
   render_tiles(strip, tx);
   render_sprites(tx);
-}
-
-// ── audio, video core ──
-
-void tron::renderAudio(int16_t *out, int n) {
-  ssio.render(out, n);
-  audioClampAll(out, n, AUDIO_MAX);
 }
 
 #ifdef LED_PIN
