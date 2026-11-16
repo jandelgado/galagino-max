@@ -166,6 +166,13 @@ def test_phoenix_palette_and_tiles():
     assert len(out) == 0x4000 and out[0] == 3
 
 
+def test_phoenix_tile_rows_keep_pixel_0():
+    p0 = bytearray(2048)
+    p0[1] = p0[2] = 0x01  # tile 0, rows 1 and 2: pixel 0 set
+    out = phoenix._decode_tile_pens(bytes(p0), bytes(2048))
+    assert out[1 << 3] == 1 and out[2 << 3] == 1
+
+
 def test_phoenix_panel_tiles():
     # the old render drew pens[code][7 - c][r] at panel row r, column c of a tile
     pens = bytes((i * 7) & 3 for i in range(0x4000))

@@ -166,9 +166,9 @@ static void forcePhoenix(machineBase *m, int n) {
 
 static void test_frames_phoenix(void) {
   boot<phoenix>(nullptr);
-  checkFrames("phoenix", machine, frame_buffer, keys, 0xd9d0a241);
+  checkFrames("phoenix", machine, frame_buffer, keys, 0xc4136078);
   boot<phoenix>(nullptr);
-  checkFrames("phoenix forced", machine, frame_buffer, keys, 0x4ac731d9, forcePhoenix);
+  checkFrames("phoenix forced", machine, frame_buffer, keys, 0x3be4a3fa, forcePhoenix);
 }
 
 #endif

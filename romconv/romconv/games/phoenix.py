@@ -62,7 +62,7 @@ def _decode_tile_pens(gfx_p0, gfx_p1):
     for py in range(0, 8):
       p0 = gfx_p0[code * 8 + py];
       p1 = gfx_p1[code * 8 + py];
-      for px in range(0, 9):
+      for px in range(8):
         pen = ((p0 >> px) & 1) | (((p1 >> px) & 1) << 1)
         out[(code << 6) | (py << 3) | px] = pen;
   return out
