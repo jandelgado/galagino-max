@@ -1,9 +1,6 @@
 # Vulgus (Capcom 1984), MAME capcom/vulgus.cpp, set vulgus.
-# Display ROT270: every layer is stored per native x line so the render
-# walks native y along a panel line (see vulgus.cpp).
-# Chars: 8x8 2bpp, 512 codes, uint16_t[8]: word[nx] bits 2k = pixel at native y k.
-# Tiles: 16x16 3bpp, 512 codes, uint32_t[16][2]: word[nx][h] nibble k = native y 8h+k.
-# Sprites: 16x16 4bpp, 256 codes, same layout as tiles.
+# Display ROT270: chars (8x8 2bpp, 512), tiles (16x16 3bpp, 512) and sprites
+# (16x16 4bpp, 256) are cells turned to the panel (rot_ccw, see vulgus.cpp).
 # Palette: 256 RGB565 (MAME 0x0e/0x1f/0x43/0x8f weights) + char, sprite
 #   and tile lookups; color maps are built at runtime.
 from romconv.core.context import Context
@@ -11,19 +8,11 @@ from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_asset
 from romconv.gfx.color import prom_level_4bit, rgb565_swapped
-from romconv.gfx.gfxutil import column_words, mame_decode
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import mame_decode, rot_ccw
 from romconv.plan.budget import log_sizes
 
 _CHAR_COUNT, _TILE_COUNT, _SPRITE_COUNT = 512, 512, 256
-
-
-def _lines16(gfx):
-    out = []
-    for t in gfx:
-        for nx in range(16):
-            for h in range(2):
-                out.append(sum(t[8 * h + k][nx] << (4 * k) for k in range(8)))
-    return out
 
 
 def _convert(ctx: Context) -> None:
@@ -59,7 +48,6 @@ def _convert(ctx: Context) -> None:
     # --- chars: charlayout ---
     chars_dec = mame_decode(chars, 8, 8, [4, 0], [0, 1, 2, 3, 8, 9, 10, 11],
                             [16 * i for i in range(8)], 16 * 8, _CHAR_COUNT)
-    char_words = column_words(chars_dec, 2)
 
     # --- tiles: tilelayout, 3 planes RGN_FRAC(n,3) ---
     third = len(tiles) * 8 // 3
@@ -73,9 +61,6 @@ def _convert(ctx: Context) -> None:
                           [0, 1, 2, 3, 8, 9, 10, 11, 256, 257, 258, 259, 264, 265, 266, 267],
                           [16 * i for i in range(16)], 64 * 8, _SPRITE_COUNT)
 
-    tile_words = _lines16(tiles_dec)
-    spr_words = _lines16(spr_dec)
-
     rgb565 = [rgb565_swapped(prom_level_4bit(prom_r[i]), prom_level_4bit(prom_g[i]), prom_level_4bit(prom_b[i]))
               for i in range(256)]
     lut = list(char_lut) + list(spr_lut) + list(tile_lut)
@@ -87,12 +72,9 @@ def _convert(ctx: Context) -> None:
           lambda f: emit_compressed(f, "vulgus_rom_main", "unsigned char", "", len(main), main))
     write("vulgus_rom_audio.h",
           lambda f: emit_compressed(f, "vulgus_rom_audio", "unsigned char", "", len(audio), audio))
-    write("vulgus_chars.h",
-          lambda f: emit_compressed(f, "vulgus_chars", "unsigned short", "[8]", _CHAR_COUNT, char_words))
-    write("vulgus_tiles.h",
-          lambda f: emit_compressed(f, "vulgus_tiles", "uint32_t", "[16][2]", _TILE_COUNT, tile_words))
-    write("vulgus_sprites.h",
-          lambda f: emit_compressed(f, "vulgus_sprites", "uint32_t", "[16][2]", _SPRITE_COUNT, spr_words))
+    write("vulgus_chars.h", lambda f: emit_cells(f, "vulgus_chars", [rot_ccw(c) for c in chars_dec], 2))
+    write("vulgus_tiles.h", lambda f: emit_cells(f, "vulgus_tiles", [rot_ccw(t) for t in tiles_dec], 3))
+    write("vulgus_sprites.h", lambda f: emit_cells(f, "vulgus_sprites", [rot_ccw(s) for s in spr_dec], 4))
 
     def palette(f):
         emit_compressed(f, "vulgus_rgb", "unsigned short", "", 256, rgb565)

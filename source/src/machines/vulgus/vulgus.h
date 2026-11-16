@@ -3,6 +3,7 @@
 
 #include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/seqlock.h"
 #include "vulgus_dipswitches.h"
 #include "vulgus_logo.h"
@@ -31,8 +32,8 @@ protected:
   Asset<unsigned char, COMPRESSED> vulgus_rom_main;
   Asset<unsigned char, COMPRESSED> vulgus_rom_audio;
   Asset<unsigned short[8], COMPRESSED> vulgus_chars;
-  Asset<uint32_t[16][2], COMPRESSED> vulgus_tiles;
-  Asset<uint32_t[16][2], COMPRESSED> vulgus_sprites;
+  Asset<uint32_t[32], COMPRESSED> vulgus_tiles;
+  Asset<uint32_t[32], COMPRESSED> vulgus_sprites;
   Asset<uint16_t, COMPRESSED> vulgus_rgb;
   Asset<unsigned char, COMPRESSED> vulgus_lut;
 
@@ -68,9 +69,10 @@ private:
   uint8_t read_io(uint16_t addr);
   void publish_video();
   void build_cmaps(uint8_t bank);
-  void bg_line(uint16_t *dst, int x);
-  void fg_line(uint16_t *dst, int x);
-  void blit_sprite(short row, int code, uint8_t color, int sx, int sy);
+  void drawBg(const blit::Strip &strip);
+  void drawBgColumn(const blit::Strip &strip, int col, int y, int ty);
+  void drawChars(const blit::Strip &strip);
+  void drawSprite(const blit::Strip &strip, int code, uint8_t color, int sx, int sy);
 
   Seqlock<VideoState> vblank;
   VideoState video;
@@ -83,8 +85,8 @@ private:
   const uint8_t *main_rom = nullptr, *audio_rom = nullptr;
   Z80Map maps[2];  // main, sound Z80
   const uint16_t (*chars)[8] = nullptr;
-  const uint32_t (*tiles)[16][2] = nullptr;
-  const uint32_t (*sprite_gfx)[16][2] = nullptr;
+  const uint32_t (*tiles)[32] = nullptr;
+  const uint32_t (*sprite_gfx)[32] = nullptr;
   const uint16_t *rgb = nullptr;
   const uint8_t *lut = nullptr;
 

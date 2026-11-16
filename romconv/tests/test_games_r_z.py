@@ -144,13 +144,6 @@ def test_trackfld_and_yiear_palettes():
     assert len(tiles) == 3 and len(tiles[0]) == 8
 
 
-def test_vulgus_line_packing():
-    tile = [[(x + y) & 15 for x in range(16)] for y in range(16)]
-    words = vulgus._lines16([tile])
-    assert len(words) == 32
-    assert words[0] == sum(tile[k][0] << (4 * k) for k in range(8))
-
-
 def test_tutankhm_missing_member(paths, log, make_zip):
     make_zip("tutankhm.zip", {"m1.1h": b"\0" * 4096})
     with pytest.raises(ConversionError, match=r"no file m2\.2h"):

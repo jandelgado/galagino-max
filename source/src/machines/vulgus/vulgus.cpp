@@ -189,86 +189,83 @@ void vulgus::prepare_frame(void) {
   if (video.palette_bank != cmap_bank) { build_cmaps(video.palette_bank); }
 }
 
-// One panel line of the bg (512x512, scan cols, 16x16) at native X x.
-void GAME_IRAM vulgus::bg_line(uint16_t *dst, int x) {
-  const int tm_x = (x + video.scroll_x) & 511;
-  const int col = tm_x >> 4, ix = tm_x & 15;
-  int tm_y = (VIS_TOP + video.scroll_y) & 511;
-  int c = 0;
-  while (c < 224) {
-    const uint16_t idx = col * 32 + (tm_y >> 4);
-    const uint8_t attr = video.bg[0x400 + idx];
-    const uint32_t (*gfx)[2] = tiles[video.bg[idx] | ((attr & 0x80) << 1)];
-    const uint16_t *pal = cmap_tiles[attr & 0x1F];
-    const bool flip_x = attr & 0x20, flip_y = attr & 0x40;
-    const uint32_t *line = gfx[flip_x ? 15 - ix : ix];
+// ROT270: panel line p shows native X = 271 - p (rows 2..33: X 255..0),
+// panel column c native Y = c + VIS_TOP.
+static constexpr int X_OF_LINE0 = 271;
 
-    for (int k = tm_y & 15; k < 16 && c < 224; k++, c++) {
-      const int kk = flip_y ? 15 - k : k;
-      dst[c] = pal[(line[kk >> 3] >> (4 * (kk & 7))) & 7];
-    }
-    tm_y = (tm_y + 16) & ~15 & 511;
+// bg: 16 x 16 tiles of the 512 x 512 plane. A native tile column is one row
+// of tiles across the panel (scan cols), its top tile row on the line where
+// X & 15 == 15. A strip crosses at most two tile columns.
+void GAME_IRAM vulgus::drawBg(const blit::Strip &strip) {
+  const int tx = (X_OF_LINE0 - strip.top + video.scroll_x) & 511;  // strip line 0
+  const int ty = (VIS_TOP + video.scroll_y) & 511;                  // panel column 0
+  int y = strip.top - (15 - (tx & 15));
+  for (int col = tx >> 4; y < strip.top + blit::LINES; col = (col - 1) & 31, y += 16) {
+    drawBgColumn(strip, col, y, ty);
   }
 }
 
-// One panel line of the fg chars (32x32, scan rows, 8x8) at native X x.
-void GAME_IRAM vulgus::fg_line(uint16_t *dst, int x) {
-  const int tx = x >> 3, nx = x & 7;
+// native tile column col with its top line at panel line y
+void GAME_IRAM vulgus::drawBgColumn(const blit::Strip &strip, int col, int y, int ty) {
+  int trow = ty >> 4;
+  for (int x = -(ty & 15); x < 224; x += 16, trow = (trow + 1) & 31) {
+    const uint16_t idx = col * 32 + trow;
+    const uint8_t attr = video.bg[0x400 + idx];
+    const blit::Cells<uint32_t> tile = {tiles[video.bg[idx] | ((attr & 0x80) << 1)], 16, 16};
+    const uint8_t flip = ((attr & 0x20) ? FLIP_ROWS : FLIP_NONE) |
+                         ((attr & 0x40) ? FLIP_PIXELS : FLIP_NONE);
+    blit::draw(strip, tile, x, y, flip, cmap_tiles[attr & 0x1F], blit::ALL);
+  }
+}
+
+// fg chars (32x32, scan rows): strip row r shows native char column 33 - r
+void GAME_IRAM vulgus::drawChars(const blit::Strip &strip) {
+  const int tx = (X_OF_LINE0 - strip.top) >> 3;
   for (int ty = VIS_TOP / 8; ty < VIS_END / 8; ty++) {
     const uint16_t idx = ty * 32 + tx;
     const uint8_t attr = video.fg[0x400 + idx];
     const uint8_t opaque = char_opaque[attr & 0x3F];
-    if (!opaque) { continue; }
-    const uint16_t bits = chars[video.fg[idx] | ((attr & 0x80) << 1)][nx];
-    const uint16_t *pal = cmap_chars[attr & 0x3F];
-    uint16_t *d = dst + 8 * ty - VIS_TOP;
-    for (int k = 0; k < 8; k++) {
-      const uint8_t p = (bits >> (2 * k)) & 3;
-      if (opaque & (1 << p)) { d[k] = pal[p]; }
+    if (!opaque) {
+      continue;
     }
+    const blit::Cells<uint16_t> chr = {chars[video.fg[idx] | ((attr & 0x80) << 1)], 8, 8};
+    blit::draw(strip, chr, 8 * ty - VIS_TOP, strip.top, FLIP_NONE, cmap_chars[attr & 0x3F],
+               opaque);
   }
 }
 
-// Strip row 2..33 = display lines 8*(row-2)..+7 = native X 255 - line.
-void GAME_IRAM vulgus::render_row(short row) {
-  if (row < 2 || row >= 34 || !game_started) { return; }
+// Native box X [sx, sx+16), Y [sy, sy+16), pen 15 transparent, no wrap.
+void GAME_IRAM vulgus::drawSprite(const blit::Strip &strip, int code, uint8_t color, int sx,
+                                  int sy) {
+  const blit::Cells<uint32_t> cells = {sprite_gfx[code & 0xFF], 16, 16};
+  blit::draw(strip, cells, sy - VIS_TOP, X_OF_LINE0 - 15 - sx, FLIP_NONE, cmap_sprites[color],
+             (uint16_t)~(1u << SPRITE_TRANSPARENT));
+}
 
-  const int x_hi = 255 - 8 * (row - 2);
-  for (int l = 0; l < 8; l++) { bg_line(frame_buffer + l * 224, x_hi - l); }
+void GAME_IRAM vulgus::render_row(short row) {
+  if (row < 2 || row >= 34 || !game_started) {
+    return;
+  }
+
+  const blit::Strip strip(frame_buffer, 224, 8 * row);
+  drawBg(strip);
 
   // MAME draw_sprites: last entry first, 1, 2 or 4 sprites tall
   for (int offs = VULGUS_SPRITE_BYTES - 4; offs >= 0; offs -= 4) {
     const uint8_t *s = &video.sprites[offs];
-    if (s[2] == 0) { continue; }
+    if (s[2] == 0) {
+      continue;
+    }
     int n = (s[1] & 0xC0) >> 6;
-    if (n == 2) { n = 3; }
-    for (; n >= 0; n--) { blit_sprite(row, s[0] + n, s[1] & 0x0F, s[3], s[2] + 16 * n); }
-  }
-
-  for (int l = 0; l < 8; l++) { fg_line(frame_buffer + l * 224, x_hi - l); }
-}
-
-// Native box X [sx, sx+16), Y [sy, sy+16), pen 15 transparent, no wrap.
-void GAME_IRAM vulgus::blit_sprite(short row, int code, uint8_t color, int sx, int sy) {
-  const int x_hi = 255 - 8 * (row - 2), x_lo = x_hi - 7;
-  const int xa = sx > x_lo ? sx : x_lo;
-  const int xb = (sx + 15) < x_hi ? (sx + 15) : x_hi;
-  if (xa > xb) { return; }
-  const int ya = sy > VIS_TOP ? sy : VIS_TOP;
-  const int yb = (sy + 16) < VIS_END ? (sy + 16) : VIS_END;
-  if (ya >= yb) { return; }
-
-  const uint32_t (*gfx)[2] = sprite_gfx[code & 0xFF];
-  const uint16_t *pal = cmap_sprites[color];
-  for (int X = xa; X <= xb; X++) {
-    const uint32_t *line = gfx[X - sx];
-    uint16_t *dst = frame_buffer + (x_hi - X) * 224 - VIS_TOP;
-    for (int Y = ya; Y < yb; Y++) {
-      const int j = Y - sy;
-      const uint8_t p = (line[j >> 3] >> (4 * (j & 7))) & 0x0F;
-      if (p != SPRITE_TRANSPARENT) { dst[Y] = pal[p]; }
+    if (n == 2) {
+      n = 3;
+    }
+    for (; n >= 0; n--) {
+      drawSprite(strip, s[0] + n, s[1] & 0x0F, s[3], s[2] + 16 * n);
     }
   }
+
+  drawChars(strip);
 }
 
 #ifdef LED_PIN
