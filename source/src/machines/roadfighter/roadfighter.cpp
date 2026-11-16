@@ -21,6 +21,7 @@ roadfighter::roadfighter()
     roadfighter_tiles(roadfighter_tiles_blob),
     snd_ram(Arena::alloc<unsigned char>(SND_RAM_BYTES)),
     map(*Arena::create<Z80Map>()),
+    main_map(*Arena::create<MemMap>()),
     vblank(*Arena::create<Seqlock<VideoState>>()),
     video(*Arena::create<VideoState>()) {
 	// In ctor: m6809_reset() reads the reset vector through these.
@@ -93,14 +94,22 @@ void roadfighter::reset() {
 
   selectCpu(0, map);
   ResetZ80(&cpu[0]);          // audio Z80
-  m6809_reset(&main_cpu);     // legge reset vector $FFFE (via main_read -> ROM raw)
-
-  // instruction fetches straight from ROM, skipping the per-byte callback
-  // chain; must follow m6809_reset(), which clears the window
-  main_cpu.rom_direct = main_raw_ptr;
-  main_cpu.rom_base = ROADF_ROM_BASE;
-  main_cpu.rom_size = ROADF_ROM_SIZE;
+  map_main();
+  m6809_reset_map(&main_cpu, main_map.pages());
   main_cpu.konami1 = 1;
+}
+
+// RAM and ROM pages. The I/O page 0x1400-0x17ff stays with the handlers,
+// video RAM writes too until the first one (game_started). Opcodes from
+// RAM go to m6809_read_opcode undecrypted, as before the map.
+void roadfighter::map_main() {
+  main_map.mapRead(0x0000, 0x13ff, memory);
+  main_map.mapWrite(0x0000, 0x13ff, memory);
+  main_map.mapRead(0x1800, ROADF_ROM_BASE - 1, memory + 0x1800);
+  main_map.mapWrite(0x1800, ROADF_VRAM_OFF - 1, memory + 0x1800);
+  main_map.mapWrite(ROADF_VRAM_END, ROADF_ROM_BASE - 1, memory + ROADF_VRAM_END);
+  main_map.unmapFetch(0x0000, ROADF_ROM_BASE - 1);
+  main_map.mapRead(ROADF_ROM_BASE, 0xffff, main_raw_ptr);
 }
 
 // ============================================================
@@ -108,9 +117,6 @@ void roadfighter::reset() {
 // ============================================================
 
 uint8_t roadfighter::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= 0x4000)
-    return main_raw_ptr[addr - 0x4000];
-
   // I/O reads (PRIMA del catch-all RAM, altrimenti il gioco legge RAM stantia)
   if (addr == 0x1600) return ROADF_DSW2;
   if (addr >= 0x1680 && addr <= 0x1683) {
@@ -130,7 +136,7 @@ uint8_t roadfighter::m6809_read(m6809_state *s, uint16_t addr) {
 }
 
 // ROM opcodes ($4000+) never get here: the core fetches and KONAMI-1
-// decrypts them from the rom_direct window installed in reset().
+// decrypts them from the map.
 uint8_t roadfighter::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   return m6809_read(s, addr);
 }
@@ -161,7 +167,10 @@ void roadfighter::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
 
   // RAM
   memory[addr] = val;
-  if (addr >= ROADF_VRAM_OFF && addr < 0x3000) game_started = 1;
+  if (addr >= ROADF_VRAM_OFF && addr < ROADF_VRAM_END) {
+    game_started = 1;
+    main_map.mapWrite(ROADF_VRAM_OFF, ROADF_VRAM_END - 1, memory + ROADF_VRAM_OFF);
+  }
 }
 
 // ============================================================
@@ -244,8 +253,8 @@ bool roadfighter::main_idle() {
     return false;
   }
   const uint16_t ptr = (main_cpu.DP << 8) | IDLE_PTR_DP;
-  const uint16_t slot = (m6809_read(&main_cpu, ptr) << 8) | m6809_read(&main_cpu, ptr + 1);
-  return m6809_read(&main_cpu, slot) & IDLE_SLOT_EMPTY;
+  const uint16_t slot = (m6809_peek(&main_cpu, ptr) << 8) | m6809_peek(&main_cpu, ptr + 1);
+  return m6809_peek(&main_cpu, slot) & IDLE_SLOT_EMPTY;
 }
 
 void roadfighter::run_frame(void) {

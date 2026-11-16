@@ -44,6 +44,7 @@
 #define ROADF_CRAM_OFF    0x2800   // 0x2800-0x2FFF (2 KB)
 
 // Main CPU ROM window $4000-$FFFF
+#define ROADF_VRAM_END    0x3000   // video RAM writes start the game
 #define ROADF_ROM_BASE    0x4000
 #define ROADF_ROM_SIZE    0xC000
 
@@ -108,6 +109,7 @@ protected:
 
 private:
   bool main_idle();
+  void map_main();
 
   m6809_state main_cpu;
 
@@ -117,6 +119,7 @@ private:
   static const uint16_t SND_RAM_BYTES = 0x1000;
   unsigned char *const snd_ram;    // $4000-$4FFF (4 KB)
   Z80Map &map;                     // audio Z80
+  MemMap &main_map;
   unsigned char sound_latch;
   unsigned char sn_latch;
   unsigned long snd_icnt;
