@@ -15,14 +15,43 @@
 /* -Os (framework flags) would leave the per byte fetches as calls */
 #define M6809_INLINE inline __attribute__((always_inline))
 
-/* instruction stream fetches: use the direct-ROM window when installed
-   (see rom_direct in m6809.h), else fall back to the callbacks */
+const MemPages m6809_no_map = {{0}};
+
+/* M6809_SMALL (RP2350, code in scarce RAM): data accesses as one copy each
+   instead of inlined at ~165 call sites (~4 KB) */
+#ifdef M6809_SMALL
+#ifdef M6809_NO_IRAM
+#define M6809_DATA __attribute__((noinline))
+#else
+#define M6809_DATA HAL_FAST_CODE __attribute__((noinline))
+#endif
+#else
+#define M6809_DATA M6809_INLINE
+#endif
+
+/* data access: mapped page, else the machine's callback */
+static M6809_DATA uint8_t rd8(m6809_state *s, uint16_t a) {
+    const uint8_t *page = s->map->read[a >> MEM_PAGE_SHIFT];
+    return page ? page[a & MEM_PAGE_MASK] : m6809_read(s, a);
+}
+
+static M6809_DATA void wr8(m6809_state *s, uint16_t a, uint8_t v) {
+    uint8_t *page = s->map->write[a >> MEM_PAGE_SHIFT];
+    if (page) {
+        page[a & MEM_PAGE_MASK] = v;
+        return;
+    }
+    m6809_write(s, a, v);
+}
+
+/* instruction stream fetches: the direct-ROM window when installed (see
+   rom_direct in m6809.h), then the map, else the callbacks */
 static M6809_INLINE uint8_t fetch8(m6809_state *s) {
     uint16_t pc = s->PC++;
     uint16_t off = (uint16_t)(pc - s->rom_base);
     if (off < s->rom_size)
         return s->rom_direct[off];
-    return m6809_read(s, pc);
+    return rd8(s, pc);
 }
 
 /* KONAMI-1 opcode XOR, keyed by address bits A1/A3: index (A3<<1)|A1 */
@@ -31,13 +60,18 @@ static const uint8_t konami1_xor[4] = { 0x22, 0x82, 0x28, 0x88 };
 static M6809_INLINE uint8_t fetch_op(m6809_state *s) {
     uint16_t pc = s->PC++;
     uint16_t off = (uint16_t)(pc - s->rom_base);
+    uint8_t op;
     if (off < s->rom_size) {
-        uint8_t op = s->rom_direct[off];
-        if (s->konami1)
-            op ^= konami1_xor[((pc >> 1) & 1) | ((pc >> 2) & 2)];
-        return op;
+        op = s->rom_direct[off];
+    } else {
+        const uint8_t *page = s->map->fetch[pc >> MEM_PAGE_SHIFT];
+        if (!page)
+            return m6809_read_opcode(s, pc);
+        op = page[pc & MEM_PAGE_MASK];
     }
-    return m6809_read_opcode(s, pc);
+    if (s->konami1)
+        op ^= konami1_xor[((pc >> 1) & 1) | ((pc >> 2) & 2)];
+    return op;
 }
 
 #define FETCH8(s)   fetch8(s)
@@ -49,34 +83,34 @@ static inline uint16_t FETCH16(m6809_state *s) {
     return ((uint16_t)hi << 8) | lo;
 }
 
-#define READ8(s,a)    m6809_read(s, a)
+#define READ8(s,a)    rd8(s, a)
 
 static inline uint16_t READ16(m6809_state *s, uint16_t a) {
-    uint8_t hi = m6809_read(s, a);
-    uint8_t lo = m6809_read(s, (uint16_t)(a + 1));
+    uint8_t hi = rd8(s, a);
+    uint8_t lo = rd8(s, (uint16_t)(a + 1));
     return ((uint16_t)hi << 8) | lo;
 }
 
-#define WRITE8(s,a,v) m6809_write(s, a, v)
-#define WRITE16(s,a,v) do { m6809_write(s,a,(uint8_t)((v)>>8)); m6809_write(s,(uint16_t)((a)+1),(uint8_t)(v)); } while(0)
+#define WRITE8(s,a,v) wr8(s, a, v)
+#define WRITE16(s,a,v) do { wr8(s,a,(uint8_t)((v)>>8)); wr8(s,(uint16_t)((a)+1),(uint8_t)(v)); } while(0)
 
 #define PUSH8(s,v)  do { (s)->S--; WRITE8(s, (s)->S, v); } while(0)
 #define PUSH16(s,v) do { PUSH8(s, (uint8_t)(v)); PUSH8(s, (uint8_t)((v)>>8)); } while(0)
-#define PULL8(s)    m6809_read(s, (s)->S++)
+#define PULL8(s)    rd8(s, (s)->S++)
 
 static inline uint16_t PULL16(m6809_state *s) {
-    uint8_t hi = m6809_read(s, s->S++);
-    uint8_t lo = m6809_read(s, s->S++);
+    uint8_t hi = rd8(s, s->S++);
+    uint8_t lo = rd8(s, s->S++);
     return ((uint16_t)hi << 8) | lo;
 }
 
 #define PUSHU8(s,v)  do { (s)->U--; WRITE8(s, (s)->U, v); } while(0)
 #define PUSHU16(s,v) do { PUSHU8(s, (uint8_t)(v)); PUSHU8(s, (uint8_t)((v)>>8)); } while(0)
-#define PULLU8(s)    m6809_read(s, (s)->U++)
+#define PULLU8(s)    rd8(s, (s)->U++)
 
 static inline uint16_t PULLU16(m6809_state *s) {
-    uint8_t hi = m6809_read(s, s->U++);
-    uint8_t lo = m6809_read(s, s->U++);
+    uint8_t hi = rd8(s, s->U++);
+    uint8_t lo = rd8(s, s->U++);
     return ((uint16_t)hi << 8) | lo;
 }
 
@@ -508,6 +542,11 @@ static void check_interrupts(m6809_state *s) {
  * ============================================================ */
 
 void m6809_reset(m6809_state *s) {
+    m6809_reset_map(s, &m6809_no_map);
+}
+
+void m6809_reset_map(m6809_state *s, const MemPages *map) {
+    s->map = map;
     s->A = s->B = 0;
     s->X = s->Y = s->U = s->S = 0;
     s->DP = 0;

@@ -16,6 +16,7 @@
 #define M6809_H
 
 #include <stdint.h>
+#include "../../emulation/mem_pages.h"
 #include "../../hal/hal_attr.h"
 
 #ifdef __cplusplus
@@ -63,10 +64,22 @@ typedef struct m6809_state_S {
     uint16_t rom_base;
     uint16_t rom_size;
     uint8_t  konami1;    /* decrypt KONAMI-1 opcodes fetched from rom_direct */
+
+    /* Memory map (MemMap::pages()): a mapped page is read and written
+       here without a call, the rest goes to the callbacks. Opcodes come
+       from the fetch page, operands from the read page. Set by
+       m6809_reset_map(); m6809_reset() leaves nothing mapped. */
+    const MemPages *map;
 } m6809_state;
+
+/* nothing mapped: every access goes to the callbacks */
+extern const MemPages m6809_no_map;
 
 /* Reset the CPU - sets PC from reset vector at 0xFFFE */
 void m6809_reset(m6809_state *s);
+
+/* Reset with a memory map: the reset vector is read through it */
+void m6809_reset_map(m6809_state *s, const MemPages *map);
 
 /* Execute count instructions, returns the cycles they consumed */
 // M6809_NO_IRAM: WiFi builds need the IRAM
@@ -94,6 +107,13 @@ extern void m6809_write(m6809_state *s, uint16_t addr, uint8_t val);
 
 /* Separate opcode read for Konami-1 decryption support */
 extern uint8_t m6809_read_opcode(m6809_state *s, uint16_t addr);
+
+/* A data byte as the CPU reads it, for a machine that looks at its RAM
+   (idle-loop flags): mapped pages are not in its read handler. */
+static inline uint8_t m6809_peek(m6809_state *s, uint16_t addr) {
+    const uint8_t *page = s->map->read[addr >> MEM_PAGE_SHIFT];
+    return page ? page[addr & MEM_PAGE_MASK] : m6809_read(s, addr);
+}
 
 #ifdef __cplusplus
 }
