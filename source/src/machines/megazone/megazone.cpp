@@ -42,6 +42,7 @@ megazone::megazone()
   i8039_rom = megazone_rom_i8039.data();
   chars = megazone_chars.data();
   sprite_gfx = megazone_sprites.data();
+  main_map = Arena::create<MemMap>();
 
   // MAME palette(): sprite pen = rgb[lut[c<<4|p]], char pen = rgb[lut[0x100|c<<4|p]];
   // a sprite pen whose lookup is color 0 is transparent (transpen_mask)
@@ -67,13 +68,22 @@ void megazone::reset() {
   snd_cycles = 0;
   visible_count = 0;
 
-  m6809_reset(&main_cpu);
-  main_cpu.rom_direct = main_rom;   // must follow m6809_reset()
-  main_cpu.rom_base = MAIN_ROM_BASE;
-  main_cpu.rom_size = 0x10000 - MAIN_ROM_BASE;
+  map_main();
+  m6809_reset_map(&main_cpu, main_map->pages());
   main_cpu.konami1 = 1;
 
   dac.reset(i8039_rom);
+}
+
+// RAM and ROM pages; the core decrypts the ROM opcodes. Opcodes from RAM go
+// to m6809_read_opcode undecrypted, as before the map. Reads of the
+// unpopulated 0x3400-0x37ff stay with m6809_read.
+void megazone::map_main() {
+  main_map->mapRead(0x2000, 0x33ff, memory);
+  main_map->mapRead(0x3800, 0x3fff, memory + MEGAZONE_SHARED);
+  main_map->mapWrite(0x2000, 0x3fff, memory);
+  main_map->unmapFetch(0x2000, 0x3fff);
+  main_map->mapRead(MAIN_ROM_BASE, 0xffff, main_rom);
 }
 
 // sound Z80: ROM and the RAM shared with the main CPU through the map;
@@ -90,7 +100,7 @@ void megazone::start() {
 // ---- Main KONAMI-1 ----
 
 // KONAMI-1: opcodes XORed by address bits 1 and 3 (circusc, rocnrope)
-unsigned char GAME_IRAM megazone::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+unsigned char megazone::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   if (addr >= MAIN_ROM_BASE) {
     const uint8_t mask = ((addr & 0x02) ? 0x80 : 0x20) | ((addr & 0x08) ? 0x08 : 0x02);
     return main_rom[addr - MAIN_ROM_BASE] ^ mask;
@@ -98,21 +108,15 @@ unsigned char GAME_IRAM megazone::m6809_read_opcode(m6809_state *s, uint16_t add
   return m6809_read(s, addr);
 }
 
-unsigned char GAME_IRAM megazone::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= MAIN_ROM_BASE) {
-    return main_rom[addr - MAIN_ROM_BASE];
-  }
+// I/O only: RAM and ROM are in the map
+unsigned char megazone::m6809_read(m6809_state *s, uint16_t addr) {
   if (addr >= 0x2000 && addr < 0x4000) {
     return (addr & 0x1c00) == 0x1400 ? 0 : memory[addr - 0x2000];   // 3400-37ff unmapped
   }
   return 0;   // write-only registers, debug ROM socket 4000-5fff
 }
 
-void GAME_IRAM megazone::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
-  if (addr >= 0x2000 && addr < 0x4000) {
-    memory[addr - 0x2000] = val;
-    return;
-  }
+void megazone::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (addr < 0x0008) {
     // LS259: Q7 vblank IRQ enable; Q0/Q1 coin counters, Q5 flip (upright): ignored
     if (addr == 7) {
