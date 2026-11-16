@@ -13,11 +13,11 @@
 //
 // Why buckets and not functions: the question is how many bytes of flash
 // code are hot (they compete for the flash cache), the host tool maps the
-// buckets to symbols. A hash table of SLOTS buckets keeps the RAM at 4 KB
+// buckets to symbols. A hash table of SLOTS buckets keeps the RAM at 2 KB
 // per core; samples that find it full are counted in dropped().
 class PcProfile {
 public:
-  static const uint16_t SLOTS = 1024;
+  static const uint16_t SLOTS = 512;  // 32 KB of sampled code in 64 B buckets
   static const uint8_t BUCKET_SHIFT = 6;
   static const uint32_t BUCKET_BYTES = 1u << BUCKET_SHIFT;
   static const uint32_t RANGE = 65536u << BUCKET_SHIFT;  // 4 MB of code from base
@@ -76,7 +76,7 @@ public:
   uint32_t dropped() const { return droppedCount; }  // table full
 
 private:
-  static const uint8_t SLOT_BITS = 10;
+  static const uint8_t SLOT_BITS = 9;
   static const uint16_t HASH_MUL = 40503;  // 2^16 / golden ratio
   static_assert(SLOTS == 1u << SLOT_BITS, "SLOTS must match SLOT_BITS");
 
