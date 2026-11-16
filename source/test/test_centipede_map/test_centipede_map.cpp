@@ -13,10 +13,12 @@
 #define ENABLE_CENTIPEDE
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"  // machineBase::reset
 #include "../../src/cpus/m6502/m6502.c"
 #define private public
 #define protected public
+#include "../../src/machines/centipede/centipede_board.cpp"
 #include "../../src/machines/centipede/centipede.cpp"
 #undef private
 #undef protected

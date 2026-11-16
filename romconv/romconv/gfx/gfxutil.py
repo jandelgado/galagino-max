@@ -29,10 +29,10 @@ def rot_galagino(tile: Sequence[Sequence[int]]) -> list[list[int]]:
 
 
 def rot_ccw(tile: Sequence[Sequence[int]]) -> list[list[int]]:
-    """90 deg counterclockwise: panel row r = native column n - 1 - r, panel pixel c = native
-    row c (the ROT270 panel: mikie, rocnrope)."""
-    n = len(tile)
-    return [[tile[c][n - 1 - r] for c in range(n)] for r in range(n)]
+    """90 deg counterclockwise: panel row r = native column w - 1 - r, panel pixel c = native
+    row c (the ROT270 panel: mikie, rocnrope). A w x h tile turns into h x w."""
+    h, w = len(tile), len(tile[0])
+    return [[tile[c][w - 1 - r] for c in range(h)] for r in range(w)]
 
 
 def rot180(tile: Sequence[Sequence[int]]) -> list[list[int]]:
