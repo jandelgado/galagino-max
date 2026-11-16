@@ -111,15 +111,6 @@ def test_atari_convert_vector_checks_sizes(paths, log, make_zip, arena_layout):
 
 # --- game logic ---
 
-def test_1943_line_packing_roundtrip():
-    tile = [[(x * 3 + y) & 15 for x in range(32)] for y in range(32)]
-    words = game_1943._lines(tile, 4)
-    assert len(words) == 128
-    assert game_1943._unpack(words, 32, 4) == tile
-    chars = [[(x + y) & 3 for x in range(8)] for y in range(8)]
-    assert game_1943._unpack(game_1943._lines(chars, 2), 8, 2) == chars
-
-
 def test_alibaba_decode_layout_reads_zero_beyond_the_region():
     img = alibaba._decode_layout(b"\xff", 2, 1, 1, 1, [0], [0, 8], [0], 8)
     assert img == [[[1, 0]]]

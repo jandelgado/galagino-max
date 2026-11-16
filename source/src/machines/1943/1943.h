@@ -5,6 +5,7 @@
 #include "1943_arena_plan.h"
 #include "../mappedZ80.h"
 #include "../../emulation/ym2203.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/ym2203fm.h"
 
@@ -123,8 +124,7 @@ private:
   uint8_t spr_list[SPRITES];
   uint8_t spr_count = 0;
 
-  // per strip line: bg1 opaque / sprite pixel drawn, 1 bit per column
-  uint32_t bg1_mask[8][LINE_WORDS];
+  // per strip line: sprite pixel claimed, 1 bit per column
   uint32_t drawn[8][LINE_WORDS];
 
   unsigned char rdSound(unsigned short Addr);
@@ -133,10 +133,15 @@ private:
   void mapBank();
   void runSound();
   void latchVideo();
-  void blitBg2Line(uint16_t *dst, int vx);
-  void blitBg1Line(uint16_t *dst, int vx, uint32_t *mask);
-  void blitSprites(short row);
-  void blitChar(short row, int col);
+  static int vxOfLine(int p) { return 255 - (p - 8 * FIRST_ROW); }  // native column
+  enum BgLayer { BG1, BG2 };
+  void drawBg(const blit::Strip &strip, BgLayer layer);
+  void drawBg1Column(const blit::Strip &strip, int col, int y);
+  void drawBg2Column(const blit::Strip &strip, int col, int y);
+  static uint8_t tileFlip(uint8_t attr);
+  bool bg1Opaque(int p, int u);
+  void drawSprites(const blit::Strip &strip);
+  void drawChar(const blit::Strip &strip, int col);
 
 private:
   static const uint8_t AY_INC = 4;

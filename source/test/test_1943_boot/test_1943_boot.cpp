@@ -13,6 +13,7 @@
 #define ENABLE_1943
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/fm_common.cpp"
 #include "../../src/emulation/ym2203fm.cpp"

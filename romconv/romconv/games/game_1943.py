@@ -1,12 +1,8 @@
 """Convert MAME set 1943b (romszip/1943.zip, merged with parent 1943) into
 galagino headers (MAME capcom/1943.cpp, 1943_v.cpp).
 
-Gfx are stored for galagino's ROT270 strips: one "line" per native x
-column, its pixels along native y (panel left to right), packed per
-pixel at 2 bits (chars) or 4 bits (tiles, sprites):
-  chars   unsigned short[8]  line x: pixel y at bits 2y
-  sprites uint32_t[32]       line x: words 2x, 2x+1, pixel y at nibble y
-  tiles   uint32_t[128]      line x: words 4x..4x+3 (32x32 tiles)
+Gfx are cells turned to galagino's ROT270 panel (rot_ccw): chars 8x8
+2bpp, sprites 16x16 4bpp, tiles 32x32 4bpp.
 """
 from types import MappingProxyType
 
@@ -17,7 +13,8 @@ from romconv.emit.asset import emit_compressed, emit_plain
 from romconv.emit.text import hex_block
 from romconv.emit.write import banner
 from romconv.gfx.color import prom_level_4bit, rgb565_swapped
-from romconv.gfx.gfxutil import mame_decode, step
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import mame_decode, rot_ccw, step
 from romconv.gfx.rom import rom_bytes_all
 
 # MAME ROM_START( 1943b ); bootleg files live in 1943b/ of the merged zip
@@ -81,34 +78,6 @@ def _decode_sprites(data):
     return mame_decode(data, 16, 16, [half + 4, half, 4, 0], xoffs, step(0, 16, 16), 512, len(data) // 128)
 
 
-def _lines(tile, bpp):
-    """Pack a decoded tile (tile[y][x]) as galagino lines (see module doc)."""
-    size = len(tile)
-    per_word = min(32 // bpp, size)
-    words = []
-    for x in range(size):
-        for w in range(0, size, per_word):
-            v = 0
-            for i in range(per_word):
-                v |= tile[w + i][x] << (bpp * i)
-            words.append(v)
-    return words
-
-
-def _unpack(words, size, bpp):
-    per_word = min(32 // bpp, size)
-    wpl = size // per_word
-    tile = [[0] * size for _ in range(size)]
-    for x in range(size):
-        for y in range(size):
-            tile[y][x] = (words[x * wpl + y // per_word] >> (bpp * (y % per_word))) & ((1 << bpp) - 1)
-    return tile
-
-
-def _body32(rows):
-    return ",\n".join("  {" + ",".join("0x%08x" % v for v in r) + "}" for r in rows)
-
-
 def _emit_bytes(f, name: str, data: bytes) -> None:
     emit_plain(f, name, "unsigned char", "", len(data), "  " + hex_block(data))
 
@@ -139,33 +108,30 @@ def _convert(ctx: Context) -> None:
         _emit_bytes(f, "_1943_sound", sound)
 
     # chars: 2048 x 8x8 2bpp
-    chars = _decode_chars(rom_bytes_all(ctx, _CHARS))
-    char_lines = [_lines(t, 2) for t in chars]
+    chars = [rot_ccw(t) for t in _decode_chars(rom_bytes_all(ctx, _CHARS))]
     with ctx.header("1943_chars.h") as f:
         f.write(banner(__file__))
-        flat = [w for words in char_lines for w in words]
-        emit_compressed(f, "_1943_chars", "unsigned short", "[8]", len(chars), flat)
+        emit_cells(f, "_1943_chars", chars, 2)
 
     # bg1 (front, clouds): 512 x 32x32 4bpp
-    bg1 = [_lines(t, 4) for t in _decode_tiles(rom_bytes_all(ctx, _BG1))]
+    bg1 = [rot_ccw(t) for t in _decode_tiles(rom_bytes_all(ctx, _BG1))]
     with ctx.header("1943_bg1.h", plan=False) as f:
         f.write(banner(__file__))
         # PLAIN: 256 KB, larger than an Arena block; read per visible line
-        emit_plain(f, "_1943_bg1", "uint32_t", "[128]", len(bg1), _body32(bg1))
+        emit_cells(f, "_1943_bg1", bg1, 4, plain=True)
 
     # bg2 (back, sea): 128 x 32x32 4bpp
-    bg2_tiles = _decode_tiles(rom_bytes_all(ctx, _BG2))
-    bg2 = [_lines(t, 4) for t in bg2_tiles]
+    bg2 = [rot_ccw(t) for t in _decode_tiles(rom_bytes_all(ctx, _BG2))]
     with ctx.header("1943_bg2.h") as f:
         f.write(banner(__file__))
-        emit_compressed(f, "_1943_bg2", "uint32_t", "[128]", len(bg2), [v for t in bg2 for v in t])
+        emit_cells(f, "_1943_bg2", bg2, 4)
 
     # sprites: 2048 x 16x16 4bpp
-    sprites = [_lines(t, 4) for t in _decode_sprites(rom_bytes_all(ctx, _SPRITES))]
+    sprites = [rot_ccw(t) for t in _decode_sprites(rom_bytes_all(ctx, _SPRITES))]
     with ctx.header("1943_sprites.h", plan=False) as f:
         f.write(banner(__file__))
         # PLAIN: 256 KB, larger than an Arena block; read per visible sprite
-        emit_plain(f, "_1943_sprites", "uint32_t", "[32]", len(sprites), _body32(sprites))
+        emit_cells(f, "_1943_sprites", sprites, 4, plain=True)
 
     # tilemaps: bg1 at 0x0000, bg2 at 0x8000 (2 bytes per 32x32 tile)
     tilemap = rom_bytes_all(ctx, _TILEMAP)
@@ -191,13 +157,6 @@ def _convert(ctx: Context) -> None:
         emit_compressed(f, "_1943_cmap_sprites", "unsigned short", "[16]", 16, [pal[c] for c in spr_ct])
         # row 0: bg1 pens that are transparent, row 1: sprite pens behind bg1
         emit_compressed(f, "_1943_pen_masks", "unsigned short", "[16]", 2, bg1_clear + spr_behind)
-
-    # self-check: packed lines decode back to MAME's pixels
-    for t in (0, 1, 127):
-        if _unpack(bg2[t], 32, 4) != bg2_tiles[t]:
-            raise ConversionError(f"bg2 tile {t} line packing")
-    if _unpack(char_lines[0x41], 8, 2) != chars[0x41]:
-        raise ConversionError("char line packing")
 
 
 JOB = Job(name="1943", convert=_convert, machine="1943", zips=("1943.zip",), plan=True)

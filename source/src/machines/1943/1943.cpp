@@ -11,7 +11,6 @@
 #include "1943_tilemap.h"
 #include "1943_cmap.h"
 #include "1943_dipswitches.h"
-#include "../../emulation/spriteflip.h"
 
 // action key: START with a COIN pin or the galagino controller, else EXTRA
 // (without a COIN pin BUTTON_START only follows a virtual coin, 600 ms late)
@@ -344,137 +343,96 @@ void _1943::prepare_frame() {
   }
 }
 
-// One panel line = one native column vx of a 64K x 256 tile plane, walked
-// along native y. Tiles are 32x32, stored as native-x lines of 4 words.
-// The pixel loops take a word (8 pens) at a time and keep their state in
-// registers: per-pen indexing cost ~36 cycles a pixel on the ESP32.
+// ROT270: panel line p shows native column vx = 255 - (p - 8 * FIRST_ROW),
+// panel column u native y u + TILEMAP_Y_OFFSET (bg1: + bg1_y). The bg
+// planes are 64K x 256 of 32x32 tiles, one native tile column per 2 x
+// TILE_ROWS map bytes; a column is a row of tiles across the panel, its
+// top tile row on the line where tx & 31 == 31. A strip crosses at most
+// two columns.
+static const uint16_t MAP_COLS = 2048;
 
-// 32 pens of a tile line in panel order, pen 0 in the low nibble of w[0]
-__attribute__((always_inline)) static inline void tilePens(uint32_t w[4], const uint32_t *line,
-                                                           bool flip) {
-  if (!flip) {
-    memcpy(w, line, 4 * sizeof(uint32_t));
-    return;
-  }
-  for (int k = 0; k < 4; k++) {
-    w[k] = rev4bpp(line[3 - k]);
-  }
-}
-
-// pens [from, to) of a tile line, opaque
-__attribute__((always_inline)) static inline void drawPens(uint16_t *dst, const uint32_t w[4],
-                                                           int from, int to,
-                                                           const unsigned short *colors) {
-  while (from < to) {
-    const int n = ((from | 7) + 1 < to ? (from | 7) + 1 : to) - from;
-    uint32_t p = w[from >> 3] >> ((from & 7) << 2);
-    from += n;
-    for (int i = 0; i < n; i++, p >>= 4) {
-      *dst++ = colors[p & 15];
+void HAL_HOT_CODE _1943::drawBg(const blit::Strip &strip, BgLayer layer) {
+  const uint16_t tx = vxOfLine(strip.top) + (layer == BG1 ? video.bg1_x : video.bg2_x);
+  int y = strip.top - (31 - (tx & 31));
+  for (int col = tx >> 5; y < strip.top + blit::LINES; col = (col - 1) & (MAP_COLS - 1), y += 32) {
+    if (layer == BG1) {
+      drawBg1Column(strip, col, y);
+    } else {
+      drawBg2Column(strip, col, y);
     }
   }
 }
 
-// same, skipping the pens set in clear; returns a bit per opaque pixel,
-// bit 0 = dst[0]
-__attribute__((always_inline)) static inline uint32_t drawPensMasked(
-    uint16_t *dst, const uint32_t w[4], int from, int to, const unsigned short *colors,
-    uint32_t clear) {
-  uint32_t opaque = 0;
-  uint32_t bit = 1;
-  while (from < to) {
-    const int n = ((from | 7) + 1 < to ? (from | 7) + 1 : to) - from;
-    uint32_t p = w[from >> 3] >> ((from & 7) << 2);
-    from += n;
-    for (int i = 0; i < n; i++, p >>= 4, bit <<= 1, dst++) {
-      const uint32_t pen = p & 15;
-      if (clear & (1u << pen)) {
-        continue;
-      }
-      *dst = colors[pen];
-      opaque |= bit;
-    }
-  }
-  return opaque;
-}
-
-// ORs a span's opaque bits into a line mask at pixel u
-static inline void addMask(uint32_t *mask, int u, uint32_t opaque) {
-  const int shift = u & 31;
-  mask[u >> 5] |= opaque << shift;
-  const uint32_t spill = shift ? opaque >> (32 - shift) : 0;
-  if (spill) {
-    mask[(u >> 5) + 1] |= spill;
-  }
-}
-
-__attribute__((optimize("O2"))) void HAL_HOT_CODE _1943::blitBg2Line(uint16_t *dst, int vx) {
-  const uint16_t tx = vx + video.bg2_x;
-  const unsigned char *map = tilemap + BG2_MAP + 2 * (tx >> 5) * TILE_ROWS;
-
-  int ty = TILEMAP_Y_OFFSET;
-  for (int u = 0; u < WIDTH;) {
-    const int trow = ty >> 5; // no y scroll: 16..239 stays inside the map
+// bg2 (sea): opaque, not scrolled along native y
+void HAL_HOT_CODE _1943::drawBg2Column(const blit::Strip &strip, int col, int y) {
+  const unsigned char *map = tilemap + BG2_MAP + 2 * col * TILE_ROWS;
+  for (int trow = 0, x = -TILEMAP_Y_OFFSET; x < WIDTH; trow++, x += 32) {
     const uint8_t attr = map[2 * trow + 1];
-    const uint8_t code = map[2 * trow] & BG2_CODE_MASK;
-    const uint32_t *line = bg2_tiles[code] + 4 * ((attr & ATTR_FLIPX) ? 31 - (tx & 31) : tx & 31);
-    uint32_t w[4];
-    tilePens(w, line, attr & ATTR_FLIPY);
-
-    const int from = ty & 31;
-    const int to = from + WIDTH - u < 32 ? from + WIDTH - u : 32;
-    drawPens(dst + u, w, from, to, cmap_bg2[(attr >> 2) & 15]);
-    u += to - from;
-    ty = (ty | 31) + 1;
+    const blit::Cells<uint32_t> tile = {bg2_tiles[map[2 * trow] & BG2_CODE_MASK], 32, 32};
+    blit::draw(strip, tile, x, y, tileFlip(attr), cmap_bg2[(attr >> 2) & 15], blit::ALL);
   }
 }
 
-// bg1 pens whose lookup is 0x0F are transparent; mask gets the opaque ones
-__attribute__((optimize("O2"))) void HAL_HOT_CODE _1943::blitBg1Line(uint16_t *dst, int vx, uint32_t *mask) {
-  const uint16_t tx = vx + video.bg1_x;
-  const unsigned char *map = tilemap + 2 * (tx >> 5) * TILE_ROWS;
-
-  int ty = TILEMAP_Y_OFFSET + video.bg1_y;
-  for (int u = 0; u < WIDTH;) {
-    const int trow = (ty >> 5) & (TILE_ROWS - 1);
+// bg1 (clouds): pens whose lookup is 0x0F are transparent
+void HAL_HOT_CODE _1943::drawBg1Column(const blit::Strip &strip, int col, int y) {
+  const unsigned char *map = tilemap + 2 * col * TILE_ROWS;
+  const int ty = TILEMAP_Y_OFFSET + video.bg1_y;
+  int trow = (ty >> 5) & (TILE_ROWS - 1);
+  for (int x = -(ty & 31); x < WIDTH; x += 32, trow = (trow + 1) & (TILE_ROWS - 1)) {
     const uint8_t attr = map[2 * trow + 1];
-    const uint16_t code = map[2 * trow] | ((attr & 1) << 8);
-    const uint32_t *line = bg1_tiles[code] + 4 * ((attr & ATTR_FLIPX) ? 31 - (tx & 31) : tx & 31);
-    uint32_t w[4];
-    tilePens(w, line, attr & ATTR_FLIPY);
-
     const uint8_t color = (attr >> 2) & 15;
-    const int from = ty & 31;
-    const int to = from + WIDTH - u < 32 ? from + WIDTH - u : 32;
-    addMask(mask, u, drawPensMasked(dst + u, w, from, to, cmap_bg1[color], bg1_clear[color]));
-    u += to - from;
-    ty = (ty | 31) + 1;
+    const blit::Cells<uint32_t> tile = {bg1_tiles[map[2 * trow] | ((attr & 1) << 8)], 32, 32};
+    blit::draw(strip, tile, x, y, tileFlip(attr), cmap_bg1[color], (uint16_t)~bg1_clear[color]);
   }
 }
 
-// a pixel taken by an earlier sprite stays taken, even where bg1 hides it
-void HAL_HOT_CODE _1943::blitSprites(short row) {
-  const int vx_top = 255 - 8 * (row - FIRST_ROW); // native x of strip line 0
+uint8_t _1943::tileFlip(uint8_t attr) {
+  return ((attr & ATTR_FLIPX) ? FLIP_ROWS : FLIP_NONE) | ((attr & ATTR_FLIPY) ? FLIP_PIXELS : FLIP_NONE);
+}
+
+// bg1 pixel at panel line p, column u opaque (drawn over bg2)
+bool HAL_HOT_CODE _1943::bg1Opaque(int p, int u) {
+  if (!(video.d806 & D806_BG1)) {
+    return false;
+  }
+
+  const uint16_t tx = vxOfLine(p) + video.bg1_x;
+  const unsigned char *map = tilemap + 2 * (tx >> 5) * TILE_ROWS;
+  const int ty = TILEMAP_Y_OFFSET + video.bg1_y + u;
+  const int trow = (ty >> 5) & (TILE_ROWS - 1);
+  const uint8_t attr = map[2 * trow + 1];
+  const uint32_t *tile = bg1_tiles[map[2 * trow] | ((attr & 1) << 8)];
+
+  const int r = (attr & ATTR_FLIPX) ? tx & 31 : 31 - (tx & 31);
+  const int k = (attr & ATTR_FLIPY) ? 31 - (ty & 31) : ty & 31;
+  const uint8_t pen = (tile[4 * r + (k >> 3)] >> ((k & 7) << 2)) & 15;
+  return !((bg1_clear[(attr >> 2) & 15] >> pen) & 1);
+}
+
+// The first sprite to set a pixel claims it (MAME pri 0xff), even where a
+// pen behind bg1 (spr_behind) leaves the bg1 pixel: no plain draw order.
+void HAL_HOT_CODE _1943::drawSprites(const blit::Strip &strip) {
   memset(drawn, 0, sizeof(drawn));
 
   for (uint8_t n = 0; n < spr_count; n++) {
     const uint8_t *e = video.sprites[spr_list[n]];
     const int sx = e[3] - ((e[1] & SPR_SX_HI) << 4);
-    if (sx > vx_top || sx + 15 < vx_top - 7) {
+    const int top = vxOfLine(sx + 15);  // panel line of cell row 0
+    const int first = strip.top > top ? strip.top - top : 0;
+    const int last = strip.top + blit::LINES - top < 16 ? strip.top + blit::LINES - top : 16;
+    if (first >= last) {
       continue;
     }
-    const uint16_t code = e[0] | ((e[1] & SPR_CODE_HI) << 3);
+
+    const uint32_t *cells = sprite_gfx[e[0] | ((e[1] & SPR_CODE_HI) << 3)];
     const uint8_t color = e[1] & 15;
     const unsigned short *colors = cmap_sprites[color];
     const uint16_t behind = spr_behind[color];
     const int vy = e[2] - TILEMAP_Y_OFFSET;
 
-    for (int l = 0; l < 8; l++) {
-      const int sl = vx_top - l - sx; // sprite line = native x inside
-      if (sl < 0 || sl > 15) {
-        continue;
-      }
-      const uint32_t *line = sprite_gfx[code] + 2 * sl;
+    for (int r = first; r < last; r++) {
+      const int l = top + r - strip.top;
+      const uint32_t *row = cells + 2 * r;
       uint16_t *dst = frame_buffer + WIDTH * l;
       for (int i = 0; i < 16; i++) {
         const int u = vy + i;
@@ -482,12 +440,12 @@ void HAL_HOT_CODE _1943::blitSprites(short row) {
           continue;
         }
         const uint32_t bit = 1u << (u & 31);
-        const uint8_t pen = (line[i >> 3] >> ((i & 7) << 2)) & 15;
+        const uint8_t pen = (row[i >> 3] >> ((i & 7) << 2)) & 15;
         if (!pen || (drawn[l][u >> 5] & bit)) {
           continue;
         }
         drawn[l][u >> 5] |= bit;
-        if ((bg1_mask[l][u >> 5] & bit) && (behind & (1 << pen))) {
+        if ((behind & (1 << pen)) && bg1Opaque(top + r, u)) {
           continue;
         }
         dst[u] = colors[pen];
@@ -498,7 +456,8 @@ void HAL_HOT_CODE _1943::blitSprites(short row) {
 
 // fg text, not scrolled: strip row = char column 31 - (row - FIRST_ROW),
 // panel column col = char row col + 2 (16 lines above the visible area)
-void HAL_HOT_CODE _1943::blitChar(short row, int col) {
+void HAL_HOT_CODE _1943::drawChar(const blit::Strip &strip, int col) {
+  const int row = strip.top >> 3;
   const uint16_t idx = (col + TILEMAP_Y_OFFSET / 8) * 32 + (31 - (row - FIRST_ROW));
   const uint8_t attr = memory[FG_ATTR + idx];
   const uint16_t code = memory[FG_CODE + idx] | ((attr & 0xe0) << 3);
@@ -506,16 +465,8 @@ void HAL_HOT_CODE _1943::blitChar(short row, int col) {
     return;
   }
 
-  const unsigned short *colors = cmap_chars[attr & 31];
-  for (int l = 0; l < 8; l++) {
-    uint16_t pix = chars[code][7 - l];
-    uint16_t *dst = frame_buffer + WIDTH * l + 8 * col;
-    for (int i = 0; i < 8; i++, pix >>= 2) {
-      if (pix & 3) {
-        dst[i] = colors[pix & 3];
-      }
-    }
-  }
+  const blit::Cells<uint16_t> chr = {chars[code], 8, 8};
+  blit::draw(strip, chr, 8 * col, strip.top, FLIP_NONE, cmap_chars[attr & 31], blit::SKIP_PEN0);
 }
 
 // layers bottom to top: bg2 (sea), bg1 (clouds), sprites, fg text
@@ -524,27 +475,23 @@ void HAL_HOT_CODE _1943::render_row(short row) {
     return;
   }
 
-  memset(bg1_mask, 0, sizeof(bg1_mask));
-  for (int l = 0; l < 8; l++) {
-    const int vx = 255 - (8 * (row - FIRST_ROW) + l);
-    uint16_t *dst = frame_buffer + WIDTH * l;
-    if (video.d806 & D806_BG2) {
-      blitBg2Line(dst, vx);
-    }
-    if (video.d806 & D806_BG1) {
-      blitBg1Line(dst, vx, bg1_mask[l]);
-    }
+  const blit::Strip strip(frame_buffer, WIDTH, 8 * row);
+  if (video.d806 & D806_BG2) {
+    drawBg(strip, BG2);
+  }
+  if (video.d806 & D806_BG1) {
+    drawBg(strip, BG1);
   }
 
   if (spr_count) {
-    blitSprites(row);
+    drawSprites(strip);
   }
 
   if (!(video.c804 & C804_CHARS)) {
     return;
   }
   for (int col = 0; col < WIDTH / 8; col++) {
-    blitChar(row, col);
+    drawChar(strip, col);
   }
 }
 
