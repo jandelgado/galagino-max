@@ -81,11 +81,6 @@ Menu::Menu(const machineInfo *machines, int16_t machinesCount, int16_t shown, in
 #endif
 }
 
-// Logo pool dies with the menu: the next machine unpacks into a clean Arena.
-Menu::~Menu() {
-  Arena::reset();
-}
-
 // no CPU to boot: sync to vblank right away
 void Menu::start() {
   game_started = 1;

@@ -16,7 +16,6 @@ public:
 
   // strip starts at shown, then scrolls to the highlighted preselect
   Menu(const machineInfo *machines, int16_t machinesCount, int16_t shown, int16_t preselect);
-  ~Menu() override;
 
   void start() override;
   void prepare_frame() override;

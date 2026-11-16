@@ -241,13 +241,15 @@ void galagino_loop(void) {
 }
 
 // Replace the running machine (game, menu or self-test). The old one is deleted
-// first: the menu ctor resets Arena, which must not hold live assets.
+// first and its Arena freed: a remote game's download allocates there before
+// Arena::reserve(), also on a game -> game switch (debug link @game).
 static void switchTo(int16_t index) {
   if (currentMachine) {
     emulation_stop();
     video.flipReset(currentMachine->videoFlipY(), currentMachine->videoFlipX());
     audio.stop();
     delete currentMachine;
+    Arena::reset();
     // a failed game load re-enters switchTo() for the menu
     currentMachine = nullptr;
   }
@@ -328,7 +330,7 @@ static bool heapProbeStep() {
            machines[probeIndex].type, Arena::bytesUsed(), m.free, m.largest, m.minFree);
   }
   // a panic while leaving the game still counts for it
-  switchTo(SHOW_MENU);  // menu dtor resets the Arena
+  switchTo(SHOW_MENU);  // resets the Arena
   probeIndex++;
   if (probeIndex == machinesCount) {
     heapProbeDump("end");
