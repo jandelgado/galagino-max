@@ -76,8 +76,6 @@ protected:
     void ioWrite(unsigned short Addr, unsigned char Value) override;
 
     // Space Invaders uses bitmap framebuffer, no tiles/sprites
-    void blit_tile(short row, char col) override { }
-    void blit_sprite(short row, unsigned char s) override { }
 
 private:
     // Hardware shift register

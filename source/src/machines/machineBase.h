@@ -265,9 +265,6 @@ public:
 
 
 protected:
-    virtual void blit_tile(short row, char col) { }
-    virtual void blit_sprite(short row, unsigned char s) { }
-	
     Input *input;
     Z80 cpu[3];
     char irq_enable[3];

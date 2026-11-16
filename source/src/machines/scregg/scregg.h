@@ -42,8 +42,8 @@ private:
   static void main_write(m6502_t *cpu, uint16_t addr, uint8_t value);
   static unsigned short xy_swap(unsigned short offset);
   void build_palette();
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char index) override;
+  void blit_tile(short row, char col);
+  void blit_sprite(short row, unsigned char index);
 
   m6502_t m_cpu;
   MemMap map;  // RAM and ROM pages of m_cpu

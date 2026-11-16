@@ -52,8 +52,9 @@ protected:
 	void mapBoard(const unsigned char *rom, uint16_t romSize);
 	void attachSoundRom(const unsigned char *rom);
 
- 	void blit_tile(short row, char col) override;
-	void blit_sprite(short row, unsigned char s) override;
+ 	// virtual: dkongjr draws its own tiles and sprites
+ 	virtual void blit_tile(short row, char col);
+	virtual void blit_sprite(short row, unsigned char s);
 	void trigger_sound(char snd);
 
 	Z80Map map;

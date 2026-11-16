@@ -64,8 +64,8 @@ public:
   static const Logo &logo(void);
 
 protected:
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
+  void blit_tile(short row, char col);
+  void blit_sprite(short row, unsigned char s);
 
   // --- memoria: layout dentro machineBase::memory --- (protected: STESSA
   // dimensione fisica di RAM/videoram/colorram/audioram su bnj, che le

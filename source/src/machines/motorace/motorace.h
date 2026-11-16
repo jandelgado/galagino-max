@@ -62,8 +62,6 @@ protected:
   unsigned char ioFetch(unsigned short Addr) override { return 0xFF; }
 
   // Unused: render_row() draws strips directly.
-  void blit_tile(short row, char col)            override { }
-  void blit_sprite(short row, unsigned char s)   override { }
 
 private:
   void draw_tiles(short strip);

@@ -85,8 +85,8 @@ protected:
   void ioWrite(unsigned short Addr, unsigned char Value) override;
   unsigned char ioFetch(unsigned short Addr) override;
 
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
+  void blit_tile(short row, char col);
+  void blit_sprite(short row, unsigned char s);
 
 private:
   // per-pixel skewed background, drawn before the fg tilemap (see

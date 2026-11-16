@@ -76,8 +76,8 @@ public:
   static const Logo &logo(void);
 
 protected:
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
+  void blit_tile(short row, char col);
+  void blit_sprite(short row, unsigned char s);
 
 private:
   // --- memoria: bg RAM aggiuntiva dopo il layout ereditato da btime
@@ -142,9 +142,6 @@ private:
   // Filtro priorita' per blit_tile (-1=nessun filtro, 0/1=solo quel bit di
   // code>>7) -- impostato da render_row prima di ciascuna passata char
   // quando bg_enabled (draw_chars priority 1 poi 0, vedi screen_update_bnj).
-  // blit_tile() e' un override (firma fissa da machineBase), quindi il
-  // parametro priorita' passa per questo campo di stato invece che per
-  // argomento.
   signed char tile_priority_filter = -1;
 
   // Cached: hot path reads these per access; data() checks the cache on every call.

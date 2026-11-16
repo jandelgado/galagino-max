@@ -70,9 +70,9 @@ protected:
   void ioWrite(unsigned short Addr, unsigned char Value) override;
   unsigned char ioFetch(unsigned short Addr) override { return 0xff; }  // no opcode outside the ROM
 
-  void blit_tile(short row, char col) override;
+  void blit_tile(short row, char col);
   void blit_tile_cat(short row, char col, signed char cat_filter);
-  void blit_sprite(short row, unsigned char s) override;
+  void blit_sprite(short row, unsigned char s);
   void extract_sprites(const unsigned char *bank0, const unsigned char *bank1);
 
 private:

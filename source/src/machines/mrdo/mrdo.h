@@ -41,7 +41,7 @@ protected:
 
   void blit_tile_bg(short logical_row);
   void blit_tile_fg(short row, char col);
-  void blit_sprite(short row, unsigned char s_idx) override;
+  void blit_sprite(short row, unsigned char s_idx);
 
 private:
   bool irqPending = false;  // vblank IRQ not yet taken (HOLD_LINE)

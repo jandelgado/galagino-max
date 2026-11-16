@@ -63,7 +63,7 @@ public:
 protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
-  void blit_sprite(short row, unsigned char s) override;
+  void blit_sprite(short row, unsigned char s);
 
 private:
   static constexpr uint8_t MAIN_CPU = 0;

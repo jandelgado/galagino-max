@@ -105,8 +105,7 @@ protected:
   void ioWrite(unsigned short Addr, unsigned char Value) override;
   unsigned char ioFetch(unsigned short Addr) override { return 0xff; }  // no opcode outside the ROM
 
-  void blit_tile(short row, char col) override { }   // non usato: vedi blit_tilemap_row
-  void blit_sprite(short row, unsigned char s) override;
+  void blit_sprite(short row, unsigned char s);
   void blit_tilemap_row(short row, bool bg);
 
 private:
