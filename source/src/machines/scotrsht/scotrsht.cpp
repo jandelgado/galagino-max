@@ -67,6 +67,7 @@ scotrsht::scotrsht()
   tiles = scotrsht_tilemap.data();
   sound_ptr = scotrsht_sound.data();
   idle_ok = !memcmp(sound_ptr + IDLE_PC - 1, IDLE_LOOP, sizeof(IDLE_LOOP));
+  main_map = Arena::create<MemMap>();   // ARENA_EXTRA[0]
 
   // sprite pens with lookup nibble 0 are transparent, whatever the bank
   for (int c = 0; c < 16; c++) {
@@ -89,24 +90,21 @@ void scotrsht::reset() {
   ym.reset();
   fm.reset();
 
-  m6809_reset(&main_cpu);
-  // opcode fetches from ROM straight from rom_direct; must follow
-  // m6809_reset(), which clears it
-  main_cpu.rom_direct = rom_ptr;
-  main_cpu.rom_base = ROM_BASE;
-  main_cpu.rom_size = 0x10000 - ROM_BASE;
+  // RAM below the scroll / I/O page, and ROM
+  main_map->mapRead(0x0000, SC_MEM_SCROLL - 1, memory);
+  main_map->mapWrite(0x0000, SC_MEM_SCROLL - 1, memory);
+  main_map->mapRead(ROM_BASE, 0xffff, rom_ptr);
+  m6809_reset_map(&main_cpu, main_map->pages());
 }
 
 // ── 6809 ──
 
-unsigned char GAME_IRAM scotrsht::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+unsigned char scotrsht::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   return m6809_read(s, addr);
 }
 
-unsigned char GAME_IRAM scotrsht::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= ROM_BASE) {
-    return rom_ptr[addr - ROM_BASE];
-  }
+// scroll RAM and I/O: the other RAM and ROM are in the map
+unsigned char scotrsht::m6809_read(m6809_state *s, uint16_t addr) {
   if (addr < SC_MEM_END) {
     return memory[addr];
   }
@@ -136,7 +134,7 @@ unsigned char GAME_IRAM scotrsht::m6809_read(m6809_state *s, uint16_t addr) {
   }
 }
 
-void GAME_IRAM scotrsht::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
+void scotrsht::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (addr < SC_MEM_END) {
     memory[addr] = val;
     return;
@@ -265,7 +263,7 @@ bool scotrsht::main_idle() {
     return false;
   }
   const uint16_t slot = (memory[IDLE_QUEUE_PTR] << 8) | memory[IDLE_QUEUE_PTR + 1];
-  return m6809_read(&main_cpu, slot) & IDLE_SLOT_EMPTY;
+  return m6809_peek(&main_cpu, slot) & IDLE_SLOT_EMPTY;
 }
 
 void scotrsht::run_main(int cycles) {

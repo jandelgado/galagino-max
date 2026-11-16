@@ -53,6 +53,12 @@ public:
   void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
   unsigned char m6809_read_opcode(m6809_state *s, uint16_t addr) override;
 
+  // the 6809 map (size on 32 bit targets; the host Arena is not planned)
+  static constexpr uint32_t ARENA_EXTRA[] = { 768 };
+  static_assert(sizeof(void *) != 4 || sizeof(MemMap) == ARENA_EXTRA[0], "update ARENA_EXTRA");
+  static_assert(arenaExtrasKey(ARENA_EXTRA, sizeof(ARENA_EXTRA) / sizeof(uint32_t), false) ==
+                    scotrsht_arena_extras_key, "ARENA_EXTRA changed: rerun romconv");
+
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
 
@@ -121,6 +127,7 @@ private:
   const unsigned char *rom_ptr = nullptr;
   const unsigned char *sound_ptr = nullptr;
   Z80Map map;  // sound Z80
+  MemMap *main_map = nullptr;  // 6809 RAM and ROM, in the Arena
   const unsigned char (*tiles)[8][4] = nullptr;
   const unsigned char (*sprites)[16][8] = nullptr;
 
