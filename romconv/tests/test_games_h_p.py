@@ -166,6 +166,17 @@ def test_phoenix_palette_and_tiles():
     assert len(out) == 0x4000 and out[0] == 3
 
 
+def test_phoenix_panel_tiles():
+    # the old render drew pens[code][7 - c][r] at panel row r, column c of a tile
+    pens = bytes((i * 7) & 3 for i in range(0x4000))
+    tiles = phoenix._panel_tiles(pens)
+    assert len(tiles) == 256
+    for code in (0, 1, 255):
+        for r in range(8):
+            for c in range(8):
+                assert tiles[code][r][c] == pens[(code << 6) + (7 - c) * 8 + r]
+
+
 def test_pleiads_sim_patch_and_palette():
     # MAME pens: 0 black, 7/7 white, 1/1 (pure red) ca1618
     prom = bytes([0, 1] + [7] * 254)

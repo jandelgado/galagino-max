@@ -6,6 +6,7 @@ ROM set: phoenix.zip -> Phoenix (Amstar, set 1) - MAME 0287
 from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import rgb565_swapped
 
 
@@ -66,6 +67,11 @@ def _decode_tile_pens(gfx_p0, gfx_p1):
         out[(code << 6) | (py << 3) | px] = pen;
   return out
 
+def _panel_tiles(pens):
+  """256 tiles as panel pixels (ROT90): panel row r, column c = pens[code][7 - c][r]."""
+  return [[[pens[(code << 6) | ((7 - c) << 3) | r] for c in range(8)] for r in range(8)]
+          for code in range(256)]
+
 def _convert(ctx: Context) -> None:
   cpu_rom = bytearray(0x4000)
   rom45 = ctx.rom("ic45", "fc3cef299bf03bf0586c4047c6b96ca666846220")
@@ -110,14 +116,14 @@ def _convert(ctx: Context) -> None:
   ctx.log.info(f"[OK] phoenix_rom.h ({len(cpu_rom)} bytes)")
 
   with ctx.header("phoenix_bgtiles.h") as f:
-    f.write("// Auto-generated - DO NOT EDIT\n// BG tiles decoded\n")
-    emit_compressed(f, "phoenix_bgtiles", "unsigned char", "", len(bg_decoded), list(bg_decoded))
-  ctx.log.info(f"[OK] phoenix_bgtiles.h ({len(bg_decoded)} bytes)")
+    f.write("// Auto-generated - DO NOT EDIT\n// BG tiles, 2bpp cells, panel orientation\n")
+    size = emit_cells(f, "phoenix_bgtiles", _panel_tiles(bg_decoded), 2)
+  ctx.log.info(f"[OK] phoenix_bgtiles.h ({size} bytes)")
 
   with ctx.header("phoenix_fgtiles.h") as f:
-    f.write("// Auto-generated - DO NOT EDIT\n// FG tiles decoded\n")
-    emit_compressed(f, "phoenix_fgtiles", "unsigned char", "", len(fg_decoded), list(fg_decoded))
-  ctx.log.info(f"[OK] phoenix_fgtiles.h ({len(fg_decoded)} bytes)")
+    f.write("// Auto-generated - DO NOT EDIT\n// FG tiles, 2bpp cells, panel orientation\n")
+    size = emit_cells(f, "phoenix_fgtiles", _panel_tiles(fg_decoded), 2)
+  ctx.log.info(f"[OK] phoenix_fgtiles.h ({size} bytes)")
 
   with ctx.header("phoenix_palette.h") as f:
     f.write(_emit_word_array("phoenix_palette", palette_rgb, "256 colori RGB565 byte-swapped (mmi6301 ic40 + ic41)"))

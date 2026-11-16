@@ -12,6 +12,7 @@
 #define ENABLE_PHOENIX
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/machines/phoenix/phoenix_sound.cpp"
 #define private public

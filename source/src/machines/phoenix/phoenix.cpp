@@ -22,11 +22,16 @@
 phoenix::phoenix()
   : phoenix_bgtiles(phoenix_bgtiles_blob),
     phoenix_fgtiles(phoenix_fgtiles_blob),
-    phoenix_rom(phoenix_rom_blob) {}
+    phoenix_rom(phoenix_rom_blob) {
+  bg_tiles = phoenix_bgtiles.data();
+  fg_tiles = phoenix_fgtiles.data();
+}
 
 #define FB_W        224     // larghezza framebuffer galagino
 #define PX_OFFSET   8       // (224-208)/2, centratura orizzontale portrait
 #define ARCADE_COLS 26      // tile per riga portrait (208 px)
+#define FIRST_ROW   2       // strip of portrait Y 0
+#define LAST_ROW    33
 
 void phoenix::init(Input *in, unsigned short *fb,
                    sprite_S *sb, unsigned char *mem) {
@@ -165,71 +170,50 @@ void phoenix::run_frame() {
 void phoenix::prepare_frame() {}
 
 // ============================================================================
-// Render NATURALE (non trasposto). Mapping arcade landscape 256x208 → fb
-// SPINNERINO 256x224. Display con MV rotation mostra game in portrait 208x256.
-//
-// Pipeline ottimizzata:
-//   1. BG layer renderizzato per primo CON scroll (m_bg_tilemap->set_scrollx).
-//      Loop per col_arcade tilemap, posizione fb shiftata di -scroll_x con
-//      wrap modulo 256.
-//   2. FG layer overlay sopra SENZA scroll (pen 0 trasparente).
+// Render (ROT90): portrait Y = arcade X, panel line 16 + Y; arcade tile row
+// ty -> panel column PX_OFFSET + 8 * (25 - ty).
+//   1. BG layer, opaque, scrolled (m_bg_tilemap->set_scrollx): arcade tile
+//      column tx at portrait Y (8 * tx - scroll_x) & 0xff, wrapping at 256.
+//   2. FG layer on top, no scroll, pen 0 transparent.
 //
 // MAME convention:
 //   FG tile = vram[idx][tile_index]         + GFX fgtiles (gfx_set 1)
 //   BG tile = vram[idx][tile_index + 0x800] + GFX bgtiles (gfx_set 0)
 // ============================================================================
 
-void phoenix::render_row(short row) {
-  if (row < 2 || row > 33) return;
-
-  unsigned char *vp = (*vram)[video_page];
-  int prow = row - 2;                    // 0..31 = colonna arcade tx (FG)
-  // Hoisted: data() checks the cache on every call.
-  const unsigned char *bgtiles = phoenix_bgtiles.data();
-  const unsigned char *fgtiles = phoenix_fgtiles.data();
-
-  for (int ry = 0; ry < 8; ry++) {
-    unsigned short *line = frame_buffer + ry * FB_W + PX_OFFSET;
-    int py = (prow << 3) + ry;           // portrait Y globale (0..255) = fx MAME
-
-    // ─── BG layer (opaco, scroll verticale) ───
-    int fx = (py + scroll_x) & 0xFF;
-    int bg_tx = fx >> 3;
-    int bg_lx = fx & 7;
-    for (int pcol = 0; pcol < ARCADE_COLS; pcol++) {
-      int ty = 25 - pcol;
-      unsigned char code = vp[(ty << 5) + bg_tx + 0x800];
-      unsigned char col  = ((code >> 5) & 0x07) | (palette_bank << 4);
-      const unsigned short *pal  = &phoenix_palette[col << 2];
-      const unsigned char  *pens = &bgtiles[(code << 6) + bg_lx];
-      unsigned short *p = line + (pcol << 3);
-      // rx 0..7 -> ly = 7-rx ; pen = pens[ly*8]
-      p[0] = pal[pens[7 << 3]]; p[1] = pal[pens[6 << 3]];
-      p[2] = pal[pens[5 << 3]]; p[3] = pal[pens[4 << 3]];
-      p[4] = pal[pens[3 << 3]]; p[5] = pal[pens[2 << 3]];
-      p[6] = pal[pens[1 << 3]]; p[7] = pal[pens[0]];
-    }
-
-    // ─── FG layer (overlay, pen 0 trasparente, no scroll) ───
-    int fg_lx = ry;                      // fx = py -> lx = py&7 = ry ; tx = prow
-    for (int pcol = 0; pcol < ARCADE_COLS; pcol++) {
-      int ty = 25 - pcol;
-      unsigned char code = vp[(ty << 5) + prow];
-      unsigned char col  = ((code >> 5) & 0x07) | 0x08 | (palette_bank << 4);
-      const unsigned short *pal  = &phoenix_palette[col << 2];
-      const unsigned char  *pens = &fgtiles[(code << 6) + fg_lx];
-      unsigned short *p = line + (pcol << 3);
-      unsigned char pen;
-      pen = pens[7 << 3]; if (pen) p[0] = pal[pen];
-      pen = pens[6 << 3]; if (pen) p[1] = pal[pen];
-      pen = pens[5 << 3]; if (pen) p[2] = pal[pen];
-      pen = pens[4 << 3]; if (pen) p[3] = pal[pen];
-      pen = pens[3 << 3]; if (pen) p[4] = pal[pen];
-      pen = pens[2 << 3]; if (pen) p[5] = pal[pen];
-      pen = pens[1 << 3]; if (pen) p[6] = pal[pen];
-      pen = pens[0];      if (pen) p[7] = pal[pen];
-    }
+// One arcade tile column (codes = its tile of row 0, rows 32 bytes apart)
+// at panel line y, color bank | palette bank in bank
+void phoenix::draw_layer(const blit::Strip &strip, const unsigned char *codes,
+                         const unsigned short (*tiles)[8], int y, unsigned char bank,
+                         uint16_t opaque) {
+  for (int pcol = 0; pcol < ARCADE_COLS; pcol++) {
+    const unsigned char code = codes[(25 - pcol) << 5];
+    const unsigned short *pal = &phoenix_palette[(((code >> 5) & 0x07) | bank) << 2];
+    const blit::Cells<uint16_t> tile = {tiles[code], 8, 8};
+    blit::draw(strip, tile, PX_OFFSET + (pcol << 3), y, FLIP_NONE, pal, opaque);
   }
+}
+
+void phoenix::render_row(short row) {
+  if (row < FIRST_ROW || row > LAST_ROW) {
+    return;
+  }
+
+  const unsigned char *vp = (*vram)[video_page];
+  const blit::Strip strip(frame_buffer, FB_W, 8 * row);
+  const int prow = row - FIRST_ROW;          // arcade tile column of the FG
+  const unsigned char bank = palette_bank << 4;
+
+  // BG: the strip shows one tile column, or two when scroll_x is not a
+  // multiple of 8
+  const int fx = ((prow << 3) + scroll_x) & 0xFF;  // arcade X of strip line 0
+  const int columns = (fx & 7) ? 2 : 1;
+  for (int k = 0; k < columns; k++) {
+    const int tx = ((fx >> 3) + k) & 31;
+    draw_layer(strip, vp + 0x800 + tx, bg_tiles, strip.top - (fx & 7) + (k << 3), bank, blit::ALL);
+  }
+
+  draw_layer(strip, vp + prow, fg_tiles, strip.top, bank | 0x08, blit::SKIP_PEN0);
 }
 
 

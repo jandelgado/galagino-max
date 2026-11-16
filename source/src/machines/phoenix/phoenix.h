@@ -2,6 +2,7 @@
 #define PHOENIX_H
 
 #include "../mappedZ80.h"
+#include "../../emulation/blit.h"
 #include "phoenix_sound.h"
 #include "phoenix_logo.h"
 #include "phoenix_dipswitches.h"
@@ -24,10 +25,7 @@
 //   0x7000-0x77FF  IN0 read
 //   0x7800-0x7FFF  DSW0 read (bit 7 = VBLANK live)
 //
-// Tile decode: 8x8, 2 bitplanes, 256 char per layer.
-//   plane0 = bgtiles/fgtiles[code * 8 + py]
-//   plane1 = bgtiles/fgtiles[code * 8 + py + 0x800]
-//   pen    = bit(p0, 7-px) | (bit(p1, 7-px) << 1)
+// Tiles: 8x8, 2bpp, 256 per layer, romconv cells in panel orientation.
 //
 // Color attribute (MAME phoenix_v.cpp):
 //   col_raw = (code >> 5) & 0x07
@@ -39,8 +37,8 @@
 class phoenix : public mappedZ80 {
 protected:
   // ROM assets, unpacked into the Arena on first data()
-  Asset<unsigned char, COMPRESSED> phoenix_bgtiles;
-  Asset<unsigned char, COMPRESSED> phoenix_fgtiles;
+  Asset<unsigned short[8], COMPRESSED> phoenix_bgtiles;
+  Asset<unsigned short[8], COMPRESSED> phoenix_fgtiles;
   Asset<unsigned char, COMPRESSED> phoenix_rom;
 public:
   phoenix();
@@ -72,7 +70,8 @@ protected:
   unsigned char ioFetch(unsigned short Addr) override { return 0x00; }  // no opcode outside the ROM: NOP
 
 private:
-  void blit_tile_t(short strip_r, char col_arcade);
+  void draw_layer(const blit::Strip &strip, const unsigned char *codes,
+                  const unsigned short (*tiles)[8], int y, unsigned char bank, uint16_t opaque);
   void mapVram();
 
   typedef unsigned char vram_t[2][0x1000];
@@ -87,6 +86,10 @@ private:
   // run_frame (vblank_active=true → bit 7 = 0; false → bit 7 = 1).
   bool vblank_active = false;
   Z80Map map;
+
+  // Cached: render reads these per tile.
+  const unsigned short (*bg_tiles)[8] = nullptr;
+  const unsigned short (*fg_tiles)[8] = nullptr;
 
 private:
   PhoenixSound sound;
