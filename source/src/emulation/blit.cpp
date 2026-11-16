@@ -96,6 +96,7 @@ inline __attribute__((always_inline)) void rowsM(const Strip &s, const Cells<Wor
                                                  uint16_t opaque) {
   // locals: the pixel writes may alias the strip's int16_t fields
   const int width = s.width;
+  const int left = s.left, right = s.right;
   const int b = Depth<Word>::BITS;
   const int wpr = e.w >> 3;
   const bool mirror = flip & FLIP_PIXELS;
@@ -107,8 +108,8 @@ inline __attribute__((always_inline)) void rowsM(const Strip &s, const Cells<Wor
   }
   uint16_t *dst = s.pixels + line * width;
 
-  // inside the strip: no clip test per word
-  if (x >= 0 && x + e.w <= width) {
+  // inside the clip window: no clip test per word
+  if (x >= left && x + e.w <= right) {
     dst += x;
 
     // 8 pixels wide (tiles): one word per row
@@ -135,9 +136,9 @@ inline __attribute__((always_inline)) void rowsM(const Strip &s, const Cells<Wor
     return;
   }
 
-  // words with a pixel inside the strip: word k covers [x + 8k, x + 8k + 8)
-  const int k0 = x < 0 ? (-x) >> 3 : 0;
-  int k1 = (width - x + 7) >> 3;
+  // words with a pixel inside the window: word k covers [x + 8k, x + 8k + 8)
+  const int k0 = x < left ? (left - x) >> 3 : 0;
+  int k1 = (right - x + 7) >> 3;
   if (k1 > wpr) {
     k1 = wpr;
   }
@@ -146,16 +147,15 @@ inline __attribute__((always_inline)) void rowsM(const Strip &s, const Cells<Wor
     for (int k = k0; k < k1; k++) {
       const Word w = mirror ? Depth<Word>::reverse(src[wpr - 1 - k]) : src[k];
       const int px = x + 8 * k;
+      if (px >= left && px + 8 <= right) {
+        put8<Word, M>(dst + px, w, pal, opaque);
+        continue;
+      }
 
-      if (px < 0) {
-        putN<Word, M>(dst, (uint32_t)w >> (-px * b), 8 + px, pal, opaque);
-        continue;
-      }
-      if (px + 8 > width) {
-        putN<Word, M>(dst + px, w, width - px, pal, opaque);
-        continue;
-      }
-      put8<Word, M>(dst + px, w, pal, opaque);
+      // the part of the word inside [left, right)
+      const int lo = px > left ? px : left;
+      const int hi = px + 8 < right ? px + 8 : right;
+      putN<Word, M>(dst + lo, (uint32_t)w >> ((lo - px) * b), hi - lo, pal, opaque);
     }
   }
 }
@@ -165,7 +165,7 @@ inline __attribute__((always_inline)) void rowsT(const Strip &s, const Cells<Wor
                                                 uint8_t line, uint8_t first, uint8_t n,
                                                 uint8_t flip, const uint16_t *pal,
                                                 uint16_t opaque) {
-  if (x >= s.width || x + e.w <= 0) {
+  if (x >= s.right || x + e.w <= s.left) {
     return;
   }
 
@@ -206,13 +206,13 @@ inline __attribute__((always_inline)) void spanT(const Strip &s, Word cell, int 
                                                 uint16_t opaque) {
   int from = k;
   int count = n;
-  if (x < 0) {
-    from -= x;
-    count += x;
-    x = 0;
+  if (x < s.left) {
+    from += s.left - x;
+    count -= s.left - x;
+    x = s.left;
   }
-  if (x + count > s.width) {
-    count = s.width - x;
+  if (x + count > s.right) {
+    count = s.right - x;
   }
   if (count <= 0) {
     return;

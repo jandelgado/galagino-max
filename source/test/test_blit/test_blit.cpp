@@ -55,14 +55,14 @@ static void makeElement(int w, int h, int depthBits, uint32_t seed) {
   }
 }
 
-static void reference(int width, int top, int w, int h, int x, int y, uint8_t flip,
-                      uint16_t opaque) {
+static void reference(int width, int left, int right, int top, int w, int h, int x, int y,
+                      uint8_t flip, uint16_t opaque) {
   for (int l = 0; l < blit::LINES; l++) {
     const int er = top + l - y;
     if (er < 0 || er >= h) {
       continue;
     }
-    for (int px = 0; px < width; px++) {
+    for (int px = left; px < right; px++) {
       const int ec = px - x;
       if (ec < 0 || ec >= w) {
         continue;
@@ -81,9 +81,14 @@ static void check(const char *what) {
   TEST_ASSERT_EQUAL_HEX16_ARRAY_MESSAGE(ref, buf, sizeof(buf) / sizeof(buf[0]), what);
 }
 
-static void drawAll(int depthBits, int w, int h, int width, int top, uint16_t opaque) {
+static void drawAll(int depthBits, int w, int h, int width, int top, uint16_t opaque,
+                    int left = 0, int right = -1) {
   makeElement(w, h, depthBits, (uint32_t)(w * 31 + h * 7 + depthBits));
-  const blit::Strip s = {buf + GUARD, (int16_t)width, (int16_t)top};
+  blit::Strip s = {buf + GUARD, width, top};
+  if (right >= 0) {
+    s.left = (int16_t)left;
+    s.right = (int16_t)right;
+  }
   const blit::Cells<uint16_t> e16 = {cells16, (uint8_t)w, (uint8_t)h};
   const blit::Cells<uint32_t> e32 = {cells32, (uint8_t)w, (uint8_t)h};
 
@@ -91,16 +96,17 @@ static void drawAll(int depthBits, int w, int h, int width, int top, uint16_t op
     for (int y = top - h - 1; y <= top + blit::LINES + 1; y++) {
       for (int x = -w - 2; x <= width + 2; x += (x > 8 && x < width - w - 8) ? 37 : 1) {
         clear();
-        reference(width, top, w, h, x, y, flip, opaque);
+        reference(width, s.left, s.right, top, w, h, x, y, flip, opaque);
         if (depthBits == 2) {
           blit::draw(s, e16, x, y, flip, pal, opaque);
         } else {
           blit::draw(s, e32, x, y, flip, pal, opaque);
         }
 
-        char what[96];
-        snprintf(what, sizeof(what), "bpp %d %dx%d width %d flip %d x %d y %d opaque %04x",
-                 depthBits, w, h, width, flip, x, y, opaque);
+        char what[128];
+        snprintf(what, sizeof(what),
+                 "bpp %d %dx%d width %d [%d, %d) flip %d x %d y %d opaque %04x", depthBits, w,
+                 h, width, s.left, s.right, flip, x, y, opaque);
         check(what);
       }
     }
@@ -128,6 +134,21 @@ static void test_draw_4bpp(void) { sweep(4); }
 // opaque fast path of 2bpp: the 4 pens are all pens
 static void test_draw_2bpp_all_pens_opaque(void) {
   drawAll(2, 16, 16, 224, 0, 0x000f);
+}
+
+// clip window narrower than the strip (tp84 sprite bands): edges inside a
+// word, a window narrower than a word, an empty one
+static void test_draw_window(void) {
+  const int windows[][2] = {{3, 77}, {16, 120}, {101, 104}, {50, 50}, {0, 224}};
+  const uint16_t masks[] = {blit::ALL, 0xfffe, 0x5a5a};
+
+  for (size_t wi = 0; wi < sizeof(windows) / sizeof(windows[0]); wi++) {
+    for (size_t m = 0; m < sizeof(masks) / sizeof(masks[0]); m++) {
+      drawAll(2, 16, 16, 224, 40, masks[m], windows[wi][0], windows[wi][1]);
+      drawAll(4, 16, 16, 224, 40, masks[m], windows[wi][0], windows[wi][1]);
+      drawAll(4, 8, 8, 224, 40, masks[m], windows[wi][0], windows[wi][1]);
+    }
+  }
 }
 
 // rows(): a line renderer picks rows itself
@@ -211,6 +232,7 @@ int main(int, char **) {
   RUN_TEST(test_draw_3bpp);
   RUN_TEST(test_draw_4bpp);
   RUN_TEST(test_draw_2bpp_all_pens_opaque);
+  RUN_TEST(test_draw_window);
   RUN_TEST(test_rows);
   RUN_TEST(test_span_2bpp);
   RUN_TEST(test_span_4bpp);

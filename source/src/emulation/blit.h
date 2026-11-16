@@ -17,11 +17,17 @@
 //                                       ...
 namespace blit {
 
-// The strip render_row() fills: frame_buffer, width x 8 lines.
+// The strip render_row() fills: frame_buffer, width x 8 lines. Drawing
+// is clipped to columns [left, right), the whole width unless narrowed
+// (tp84: a sprite version shows only in its band of columns).
 struct Strip {
   uint16_t *pixels;  // RGB565 in the display's byte order
   int16_t width;     // renderWidth(): 224, 240, 256 (DVI)
   int16_t top;       // panel line of strip line 0: 8 * row
+  int16_t left, right;
+
+  Strip(uint16_t *p, int w, int t)
+      : pixels(p), width((int16_t)w), top((int16_t)t), left(0), right((int16_t)w) {}
 };
 
 static const uint8_t LINES = 8;
