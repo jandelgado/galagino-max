@@ -5,6 +5,7 @@
 #include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 #include "solomon_dipswitches.h"
 #include "solomon_logo.h"
 #include "solomon_video.h"
@@ -97,7 +98,8 @@ private:
   void publishVideo(void);
   void prepare_frame_sprites(void);
   void followPlayer(void);
-  void render_line(uint16_t *dst, int line);
+  bool nativeLines(int line);
+  void drawLines(const blit::Strip &s, int dx, int line, int n);
   void outputLine(uint16_t *dst, const uint16_t *native, int line);
 
   uint16_t palette[256];            // RGB565 swapped, written by the emulation core
@@ -119,7 +121,7 @@ private:
   Z80Map maps[2];  // main, audio Z80
   const uint32_t (*fg_tiles)[8] = nullptr;
   const uint32_t (*bg_tiles)[8] = nullptr;
-  const uint32_t (*sprites)[16][2] = nullptr;
+  const uint32_t (*sprites)[32] = nullptr;
 
   static const uint8_t AY_INC = 8;   // 1.5 MHz, as pbaction
   static const uint8_t AY_GAIN = 4;

@@ -154,7 +154,6 @@ def test_circusc_decode_packed_high_nibble_first():
 
 def test_gberet_pack_row_and_palette():
     assert gfxutil.step(2, 3, 3) == [2, 5, 8]
-    assert gfxutil.pack_nibbles([1, 2, 3]) == 0x123
     assert gberet._palette([0xff])[0] == rgb565_swapped(0xff, 0xff, 0xde)
 
 

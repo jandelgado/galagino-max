@@ -2,8 +2,9 @@
 from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_plain
-from romconv.emit.write import write_array, write_asset, write_bytes
-from romconv.gfx.gfxutil import mame_decode, pack_nibbles, step
+from romconv.emit.write import write_asset, write_bytes
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import mame_decode, step
 from romconv.gfx.rom import rom_bytes, rom_bytes_all
 
 
@@ -34,8 +35,7 @@ def _main_image(ctx):
 
 def _decode_tiles(rom):
     # gfx_8x8x4_packed_msb
-    tiles = mame_decode(rom, 8, 8, step(0, 1, 4), step(0, 4, 8), step(0, 32, 8), 256, 2048)
-    return [pack_nibbles(row) for t in tiles for row in t]
+    return mame_decode(rom, 8, 8, step(0, 1, 4), step(0, 4, 8), step(0, 32, 8), 256, 2048)
 
 
 def _decode_sprites(rom):
@@ -43,19 +43,12 @@ def _decode_sprites(rom):
     planes = step(0, 512 * 32 * 8, 4)
     xoffs = step(0, 1, 8) + step(64, 1, 8)
     yoffs = step(0, 8, 8) + step(128, 8, 8)
-    sprites = mame_decode(rom, 16, 16, planes, xoffs, yoffs, 256, 512)
-    return [[[pack_nibbles(row[0:8]), pack_nibbles(row[8:16])] for row in s] for s in sprites]
+    return mame_decode(rom, 16, 16, planes, xoffs, yoffs, 256, 512)
 
 
 def _bytes_body(data):
     return ",\n".join("  " + ",".join(f"0x{b:02x}" for b in data[i:i + 16])
                       for i in range(0, len(data), 16))
-
-
-def _sprites_body(sprites):
-    def sprite(s):
-        return "{" + ",".join(f"{{0x{a:08x},0x{b:08x}}}" for a, b in s) + "}"
-    return ",\n".join("  " + sprite(s) for s in sprites)
 
 
 def _convert(ctx: Context) -> None:
@@ -70,15 +63,13 @@ def _convert(ctx: Context) -> None:
     write_asset(ctx, "solomon_main_rom.h", "main Z80 0000-bfff, f000-ffff at offset c000",
                 lambda f: emit_plain(f, "solomon_main_rom", "unsigned char", "", len(rom), _bytes_body(rom)),
                 __file__)
-    write_asset(ctx, "solomon_sprites.h",
-                "512 sprites 16x16 4 bpp, [row][0] px 0-7, [row][1] px 8-15, first in bits 31-28",
-                lambda f: emit_plain(f, "solomon_sprites", "uint32_t", "[16][2]", 512, _sprites_body(sprites)),
-                __file__)
+    write_asset(ctx, "solomon_sprites.h", "512 sprites 16x16 4 bpp cells",
+                lambda f: emit_cells(f, "solomon_sprites", sprites, 4, plain=True), __file__)
     write_bytes(ctx, "solomon_audio_rom.h", "solomon_audio_rom", audio, "sound Z80 0000-3fff", __file__)
-    write_array(ctx, "solomon_fg_tiles.h", "solomon_fg_tiles", "uint32_t", "[8]", 2048, fg,
-                "2048 fg chars 8x8 4 bpp, pixel 0 in bits 31-28", __file__)
-    write_array(ctx, "solomon_bg_tiles.h", "solomon_bg_tiles", "uint32_t", "[8]", 2048, bg,
-                "2048 bg chars 8x8 4 bpp, pixel 0 in bits 31-28", __file__)
+    write_asset(ctx, "solomon_fg_tiles.h", "2048 fg chars 8x8 4 bpp cells",
+                lambda f: emit_cells(f, "solomon_fg_tiles", fg, 4), __file__)
+    write_asset(ctx, "solomon_bg_tiles.h", "2048 bg chars 8x8 4 bpp cells",
+                lambda f: emit_cells(f, "solomon_bg_tiles", bg, 4), __file__)
 
 
 

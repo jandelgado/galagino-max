@@ -105,8 +105,7 @@ def test_rocnrope_helpers():
 
 def test_solomon_formats():
     assert solomon._bytes_body(bytes(range(17))).count("\n") == 1
-    assert solomon._sprites_body([[[1, 2]]]) == "  {{0x00000001,0x00000002}}"
-    assert len(solomon._decode_tiles(bytes(0x10000))) == 2048 * 8
+    assert len(solomon._decode_tiles(bytes(0x10000))) == 2048
     assert len(solomon._decode_sprites(bytes(0x10000))) == 512
 
 

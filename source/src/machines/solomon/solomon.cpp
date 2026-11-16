@@ -34,10 +34,13 @@ static const uint8_t P1_RIGHT = 0x01, P1_LEFT = 0x02, P1_UP = 0x04, P1_DOWN = 0x
 static const uint8_t P1_FIREBALL = 0x10, P1_WAND = 0x20;
 static const uint8_t SYS_START1 = 0x01, SYS_COIN1 = 0x04;
 
-// sprite_S::flags (sprite_S::code is 8 bit, as gberet)
-static const uint8_t SPR_FLIPX = 0x01;
-static const uint8_t SPR_FLIPY = 0x02;
-static const uint8_t SPR_HI = 0x04;  // code bit 8
+// sprite_S::flags: SpriteFlip bits + code bit 8 (sprite_S::code is 8 bit, as gberet)
+static const uint8_t SPR_FLIP = FLIP_ROWS | FLIP_PIXELS;
+static const uint8_t SPR_HI = 0x04;
+
+// all output lines of a strip lie in one tile row; HUD lines fill whole strips
+static_assert(FIRST_LINE % blit::LINES == 0 && VIS_LINES % blit::LINES == 0, "strips not tile rows");
+static_assert(HUD_TOP_LINES % blit::LINES == 0 && HUD_BOTTOM % blit::LINES == 0, "HUD not strips");
 
 // fireball (BUTTON2) on START, as gng's jump: BUTTON_START with a COIN pin or
 // the galagino controller, else START itself reports as BUTTON_EXTRA
@@ -320,88 +323,64 @@ void solomon::prepare_frame_sprites(void) {
     spr.y = y;
     spr.code = code & 0xff;
     spr.color = spriteColor(s[1]);
-    spr.flags = ((s[1] & 0x40) ? SPR_FLIPX : 0) | ((s[1] & 0x80) ? SPR_FLIPY : 0) |
+    spr.flags = ((s[1] & 0x40) ? FLIP_PIXELS : 0) | ((s[1] & 0x80) ? FLIP_ROWS : 0) |
                 ((code & 0x100) ? SPR_HI : 0);
   }
 }
 
-// one 8 px tile row, pixel 0 in bits 31-28
-static inline uint8_t pen(uint32_t bits, int px) { return (bits >> ((7 - px) * 4)) & 15; }
-
-// bg opaque, fg and sprites pen 0 transparent, all in native x; then
-// outputLine picks the 240 output columns
-void solomon::render_line(uint16_t *dst, int line) {
-  uint16_t native[NATIVE_WIDTH];
+// Output lines [line, line + n) of one tile row into strip lines from 0,
+// native x + dx: bg opaque, fg and sprites pen 0 transparent
+void solomon::drawLines(const blit::Strip &s, int dx, int line, int n) {
   const int trow = line >> 3;
   const int ty = line & 7;
 
   for (int col = 0; col < TILE_COLS; col++) {
     const int i = trow * TILE_COLS + col;
     const uint8_t attr = video.bg_color[i];
-    const int y = (attr & 0x08) ? 7 - ty : ty;
-    const uint32_t bits = bg_tiles[tileCode(video.bg_video[i], attr)][y];
-    const uint16_t *cmap = palette + BG_PALETTE + 16 * tileColor(attr);
-    uint16_t *p = native + col * 8;
-    for (int px = 0; px < 8; px++) {
-      p[px] = cmap[pen(bits, (attr & 0x80) ? 7 - px : px)];
-    }
+    const uint8_t flip = ((attr & 0x80) ? FLIP_PIXELS : 0) | ((attr & 0x08) ? FLIP_ROWS : 0);
+    const blit::Cells<uint32_t> tile = {bg_tiles[tileCode(video.bg_video[i], attr)], 8, 8};
+    blit::rows(s, tile, col * 8 + dx, 0, ty, n, flip, palette + BG_PALETTE + 16 * tileColor(attr),
+               blit::ALL);
   }
 
   for (int col = 0; col < TILE_COLS; col++) {
     const int i = trow * TILE_COLS + col;
     const uint8_t attr = video.fg_color[i];
-    const uint32_t bits = fg_tiles[tileCode(video.fg_video[i], attr)][ty];
-    if (!bits) {
-      continue;
-    }
-    const uint16_t *cmap = palette + 16 * tileColor(attr);
-    uint16_t *p = native + col * 8;
-    for (int px = 0; px < 8; px++) {
-      const uint8_t c = pen(bits, px);
-      if (c) {
-        p[px] = cmap[c];
-      }
-    }
+    const blit::Cells<uint32_t> tile = {fg_tiles[tileCode(video.fg_video[i], attr)], 8, 8};
+    blit::rows(s, tile, col * 8 + dx, 0, ty, n, FLIP_NONE, palette + 16 * tileColor(attr),
+               blit::SKIP_PEN0);
   }
 
-  for (int n = 0; n < active_sprites; n++) {
-    const sprite_S &s = sprite[n];
-    int r = line - s.y;
-    if (r < 0 || r >= SPRITE_SIZE) {
+  for (int k = 0; k < active_sprites; k++) {
+    const sprite_S &spr = sprite[k];
+    const int first = line > spr.y ? line - spr.y : 0;
+    const int end = line + n < spr.y + SPRITE_SIZE ? line + n - spr.y : SPRITE_SIZE;
+    if (first >= end) {
       continue;
     }
-    if (s.flags & SPR_FLIPY) {
-      r = SPRITE_SIZE - 1 - r;
-    }
-    const uint32_t *bits = sprites[s.code | ((s.flags & SPR_HI) << 6)][r];
-    if (!(bits[0] | bits[1])) {
-      continue;
-    }
-    const uint16_t *cmap = palette + 16 * s.color;
-    for (int c = 0; c < SPRITE_SIZE; c++) {
-      const int x = s.x + c;
-      if (x >= NATIVE_WIDTH) {
-        break;  // clipped, no wrap
-      }
-      const int px = (s.flags & SPR_FLIPX) ? SPRITE_SIZE - 1 - c : c;
-      const uint8_t p = pen(bits[px >> 3], px & 7);
-      if (p) {
-        native[x] = cmap[p];
-      }
-    }
-  }
 
-  outputLine(dst, native, line);
+    const blit::Cells<uint32_t> cells = {sprites[spr.code | ((spr.flags & SPR_HI) << 6)], 16, 16};
+    blit::rows(s, cells, spr.x + dx, spr.y + first - line, first, end - first, spr.flags & SPR_FLIP,
+               palette + 16 * spr.color, blit::SKIP_PEN0);
+  }
 }
 
-// 256 columns: 1:1. 240: scale: fixed column map; crop/scroll: 240 px
-// window at scroll_x, HUD lines fixed with their empty columns dropped
-void solomon::outputLine(uint16_t *dst, const uint16_t *native, int line) {
+// Strips whose output columns are not one native x window: HUD lines (crop,
+// scroll) and every SOLOMON_SCALE line
+bool solomon::nativeLines(int line) {
   if (OUT_WIDTH == NATIVE_WIDTH) {
-    memcpy(dst, native, OUT_WIDTH * sizeof(uint16_t));
-    return;
+    return false;
   }
+#ifdef SOLOMON_SCALE
+  return true;
+#else
+  return line < HUD_TOP_LINES || line >= HUD_BOTTOM;
+#endif
+}
 
+// Picks the 240 output columns of a native line. Scale: fixed column map;
+// crop/scroll HUD lines: fixed, with their empty columns dropped.
+void solomon::outputLine(uint16_t *dst, const uint16_t *native, int line) {
 #ifdef SOLOMON_SCALE
   for (int c = 0; c < FIT_WIDTH; c++) {
     dst[c] = native[x_map[c]];
@@ -414,26 +393,30 @@ void solomon::outputLine(uint16_t *dst, const uint16_t *native, int line) {
     return;
   }
 
-  if (line >= HUD_BOTTOM) {
-    for (int c = 0; c < FIT_WIDTH; c++) {
-      dst[c] = native[hudBottomX(c)];
-    }
-    return;
+  for (int c = 0; c < FIT_WIDTH; c++) {
+    dst[c] = native[hudBottomX(c)];
   }
-
-  memcpy(dst, native + scroll_x, FIT_WIDTH * sizeof(uint16_t));
 #endif
 }
 
+// One tile row per strip. 256 columns: native x; crop/scroll: the 240 px
+// window at scroll_x; native lines: one 256 px line at a time, then picked.
 void solomon::render_row(short row) {
-  for (int sr = 0; sr < 8; sr++) {
-    uint16_t *dst = frame_buffer + sr * OUT_WIDTH;
-    const int line = row * 8 + sr - FIRST_LINE;
-    if (line < 0 || line >= VIS_LINES) {
-      memset(dst, 0, OUT_WIDTH * sizeof(uint16_t));
-      continue;
-    }
-    render_line(dst, line);
+  const int line = row * blit::LINES - FIRST_LINE;
+  if (line < 0 || line >= VIS_LINES) {
+    return;
+  }
+
+  if (!nativeLines(line)) {
+    const int dx = OUT_WIDTH == NATIVE_WIDTH ? 0 : -scroll_x;
+    drawLines(blit::Strip{frame_buffer, OUT_WIDTH, (int16_t)line}, dx, line, blit::LINES);
+    return;
+  }
+
+  uint16_t native[NATIVE_WIDTH];
+  for (int sr = 0; sr < blit::LINES; sr++) {
+    drawLines(blit::Strip{native, NATIVE_WIDTH, (int16_t)(line + sr)}, 0, line + sr, 1);
+    outputLine(frame_buffer + sr * OUT_WIDTH, native, line + sr);
   }
 }
 

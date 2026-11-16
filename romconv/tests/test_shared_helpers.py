@@ -97,13 +97,10 @@ def test_budget_from_layouts(ctx, paths, arena_layout):
 def test_gfxutil_packing():
     assert gfxutil.step(1, 3, 3) == [1, 4, 7]
     assert gfxutil.pack_pens([1, 2, 3], 4) == 0x321
-    assert gfxutil.pack_nibbles([1, 2, 3]) == 0x123
     tile = [[(x == 2) * (y + 1) for x in range(8)] for y in range(8)]
     assert gfxutil.column_words([tile], 4)[2] == gfxutil.pack_pens(range(1, 9), 4)
     assert gfxutil.column_words([tile], 4)[0] == 0
     sprite = [[x for x in range(16)] for _ in range(16)]
-    rows = gfxutil.pack_sprite_rows([sprite])
-    assert len(rows) == 32 and rows[0] == 0x01234567 and rows[1] == 0x89ABCDEF
     assert gfxutil.pack_pairs([sprite])[:2] == [0x10, 0x32] and len(gfxutil.pack_pairs([sprite])) == 128
 
 

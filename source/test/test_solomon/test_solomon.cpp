@@ -14,6 +14,7 @@
 #define ENABLE_SOLOMON
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/ay8910.cpp"
 #define private public
@@ -169,6 +170,15 @@ static void test_e603_hack(void) {
 // differ from the bg color); counts its pixels in output columns
 // [0, 16) and [FIT_WIDTH - 16, FIT_WIDTH)
 static const int SPR_LINE = 84;
+
+// output line `line` through render_row, as main.cpp draws it
+static void renderLine(uint16_t *dst, int line) {
+  const int panel = line + FIRST_LINE;
+  memset(frame_buffer, 0, sizeof(frame_buffer));
+  machine->render_row(panel / 8);
+  memcpy(dst, frame_buffer + (panel % 8) * FIT_WIDTH, FIT_WIDTH * sizeof(uint16_t));
+}
+
 static void spritePixels(int sx, int *left, int *right) {
   boot();
   uint16_t saved_palette[256];
@@ -181,8 +191,8 @@ static void spritePixels(int sx, int *left, int *right) {
   for (int c = 0; c < 512 && code < 0; c++) {
     uint32_t lo = 0, hi = 0;
     for (int r = 0; r < 16; r++) {
-      lo |= machine->sprites[c][r][0];
-      hi |= machine->sprites[c][r][1];
+      lo |= machine->sprites[c][2 * r];
+      hi |= machine->sprites[c][2 * r + 1];
     }
     code = lo && hi ? c : -1;
   }
@@ -201,7 +211,7 @@ static void spritePixels(int sx, int *left, int *right) {
   *left = *right = 0;
   for (int line = SPR_LINE; line < SPR_LINE + SPRITE_SIZE; line++) {
     uint16_t dst[FIT_WIDTH];
-    machine->render_line(dst, line);
+    renderLine(dst, line);
     for (int c = 0; c < FIT_WIDTH; c++) {
       if (dst[c] == bg) {
         continue;
@@ -354,7 +364,7 @@ static void checkFrame(const MameFrame &m) {
   int bad = 0, first = -1;
   static uint16_t screen[VIS_LINES][FIT_WIDTH];
   for (int line = 0; line < VIS_LINES; line++) {
-    machine->render_line(screen[line], line);
+    renderLine(screen[line], line);
     if (crc32((const uint8_t *)screen[line], sizeof(screen[line])) != m.line_crc[line]) {
       bad++;
       first = first < 0 ? line : first;
