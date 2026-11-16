@@ -3,6 +3,7 @@
 
 #include "../../hal/video_width.h"
 #include "../mappedZ80.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/z80ctc.h"
 #include "../mcr/mcr_ssio.h"
@@ -87,7 +88,7 @@ private:
 
   void publish_video();
   uint8_t read_input(uint8_t n);
-  void render_tiles(int ty);
+  void render_tiles(const blit::Strip &strip, int ty);
   void render_sprites(int ty);
 
   Z80Ctc ctc;
@@ -109,7 +110,7 @@ private:
   const unsigned char *main_rom = nullptr;
   const unsigned char *sound_rom = nullptr;
   const uint32_t (*tiles)[8] = nullptr;
-  const uint32_t (*sprite_gfx)[16][2] = nullptr;
+  const uint32_t (*sprite_gfx)[32] = nullptr;  // 16 x 16 cells
 };
 
 #endif

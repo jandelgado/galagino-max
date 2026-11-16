@@ -62,7 +62,7 @@ tron::tron()
 tron::tron(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
            const FlashAsset<unsigned char, COMPRESSED> &soundBlob,
            const FlashAsset<uint32_t[8], COMPRESSED> &tileBlob,
-           const FlashAsset<uint32_t[16][2], COMPRESSED> &spriteBlob,
+           const FlashAsset<uint32_t[32], COMPRESSED> &spriteBlob,
            const uint8_t *ssioGain)
   : tron_rom(mainBlob), tron_snd_rom(soundBlob), tron_tilemap(tileBlob), tron_spritemap(spriteBlob),
     ssio_gain(ssioGain) {
@@ -74,8 +74,8 @@ tron::tron(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
   for (int n = 0; n < SPRITE_CODES; n++) {
     uint32_t any = 0;
     for (int v = 0; v < SPRITE_VARIANTS; v++) {
-      for (int r = 0; r < 16; r++) {
-        any |= sprite_gfx[v * SPRITE_CODES + n][r][0] | sprite_gfx[v * SPRITE_CODES + n][r][1];
+      for (int k = 0; k < 32; k++) {
+        any |= sprite_gfx[v * SPRITE_CODES + n][k];
       }
     }
     if (!any) {
@@ -315,25 +315,18 @@ void tron::prepare_frame(void) {
 
 // One strip = native tile column tx (8 native X = 8 panel rows). Tile row
 // ty covers panel columns 232 - 8 * ty .. +7; native flipx mirrors the
-// strip rows, flipy the columns.
-void tron::render_tiles(int tx) {
+// strip rows, flipy the columns. cat gets each column's sprite color bank.
+void tron::render_tiles(const blit::Strip &strip, int tx) {
   for (int ty = 0; ty < TILE_ROWS; ty++) {
     const uint8_t *t = video.tiles + (ty * TILE_COLS + tx) * 2;
     const uint16_t w = t[0] | (t[1] << 8);
-    const uint32_t *gfx = tiles[w & 0x1ff];
-    const uint16_t *pal = video.pal + ((w >> 11) & 3) * 16;
-    const bool flipx = (w >> 9) & 1, flipy = (w >> 10) & 1;
+    const uint8_t flip = (((w >> 9) & 1) ? FLIP_ROWS : FLIP_NONE) |
+                         (((w >> 10) & 1) ? FLIP_PIXELS : FLIP_NONE);
     const int col = OUT_WIDTH - 8 - ty * 8;
 
     memset(cat + col, ((w >> 14) & 3) << 4, 8);
-    for (int r = 0; r < 8; r++) {
-      const uint32_t bits = gfx[flipx ? 7 - r : r];
-      uint16_t *dst = frame_buffer + r * OUT_WIDTH + col;
-      for (int c = 0; c < 8; c++) {
-        const int px = flipy ? 7 - c : c;
-        dst[c] = pal[(bits >> (28 - 4 * px)) & 15];
-      }
-    }
+    const blit::Cells<uint32_t> tile = {tiles[w & 0x1ff], 8, 8};
+    blit::draw(strip, tile, col, strip.top, flip, video.pal + ((w >> 11) & 3) * 16, blit::ALL);
   }
 }
 
@@ -351,7 +344,7 @@ void tron::render_sprites(int tx) {
       if (sx >= 16) {
         continue;
       }
-      const uint32_t *bits = sprite_gfx[s.code][s.flip_x ? 15 - sx : sx];
+      const uint32_t *bits = sprite_gfx[s.code] + 2 * (s.flip_x ? 15 - sx : sx);
       if (!(bits[0] | bits[1])) {
         continue;
       }
@@ -362,7 +355,7 @@ void tron::render_sprites(int tx) {
           continue;
         }
         const int c = s.flip_y ? j : 15 - j;  // data column of native y j
-        const uint8_t pen = (bits[c >> 3] >> (28 - 4 * (c & 7))) & 15;
+        const uint8_t pen = (bits[c >> 3] >> (4 * (c & 7))) & 15;
         orbuf[r][OUT_WIDTH - 1 - y] |= pen;
       }
     }
@@ -388,7 +381,8 @@ void tron::render_row(short row) {
     memset(frame_buffer, 0, OUT_WIDTH * 8 * sizeof(uint16_t));
     return;
   }
-  render_tiles(tx);
+  const blit::Strip strip(frame_buffer, OUT_WIDTH, 8 * row);
+  render_tiles(strip, tx);
   render_sprites(tx);
 }
 

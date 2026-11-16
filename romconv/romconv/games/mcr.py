@@ -2,7 +2,7 @@
 (MAME midway/mcr.cpp, mcr_m.cpp, midway.cpp).
 
 All run at half resolution: tiles 1:1, 32x32 sprites downsampled to 16x16, in the sampling
-variants (flips) the render needs. The decoders are in romconv.hw.mcr.
+variants (flips) the render needs, all as 4 bpp cells. The decoders are in romconv.hw.mcr.
 
   tapper   512x480 ROT0 (tappera set). Render maps native (x, y) to panel column x - 8, row y + 24.
            romszip/tapper.zip holds the tappera program ROMs and the shared graphics and sound
@@ -16,7 +16,9 @@ from functools import partial
 
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.write import banner, write_array
+from romconv.emit.write import banner, write_array, write_asset
+from romconv.gfx.cells import emit_cells
+from romconv.gfx.gfxutil import rot_galagino
 from romconv.gfx.rom import rom_bytes_all
 from romconv.hw.mcr import decode_sprites_raw, decode_tiles_raw, duty_gain
 from romconv.plan.budget import log_sizes
@@ -130,20 +132,6 @@ _TAPPER_SPRITES = (
 )
 
 
-def _pack_row(pens: Sequence[int]) -> int:
-    # first pixel in the top nibble
-    v = 0
-    for p in pens:
-        v = (v << 4) | p
-    return v
-
-
-def _rotate(tile):
-    # panel[row][col] = native[size - 1 - col][row]
-    n = len(tile)
-    return [[tile[n - 1 - c][r] for c in range(n)] for r in range(n)]
-
-
 def _mirror(grid):
     # ORIENTATION_FLIP_X: the player sees native X mirrored
     return [row[::-1] for row in grid]
@@ -159,6 +147,11 @@ def _downsample(sprite, px, py):
 def _emit(ctx: Context, name: str, ctype: str, dims: str, count: int, flat: Sequence[int],
           comment: str) -> None:
     write_array(ctx, f"{name}.h", name, ctype, dims, count, flat, comment, __file__)
+
+
+def _emit_cells(ctx: Context, name: str, grids: Sequence[Sequence[Sequence[int]]], comment: str) -> int:
+    """4 bpp cells; returns their size in bytes."""
+    return write_asset(ctx, f"{name}.h", comment, lambda f: emit_cells(f, name, grids, 4), __file__)
 
 
 def _emit_gain(ctx: Context, game: str, comment: str, gain: Sequence[int]) -> None:
@@ -181,27 +174,19 @@ def _convert_tapper(ctx: Context) -> None:
     sprites = decode_sprites_raw(rom_bytes_all(ctx, _TAPPER_SPRITES))
     gain = duty_gain(ctx.rom(*_SSIO_PROM, zip=_SSIO_ZIP))
 
-    tile_rows = [_pack_row(row) for t in tiles for row in t]
     # 2 sampling variants: index flip_x * count + code
-    sprite_rows = []
-    for flip_x in range(2):
-        for s in sprites:
-            for row in _downsample(s, flip_x, 0):
-                sprite_rows += [_pack_row(row[:8]), _pack_row(row[8:])]
+    variants = [_downsample(s, flip_x, 0) for flip_x in range(2) for s in sprites]
 
     emit = partial(_emit, ctx)
     emit("tapper_rom", "unsigned char", "", len(main_rom), list(main_rom), "main Z80 ROM 0x0000-0xdfff")
     emit("tapper_snd_rom", "unsigned char", "", len(sound_rom), list(sound_rom),
          "SSIO Z80 ROM 0x0000-0x3fff")
-    emit("tapper_tilemap", "uint32_t", "[8]", len(tiles), tile_rows,
-         f"{len(tiles)} tiles 8x8 4 bpp, row = 8 pens, first in bits 31-28")
-    emit("tapper_spritemap", "uint32_t", "[16][2]", len(sprites) * 2, sprite_rows,
-         f"{len(sprites)} sprites 32x32 downsampled to 16x16 4 bpp in 2 X flip variants, "
-         "[row][0] pens 0-7, first in bits 31-28")
+    tile_bytes = _emit_cells(ctx, "tapper_tilemap", tiles, f"{len(tiles)} tiles 8x8")
+    sprite_bytes = _emit_cells(ctx, "tapper_spritemap", variants,
+                               f"{len(sprites)} sprites 32x32 downsampled to 16x16 in 2 X flip variants")
     _emit_gain(ctx, "tapper", "SSIO AY voice gain / 16 per duty-cycle nibble (PROM 82s123.12d)", gain)
 
-    sizes = {"main": len(main_rom), "sound": len(sound_rom),
-             "tilemap": len(tile_rows) * 4, "spritemap": len(sprite_rows) * 4}
+    sizes = {"main": len(main_rom), "sound": len(sound_rom), "tilemap": tile_bytes, "spritemap": sprite_bytes}
     _check_budget(ctx, len(tiles), len(sprites), sizes)
 
 
@@ -211,31 +196,25 @@ def _convert_tron(ctx: Context, game: str, files) -> None:
     sound_rom = rom_bytes_all(ctx, sound_files)
     raw_tiles = decode_tiles_raw(rom_bytes_all(ctx, tile_files))
     tile_count = len(raw_tiles)
-    tiles = [_pack_row(row) for t in raw_tiles for row in _rotate(t)]
     # Panel pixels sample even native x, odd native y. Native flips swap the sampled source
     # parity, so 4 variants: index (py << 1 | px) * count + code, px = hflip, py = !vflip.
     raw_sprites = decode_sprites_raw(rom_bytes_all(ctx, sprite_files))
     sprite_count = len(raw_sprites) * 4
-    sprites = []
-    for py in range(2):
-        for px in range(2):
-            for s in raw_sprites:
-                for row in _rotate(_downsample(s, px, py)):
-                    sprites += [_pack_row(row[:8]), _pack_row(row[8:])]
+    variants = [rot_galagino(_downsample(s, px, py)) for py in range(2) for px in range(2)
+                for s in raw_sprites]
     gain = duty_gain(ctx.rom(*_SSIO_PROM, zip=_SSIO_ZIP))
 
     emit = partial(_emit, ctx)
     emit(f"{game}_rom", "unsigned char", "", len(main_rom), list(main_rom), "main Z80 ROM 0x0000-0xbfff")
     emit(f"{game}_snd_rom", "unsigned char", "", len(sound_rom), list(sound_rom), "SSIO Z80 ROM 0x0000-0x2fff")
-    emit(f"{game}_tilemap", "uint32_t", "[8]", tile_count, tiles,
-         f"{tile_count} tiles 8x8 4 bpp, rotated, row = 8 pens, first in bits 31-28")
-    emit(f"{game}_spritemap", "uint32_t", "[16][2]", sprite_count, sprites,
-         f"{sprite_count // 4} sprites 32x32 downsampled to 16x16 4 bpp in 4 sampling variants, rotated, "
-         "[row][0] pens 0-7, first in bits 31-28")
+    tile_bytes = _emit_cells(ctx, f"{game}_tilemap", [rot_galagino(t) for t in raw_tiles],
+                             f"{tile_count} tiles 8x8, rotated")
+    sprite_bytes = _emit_cells(ctx, f"{game}_spritemap", variants,
+                               f"{sprite_count // 4} sprites 32x32 downsampled to 16x16 in 4 sampling variants, "
+                               "rotated")
     _emit_gain(ctx, game, "SSIO AY voice gain / 16 per duty-cycle nibble (PROM 82s123.12d)", gain)
 
-    sizes = {"main": len(main_rom), "sound": len(sound_rom),
-             "tilemap": len(tiles) * 4, "spritemap": len(sprites) * 4}
+    sizes = {"main": len(main_rom), "sound": len(sound_rom), "tilemap": tile_bytes, "spritemap": sprite_bytes}
     _check_budget(ctx, tile_count, sprite_count, sizes)
 
 
@@ -246,29 +225,23 @@ def _convert_dotron(ctx: Context) -> None:
     sprites = decode_sprites_raw(rom_bytes_all(ctx, _DOTRON_SPRITES))
     gain = duty_gain(ctx.rom(*_SSIO_PROM, zip=_SSIO_ZIP))
 
-    tile_rows = [_pack_row(row) for t in tiles for row in _mirror(t)]
     # 4 sampling variants: index (flip_y << 1 | flip_x) * count + code. The view is mirrored, so
     # it samples odd native columns and even rows; native flips swap that parity.
-    sprite_rows = []
-    for flip_y in range(2):
-        for flip_x in range(2):
-            for s in sprites:
-                for row in _mirror(_downsample(s, 1 - flip_x, flip_y)):
-                    sprite_rows += [_pack_row(row[:8]), _pack_row(row[8:])]
+    variants = [_mirror(_downsample(s, 1 - flip_x, flip_y)) for flip_y in range(2) for flip_x in range(2)
+                for s in sprites]
 
     emit = partial(_emit, ctx)
     emit("dotron_rom", "unsigned char", "", len(main_rom), list(main_rom), "main Z80 ROM 0x0000-0xdfff")
     emit("dotron_snd_rom", "unsigned char", "", len(sound_rom), list(sound_rom),
          "SSIO Z80 ROM 0x0000-0x3fff")
-    emit("dotron_tilemap", "uint32_t", "[8]", len(tiles), tile_rows,
-         f"{len(tiles)} tiles 8x8 4 bpp, mirrored in X, row = 8 pens, first in bits 31-28")
-    emit("dotron_spritemap", "uint32_t", "[16][2]", len(sprites) * 4, sprite_rows,
-         f"{len(sprites)} sprites 32x32 downsampled to 16x16 4 bpp in 4 flip variants, mirrored in X, "
-         "[row][0] pens 0-7, first in bits 31-28")
+    tile_bytes = _emit_cells(ctx, "dotron_tilemap", [_mirror(t) for t in tiles],
+                             f"{len(tiles)} tiles 8x8, mirrored in X")
+    sprite_bytes = _emit_cells(ctx, "dotron_spritemap", variants,
+                               f"{len(sprites)} sprites 32x32 downsampled to 16x16 in 4 flip variants, "
+                               "mirrored in X")
     _emit_gain(ctx, "dotron", "SSIO AY voice gain / 16 per duty-cycle nibble (PROM 82s123.12d)", gain)
 
-    sizes = {"main": len(main_rom), "sound": len(sound_rom),
-             "tilemap": len(tile_rows) * 4, "spritemap": len(sprite_rows) * 4}
+    sizes = {"main": len(main_rom), "sound": len(sound_rom), "tilemap": tile_bytes, "spritemap": sprite_bytes}
     _check_budget(ctx, len(tiles), len(sprites), sizes)
 
 

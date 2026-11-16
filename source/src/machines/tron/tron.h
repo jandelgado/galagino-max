@@ -2,6 +2,7 @@
 #define TRON_H
 
 #include "../mappedZ80.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/z80ctc.h"
 #include "../mcr/mcr_ssio.h"
@@ -32,7 +33,7 @@ protected:
   tron(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
        const FlashAsset<unsigned char, COMPRESSED> &soundBlob,
        const FlashAsset<uint32_t[8], COMPRESSED> &tileBlob,
-       const FlashAsset<uint32_t[16][2], COMPRESSED> &spriteBlob,
+       const FlashAsset<uint32_t[32], COMPRESSED> &spriteBlob,
        const uint8_t *ssioGain);
 
   // SSIO input ports 0-4 and per-frame control state (tron: aim dial)
@@ -47,7 +48,7 @@ protected:
   Asset<unsigned char, COMPRESSED> tron_rom;
   Asset<unsigned char, COMPRESSED> tron_snd_rom;
   Asset<uint32_t[8], COMPRESSED> tron_tilemap;
-  Asset<uint32_t[16][2], COMPRESSED> tron_spritemap;
+  Asset<uint32_t[32], COMPRESSED> tron_spritemap;
 
 public:
   tron();
@@ -90,7 +91,7 @@ private:
   VideoState video;  // render copy, video core only
 
   void publish_video();
-  void render_tiles(int tx);
+  void render_tiles(const blit::Strip &strip, int tx);
   void render_sprites(int tx);
 
   Z80Ctc ctc;
@@ -113,7 +114,7 @@ private:
   const unsigned char *sound_rom = nullptr;
   const uint8_t *ssio_gain = nullptr;
   const uint32_t (*tiles)[8] = nullptr;
-  const uint32_t (*sprite_gfx)[16][2] = nullptr;
+  const uint32_t (*sprite_gfx)[32] = nullptr;  // 16 x 16 cells
 };
 
 #endif

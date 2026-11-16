@@ -104,6 +104,7 @@ def test_gfxutil_packing():
     assert gfxutil.rot_ccw(tile)[0] == [3, 11, 19, 27]  # panel row 0 = native column 3
     tall = [[8 * y + x for x in range(2)] for y in range(3)]  # 2 wide, 3 tall
     assert gfxutil.rot_ccw(tall) == [[1, 9, 17], [0, 8, 16]]
+    assert gfxutil.rot_galagino([[1, 2], [3, 4]]) == [[3, 1], [4, 2]]  # panel[r][c] = native[n-1-c][r]
 
 
 def test_encode_samples_needs_the_pack(ctx):

@@ -78,8 +78,8 @@ dotron::dotron()
   for (int n = 0; n < SPRITE_CODES; n++) {
     uint32_t any = 0;
     for (int v = 0; v < SPRITE_VARIANTS; v++) {
-      for (int r = 0; r < 16; r++) {
-        any |= sprite_gfx[v * SPRITE_CODES + n][r][0] | sprite_gfx[v * SPRITE_CODES + n][r][1];
+      for (int k = 0; k < 32; k++) {
+        any |= sprite_gfx[v * SPRITE_CODES + n][k];
       }
     }
     if (!any) {
@@ -330,23 +330,15 @@ void dotron::prepare_frame(void) {
 // covers columns X_LAST - 7 - 8 * tx .. +7 (240: tx 1-30 visible, 256: 0-31).
 // Stored gfx is mirrored: stored pixel c lands on column X_LAST - 7 - 8 * tx
 // + c; native flipx reads stored pixel 7 - c, flipy gfx row 7 - r.
-void dotron::render_tiles(int ty) {
+void dotron::render_tiles(const blit::Strip &strip, int ty) {
   for (int tx = X_FIRST / 8; tx <= X_LAST / 8; tx++) {
     const uint8_t *t = video.tiles + (ty * TILE_COLS + tx) * 2;
     const uint16_t w = t[0] | (t[1] << 8);
-    const uint32_t *gfx = tiles[w & 0x1ff];  // 512 tiles, code bit 9 wraps
-    const uint16_t *pal = video.pal + ((w >> 12) & 3) * 16;
-    const bool flipx = (w >> 10) & 1, flipy = (w >> 11) & 1;
-    const int col = X_LAST - 7 - 8 * tx;
-
-    for (int r = 0; r < 8; r++) {
-      const uint32_t bits = gfx[flipy ? 7 - r : r];
-      uint16_t *dst = frame_buffer + r * OUT_WIDTH + col;
-      for (int c = 0; c < 8; c++) {
-        const int px = flipx ? 7 - c : c;
-        dst[c] = pal[(bits >> (28 - 4 * px)) & 15];
-      }
-    }
+    const uint8_t flip = (((w >> 10) & 1) ? FLIP_PIXELS : FLIP_NONE) |
+                         (((w >> 11) & 1) ? FLIP_ROWS : FLIP_NONE);
+    const blit::Cells<uint32_t> tile = {tiles[w & 0x1ff], 8, 8};  // 512 tiles, code bit 9 wraps
+    blit::draw(strip, tile, X_LAST - 7 - 8 * tx, strip.top, flip, video.pal + ((w >> 12) & 3) * 16,
+               blit::ALL);
   }
 }
 
@@ -361,21 +353,21 @@ void dotron::render_sprites(int ty) {
     const sprite_S &s = sprite[i];
     const uint16_t *pal = video.pal + s.color;
     // romconv sampling variant: (flip_y << 1 | flip_x) * SPRITE_CODES + code
-    const uint32_t (*gfx)[2] = sprite_gfx[((s.flip_y << 1) | s.flip_x) * SPRITE_CODES + s.code];
+    const uint32_t *gfx = sprite_gfx[((s.flip_y << 1) | s.flip_x) * SPRITE_CODES + s.code];
     for (int r = 0; r < 8; r++) {
       const int y = ty * 8 + r;  // native Y
       const int j = (y - s.y) & 0xff;
       if (j >= 16 || y == 0) {
         continue;
       }
-      const uint32_t *bits = gfx[s.flip_y ? 15 - j : j];
+      const uint32_t *bits = gfx + 2 * (s.flip_y ? 15 - j : j);
       if (!(bits[0] | bits[1])) {
         continue;
       }
       uint16_t *dst = frame_buffer + r * OUT_WIDTH;
       for (int k = 0; k < 16; k++) {
         const int sk = s.flip_x ? 15 - k : k;  // stored (mirrored) pixel
-        const uint8_t pen = (bits[sk >> 3] >> (28 - 4 * (sk & 7))) & 15;
+        const uint8_t pen = (bits[sk >> 3] >> (4 * (sk & 7))) & 15;
         if (!pen) {
           continue;
         }
@@ -402,7 +394,8 @@ void dotron::render_row(short row) {
     memset(frame_buffer, 0, OUT_WIDTH * 8 * sizeof(uint16_t));
     return;
   }
-  render_tiles(ty);
+  const blit::Strip strip(frame_buffer, OUT_WIDTH, 8 * row);
+  render_tiles(strip, ty);
   render_sprites(ty);
 }
 
