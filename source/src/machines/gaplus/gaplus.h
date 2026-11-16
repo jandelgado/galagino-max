@@ -25,6 +25,7 @@
 #include "../machineBase.h"
 #include "../../emulation/namco_wsg.h"
 #include "../../emulation/mem_map.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/ima_adpcm.h"
 #include "../../cpus/m6809/m6809.h"
 #include "../tileaddr.h"
@@ -97,8 +98,8 @@ public:
     ima_adpcm::Voice snd_bang;
 
 protected:
-    void blit_tile(short row, char col, char prio);
-    void blit_sprite(short row, unsigned char s);
+    void blit_tile(const blit::Strip &strip, short row, char col, char prio);
+    void blit_sprite(const blit::Strip &strip, unsigned char s);
 
 private:
     void map_cpus(void);

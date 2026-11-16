@@ -30,6 +30,7 @@ static inline bool in_poll_loop(uint16_t pc, uint16_t loop) {
 }
 
 static const short WIDTH = 224;                   // frame_buffer row stride
+static const uint8_t PENS = 4;                    // 2bpp tiles and sprite cells
 static const int16_t SPRITE_X_OFFSET = 69;        // MAME: sx = x - 69
 
 phozon::phozon()
@@ -323,55 +324,29 @@ void phozon::prepare_frame(void) {
 
 // tilemap 36x28, no scroll. Pass TILES_ALL is opaque; TILES_PRIO redraws
 // attr bit6 tiles over the sprites with lookup 15 transparent (cmap 0)
-void phozon::blit_tile(short row, uint8_t col, TilePass pass) {
+void phozon::blit_tile(const blit::Strip &strip, short row, uint8_t col, TilePass pass) {
   uint16_t addr = tileaddr[row][col];
   uint8_t attr = memory[ATTR_OFF + addr];
   if (pass == TILES_PRIO && !(attr & 0x40)) {
     return;
   }
 
-  const unsigned short *tile = tiles[memory[addr] + ((attr & 0x80) << 1)];
   const unsigned short *colors = (pass == TILES_PRIO) ? phozon_colormap_tiles_prio[attr & 0x3F]
                                                       : phozon_colormap_tiles[attr & 0x3F];
-
-  unsigned short *ptr = frame_buffer + 8 * col;
-  for (uint8_t r = 0; r < 8; r++, ptr += WIDTH) {
-    unsigned short pix = tile[r];
-    for (uint8_t c = 0; c < 8; c++, pix >>= 2) {
-      unsigned short color = colors[pix & 3];
-      if (color) {
-        ptr[c] = color;
-      }
-    }
-  }
+  const blit::Cells<uint16_t> tile = {tiles[memory[addr] + ((attr & 0x80) << 1)], 8, 8};
+  blit::draw(strip, tile, 8 * col, strip.top, FLIP_NONE, colors, blit::opaqueByColor(colors, PENS));
 }
 
 // one 8x8 cell, clipped to this strip and to the 224 columns
-void phozon::blit_cell(short row, uint16_t code, uint8_t color, short x, short y) {
-  const unsigned short *cell = sprites[code];
+// one pre-flipped 8x8 cell, color 0 transparent
+void phozon::blit_cell(const blit::Strip &strip, uint16_t code, uint8_t color, short x, short y) {
   const unsigned short *colors = phozon_colormap_sprites[color];
-
-  short top = 8 * row;
-  short first = (y < top) ? top : y;
-  short last = (y + 8 > top + 8) ? top + 8 : y + 8;
-  uint8_t c0 = (x < 0) ? -x : 0;
-  uint8_t c1 = (x > WIDTH - 8) ? WIDTH - x : 8;
-
-  // ptr points at the first visible column, never before frame_buffer
-  unsigned short *ptr = frame_buffer + WIDTH * (first - top) + x + c0;
-  for (short line = first; line < last; line++, ptr += WIDTH) {
-    unsigned short pix = cell[line - y] >> (2 * c0);
-    for (uint8_t c = c0; c < c1; c++, pix >>= 2) {
-      unsigned short col = colors[pix & 3];
-      if (col) {
-        ptr[c - c0] = col;
-      }
-    }
-  }
+  const blit::Cells<uint16_t> cell = {sprites[code], 8, 8};
+  blit::draw(strip, cell, x, y, FLIP_NONE, colors, blit::opaqueByColor(colors, PENS));
 }
 
 // blocks in table order, later entries on top (MAME draw order)
-void phozon::render_sprites(short row) {
+void phozon::render_sprites(const blit::Strip &strip, short row) {
   static const uint8_t GFX_OFFS[4][4] = {
     { 0, 1, 4, 5 }, { 2, 3, 6, 7 }, { 8, 9, 12, 13 }, { 10, 11, 14, 15 }
   };
@@ -396,22 +371,23 @@ void phozon::render_sprites(short row) {
           continue;
         }
         uint16_t code = (b->code + GFX_OFFS[cy ^ (b->sizey * b->flipy)][cx ^ (b->sizex * b->flipx)]) & 0x1FF;
-        blit_cell(row, 4 * code + variant, b->color, x, y);
+        blit_cell(strip, 4 * code + variant, b->color, x, y);
       }
     }
   }
 }
 
-void phozon::render_tiles(short row, TilePass pass) {
+void phozon::render_tiles(const blit::Strip &strip, short row, TilePass pass) {
   for (uint8_t col = 0; col < 28; col++) {
-    blit_tile(row, col, pass);
+    blit_tile(strip, row, col, pass);
   }
 }
 
 void phozon::render_row(short row) {
-  render_tiles(row, TILES_ALL);
-  render_sprites(row);
-  render_tiles(row, TILES_PRIO);
+  const blit::Strip strip = {frame_buffer, WIDTH, (int16_t)(8 * row)};
+  render_tiles(strip, row, TILES_ALL);
+  render_sprites(strip, row);
+  render_tiles(strip, row, TILES_PRIO);
 }
 
 #ifdef LED_PIN

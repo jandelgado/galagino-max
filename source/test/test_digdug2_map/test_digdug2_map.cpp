@@ -13,6 +13,7 @@
 #define ENABLE_MOTOS
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/m6809/m6809.c"
 #include "../../src/emulation/namco_wsg.cpp"
 #define private public

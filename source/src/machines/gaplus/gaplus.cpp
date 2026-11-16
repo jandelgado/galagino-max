@@ -5,6 +5,8 @@
 #include "../../emulation/spriteflip.h"
 
 static const uint16_t VRAM_WATCH_END = 0x07ff;  // main writes here start the game
+static const int16_t GAPLUS_WIDTH = 224;        // frame_buffer row
+static const uint8_t TILE_PENS = 4, SPRITE_PENS = 8;  // sprites 3bpp
 
 gaplus::gaplus()
   : gaplus_colormap_sprites(gaplus_colormap_sprites_blob),
@@ -549,38 +551,13 @@ void gaplus::prepare_frame(void) {
 
 // sprite 16x16 3bpp (valori 0-7 impacchettati a nibble): trasparenza =
 // colormap 0 (lookup 0xFF nel converter)
-void gaplus::blit_sprite(short row, unsigned char s) {
+// sprite 16x16 3bpp (4bpp cells), color 0 transparent
+void gaplus::blit_sprite(const blit::Strip &strip, unsigned char s) {
   unsigned short code = sprite[s].code | ((unsigned short)sprite[s].color_block << 8);
-  SpriteRows4bpp spr(sprites[code], sprite[s].flags & 3);
   const unsigned short *colors = cmap_sprites[sprite[s].color & 0x3F];
-
-  short y_offset = sprite[s].y - 8 * row;
-
-  unsigned char lines2draw = 8;
-  if (y_offset < -8) lines2draw = 16 + y_offset;
-
-  unsigned short startline = 0;
-  if (y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  if (y_offset < 0)
-    spr.skip(-y_offset);
-
-  short x = sprite[s].x;
-  unsigned char c0 = (x < 0) ? -x : 0;
-  unsigned char c1 = (x > 224 - 16) ? 224 - x : 16;
-
-  unsigned short *ptr = frame_buffer + x + 224 * startline;
-  for (unsigned char r = 0; r < lines2draw; r++, ptr += 224) {
-    uint32_t pix[2];
-    spr.next(pix);
-    for (unsigned char c = c0; c < c1; c++) {
-      unsigned short col = colors[(pix[c >> 3] >> (4 * (c & 7))) & 0x0F];
-      if (col) ptr[c] = col;
-    }
-  }
+  const blit::Cells<uint32_t> cells = {sprites[code], 16, 16};
+  blit::draw(strip, cells, sprite[s].x, sprite[s].y, sprite[s].flags & 3, colors,
+             blit::opaqueByColor(colors, SPRITE_PENS));
 }
 
 // ============================================================================
@@ -589,27 +566,20 @@ void gaplus::blit_sprite(short row, unsigned char s) {
 // todruaga ma senza lo scroll per colonna)
 // ============================================================================
 
-void gaplus::blit_tile(short row, char col, char prio) {
+// color 0 is transparent in both passes (MAME configure_groups, pen lut
+// 0x0F): the starfield shows through
+void gaplus::blit_tile(const blit::Strip &strip, short row, char col, char prio) {
   unsigned short addr = tileaddr[row][col];
   unsigned char attr = memory[0x400 + addr];
-  if (((attr >> 6) & 1) != prio)
+  if (((attr >> 6) & 1) != prio) {
     return;
+  }
 
   unsigned short tile_idx = memory[addr] + ((attr & 0x80) << 1);
-  const unsigned short *tile = tiles[tile_idx];
   const unsigned short *colors = prio ? cmap_prio[attr & 0x3F] : cmap_tiles[attr & 0x3F];
-
-  unsigned short *ptr = frame_buffer + 8 * col;
-  for (char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    unsigned short pix = *tile++;
-    for (char c = 0; c < 8; c++, pix >>= 2) {
-      unsigned short cc = colors[pix & 3];
-      if (cc) *ptr = cc;   // pen lut==0x0F (nudge->0) e' TRASPARENTE in
-                           // ENTRAMBE le passate (configure_groups MAME,
-                           // 0xff): lascia intravedere lo starfield sotto
-      ptr++;
-    }
-  }
+  const blit::Cells<uint16_t> tile = {tiles[tile_idx], 8, 8};
+  blit::draw(strip, tile, 8 * col, strip.top, FLIP_NONE, colors,
+             blit::opaqueByColor(colors, TILE_PENS));
 }
 
 void gaplus::render_row(short row) {
@@ -632,15 +602,20 @@ void gaplus::render_row(short row) {
     }
   }
 
-  for (char col = 0; col < 28; col++)
-    blit_tile(row, col, 0);
+  const blit::Strip strip = {frame_buffer, GAPLUS_WIDTH, (int16_t)(8 * row)};
+  for (char col = 0; col < 28; col++) {
+    blit_tile(strip, row, col, 0);
+  }
 
-  for (unsigned char s = 0; s < active_sprites; s++)
-    if ((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
+  for (unsigned char s = 0; s < active_sprites; s++) {
+    if ((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row)) {
+      blit_sprite(strip, s);
+    }
+  }
 
-  for (char col = 0; col < 28; col++)
-    blit_tile(row, col, 1);
+  for (char col = 0; col < 28; col++) {
+    blit_tile(strip, row, col, 1);
+  }
 }
 
 #endif // GAME_GAPLUS

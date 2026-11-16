@@ -30,6 +30,9 @@ constexpr uint16_t VRAM_WATCH_END = 0x07ff;  // writes here start the game
 
 constexpr unsigned char SPRITE_COLOR_MASK = 0x0F;   // 16 groups (todruaga 64)
 
+constexpr int16_t DIGDUG2_WIDTH = 224;   // frame_buffer row
+constexpr uint8_t TILE_PENS = 4, SPRITE_PENS = 16;
+
 } // namespace
 
 digdug2::digdug2()
@@ -376,88 +379,48 @@ void digdug2::prepare_frame(void) {
   }
 }
 
-// 16x16 4bpp: 2 words per galagino row (nibbles LSB-first),
-// transparent = colormap 0 (lookup 0xF in the converter)
-void digdug2::blit_sprite(short row, unsigned char s) {
-  SpriteRows4bpp spr(digdug2_sprites[sprite[s].code], sprite[s].flags & 3);
+// sprite 16x16 4bpp cells, color 0 transparent (`if (col)` of the old loop)
+void digdug2::blit_sprite(const blit::Strip &strip, unsigned char s) {
   const unsigned short *colors = cmap_sprites[sprite[s].color & SPRITE_COLOR_MASK];
-
-  short y_offset = sprite[s].y - 8 * row;
-
-  unsigned char lines2draw = 8;
-  if (y_offset < -8) {
-    lines2draw = 16 + y_offset;
-  }
-
-  unsigned short startline = 0;
-  if (y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  if (y_offset < 0) {
-    spr.skip(-y_offset);   // rows already drawn in the strip above
-  }
-
-  short x = sprite[s].x;
-  unsigned char c0 = (x < 0) ? -x : 0;
-  unsigned char c1 = (x > 224 - 16) ? 224 - x : 16;
-
-  unsigned short *ptr = frame_buffer + x + 224 * startline;
-  for (unsigned char r = 0; r < lines2draw; r++, ptr += 224) {
-    uint32_t pix[2];
-    spr.next(pix);
-    for (unsigned char c = c0; c < c1; c++) {
-      unsigned short col = colors[(pix[c >> 3] >> (4 * (c & 7))) & 0x0F];
-      if (col) {
-        ptr[c] = col;
-      }
-    }
-  }
+  const blit::Cells<uint32_t> cells = {digdug2_sprites[sprite[s].code], 16, 16};
+  blit::draw(strip, cells, sprite[s].x, sprite[s].y, sprite[s].flags & 3, colors,
+             blit::opaqueByColor(colors, SPRITE_PENS));
 }
 
 // ============================================================================
-// Video: tilemap 36 columns x 60 rows (MAME mappy_tilemap_scan)
+// Video: tilemap 36 columns x 60 rows (MAME mappy_tilemap_scan). Strip row
+// (0..35) = hw column; hw columns 0, 1, 34, 35 are the fixed score bars, the
+// others scroll along the galagino X axis by "scroll" pixels. prio = second
+// pass over the sprites for tiles with attribute bit 6 (tiles_prio colors,
+// color 0 transparent).
 // ============================================================================
 
-void digdug2::blit_tile(unsigned short idx, short x, char prio) {
+void digdug2::blit_tile(const blit::Strip &strip, unsigned short idx, short x, char prio) {
   unsigned char attr = memory[0x800 + idx];
   if (prio && !(attr & 0x40)) {
     return;
   }
 
-  const unsigned short *tile = tiles[memory[idx]];
-  const unsigned short *colors = prio ? cmap_prio[attr & 0x3F]
-                                      : cmap_tiles[attr & 0x3F];
-
-  unsigned char c0 = (x < 0) ? -x : 0;
-  unsigned char c1 = (x > 224 - 8) ? 224 - x : 8;
-
-  unsigned short *ptr = frame_buffer + x;
-  for (unsigned char r = 0; r < 8; r++, ptr += 224) {
-    unsigned short pix = tile[r] >> (2 * c0);
-    for (unsigned char c = c0; c < c1; c++, pix >>= 2) {
-      unsigned short col = colors[pix & 3];
-      if (!prio || col) {
-        ptr[c] = col;   // first pass opaque, priority pass skips transparent
-      }
-    }
-  }
+  const unsigned short *colors = prio ? cmap_prio[attr & 0x3F] : cmap_tiles[attr & 0x3F];
+  const uint16_t opaque = prio ? blit::opaqueByColor(colors, TILE_PENS) : blit::ALL;
+  const blit::Cells<uint16_t> tile = {tiles[memory[idx]], 8, 8};
+  blit::draw(strip, tile, x, strip.top, FLIP_NONE, colors, opaque);
 }
 
-void digdug2::render_tiles(short row, char prio) {
+void digdug2::render_tiles(const blit::Strip &strip, short row, char prio) {
   int colp = row - 2;   // mappy_tilemap_scan "col -= 2"
 
   if (row < 2 || row > 33) {
     // fixed columns: special indexing at 0x780-0x7FF, no scroll
     for (unsigned char rt = 0; rt < 28; rt++) {
       unsigned short idx = ((rt + 2) & 0x0F) + (rt & 0x10) + ((colp & 3) << 5) + 0x780;
-      blit_tile(idx, 216 - 8 * rt, prio);
+      blit_tile(strip, idx, 216 - 8 * rt, prio);
     }
     return;
   }
 
-  // scrolling 32x60 part: hw row rt at gal_x = 216 - 8*rt + scroll (mod 480)
+  // scrolling 32x60 part: hw row rt at gal_x = 216 - 8*rt + scroll (mod 480),
+  // 29 tiles cover the 224 px
   unsigned char rt0 = video.scroll >> 3;
   short fine = video.scroll & 7;
   for (unsigned char k = 0; k < 29; k++) {
@@ -466,23 +429,24 @@ void digdug2::render_tiles(short row, char prio) {
       rt -= 60;
     }
     short x = 216 - 8 * k + fine;
-    if (x <= -8 || x >= 224) {
+    if (x <= -8 || x >= DIGDUG2_WIDTH) {
       continue;
     }
-    blit_tile((rt << 5) + colp, x, prio);
+    blit_tile(strip, (rt << 5) + colp, x, prio);
   }
 }
 
 void digdug2::render_row(short row) {
-  render_tiles(row, 0);
+  const blit::Strip strip = {frame_buffer, DIGDUG2_WIDTH, (int16_t)(8 * row)};
+  render_tiles(strip, row, 0);
 
   for (unsigned char s = 0; s < active_sprites; s++) {
     if ((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row)) {
-      blit_sprite(row, s);
+      blit_sprite(strip, s);
     }
   }
 
-  render_tiles(row, 1);
+  render_tiles(strip, row, 1);
 }
 
 // ============================================================================

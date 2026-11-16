@@ -16,6 +16,7 @@
 #include "../machineBase.h"
 #include "../../emulation/namco_wsg.h"
 #include "../../emulation/mem_map.h"
+#include "../../emulation/blit.h"
 #include "../../cpus/m6809/m6809.h"
 #include "mappy_rom_main.h"
 #include "mappy_rom_sub.h"
@@ -72,11 +73,11 @@ public:
     static const Logo &logo(void) { return mappy_logo; }
 
 protected:
-    void blit_tile(unsigned short idx, short x, char prio);
-    void blit_sprite(short row, unsigned char s);
+    void blit_tile(const blit::Strip &strip, unsigned short idx, short x, char prio);
+    void blit_sprite(const blit::Strip &strip, unsigned char s);
 
 private:
-    void render_tiles(short row, char prio);
+    void render_tiles(const blit::Strip &strip, short row, char prio);
     void mainlatch_w(uint16_t addr);
     void map_cpus(void);
     bool poll_idle(m6809_state &cpu, uint16_t loop, uint8_t lda_len, uint16_t flag);

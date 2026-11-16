@@ -17,6 +17,7 @@
 #include "../machineBase.h"
 #include "../../emulation/namco_wsg.h"
 #include "../../emulation/mem_map.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/seqlock.h"
 #include "../namcoio.h"
 #include "../tileaddr.h"
@@ -85,10 +86,10 @@ public:
 private:
   enum TilePass { TILES_ALL, TILES_PRIO };
 
-  void render_tiles(short row, TilePass pass);
-  void blit_tile(short row, uint8_t col, TilePass pass);
-  void render_sprites(short row);
-  void blit_cell(short row, uint16_t code, uint8_t color, short x, short y);
+  void render_tiles(const blit::Strip &strip, short row, TilePass pass);
+  void blit_tile(const blit::Strip &strip, short row, uint8_t col, TilePass pass);
+  void render_sprites(const blit::Strip &strip, short row);
+  void blit_cell(const blit::Strip &strip, uint16_t code, uint8_t color, short x, short y);
 
   void mainlatch_w(uint16_t addr);
   void map_cpus(void);
