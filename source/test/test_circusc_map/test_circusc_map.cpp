@@ -171,12 +171,21 @@ static void test_circusc(void) {
   check<circusc>("circusc", nullptr, 12000, true, 0x404a468d);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<circusc>(nullptr);
+  checkFrames("circusc", machine, frame_buffer, keys, 0x46e92631);
+}
+
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_circusc);
+  RUN_TEST(test_frames);
 #endif
   return UNITY_END();
 }

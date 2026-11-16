@@ -170,6 +170,14 @@ static void test_rocnrope(void) {
   check<rocnrope>("rocnrope", nullptr, 12000, true, 0xecb13b31);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<rocnrope>(nullptr);
+  checkFrames("rocnrope", machine, frame_buffer, keys, 0x9f33d21f);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -185,6 +193,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_rocnrope);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

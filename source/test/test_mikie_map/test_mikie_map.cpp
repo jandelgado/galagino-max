@@ -169,6 +169,14 @@ static void test_mikie(void) {
   check<mikie>("mikie", nullptr, 12000, true, 0x030c0112);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<mikie>(nullptr);
+  checkFrames("mikie", machine, frame_buffer, keys, 0x2d4c65d6);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -184,6 +192,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_mikie);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

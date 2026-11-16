@@ -173,6 +173,14 @@ static void test_scotrsht(void) {
   check<scotrsht>("scotrsht", &scotrsht_arena_plan, 12000, true, 0x80f02ed4);
 }
 
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the cells / blit change
+static void test_frames(void) {
+  boot<scotrsht>(&scotrsht_arena_plan);
+  checkFrames("scotrsht", machine, frame_buffer, keys, 0xc62d43c3);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -188,6 +196,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_scotrsht);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
