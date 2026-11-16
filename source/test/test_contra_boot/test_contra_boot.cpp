@@ -67,15 +67,21 @@ static bool in(const uint8_t *set, size_t n, uint8_t v) {
   return false;
 }
 
+// boot() takes the vector page out of the map: its data reads come here
+static const uint16_t VECTOR_PAGE = 0xfc00;
+
 static uint32_t irqs;   // IRQ vector fetches
 unsigned char m6809_read(m6809_state *s, uint16_t a) {
   irqs += a == 0xfff8;
+  if (a >= VECTOR_PAGE) {
+    return machine->fixed[a - 0x8000];
+  }
   return machine->m6809_read(s, a);
 }
 void m6809_write(m6809_state *s, uint16_t a, uint8_t v) { machine->m6809_write(s, a, v); }
 unsigned char m6809_read_opcode(m6809_state *s, uint16_t a) {
   const uint8_t op = machine->m6809_read_opcode(s, a);
-  const uint8_t next = machine->m6809_read(s, (uint16_t)(a + 1));
+  const uint8_t next = m6809_peek(s, (uint16_t)(a + 1));
   opFetches++;
   idleFetches += a == IDLE_LOOP;
   if (in(ILLEGAL_P0, sizeof(ILLEGAL_P0), op) ||
@@ -100,31 +106,32 @@ static void boot(void) {
   machine->reset();
   machine->start();
   machine->start();
+  // all opcode fetches through m6809_read_opcode, for the opcode check
+  machine->main_map->unmapFetch(0x0000, 0xffff);
+  machine->main_map->unmap(VECTOR_PAGE, 0xffff);
 }
 
 // main ROM in two planned chunks (one per ROM file): 6000-7fff = bank b of
-// lo (b < 8) or hi, 8000-ffff = the upper half of hi, also the opcode window
+// lo (b < 8) or hi, 8000-ffff = the upper half of hi
 static void test_rom_windows_follow_bank(void) {
   boot();
+  m6809_state *cpu = &machine->main_cpu;
   const uint8_t *lo = machine->contra_rom_lo.data(), *hi = machine->contra_rom_hi.data();
-  TEST_ASSERT_EQUAL_PTR(hi + 0x8000, machine->main_cpu.rom_direct);
   for (uint16_t k : {0, 0x1234, 0x7fff}) {
-    TEST_ASSERT_EQUAL_HEX8(hi[0x8000 + k], machine->m6809_read(&machine->main_cpu, 0x8000 + k));
+    TEST_ASSERT_EQUAL_HEX8(hi[0x8000 + k], m6809_peek(cpu, 0x8000 + k));
   }
   for (uint8_t bank = 0; bank < 16; bank++) {
     const uint8_t *src = (bank < 8 ? lo : hi) + (bank & 7) * 0x2000;
-    machine->bank = bank;
+    machine->m6809_write(cpu, 0x7000, bank);
     for (uint16_t k : {0, 0x0777, 0x1fff}) {
-      TEST_ASSERT_EQUAL_HEX8(src[k], machine->m6809_read(&machine->main_cpu, 0x6000 + k));
+      TEST_ASSERT_EQUAL_HEX8(src[k], m6809_peek(cpu, 0x6000 + k));
     }
   }
-  machine->bank = 0;
+  machine->m6809_write(cpu, 0x7000, 0);
 }
 
-// all opcode fetches through m6809_read_opcode, for the opcode check
 static void runTo(uint32_t end) {
   while (frame < end) {
-    machine->main_cpu.rom_size = 0;
     machine->run_frame();
     frame++;
   }

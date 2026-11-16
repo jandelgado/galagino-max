@@ -14,6 +14,7 @@ static constexpr int CYCLES_LINE = 192;
 static constexpr int VBLANK_LINE = 240;   // K007121 IRQ and sprite latch
 
 static constexpr uint16_t REGS_END = 0x0100;
+static constexpr uint16_t MAP_RAM = 0x0400;    // first RAM page without registers
 static constexpr uint16_t BANK_BASE = 0x6000, FIXED_BASE = 0x8000;
 static constexpr uint32_t BANK_SIZE = 0x2000;
 static constexpr uint32_t FIXED_ROM = 0x8000;    // 8000-ffff = upper half of contra_rom_hi
@@ -87,6 +88,7 @@ contra::contra()
 
   pens = (uint16_t(*)[COLORS][PENS])Arena::alloc<uint16_t>(CHIPS * COLORS * PENS);
   blocks = Arena::alloc<SpriteBlock>(CHIPS * (MAX_BLOCKS + BLOCKS_LIMIT));
+  main_map = Arena::create<MemMap>();
 }
 
 void contra::reset() {
@@ -102,25 +104,28 @@ void contra::reset() {
   sid_on = music_on = false;
   pens_valid = false;
 
-  m6809_reset(&main_cpu);
-  main_cpu.rom_direct = fixed;   // must follow m6809_reset()
-  main_cpu.rom_base = FIXED_BASE;
-  main_cpu.rom_size = 0x10000 - FIXED_BASE;
+  // RAM after the register page, the ROM bank (reads: 7000 is the bank
+  // select) and the fixed ROM
+  main_map->mapRead(MAP_RAM, CONTRA_RAM_END - 1, ram + MAP_RAM);
+  main_map->mapWrite(MAP_RAM, CONTRA_RAM_END - 1, ram + MAP_RAM);
+  map_bank();
+  main_map->mapRead(FIXED_BASE, 0xffff, fixed);
+  m6809_reset_map(&main_cpu, main_map->pages());
+}
+
+void contra::map_bank() {
+  main_map->mapRead(BANK_BASE, FIXED_BASE - 1, banks[bank]);
 }
 
 // ---- Main CPU ----
 
-unsigned char GAME_IRAM contra::m6809_read_opcode(m6809_state *s, uint16_t addr) {
-  return m6809_read(s, addr);
+// opcodes are data: pages without a fetch entry (none in play)
+unsigned char contra::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+  return m6809_peek(s, addr);
 }
 
-unsigned char GAME_IRAM contra::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= FIXED_BASE) {
-    return fixed[addr - FIXED_BASE];
-  }
-  if (addr >= BANK_BASE) {
-    return banks[bank][addr - BANK_BASE];
-  }
+// register page: the rest is in the map
+unsigned char contra::m6809_read(m6809_state *s, uint16_t addr) {
   if (addr < REGS_END) {
     return readPort(addr);
   }
@@ -184,9 +189,10 @@ uint8_t contra::readPlayer1(unsigned int keys) {
   return v;
 }
 
-void GAME_IRAM contra::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
+void contra::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (addr == BANK_SELECT) {
     bank = val & BANK_MASK;
+    map_bank();
     return;
   }
   if (addr >= CONTRA_RAM_END) {
@@ -264,8 +270,8 @@ bool contra::idle(void) {
     return false;
   }
   const uint16_t ptr = (uint16_t)(main_cpu.DP << 8 | IDLE_PTR);
-  const uint16_t flag = (uint16_t)(m6809_read(&main_cpu, ptr) << 8 | m6809_read(&main_cpu, ptr + 1));
-  return m6809_read(&main_cpu, flag) & IDLE_BUSY;
+  const uint16_t flag = (uint16_t)(m6809_peek(&main_cpu, ptr) << 8 | m6809_peek(&main_cpu, ptr + 1));
+  return m6809_peek(&main_cpu, flag) & IDLE_BUSY;
 }
 
 // 264 lines; the IRQ is a level (k007121.cpp scanline()): asserted at line

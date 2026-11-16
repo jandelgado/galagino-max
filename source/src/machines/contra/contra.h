@@ -4,6 +4,7 @@
 #include "contra_arena_plan.h"
 #include "../machineBase.h"
 #include "../../cpus/m6809/m6809.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/spriteflip.h"
 #include "../../emulation/sidplayer.h"
@@ -125,8 +126,10 @@ private:
   void drawLayer(int layer, int x, uint16_t *dst, bool opaque);
   void listSprites(int chip);
   void drawSprites(short row);
+  void map_bank();
 
   m6809_state main_cpu;
+  MemMap *main_map = nullptr;          // Arena, RAM and ROM pages
   static const int BANKS = 16;
   const uint8_t *banks[BANKS] = {};    // 6000-7fff: 8 KB bank b
   const uint8_t *fixed = nullptr;      // 8000-ffff
@@ -167,7 +170,9 @@ private:
 
   // Arena::alloc/create of the ctor, in order: romconv plans the assets
   // around them (literals: romconv parses this line)
-  static constexpr uint32_t ARENA_EXTRA[] = { 24576, 10516, 10512, 4096, 4096, 8192, 4464 };
+  // (the map: its size on 32 bit targets, the host Arena is not planned)
+  static constexpr uint32_t ARENA_EXTRA[] = { 24576, 10516, 10512, 4096, 4096, 8192, 4464, 768 };
+  static_assert(sizeof(void *) != 4 || sizeof(MemMap) == ARENA_EXTRA[7], "update ARENA_EXTRA");
   static_assert(ARENA_EXTRA[0] == CONTRA_RAM_END && ARENA_EXTRA[1] == sizeof(Seqlock<VideoState>) &&
                 ARENA_EXTRA[2] == sizeof(VideoState) && ARENA_EXTRA[3] == CHIPS * SPRITE_LIST &&
                 ARENA_EXTRA[4] == TUNE_RAM_SIZE && ARENA_EXTRA[5] == CHIPS * COLORS * PENS * sizeof(uint16_t) &&
