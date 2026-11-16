@@ -29,6 +29,7 @@ tp84::tp84()
   sprite_gfx = tp84_sprites.data();
   rgb = tp84_rgb.data();
   lut = tp84_lut.data();
+  maps = Arena::create<CpuMaps>();
 }
 
 void tp84::reset() {
@@ -43,14 +44,23 @@ void tp84::reset() {
   cmap_bank = -1;
   led_flash = 0;
 
-  m6809_reset(&main_cpu);
-  main_cpu.rom_direct = main_rom;     // must follow m6809_reset()
-  main_cpu.rom_base = 0x8000;
-  main_cpu.rom_size = 0x8000;
-  m6809_reset(&sub_cpu);
-  sub_cpu.rom_direct = sub_rom;
-  sub_cpu.rom_base = 0xE000;
-  sub_cpu.rom_size = 0x2000;
+  map_cpus();
+  m6809_reset_map(&main_cpu, maps->main.pages());
+  m6809_reset_map(&sub_cpu, maps->sub.pages());
+}
+
+// Read pages of plain RAM and ROM. Unmapped: main 0x5000-0x53ff (the task
+// queue poll at 0x523A), sub 0x6400-0x67ff (sprite band RAM at 0x67A0)
+void tp84::map_cpus() {
+  MemMap &m = maps->main;
+  m.mapRead(0x4000, 0x4fff, memory);
+  m.mapRead(0x5400, 0x57ff, memory + TP84_SHARED + 0x400);
+  m.mapRead(0x8000, 0xffff, main_rom);
+
+  MemMap &s = maps->sub;
+  s.mapRead(0x6000, 0x63ff, memory + TP84_SUB_RAM);
+  s.mapRead(0x8000, 0x87ff, memory + TP84_SHARED);
+  s.mapRead(0xe000, 0xffff, sub_rom);
 }
 
 // sound Z80: ROM and the 1 KB RAM with its mirrors to 0x5fff; latch,
@@ -74,8 +84,6 @@ unsigned char GAME_IRAM tp84::m6809_read_opcode(m6809_state *s, uint16_t addr) {
 
 unsigned char GAME_IRAM tp84::m6809_read(m6809_state *s, uint16_t addr) {
   if (s == &sub_cpu) {
-    if (addr >= 0xE000) return sub_rom[addr - 0xE000];
-    if ((addr & 0xF800) == 0x8000) return memory[TP84_SHARED + (addr & 0x7FF)];
     if (addr >= 0x67A0 && addr < 0x6800) return bands.ram[addr - 0x67A0];
     if ((addr & 0xF800) == 0x6000) return memory[TP84_SUB_RAM + (addr & 0x7FF)];
     if (addr == 0x2000) {                     // beam position
@@ -84,8 +92,6 @@ unsigned char GAME_IRAM tp84::m6809_read(m6809_state *s, uint16_t addr) {
     }
     return 0xFF;
   }
-  if (addr >= 0x8000) return main_rom[addr - 0x8000];
-  if (addr >= 0x4000 && addr < 0x5000) return memory[addr - 0x4000];
   if ((addr & 0xF800) == 0x5000) {
     if (addr == 0x523A) {                     // task queue pointer, idle loop only
       main_polls++;

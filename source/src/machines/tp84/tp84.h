@@ -84,6 +84,7 @@ private:
   };
 
   uint8_t main_read_io(uint16_t addr);
+  void map_cpus();
   void publish_video();
   void build_cmaps(uint8_t bank);
   void blit_sprite(short row, const tp84_hw::Sprite &s);
@@ -102,6 +103,13 @@ private:
   uint8_t main_polls = 0, sub_polls = 0, snd_polls = 0;  // polls since the CPU's last write
   volatile uint8_t led_flash = 0; // set by the emulation core
   Z80Map map;                     // sound Z80
+
+  // 6809 RAM and ROM pages, in the Arena. Reads only: every write goes
+  // through m6809_write, it ends the CPU's poll count (idle skip)
+  struct CpuMaps {
+    MemMap main, sub;
+  };
+  CpuMaps *maps = nullptr;
 
   const uint8_t *main_rom = nullptr, *sub_rom = nullptr, *audio_rom = nullptr;
   const uint16_t (*tiles)[8] = nullptr;
