@@ -175,6 +175,23 @@ static void test_frames(void) {
   checkFrames("amidar", machine, frame_buffer, keys, 0xdf9310b0);
 }
 
+#include "../audio_trace.h"
+
+// rendered audio, recorded before the shared Konami sound board. The
+// attract mode is silent and a coin during the ROM test is lost: the key
+// script starts after BOOT_FRAMES.
+static void test_audio(void) {
+  static const int BOOT_FRAMES = 1000;
+  boot<scramble>();
+  checkAudio("scramble", machine, keys, 0x45a173a6, BOOT_FRAMES);
+  boot<supercobra>();
+  checkAudio("supercobra", machine, keys, 0x4e069bdc, BOOT_FRAMES);
+  boot<turtles>();
+  checkAudio("turtles", machine, keys, 0xceaa1a5d, BOOT_FRAMES);
+  boot<amidar>();
+  checkAudio("amidar", machine, keys, 0xe4ea86c9, BOOT_FRAMES);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -200,6 +217,7 @@ int main(int, char **) {
   RUN_TEST(test_turtles);
   RUN_TEST(test_amidar);
   RUN_TEST(test_frames);
+  RUN_TEST(test_audio);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

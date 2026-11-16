@@ -179,6 +179,14 @@ static void test_frames(void) {
   checkFrames("rocnrope", machine, frame_buffer, keys, 0x9f33d21f);
 }
 
+#include "../audio_trace.h"
+
+// rendered audio, recorded before the shared Konami sound board
+static void test_audio(void) {
+  boot<rocnrope>(nullptr);
+  checkAudio("rocnrope", machine, keys, 0xe7c6009a);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -195,6 +203,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_rocnrope);
   RUN_TEST(test_frames);
+  RUN_TEST(test_audio);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

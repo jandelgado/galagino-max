@@ -23,23 +23,31 @@ static uint32_t frameBytesHash(uint32_t h, const void *p, uint32_t n) {
 // recorded frames never reach), called before prepare_frame()
 typedef void (*FrameForce)(machineBase *m, int n);
 
-// every `every` frames all strips: attract, coin, start, then play with a
-// pseudo random stick and FIRE toggled every 16 frames
-static uint32_t framesHash(machineBase *m, uint16_t *fb, unsigned int &keys, int frames,
-                           int every, FrameForce force) {
+// Keys of frame f: attract, coin, start, then play with a pseudo random
+// stick and FIRE toggled every 16 frames. seed starts at TRACE_SEED.
+static const uint32_t TRACE_SEED = 11;
+static unsigned int traceKeys(int f, uint32_t &seed) {
   static const int COIN = 200, START = 300, PLAY = 400, PRESS = 10;
-  static const int STRIPS = 36;  // 288 panel lines, as main.cpp
   static const unsigned int DIRS[4] = {BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT};
 
-  uint32_t h = 2166136261u, seed = 11;
+  seed = seed * 1664525u + 1013904223u;
+  unsigned int keys = f >= COIN && f < COIN + PRESS ? BUTTON_COIN : 0;
+  keys |= f >= START && f < START + PRESS ? BUTTON_START : 0;
+  if (f >= PLAY) {
+    keys |= DIRS[(seed >> 20) & 3];
+    keys |= (f / 16) & 1 ? BUTTON_FIRE : 0;
+  }
+  return keys;
+}
+
+// every `every` frames all strips, keys from traceKeys()
+static uint32_t framesHash(machineBase *m, uint16_t *fb, unsigned int &keys, int frames,
+                           int every, FrameForce force) {
+  static const int STRIPS = 36;  // 288 panel lines, as main.cpp
+
+  uint32_t h = 2166136261u, seed = TRACE_SEED;
   for (int f = 0; f < frames; f++) {
-    seed = seed * 1664525u + 1013904223u;
-    keys = f >= COIN && f < COIN + PRESS ? BUTTON_COIN : 0;
-    keys |= f >= START && f < START + PRESS ? BUTTON_START : 0;
-    if (f >= PLAY) {
-      keys |= DIRS[(seed >> 20) & 3];
-      keys |= (f / 16) & 1 ? BUTTON_FIRE : 0;
-    }
+    keys = traceKeys(f, seed);
     m->run_frame();
     if (f % every != every - 1) {
       continue;

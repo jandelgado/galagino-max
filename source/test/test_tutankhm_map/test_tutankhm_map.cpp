@@ -169,6 +169,14 @@ static void test_tutankhm(void) {
   check<tutankhm>("tutankhm", nullptr, 12000, true, 0x83ac29f9);
 }
 
+#include "../audio_trace.h"
+
+// rendered audio, recorded before the shared Konami sound board
+static void test_audio(void) {
+  boot<tutankhm>(nullptr);
+  checkAudio("tutankhm", machine, keys, 0x5c7df4dd);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -184,6 +192,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_tutankhm);
+  RUN_TEST(test_audio);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

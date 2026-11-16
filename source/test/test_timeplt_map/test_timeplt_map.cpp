@@ -157,6 +157,14 @@ static void test_timeplt(void) {
   check<timeplt>("timeplt", nullptr, 12000, true, 0x97f30ed2);
 }
 
+#include "../audio_trace.h"
+
+// rendered audio, recorded before the shared Konami sound board
+static void test_audio(void) {
+  boot<timeplt>(nullptr);
+  checkAudio("timeplt", machine, keys, 0xae8dc3df);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -172,6 +180,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_timeplt);
+  RUN_TEST(test_audio);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

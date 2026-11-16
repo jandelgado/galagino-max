@@ -156,6 +156,16 @@ static void test_frames(void) {
   checkFrames("anteater", machine, frame_buffer, keys, 0xe2d0ce39);
 }
 
+#include "../audio_trace.h"
+
+// rendered audio, recorded before the shared Konami sound board
+static void test_audio(void) {
+  boot<frogger>();
+  checkAudio("frogger", machine, keys, 0xeb84f75d);
+  boot<anteater>();
+  checkAudio("anteater", machine, keys, 0x3a4dc71a);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -175,6 +185,7 @@ int main(int, char **) {
   RUN_TEST(test_frogger);
   RUN_TEST(test_anteater);
   RUN_TEST(test_frames);
+  RUN_TEST(test_audio);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

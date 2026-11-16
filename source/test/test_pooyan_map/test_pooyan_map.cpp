@@ -172,6 +172,14 @@ static void test_frames(void) {
   checkFrames("pooyan", machine, frame_buffer, keys, 0x1b3ab974);
 }
 
+#include "../audio_trace.h"
+
+// rendered audio, recorded before the shared Konami sound board
+static void test_audio(void) {
+  boot<pooyan>(nullptr);
+  checkAudio("pooyan", machine, keys, 0x815b8890);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -188,6 +196,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_pooyan);
   RUN_TEST(test_frames);
+  RUN_TEST(test_audio);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
