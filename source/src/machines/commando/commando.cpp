@@ -13,7 +13,6 @@
 #include "commando_sound.h"
 #include "commando_dipswitches.h"
 #include "../../emulation/arena.h"
-#include "../../emulation/spriteflip.h"
 
 // action key: START with a COIN pin or the galagino controller, else EXTRA
 // (without a COIN pin BUTTON_START only follows a virtual coin, 600 ms late)
@@ -374,47 +373,38 @@ void commando::prepare_frame() {
   }
 }
 
-// One panel line = one native column tx of the 512 x 512 bg plane, walked
-// along native y. Tiles are stored rotated (row = 15 - native x).
-void commando::blit_bg_line(uint16_t *dst, int tx) {
-  const int ty0 = (BG_TY_OFFSET + video.scroll_y) & 511;
-  const int col = tx >> 4;
-  const int px = tx & 15;
-  const uint8_t *codes = video.bg + col * 32; // TILEMAP_SCAN_COLS
-  const uint8_t *attrs = codes + 0x400;
+// bg: 16 x 16 tiles of the 512 x 512 plane. Strip line l shows native
+// column x = 255 - (panel line - 8 * FIRST_ROW), scrolled; a native tile
+// column is one row of tiles across the panel (TILEMAP_SCAN_COLS), its top
+// tile row on the panel line where tx & 15 == 15. A strip crosses at most
+// two tile columns.
+void commando::drawBg(const blit::Strip &strip) {
+  const int tx = (255 - (strip.top - 8 * FIRST_ROW) + video.scroll_x) & 511; // strip line 0
+  const int ty = (BG_TY_OFFSET + video.scroll_y) & 511; // panel column 0
+  int y = strip.top - (15 - (tx & 15));
+  for (int col = tx >> 4; y < strip.top + blit::LINES; col = (col - 1) & 31, y += 16) {
+    drawBgColumn(strip, col, y, ty);
+  }
+}
 
-  int ty = ty0 & ~15;
-  int first = ty0 & 15; // pixels of the first tile above the panel
-  for (int u = 0; u < WIDTH; ty += 16) {
-    const int trow = (ty >> 4) & 31;
+// native tile column col with its top line at panel line y
+void commando::drawBgColumn(const blit::Strip &strip, int col, int y, int ty) {
+  const uint8_t *codes = video.bg + col * 32;
+  const uint8_t *attrs = codes + 0x400;
+  int trow = ty >> 4;
+  for (int x = -(ty & 15); x < WIDTH; x += 16, trow = (trow + 1) & 31) {
     const uint8_t attr = attrs[trow];
     const uint16_t code = codes[trow] + ((attr & 0xc0) << 2);
-    const uint32_t *tile = code < TILES_A ? tiles_a[code] : tiles_b[code - TILES_A];
-    const unsigned short *colors = cmap_tiles[attr & 15];
-    const int gy = (attr & ATTR_FLIPX) ? px : 15 - px;
-
-    uint32_t w[2] = {tile[2 * gy], tile[2 * gy + 1]};
-    if (attr & ATTR_FLIPY) {
-      const uint32_t w0 = w[0];
-      w[0] = rev4bpp(w[1]);
-      w[1] = rev4bpp(w0);
-    }
-
-    for (int i = first; i < 16 && u < WIDTH; i++, u++) {
-      dst[u] = colors[(w[i >> 3] >> ((i & 7) << 2)) & 7];
-    }
-    first = 0;
+    const blit::Cells<uint32_t> tile = {code < TILES_A ? tiles_a[code] : tiles_b[code - TILES_A],
+                                        16, 16};
+    const uint8_t flip = ((attr & ATTR_FLIPX) ? FLIP_ROWS : FLIP_NONE) |
+                         ((attr & ATTR_FLIPY) ? FLIP_PIXELS : FLIP_NONE);
+    blit::draw(strip, tile, x, y, flip, cmap_tiles[attr & 15], blit::ALL);
   }
 }
 
-void commando::blit_bg(short row) {
-  for (int l = 0; l < 8; l++) {
-    const int x = 255 - (8 * (row - FIRST_ROW) + l); // native visible x
-    blit_bg_line(frame_buffer + WIDTH * l, (x + video.scroll_x) & 511);
-  }
-}
-
-void commando::blit_tile(short row, char col) {
+void commando::drawChar(const blit::Strip &strip, int col) {
+  const int row = strip.top >> 3;
   const uint16_t idx = (col + FG_ROW_OFFSET) * 32 + (FIRST_ROW + 31 - row); // SCAN_ROWS
   const uint8_t attr = memory[FG_ATTR + idx];
   const uint16_t code = memory[FG_CODE + idx] + ((attr & 0xc0) << 2);
@@ -422,65 +412,17 @@ void commando::blit_tile(short row, char col) {
     return;
   }
 
-  const unsigned short *chr = chars[code];
-  const unsigned short *colors = cmap_chars[attr & 15];
-  unsigned short *ptr = frame_buffer + 8 * col;
-  for (int r = 0; r < 8; r++, ptr += WIDTH - 8) {
-    uint32_t pix = chr[(attr & ATTR_FLIPX) ? 7 - r : r];
-    if (attr & ATTR_FLIPY) {
-      pix = rev2bpp(pix) >> 16;
-    }
-    for (int c = 0; c < 8; c++, pix >>= 2, ptr++) {
-      if ((pix & 3) != PEN_CHAR_CLEAR) {
-        *ptr = colors[pix & 3];
-      }
-    }
-  }
+  const blit::Cells<uint16_t> chr = {chars[code], 8, 8};
+  const uint8_t flip = ((attr & ATTR_FLIPX) ? FLIP_ROWS : FLIP_NONE) |
+                       ((attr & ATTR_FLIPY) ? FLIP_PIXELS : FLIP_NONE);
+  blit::draw(strip, chr, 8 * col, strip.top, flip, cmap_chars[attr & 15],
+             (uint16_t)~(1u << PEN_CHAR_CLEAR));
 }
 
-void commando::blit_sprite(short row, unsigned char s) {
-  const sprite_S &spr = sprite[s];
-  const unsigned short *colors = cmap_sprites[spr.color];
-
-  // set nibbles = pixels clipped at the panel's left/right edge
-  uint32_t mask[2] = {0, 0};
-  if (spr.x < 0) {
-    const int n = -spr.x;
-    mask[0] = n >= 8 ? 0xffffffff : ~(0xffffffff << (4 * n));
-    mask[1] = n <= 8 ? 0 : ~(0xffffffff << (4 * (n - 8)));
-  }
-  if (spr.x > WIDTH - 16) {
-    const int n = spr.x - (WIDTH - 16);
-    mask[1] = n >= 8 ? 0xffffffff : ~(0xffffffff >> (4 * n));
-    mask[0] = n <= 8 ? 0 : ~(0xffffffff >> (4 * (n - 8)));
-  }
-
-  const int y_offset = spr.y - 8 * row;
-  int lines = y_offset < -8 ? 16 + y_offset : 8;
-  int start = 0;
-  if (y_offset > 0) {
-    start = y_offset;
-    lines = 8 - y_offset;
-  }
-
-  SpriteRows4bpp rows(sprite_banks[spr.color_block][spr.code], spr.flags);
-  if (y_offset < 0) {
-    rows.skip(-y_offset);
-  }
-
-  unsigned short *ptr = frame_buffer + spr.x + WIDTH * start;
-  for (int r = 0; r < lines; r++, ptr += WIDTH - 16) {
-    uint32_t w[2];
-    rows.next(w);
-    for (int h = 0; h < 2; h++) {
-      uint32_t pix = w[h] | mask[h];
-      for (int c = 0; c < 8; c++, pix >>= 4, ptr++) {
-        if ((pix & 15) != PEN_SPRITE_CLEAR) {
-          *ptr = colors[pix & 15];
-        }
-      }
-    }
-  }
+void commando::drawSprite(const blit::Strip &strip, const sprite_S &spr) {
+  const blit::Cells<uint32_t> cells = {sprite_banks[spr.color_block][spr.code], 16, 16};
+  blit::draw(strip, cells, spr.x, spr.y, spr.flags, cmap_sprites[spr.color],
+             (uint16_t)~(1u << PEN_SPRITE_CLEAR));
 }
 
 void commando::render_row(short row) {
@@ -488,16 +430,17 @@ void commando::render_row(short row) {
     return;
   }
 
-  blit_bg(row);
+  const blit::Strip strip(frame_buffer, WIDTH, 8 * row);
+  drawBg(strip);
 
   for (unsigned char s = 0; s < active_sprites; s++) {
     if (sprite[s].y < 8 * (row + 1) && sprite[s].y + 16 > 8 * row) {
-      blit_sprite(row, s);
+      drawSprite(strip, sprite[s]);
     }
   }
 
-  for (char col = 0; col < WIDTH / 8; col++) {
-    blit_tile(row, col);
+  for (int col = 0; col < WIDTH / 8; col++) {
+    drawChar(strip, col);
   }
 }
 

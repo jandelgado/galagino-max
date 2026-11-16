@@ -6,6 +6,7 @@
 #include "commando_music.h"
 #include "../mappedZ80.h"
 #include "../../emulation/ym2203.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/sidplayer.h"
 
@@ -58,9 +59,6 @@ protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
   unsigned char ioFetch(unsigned short Addr) override;
-
-  void blit_tile(short row, char col) override;
-  void blit_sprite(short row, unsigned char s) override;
 
 private:
   // memory[] layout
@@ -144,8 +142,10 @@ private:
   unsigned char rdSound(unsigned short Addr);
   void wrSound(unsigned short Addr, unsigned char Value);
   void runSound();
-  void blit_bg_line(uint16_t *dst, int tx);
-  void blit_bg(short row);
+  void drawBg(const blit::Strip &strip);
+  void drawBgColumn(const blit::Strip &strip, int col, int y, int ty);
+  void drawChar(const blit::Strip &strip, int col);
+  void drawSprite(const blit::Strip &strip, const sprite_S &spr);
 
 private:
   static const uint8_t AY_INC = 4;
