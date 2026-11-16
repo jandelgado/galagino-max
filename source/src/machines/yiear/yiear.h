@@ -6,6 +6,7 @@
 #include "../../emulation/sn76489.h"
 #include "../../emulation/vlm5030.h"
 #include "../../emulation/speech_ring.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/seqlock.h"
 #include "../../cpus/m6809/m6809.h"
 #include "yiear_dipswitches.h"
@@ -80,6 +81,7 @@ private:
   void render_line(unsigned short *dst, int line);
 
   m6809_state main_cpu;
+  MemMap *main_map = nullptr;  // RAM and ROM, in the Arena
   uint32_t main_cycles = 0;  // 6809 cycles since reset
   bool nmi_enable = false, irq_enable = false;
   bool nmi_line = false, irq_line = false;  // held until the enable bit clears

@@ -60,6 +60,7 @@ yiear::yiear()
   vlm_rom = yiear_vlm.data();
   tiles = yiear_tilemap.data();
   sprites = yiear_spritemap.data();
+  main_map = Arena::create<MemMap>();
 }
 
 void yiear::reset() {
@@ -73,25 +74,20 @@ void yiear::reset() {
   vlm_next = 0;
   speech.reset(VLM_HZ, AUDIO_HZ);
 
-  m6809_reset(&main_cpu);
-  main_cpu.rom_direct = rom_ptr;  // must follow m6809_reset()
-  main_cpu.rom_base = ROM_BASE;
-  main_cpu.rom_size = 0x10000 - ROM_BASE;
+  main_map->mapRead(RAM_BASE, RAM_BASE + YIEAR_MEM_END - 1, memory);
+  main_map->mapWrite(RAM_BASE, RAM_BASE + YIEAR_MEM_END - 1, memory);
+  main_map->mapRead(ROM_BASE, 0xffff, rom_ptr);
+  m6809_reset_map(&main_cpu, main_map->pages());
 }
 
 // ── 6809 ──
 
-unsigned char GAME_IRAM yiear::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+unsigned char yiear::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   return m6809_read(s, addr);
 }
 
-unsigned char GAME_IRAM yiear::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= ROM_BASE) {
-    return rom_ptr[addr - ROM_BASE];
-  }
-  if (addr >= RAM_BASE && addr < RAM_BASE + YIEAR_MEM_END) {
-    return memory[addr - RAM_BASE];
-  }
+// I/O only: RAM and ROM are in the map
+unsigned char yiear::m6809_read(m6809_state *s, uint16_t addr) {
   return read_io(addr);
 }
 
@@ -129,11 +125,7 @@ uint8_t yiear::read_io(uint16_t addr) {
   }
 }
 
-void GAME_IRAM yiear::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
-  if (addr >= RAM_BASE && addr < RAM_BASE + YIEAR_MEM_END) {
-    memory[addr - RAM_BASE] = val;
-    return;
-  }
+void yiear::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   switch (addr) {
     case 0x4000: control_w(val); return;
     case 0x4800: sn_latch = val; return;
@@ -193,8 +185,8 @@ bool yiear::main_idle() {
     return false;
   }
   const uint16_t ptr = (main_cpu.DP << 8) | IDLE_PTR_DP;
-  const uint16_t slot = (m6809_read(&main_cpu, ptr) << 8) | m6809_read(&main_cpu, ptr + 1);
-  return m6809_read(&main_cpu, slot) & IDLE_SLOT_EMPTY;
+  const uint16_t slot = (m6809_peek(&main_cpu, ptr) << 8) | m6809_peek(&main_cpu, ptr + 1);
+  return m6809_peek(&main_cpu, slot) & IDLE_SLOT_EMPTY;
 }
 
 // One frame from line 0: NMI (edge) every 32 lines, vblank IRQ at line 240.
