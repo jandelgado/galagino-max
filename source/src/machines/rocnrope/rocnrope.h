@@ -119,6 +119,8 @@ private:
   static const uint16_t SND_RAM_BYTES = 1024;
   uint8_t *const snd_ram;
   Z80Map &map;  // in the Arena, as snd_ram
+  MemMap &main_map;  // 6809 RAM and ROM, in the Arena
+  void map_main();
   uint8_t ay_addr[2];
   uint8_t ay_regs[2][16];
   unsigned long snd_icnt = 0;

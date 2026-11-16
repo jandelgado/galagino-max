@@ -14,7 +14,8 @@ rocnrope::rocnrope()
     rocnrope_tilemap(rocnrope_tilemap_blob),
     work_ram(Arena::alloc<uint8_t>(WORK_RAM_BYTES)),
     snd_ram(Arena::alloc<uint8_t>(SND_RAM_BYTES)),
-    map(*Arena::create<Z80Map>()) {
+    map(*Arena::create<Z80Map>()),
+    main_map(*Arena::create<MemMap>()) {
 	// In ctor: m6809_reset() reads the reset vector through these.
 	main_rom_ptr = rocnrope_main_rom.data();
 	audio_rom_ptr = rocnrope_audio_rom.data();
@@ -31,17 +32,29 @@ void rocnrope::reset() {
   snd_irq_pend = 0;
   soundlatch   = 0;
   snd_icnt     = 0;
-  m6809_reset(&main_cpu);
+  map_main();
+  m6809_reset_map(&main_cpu, main_map.pages());
   // S=0 after reset causes early JSR to push to ROM space (write ignored),
   // then RTS reads reset vector → infinite restart. Set S to top of work RAM.
   main_cpu.S = 0x5FFF;
-
-  // instruction fetches straight from ROM, decrypted by the core, skipping
-  // the per-byte callback chain; must follow m6809_reset(), which clears it
-  main_cpu.rom_direct = main_rom_ptr;
-  main_cpu.rom_base = 0x6000;
-  main_cpu.rom_size = 0xA000;
   main_cpu.konami1 = 1;
+}
+
+// RAM and ROM pages; the core decrypts the ROM opcodes. Opcodes from RAM go
+// to m6809_read_opcode undecrypted, as before the map. Data reads of the
+// input page 0x3000 and of the last ROM page (vectors from RAM) stay with
+// m6809_read.
+void rocnrope::map_main() {
+  main_map.mapRead(0x0000, 0x1fff, work_ram);
+  main_map.mapRead(0x2000, 0x2fff, work_ram);
+  main_map.mapRead(0x3400, 0x3fff, work_ram + 0x1400);
+  main_map.mapRead(0x4000, 0x5fff, memory);
+  main_map.unmapFetch(0x0000, 0x5fff);
+  main_map.mapWrite(0x0000, 0x1fff, work_ram);
+  main_map.mapWrite(0x2000, 0x3fff, work_ram);
+  main_map.mapWrite(0x4000, 0x5fff, memory);
+  main_map.mapRead(0x6000, 0xfbff, main_rom_ptr);
+  main_map.mapFetch(0xfc00, 0xffff, main_rom_ptr + 0x9c00);
 }
 
 // sound Z80: ROM and RAM through the map; the AY chips stay with ioRead /
@@ -86,7 +99,7 @@ unsigned char rocnrope::m6809_read(m6809_state *s, uint16_t addr) {
   if (addr >= 0xFFF2 && addr <= 0xFFFD)
     return memory[RNR_VECTORS + (addr - 0xFFF2)];
   if (addr >= 0x6000)
-    return main_rom_ptr[addr - 0x6000];
+    return main_rom_ptr[addr - 0x6000];   // last page only, the rest is mapped
 
   // Input ports
   if (addr == 0x3000) {
