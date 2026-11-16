@@ -51,19 +51,9 @@ typedef struct m6809_state_S {
 
     uint8_t  halted;     /* CPU halted (SYNC/CWAI) */
 
-    /* Optional direct-ROM window for instruction fetches (opcode and
-       operand bytes): while PC is inside [rom_base, rom_base+rom_size)
-       bytes are read straight from rom_direct[PC-rom_base], skipping the
-       m6809_read/m6809_read_opcode callback chain (global trampoline +
-       virtual dispatch), which dominates the per-instruction cost.
-       Opt-in per machine (used by mappy, dual 6809): m6809_reset() clears
-       the window, so it must be (re)installed after every reset call.
-       CPUs with KONAMI-1 encrypted opcodes must also set konami1, else
-       opcode fetches from the window bypass decryption. */
-    const uint8_t *rom_direct;
-    uint16_t rom_base;
-    uint16_t rom_size;
-    uint8_t  konami1;    /* decrypt KONAMI-1 opcodes fetched from rom_direct */
+    /* KONAMI-1 CPU: opcodes from fetch pages are decrypted (set after
+       the reset; m6809_read_opcode decrypts the rest itself) */
+    uint8_t  konami1;
 
     /* Memory map (MemMap::pages()): a mapped page is read and written
        here without a call, the rest goes to the callbacks. Opcodes come

@@ -44,33 +44,25 @@ static M6809_DATA void wr8(m6809_state *s, uint16_t a, uint8_t v) {
     m6809_write(s, a, v);
 }
 
-/* instruction stream fetches: the direct-ROM window when installed (see
-   rom_direct in m6809.h), then the map, else the callbacks */
+/* operand bytes: data reads at PC */
 static M6809_INLINE uint8_t fetch8(m6809_state *s) {
-    uint16_t pc = s->PC++;
-    uint16_t off = (uint16_t)(pc - s->rom_base);
-    if (off < s->rom_size)
-        return s->rom_direct[off];
-    return rd8(s, pc);
+    return rd8(s, s->PC++);
 }
 
 /* KONAMI-1 opcode XOR, keyed by address bits A1/A3: index (A3<<1)|A1 */
 static const uint8_t konami1_xor[4] = { 0x22, 0x82, 0x28, 0x88 };
 
+/* opcodes: the fetch page, else the machine's opcode callback */
 static M6809_INLINE uint8_t fetch_op(m6809_state *s) {
     uint16_t pc = s->PC++;
-    uint16_t off = (uint16_t)(pc - s->rom_base);
-    uint8_t op;
-    if (off < s->rom_size) {
-        op = s->rom_direct[off];
-    } else {
-        const uint8_t *page = s->map->fetch[pc >> MEM_PAGE_SHIFT];
-        if (!page)
-            return m6809_read_opcode(s, pc);
-        op = page[pc & MEM_PAGE_MASK];
+    const uint8_t *page = s->map->fetch[pc >> MEM_PAGE_SHIFT];
+    if (!page) {
+        return m6809_read_opcode(s, pc);
     }
-    if (s->konami1)
+    uint8_t op = page[pc & MEM_PAGE_MASK];
+    if (s->konami1) {
         op ^= konami1_xor[((pc >> 1) & 1) | ((pc >> 2) & 2)];
+    }
     return op;
 }
 
@@ -556,12 +548,6 @@ void m6809_reset_map(m6809_state *s, const MemPages *map) {
     s->halted = 0;
     s->cycles = 0;
     s->total_cycles = 0;
-    /* clear the direct-ROM fetch window: machines that use it (mappy)
-       must re-install it after every reset; everyone else stays on the
-       callback path with no risk of a stale/garbage pointer */
-    s->rom_direct = 0;
-    s->rom_base = 0;
-    s->rom_size = 0;
     s->konami1 = 0;
     s->PC = READ16(s, 0xFFFE);
 }
