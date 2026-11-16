@@ -154,12 +154,29 @@ static void test_phoenix(void) {
   check<phoenix>("phoenix", nullptr, 12000, true, 0x26df5603);
 }
 
+#include "../frame_trace.h"
+
+// every BG scroll offset (tile edges, wrap at 256) and both palette banks
+static void forcePhoenix(machineBase *m, int n) {
+  phoenix *p = (phoenix *)m;
+  p->scroll_x = (uint8_t)(n * 37);
+  p->palette_bank = (n >> 1) & 1;
+}
+
+static void test_frames_phoenix(void) {
+  boot<phoenix>(nullptr);
+  checkFrames("phoenix", machine, frame_buffer, keys, 0xd9d0a241);
+  boot<phoenix>(nullptr);
+  checkFrames("phoenix forced", machine, frame_buffer, keys, 0x4ac731d9, forcePhoenix);
+}
+
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_phoenix);
+  RUN_TEST(test_frames_phoenix);
 #endif
   return UNITY_END();
 }
