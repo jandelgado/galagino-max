@@ -66,6 +66,7 @@ trackfld::trackfld()
   vlm_rom = trackfld_vlm.data();
   tiles = trackfld_tilemap.data();
   sprites = trackfld_spritemap.data();
+  main_map = Arena::create<MemMap>();
 }
 
 void trackfld::reset() {
@@ -82,18 +83,28 @@ void trackfld::reset() {
   vlm_next = 0;
   speech.reset(VLM_HZ, AUDIO_HZ);
 
-  m6809_reset(&main_cpu);
-  // opcode fetches straight from ROM, decrypted by the core; must follow m6809_reset()
-  main_cpu.rom_direct = main_rom;
-  main_cpu.rom_base = ROM_BASE;
-  main_cpu.rom_size = 0x10000 - ROM_BASE;
+  map_main();
+  m6809_reset_map(&main_cpu, main_map->pages());
   main_cpu.konami1 = 1;
+}
+
+// RAM and ROM pages; the core decrypts the ROM opcodes. Opcodes from RAM go
+// to m6809_read_opcode undecrypted, as before the map.
+void trackfld::map_main() {
+  main_map->mapRead(0x1800, 0x1fff, memory + TF_MEM_RAM);
+  main_map->mapWrite(0x1800, 0x1fff, memory + TF_MEM_RAM);
+  main_map->mapRead(0x2800, 0x2fff, memory + TF_MEM_NVRAM);
+  main_map->mapWrite(0x2800, 0x2fff, memory + TF_MEM_NVRAM);
+  main_map->mapRead(0x3000, 0x3fff, memory + TF_MEM_VRAM);
+  main_map->mapWrite(0x3000, 0x3fff, memory + TF_MEM_VRAM);
+  main_map->unmapFetch(0x1800, 0x3fff);
+  main_map->mapRead(ROM_BASE, 0xffff, main_rom);
 }
 
 // ── main 6809 ──
 
 // KONAMI-1: opcode XOR by address bits 1 and 3, ROM fetches only
-unsigned char GAME_IRAM trackfld::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+unsigned char trackfld::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   if (addr >= ROM_BASE) {
     const uint8_t mask = ((addr & 0x02) ? 0x80 : 0x20) | ((addr & 0x08) ? 0x08 : 0x02);
     return main_rom[addr - ROM_BASE] ^ mask;
@@ -101,19 +112,8 @@ unsigned char GAME_IRAM trackfld::m6809_read_opcode(m6809_state *s, uint16_t add
   return m6809_read(s, addr);
 }
 
-unsigned char GAME_IRAM trackfld::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= ROM_BASE) {
-    return main_rom[addr - ROM_BASE];
-  }
-  if (addr >= 0x3000 && addr < 0x4000) {
-    return memory[TF_MEM_VRAM + (addr - 0x3000)];
-  }
-  if (addr >= 0x2800 && addr < 0x3000) {
-    return memory[TF_MEM_NVRAM + (addr - 0x2800)];
-  }
-  if (addr >= 0x1800 && addr < 0x2000) {
-    return memory[TF_MEM_RAM + (addr - 0x1800)];
-  }
+// I/O only: RAM and ROM are in the map
+unsigned char trackfld::m6809_read(m6809_state *s, uint16_t addr) {
   return read_io(addr);
 }
 
@@ -144,19 +144,7 @@ uint8_t trackfld::read_io(uint16_t addr) {
   }
 }
 
-void GAME_IRAM trackfld::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
-  if (addr >= 0x3000 && addr < 0x4000) {
-    memory[TF_MEM_VRAM + (addr - 0x3000)] = val;
-    return;
-  }
-  if (addr >= 0x2800 && addr < 0x3000) {
-    memory[TF_MEM_NVRAM + (addr - 0x2800)] = val;
-    return;
-  }
-  if (addr >= 0x1800 && addr < 0x2000) {
-    memory[TF_MEM_RAM + (addr - 0x1800)] = val;
-    return;
-  }
+void trackfld::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if ((addr & 0xff80) == 0x1080) {
     latch_w(addr & 7, val & 1);
     return;
@@ -290,8 +278,8 @@ bool trackfld::main_idle() {
     return false;
   }
   const uint16_t ptr = (main_cpu.DP << 8) | IDLE_PTR_DP;
-  const uint16_t slot = (m6809_read(&main_cpu, ptr) << 8) | m6809_read(&main_cpu, ptr + 1);
-  return m6809_read(&main_cpu, slot) & IDLE_SLOT_EMPTY;
+  const uint16_t slot = (m6809_peek(&main_cpu, ptr) << 8) | m6809_peek(&main_cpu, ptr + 1);
+  return m6809_peek(&main_cpu, slot) & IDLE_SLOT_EMPTY;
 }
 
 // Per line: 6809 by cycles, Z80 by steps, DAC samples. Vblank IRQ at line

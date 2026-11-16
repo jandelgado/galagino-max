@@ -120,6 +120,8 @@ private:
   const unsigned char *main_rom = nullptr;
   const unsigned char *sound_rom = nullptr;
   Z80Map map;  // sound Z80
+  MemMap *main_map = nullptr;  // 6809 RAM and ROM, in the Arena
+  void map_main();
   const unsigned char *vlm_rom = nullptr;
   const uint32_t (*tiles)[8] = nullptr;
   const uint32_t (*sprites)[16][2] = nullptr;
