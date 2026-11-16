@@ -103,6 +103,8 @@ private:
   uint32_t snd_cycles = 0;         // Z80 cycles, for the AY port A timer
   uint8_t snd_ram[0x400];
   Z80Map map;  // sound Z80
+  MemMap *main_map = nullptr;  // 6809 RAM and ROM, in the Arena
+  void map_bank();
 
   const uint8_t *main_rom = nullptr, *bank_rom = nullptr, *sound_rom = nullptr;
   const uint8_t *i8039_rom = nullptr, *blit_rom = nullptr;

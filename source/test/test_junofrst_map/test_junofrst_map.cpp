@@ -142,6 +142,7 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, &m->ay_addr, sizeof(m->ay_addr));
   h = hash(h, &m->i8039_status, sizeof(m->i8039_status));
   h = hash(h, &m->snd_cycles, sizeof(m->snd_cycles));
+  h = hash(h, m->videoram, junofrst::VRAM_SIZE);
   (void)m;
   return hash(h, machine->soundregs, sizeof(machine->soundregs));
 }
@@ -177,8 +178,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_junofrst(void) {
-  check<junofrst>("junofrst", nullptr, 6000, false, 0x279933ca);
-  check<junofrst>("junofrst", nullptr, 12000, true, 0xa36e7c57);
+  check<junofrst>("junofrst", nullptr, 6000, false, 0x0cd96218);
+  check<junofrst>("junofrst", nullptr, 12000, true, 0x995ba37e);
 }
 
 #ifdef LED_PIN

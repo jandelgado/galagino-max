@@ -49,6 +49,7 @@ junofrst::junofrst()
   i8039_rom = junofrst_i8039.data();
   blit_rom = junofrst_blit.data();
   pen_rgb = junofrst_pens.data();
+  main_map = Arena::create<MemMap>();
 }
 
 void junofrst::reset() {
@@ -66,10 +67,12 @@ void junofrst::reset() {
   memset(&video, 0, sizeof(video));
   memset(pens, 0, sizeof(pens));
 
-  m6809_reset(&main_cpu);
-  main_cpu.rom_direct = main_rom;   // must follow m6809_reset()
-  main_cpu.rom_base = MAIN_ROM_BASE;
-  main_cpu.rom_size = 0x10000 - MAIN_ROM_BASE;
+  // work RAM after the I/O page, the bank and ROM; video RAM in start()
+  main_map->mapRead(0x8400, 0x8fff, memory + JUNOFRST_WORKRAM + 0x300);
+  main_map->mapWrite(0x8400, 0x8fff, memory + JUNOFRST_WORKRAM + 0x300);
+  map_bank();
+  main_map->mapRead(MAIN_ROM_BASE, 0xffff, main_rom);
+  m6809_reset_map(&main_cpu, main_map->pages());
   main_cpu.konami1 = 1;
 
   dac.reset(i8039_rom);
@@ -81,6 +84,8 @@ void junofrst::start() {
     videoram = Arena::alloc(VRAM_SIZE);
     memset(videoram, 0, VRAM_SIZE);
   }
+  main_map->mapRead(0x0000, VRAM_SIZE - 1, videoram);
+  main_map->mapWrite(0x0000, VRAM_SIZE - 1, videoram);
   // paced from the first frame: a free-running boot would fill the DAC
   // ring ahead of I2S (as megazone)
   game_started = 1;
@@ -95,19 +100,24 @@ void junofrst::start() {
 
 // ---- Main KONAMI-1 ----
 
-// opcodes are encrypted at every address, the bank window included
-unsigned char GAME_IRAM junofrst::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+// ROM bank window 0x9000-0x9fff; selects past the ROMs read open bus
+void junofrst::map_bank() {
+  if (bank >= BANKS) {
+    main_map->unmap(0x9000, 0x9fff);
+    return;
+  }
+  main_map->mapRead(0x9000, 0x9fff, bank_rom + bank * 0x1000);
+}
+
+// opcodes are encrypted at every address, the bank window included: the
+// core decrypts the mapped pages, this the rest
+unsigned char junofrst::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   const uint8_t mask = ((addr & 0x02) ? 0x80 : 0x20) | ((addr & 0x08) ? 0x08 : 0x02);
   return junofrst::m6809_read(s, addr) ^ mask;
 }
 
-unsigned char GAME_IRAM junofrst::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= MAIN_ROM_BASE) {
-    return main_rom[addr - MAIN_ROM_BASE];
-  }
-  if (addr < VRAM_SIZE) {
-    return videoram[addr];
-  }
+// I/O page, palette and the unmapped banks: the rest is in the map
+unsigned char junofrst::m6809_read(m6809_state *s, uint16_t addr) {
   if (addr >= 0x9000) {
     return bank < BANKS ? bank_rom[bank * 0x1000 + (addr - 0x9000)] : 0xff;
   }
@@ -144,11 +154,7 @@ uint8_t junofrst::readInputs(uint16_t addr) {
   return 0xff;   // 801c watchdog, 8028 player 2, unmapped
 }
 
-void GAME_IRAM junofrst::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
-  if (addr < VRAM_SIZE) {
-    videoram[addr] = val;
-    return;
-  }
+void junofrst::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (addr >= 0x8100 && addr < 0x9000) {
     memory[JUNOFRST_WORKRAM + (addr - 0x8100)] = val;
     return;
@@ -180,6 +186,7 @@ void GAME_IRAM junofrst::m6809_write(m6809_state *s, uint16_t addr, uint8_t val)
       return;
     case 0x8060:
       bank = val & 0x0f;
+      map_bank();
       return;
   }
 }
