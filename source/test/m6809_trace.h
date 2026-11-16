@@ -66,8 +66,18 @@ template <class M> static M *boot(void) {
   return m;
 }
 
+// The WSG registers moved from soundregs into memory at `wsg` (shared RAM
+// page), `moved` bytes from there on were outside memory before (gaplus
+// 15XX RAM: the test hashes them itself). Hashed in the recorded layout.
+struct WsgMove {
+  int32_t wsg;  // -1: registers in soundregs
+  uint16_t moved;
+};
+static const WsgMove WSG_IN_SOUNDREGS = {-1, 0};
+static const uint16_t WSG_REGS = 0x40;
+
 // runs `frames` frames, then hashes RAM and sound registers
-static uint32_t runHash(int frames, bool play) {
+static uint32_t runHash(int frames, bool play, WsgMove move = WSG_IN_SOUNDREGS) {
   static const unsigned int DIRS[4] = {BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT};
 
   uint32_t seed = 3;
@@ -84,8 +94,16 @@ static uint32_t runHash(int frames, bool play) {
   }
   keys = 0;
 
-  const uint32_t h = traceHash(2166136261u, memory, sizeof(memory));
-  return traceHash(h, machine->soundregs, sizeof(machine->soundregs));
+  static uint8_t ram[RAMSIZE];
+  uint8_t regs[sizeof(machine->soundregs)];
+  memcpy(ram, memory, sizeof(ram));
+  memcpy(regs, machine->soundregs, sizeof(regs));
+  if (move.wsg >= 0) {
+    memcpy(regs, memory + move.wsg, WSG_REGS);
+    memset(ram + move.wsg, 0, move.moved);
+  }
+  const uint32_t h = traceHash(2166136261u, ram, sizeof(ram));
+  return traceHash(h, regs, sizeof(regs));
 }
 
 static void checkHash(const char *name, int frames, bool play, uint32_t h, uint32_t expect) {

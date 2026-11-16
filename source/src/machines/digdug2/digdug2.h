@@ -13,6 +13,7 @@
 
 #include "../machineBase.h"
 #include "../../emulation/namco_wsg.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/seqlock.h"
 #include "../namcoio.h"
 #include "../../cpus/m6809/m6809.h"
@@ -34,7 +35,7 @@
 //   0x1000-0x27FF  main work RAM with sprite tables
 //     (tab1 code/color 0x1780, tab2 Y/X 0x1F80, tab3 flags 0x2780)
 //   0x2800-0x2BFF  shared RAM main 0x4000-0x43FF / sub 0x0000-0x03FF
-//     (first 0x40 bytes = WSG 15XX registers -> soundregs[])
+//     (first 0x40 bytes = WSG 15XX registers read by renderAudio)
 #define DIGDUG2_SHARED_OFF 0x2800
 
 class digdug2 : public machineBase
@@ -84,7 +85,7 @@ public:
     void render_row(short row) override;
 
     void renderAudio(int16_t *out, int n) override {
-      wsg.render(soundregs, wavetable, wsg_enable != 0, out, n);
+      wsg.render(memory + DIGDUG2_SHARED_OFF, wavetable, wsg_enable != 0, out, n);
       audioShiftRight(out, n, 1);
     }
 
@@ -102,7 +103,7 @@ private:
     void blit_sprite(short row, unsigned char s);
     void render_tiles(short row, char prio);
     void mainlatch_w(uint16_t addr);
-    void install_rom_direct(void);
+    void map_cpus(void);
     bool poll_idle(m6809_state &cpu, uint16_t loop, uint8_t lda_len, uint16_t flag);
 
     // Namco custom I/O: chip 0 = 58XX (coins/inputs), chip 1 = 56XX (DIPs)
@@ -119,6 +120,12 @@ private:
     const unsigned short (*cmap_tiles)[4];
     const unsigned short (*cmap_prio)[4];
     const unsigned short (*cmap_sprites)[16];    // 16 groups x 16
+
+    // RAM and ROM pages of each CPU, in the Arena after the assets
+    struct CpuMaps {
+      MemMap main, sub;
+    };
+    CpuMaps *maps;
     const signed char (*wavetable)[32];
     const IoChip chip0;
 

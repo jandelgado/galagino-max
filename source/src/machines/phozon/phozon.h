@@ -16,6 +16,7 @@
 
 #include "../machineBase.h"
 #include "../../emulation/namco_wsg.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/seqlock.h"
 #include "../namcoio.h"
 #include "../tileaddr.h"
@@ -70,7 +71,7 @@ public:
   void render_row(short row) override;
 
   void renderAudio(int16_t *out, int n) override {
-    wsg.render(soundregs, phozon_wavetable, wsg_enable != 0, out, n);
+    wsg.render(memory + PHOZON_SHARED_OFF, phozon_wavetable, wsg_enable != 0, out, n);
     audioShiftRight(out, n, 1);
   }
 
@@ -89,14 +90,8 @@ private:
   void render_sprites(short row);
   void blit_cell(short row, uint16_t code, uint8_t color, short x, short y);
 
-  uint8_t shared_r(uint16_t off);
-  void shared_w(uint16_t off, uint8_t val);
-  uint8_t main_r(uint16_t addr);
-  void main_w(uint16_t addr, uint8_t val);
-  uint8_t sub_r(uint16_t addr);
-  void sub_w(uint16_t addr, uint8_t val);
   void mainlatch_w(uint16_t addr);
-  void install_rom_direct(void);
+  void map_cpus(void);
   uint8_t io_in(uint8_t chip, uint8_t port);
 
   m6809_state main_cpu;
@@ -108,6 +103,12 @@ private:
   const unsigned char *rom_sub;               // 8KB,  sub 0xe000-0xffff
   const unsigned short (*tiles)[8];           // 512 chars
   const unsigned short (*sprites)[8];         // 512 cells x 4 flip variants
+
+  // RAM and ROM pages of each CPU, in the Arena after the assets
+  struct CpuMaps {
+    MemMap main, sound, sub;
+  };
+  CpuMaps *maps;
 
   NamcoIO io[2];               // 0 = 58XX inputs, 1 = 56XX DIPs
   uint8_t dipmux_sel;          // LS157 select from 56XX pin 13

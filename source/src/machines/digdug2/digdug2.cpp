@@ -26,6 +26,8 @@ constexpr uint16_t SPRITE_TAB1 = 0x1780;
 constexpr uint16_t SPRITE_TAB2 = 0x1F80;
 constexpr uint16_t SPRITE_TAB3 = 0x2780;
 
+constexpr uint16_t VRAM_WATCH_END = 0x07ff;  // writes here start the game
+
 constexpr unsigned char SPRITE_COLOR_MASK = 0x0F;   // 16 groups (todruaga 64)
 
 } // namespace
@@ -45,7 +47,9 @@ digdug2::digdug2(const Board &b)
     tiles(digdug2_tilemap.data()), cmap_tiles(b.cmapTiles),
     cmap_prio(b.cmapPrio),
     cmap_sprites(digdug2_colormap_sprites.data()),
-    wavetable(b.wavetable), chip0(b.chip0) { }
+    wavetable(b.wavetable), chip0(b.chip0) {
+  maps = Arena::create<CpuMaps>();
+}
 
 // ============================================================================
 // Reset
@@ -64,20 +68,26 @@ void digdug2::reset() {
 
   io_chips_reset();
 
-  m6809_reset(&main_cpu);
-  m6809_reset(&sub_cpu);
-  install_rom_direct();
+  map_cpus();
+  m6809_reset_map(&main_cpu, maps->main.pages());
+  m6809_reset_map(&sub_cpu, maps->sub.pages());
 }
 
-// opcode fetch straight from ROM; m6809_reset() clears the window, so it is
-// reinstalled after every reset
-void digdug2::install_rom_direct(void) {
-  main_cpu.rom_direct = rom_main;
-  main_cpu.rom_base = 0x8000;
-  main_cpu.rom_size = 0x8000;
-  sub_cpu.rom_direct = rom_sub;
-  sub_cpu.rom_base = 0xE000;
-  sub_cpu.rom_size = 0x2000;
+// Plain RAM and ROM of both CPUs; the handlers keep I/O, the latch and
+// the VRAM writes until the game started. The shared RAM page starts with
+// the WSG registers, which renderAudio reads from there.
+void digdug2::map_cpus(void) {
+  MemMap &m = maps->main;
+  m.mapRead(0x0000, 0x27ff, memory);
+  m.mapWrite(VRAM_WATCH_END + 1, 0x27ff, memory + VRAM_WATCH_END + 1);
+  m.mapRead(0x4000, 0x43ff, memory + DIGDUG2_SHARED_OFF);
+  m.mapWrite(0x4000, 0x43ff, memory + DIGDUG2_SHARED_OFF);
+  m.mapRead(0x8000, 0xffff, rom_main);
+
+  MemMap &s = maps->sub;
+  s.mapRead(0x0000, 0x03ff, memory + DIGDUG2_SHARED_OFF);
+  s.mapWrite(0x0000, 0x03ff, memory + DIGDUG2_SHARED_OFF);
+  s.mapRead(0xe000, 0xffff, rom_sub);
 }
 
 void digdug2::io_chips_reset(void) {
@@ -118,8 +128,7 @@ void digdug2::mainlatch_w(uint16_t addr) {
       break;
     case 5:   // !reset of the sub CPU
       if (v && sub_reset) {
-        m6809_reset(&sub_cpu);
-        install_rom_direct();
+        m6809_reset_map(&sub_cpu, maps->sub.pages());
       }
       sub_reset = !v;
       break;
@@ -130,75 +139,35 @@ void digdug2::mainlatch_w(uint16_t addr) {
 // M6809 bus, dispatched by CPU state pointer (main vs sub)
 // ============================================================================
 
-unsigned char GAME_IRAM digdug2::m6809_read(m6809_state *s, uint16_t addr) {
-  if (s == &sub_cpu) {
-    // sub: 0x0000-0x03FF shared RAM (0x00-0x3F = WSG registers)
-    if (addr < 0x0400) {
-      return (addr < 0x40) ? soundregs[addr] : memory[DIGDUG2_SHARED_OFF + addr];
-    }
-    if (addr >= 0xE000) {
-      return rom_sub[addr - 0xE000];
-    }
-    return 0xFF;
-  }
-
-  if (addr < 0x2800) {                    // VRAM + work/sprite RAM
-    return memory[addr];
-  }
-
-  if ((addr & 0xFC00) == 0x4000) {        // RAM shared with sub
-    uint16_t o = addr & 0x03FF;
-    return (o < 0x40) ? soundregs[o] : memory[DIGDUG2_SHARED_OFF + o];
-  }
-
-  if ((addr & 0xFFE0) == 0x4800) {        // namcoio 0/1: 4 bit, high bits 1
+// I/O only: RAM and ROM are in the maps
+unsigned char digdug2::m6809_read(m6809_state *s, uint16_t addr) {
+  if (s == &main_cpu && (addr & 0xFFE0) == 0x4800) {   // namcoio 0/1: 4 bit, high bits 1
     return io[(addr >> 4) & 1].read(addr);
   }
-
-  if (addr >= 0x8000) {
-    return rom_main[addr - 0x8000];
-  }
-
   return 0xFF;
 }
 
-void GAME_IRAM digdug2::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
+void digdug2::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (s == &sub_cpu) {
-    if (addr < 0x0400) {
-      if (addr < 0x40) {
-        soundregs[addr] = val;
-      } else {
-        memory[DIGDUG2_SHARED_OFF + addr] = val;
-      }
-      return;
-    }
     if ((addr & 0xFFF0) == 0x2000) {
       mainlatch_w(addr);
     }
     return;
   }
 
-  if (addr < 0x2800) {
+  // main
+  if (addr <= VRAM_WATCH_END) {
     memory[addr] = val;
-    // first character written to VRAM = boot done (60 Hz sync, attract)
-    if (!game_started && addr < 0x0800 && val != 0) {
+    // first character in VRAM: boot done, VRAM writes go to the map
+    if (val != 0) {
       game_started = 1;
+      maps->main.mapWrite(0x0000, VRAM_WATCH_END, memory);
     }
     return;
   }
 
   if ((addr & 0xF800) == 0x3800) {        // scroll_w: value = offset >> 3
     scroll = (addr >> 3) & 0xFF;
-    return;
-  }
-
-  if ((addr & 0xFC00) == 0x4000) {
-    uint16_t o = addr & 0x03FF;
-    if (o < 0x40) {
-      soundregs[o] = val;
-    } else {
-      memory[DIGDUG2_SHARED_OFF + o] = val;
-    }
     return;
   }
 
@@ -212,17 +181,10 @@ void GAME_IRAM digdug2::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) 
     return;
   }
 
-  // 0x8000 = watchdog: unused by digdug2 (MAME nops it)
+  // 0x8000 = watchdog: ignored
 }
 
-unsigned char GAME_IRAM digdug2::m6809_read_opcode(m6809_state *s, uint16_t addr) {
-  if (s == &sub_cpu) {
-    if (addr >= 0xE000) {
-      return rom_sub[addr - 0xE000];
-    }
-  } else if (addr >= 0x8000) {
-    return rom_main[addr - 0x8000];
-  }
+unsigned char digdug2::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   return m6809_read(s, addr);
 }
 
@@ -245,7 +207,7 @@ bool digdug2::poll_idle(m6809_state &cpu, uint16_t loop, uint8_t lda_len, uint16
   if (cpu.PC != loop && !on_beq) {
     return false;
   }
-  return !m6809_read(&cpu, flag);
+  return !m6809_peek(&cpu, flag);
 }
 
 void digdug2::run_frame(void) {

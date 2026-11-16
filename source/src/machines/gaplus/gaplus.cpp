@@ -4,6 +4,8 @@
 #include "gaplus.h"
 #include "../../emulation/spriteflip.h"
 
+static const uint16_t VRAM_WATCH_END = 0x07ff;  // main writes here start the game
+
 gaplus::gaplus()
   : gaplus_colormap_sprites(gaplus_colormap_sprites_blob),
     gaplus_rom_main(gaplus_rom_main_blob),
@@ -22,12 +24,11 @@ gaplus::gaplus()
   sprites(gaplus_sprites.data()) {
   // triggered by the emulated CPU: unpack now, not mid-frame
   gaplus_sample_bang.data();
+  maps = Arena::create<CpuMaps>();
 }
 
 void gaplus::reset() {
   machineBase::reset();
-
-  memset(namco15xx_ram, 0, sizeof(namco15xx_ram));
 
   main_irq_mask = sub_irq_mask = sub2_irq_mask = 0;
   subs_reset = 1;     // sreset_w: al power-on sub+sub2 in reset, suono muto
@@ -48,25 +49,31 @@ void gaplus::reset() {
 
   io_chips_reset();
 
-  m6809_reset(&main_cpu);
-  m6809_reset(&sub_cpu);
-  m6809_reset(&sub2_cpu);
-  install_rom_direct();
+  map_cpus();
+  m6809_reset_map(&main_cpu, maps->main.pages());
+  m6809_reset_map(&sub_cpu, maps->sub.pages());
+  m6809_reset_map(&sub2_cpu, maps->sub2.pages());
 }
 
-// fetch istruzioni diretto dalla ROM (in DRAM), senza dispatch virtuale
-// (vedi project_mappy.md). m6809_reset() azzera la finestra: va
-// reinstallata dopo OGNI reset.
-void gaplus::install_rom_direct(void) {
-  main_cpu.rom_direct = rom_main;
-  main_cpu.rom_base = 0xA000;
-  main_cpu.rom_size = 0x6000;
-  sub_cpu.rom_direct = rom_sub;
-  sub_cpu.rom_base = 0xA000;
-  sub_cpu.rom_size = 0x6000;
-  sub2_cpu.rom_direct = rom_sub2;
-  sub2_cpu.rom_base = 0xE000;
-  sub2_cpu.rom_size = 0x2000;
+// Plain RAM and ROM of the three CPUs; the handlers keep I/O, the IRQ and
+// reset controls and the main CPU's VRAM writes until the game started.
+void gaplus::map_cpus(void) {
+  MemMap &m = maps->main;
+  m.mapRead(0x0000, 0x1fff, memory);
+  m.mapWrite(VRAM_WATCH_END + 1, 0x1fff, memory + VRAM_WATCH_END + 1);
+  m.mapRead(0x6000, 0x63ff, memory + GAPLUS_15XX_OFF);
+  m.mapWrite(0x6000, 0x63ff, memory + GAPLUS_15XX_OFF);
+  m.mapRead(0xa000, 0xffff, rom_main);
+
+  MemMap &s = maps->sub;
+  s.mapRead(0x0000, 0x1fff, memory);
+  s.mapWrite(0x0000, 0x1fff, memory);
+  s.mapRead(0xa000, 0xffff, rom_sub);
+
+  MemMap &s2 = maps->sub2;
+  s2.mapRead(0x0000, 0x03ff, memory + GAPLUS_15XX_OFF);
+  s2.mapWrite(0x0000, 0x03ff, memory + GAPLUS_15XX_OFF);
+  s2.mapRead(0xe000, 0xffff, rom_sub2);
 }
 
 void gaplus::io_chips_reset(void) {
@@ -103,78 +110,45 @@ unsigned char gaplus::customio3_r(unsigned char offset) {
 // LS259 dati come mappy/circusc): vedi project_gaplus.md per i range esatti.
 // ============================================================================
 
-unsigned char GAME_IRAM gaplus::m6809_read(m6809_state *s, uint16_t addr) {
-  if (s == &sub_cpu) {
-    if (addr < 0x2000) return memory[addr];        // videoram+spriteram condivisa
-    if (addr >= 0xA000) return rom_sub[addr - 0xA000];
+// I/O only: RAM and ROM are in the maps
+unsigned char gaplus::m6809_read(m6809_state *s, uint16_t addr) {
+  if (s != &main_cpu) {
     return 0xFF;
-  }
-
-  if (s == &sub2_cpu) {
-    if ((addr & 0xFC00) == 0x0000) {                // namco_15xx amap
-      uint16_t o = addr & 0x03FF;
-      return (o < 0x40) ? soundregs[o] : namco15xx_ram[o - 0x40];
-    }
-    if (addr >= 0xE000) return rom_sub2[addr - 0xE000];
-    return 0xFF;
-  }
-
-  // main
-  if (addr < 0x2000) return memory[addr];           // videoram+spriteram
-
-  if ((addr & 0xFC00) == 0x6000) {                  // namco_15xx (stessi registri del sub2)
-    uint16_t o = addr & 0x03FF;
-    return (o < 0x40) ? soundregs[o] : namco15xx_ram[o - 0x40];
   }
   if ((addr & 0xFFF0) == 0x6800) return 0xF0 | io[0].ram[addr & 0x0F];   // 56XX input
   if ((addr & 0xFFF0) == 0x6810) return 0xF0 | io[1].ram[addr & 0x0F];  // 58XX dip
   if ((addr & 0xFFF0) == 0x6820) return customio3_r(addr & 0x0F);
-
-  if (addr >= 0xA000) return rom_main[addr - 0xA000];
-
   return 0xFF;
 }
 
-void GAME_IRAM gaplus::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
+void gaplus::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (s == &sub_cpu) {
-    if (addr < 0x2000) { memory[addr] = val; return; }
     if ((addr & 0xF000) == 0x6000) {                // irq_2_ctrl_w: bit0 indirizzo
       sub_irq_mask = addr & 1;
       if (!sub_irq_mask) sub_cpu.irq_pending = 0;
-      return;
     }
     return;   // ROM, ignorato
   }
 
   if (s == &sub2_cpu) {
-    if ((addr & 0xFC00) == 0x0000) {                // namco_15xx amap
-      uint16_t o = addr & 0x03FF;
-      if (o < 0x40) soundregs[o] = val;
-      else namco15xx_ram[o - 0x40] = val;
-      return;
-    }
     if (addr >= 0x4000 && addr < 0x8000) {          // irq_3_ctrl_w: bit13 offset
       sub2_irq_mask = (addr < 0x6000) ? 1 : 0;
       if (!sub2_irq_mask) sub2_cpu.irq_pending = 0;
-      return;
     }
     return;   // watchdog (0x2000-0x3FFF) / ROM, ignorati
   }
 
   // main
-  if (addr < 0x0800) {
+  if (addr <= VRAM_WATCH_END) {
     memory[addr] = val;
-    if (!game_started && val != 0) game_started = 1;
+    // first character in VRAM: boot done, VRAM writes go to the map
+    if (val != 0) {
+      game_started = 1;
+      maps->main.mapWrite(0x0000, VRAM_WATCH_END, memory);
+    }
     return;
   }
-  if (addr < 0x2000) { memory[addr] = val; return; }   // spriteram
 
-  if ((addr & 0xFC00) == 0x6000) {
-    uint16_t o = addr & 0x03FF;
-    if (o < 0x40) soundregs[o] = val;
-    else namco15xx_ram[o - 0x40] = val;
-    return;
-  }
   if ((addr & 0xFFF0) == 0x6800) { io[0].ram[addr & 0x0F] = val & 0x0F; return; }
   if ((addr & 0xFFF0) == 0x6810) { io[1].ram[addr & 0x0F] = val & 0x0F; return; }
   if ((addr & 0xFFF0) == 0x6820) {
@@ -194,9 +168,8 @@ void GAME_IRAM gaplus::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if ((addr & 0xF000) == 0x8000) {                  // sreset_w: bit11 offset
     unsigned char running = ((addr - 0x8000) & 0x800) ? 0 : 1;
     if (running && subs_reset) {
-      m6809_reset(&sub_cpu);
-      m6809_reset(&sub2_cpu);
-      install_rom_direct();     // il reset azzera la finestra rom_direct
+      m6809_reset_map(&sub_cpu, maps->sub.pages());
+      m6809_reset_map(&sub2_cpu, maps->sub2.pages());
     }
     subs_reset = !running;
     wsg_enable = running;
@@ -216,14 +189,7 @@ void GAME_IRAM gaplus::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   // addr >= 0xA000 (fuori dai range sopra): ROM, ignorato
 }
 
-unsigned char GAME_IRAM gaplus::m6809_read_opcode(m6809_state *s, uint16_t addr) {
-  if (s == &sub_cpu) {
-    if (addr >= 0xA000) return rom_sub[addr - 0xA000];
-  } else if (s == &sub2_cpu) {
-    if (addr >= 0xE000) return rom_sub2[addr - 0xE000];
-  } else {
-    if (addr >= 0xA000) return rom_main[addr - 0xA000];
-  }
+unsigned char gaplus::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   return m6809_read(s, addr);
 }
 

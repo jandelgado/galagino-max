@@ -31,11 +31,12 @@ bool Input::demoSoundsOff(void) { return false; }
 
 static void check(int frames, bool play, uint32_t expect) {
   gaplus *m = boot<gaplus>();
-  uint32_t h = runHash(frames, play);
+  static const uint16_t PAGE_15XX = 0x400;  // WSG registers, then RAM
+  uint32_t h = runHash(frames, play, {GAPLUS_15XX_OFF, PAGE_15XX});
   h = cpuHash(h, m->main_cpu);
   h = cpuHash(h, m->sub_cpu);
   h = cpuHash(h, m->sub2_cpu);
-  h = traceHash(h, m->namco15xx_ram, sizeof(m->namco15xx_ram));
+  h = traceHash(h, memory + GAPLUS_15XX_OFF + WSG_REGS, PAGE_15XX - WSG_REGS);
   h = traceHash(h, m->customio3_ram, sizeof(m->customio3_ram));
   checkHash("gaplus", frames, play, h, expect);
 }

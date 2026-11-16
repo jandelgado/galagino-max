@@ -30,7 +30,7 @@ bool Input::demoSoundsOff(void) { return false; }
 
 static void check(int frames, bool play, uint32_t expect) {
   mappy *m = boot<mappy>();
-  uint32_t h = runHash(frames, play);
+  uint32_t h = runHash(frames, play, {MAPPY_SHARED_OFF, WSG_REGS});
   h = cpuHash(h, m->main_cpu);
   h = cpuHash(h, m->sub_cpu);
   checkHash("mappy", frames, play, h, expect);

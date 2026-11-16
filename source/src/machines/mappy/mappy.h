@@ -15,6 +15,7 @@
 
 #include "../machineBase.h"
 #include "../../emulation/namco_wsg.h"
+#include "../../emulation/mem_map.h"
 #include "../../cpus/m6809/m6809.h"
 #include "mappy_rom_main.h"
 #include "mappy_rom_sub.h"
@@ -35,7 +36,7 @@
 //   0x2800-0x2BFF  shared RAM 
 //             main 0x4000-0x43ff 
 //             sub  0x0000-0x03ff
-//     (i primi 0x40 byte sono i registri WSG 15XX -> soundregs[])
+//     (i primi 0x40 byte sono i registri WSG 15XX, letti da renderAudio)
 #define MAPPY_SHARED_OFF 0x2800
 
 class mappy : public machineBase
@@ -62,9 +63,9 @@ public:
     void prepare_frame(void) override;
     void render_row(short row) override;
 
-    // audio WSG 15XX 8 voci (Audio::namco_15xx_render_buffer legge soundregs)
+    // audio WSG 15XX 8 voices, registers at the start of the shared RAM
     void renderAudio(int16_t *out, int n) override {
-      wsg.render(soundregs, mappy_wavetable, wsg_enable != 0, out, n);
+      wsg.render(memory + MAPPY_SHARED_OFF, mappy_wavetable, wsg_enable != 0, out, n);
       audioShiftRight(out, n, 1);
     }
 
@@ -77,7 +78,7 @@ protected:
 private:
     void render_tiles(short row, char prio);
     void mainlatch_w(uint16_t addr);
-    void install_rom_direct(void);
+    void map_cpus(void);
     bool poll_idle(m6809_state &cpu, uint16_t loop, uint8_t lda_len, uint16_t flag);
 
     // --- Namco 58XX custom I/O (2 chips), MAME namcoio.cpp ---
@@ -103,6 +104,12 @@ private:
     const unsigned short (*cmap_tiles)[4];       // 512B
     const unsigned short (*cmap_prio)[4];        // 512B
     const unsigned short (*cmap_sprites)[16];    // 512B
+
+    // RAM and ROM pages of each CPU, in the Arena after the assets
+    struct CpuMaps {
+      MemMap main, sub;
+    };
+    CpuMaps *maps;
 
     n58xx_S io[2];
     unsigned char dipmux_sel;      // LS157: 0 = DSW2 nibble low, 1 = high

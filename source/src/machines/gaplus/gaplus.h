@@ -24,6 +24,7 @@
 
 #include "../machineBase.h"
 #include "../../emulation/namco_wsg.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/ima_adpcm.h"
 #include "../../cpus/m6809/m6809.h"
 #include "../tileaddr.h"
@@ -47,7 +48,10 @@
 // Layout memory[] (RAMSIZE 16KB, qui ne servono solo 0x2000 = 8KB):
 //   0x0000-0x07FF  videoram (tile 0x000-0x3FF, attr 0x400-0x7FF) — shared main+sub
 //   0x0800-0x1FFF  spriteram (0x1800), shared main+sub
-// Il sub2 (sound) NON accede a queste zone: solo namco_15xx (soundregs[]).
+//   0x2000-0x23FF  namco_15xx page: main 0x6000-0x63FF = sub2 0x0000-0x03FF
+//     (0x000-0x03F WSG registers, read by renderAudio; the rest real RAM:
+//     the boot self-test writes and reads it back)
+#define GAPLUS_15XX_OFF 0x2000
 
 class gaplus : public machineBase
 {
@@ -78,7 +82,7 @@ public:
 
     // 15xx WSG plus the bang sample, added before the halving
     void renderAudio(int16_t *out, int n) override {
-      wsg.render(soundregs, gaplus_wavetable, wsg_enable != 0, out, n);
+      wsg.render(memory + GAPLUS_15XX_OFF, gaplus_wavetable, wsg_enable != 0, out, n);
       for (int i = 0; i < n; i++) {
         out[i] += snd_bang.next() * BANG_GAIN;
       }
@@ -97,7 +101,7 @@ protected:
     void blit_sprite(short row, unsigned char s);
 
 private:
-    void install_rom_direct(void);
+    void map_cpus(void);
     unsigned char customio3_r(unsigned char offset);
 
     // --- Namco 56XX (input, chip0) + 58XX (dip, chip1) — protocollo
@@ -121,15 +125,6 @@ private:
     m6809_state sub_cpu;
     m6809_state sub2_cpu;   // sound CPU (namco_15xx)
 
-    // namco_15xx amap (MAME sound/namco.cpp): 0x000-0x03F = registri
-    // (soundregs[]), 0x040-0x3FF = RAM CONDIVISA VERA (map(...).ram()),
-    // non solo "resto ignorato" — il self-test di boot del gioco la
-    // scrive/rilegge per intero e si blocca se non si comporta da RAM
-    // (bug trovato 2026-07-13 con harness Python mc6809, vedi
-    // project_gaplus.md: senza questo il main CPU si impalla in un loop
-    // di verifica poco dopo l'inizializzazione).
-    unsigned char namco15xx_ram[0x3C0];
-
     // ROM + grafica copiate in DRAM interna al reset (lazy, stile mappy:
     // vedi project_mappy.md per il perche'). Totale ~114KB: main 24KB +
     // sub 24KB + sub2 8KB + tilemap 8KB + sprites 48KB + colormap ~2.5KB.
@@ -141,6 +136,12 @@ private:
     const unsigned short (*cmap_prio)[4];         // 512B
     const unsigned short (*cmap_sprites)[8];      // 1KB (64 gruppi x8 pen)
     const uint32_t (*sprites)[32];                // 48KB, gaplus_sprites (384 sprite)
+
+    // RAM and ROM pages of each CPU, in the Arena after the assets
+    struct CpuMaps {
+      MemMap main, sub, sub2;
+    };
+    CpuMaps *maps;
 
     nio_S io[2];
     unsigned char dipmux_sel;

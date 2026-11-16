@@ -33,7 +33,7 @@ bool Input::demoSoundsOff(void) { return false; }
 
 template <class M> static void check(const char *name, int frames, bool play, uint32_t expect) {
   M *m = boot<M>();
-  uint32_t h = runHash(frames, play);
+  uint32_t h = runHash(frames, play, {DIGDUG2_SHARED_OFF, WSG_REGS});
   h = cpuHash(h, m->main_cpu);
   h = cpuHash(h, m->sub_cpu);
   checkHash(name, frames, play, h, expect);
