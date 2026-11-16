@@ -85,7 +85,8 @@ gng::gng()
     gng_sound(gng_sound_blob),
     gng_sid(gng_sid_blob) {
   // every planned asset unpacks here, into its reserved block (any order);
-  // only the tune RAM (ARENA_EXTRA) is first fit below the reservations
+  // only the tune RAM and the map (ARENA_EXTRA) are first fit below the
+  // reservations
   tiles = gng_tiles.data();
   sprite_banks[0] = gng_sprites0.data();
   sprite_banks[1] = gng_sprites1.data();
@@ -117,6 +118,7 @@ gng::gng()
   } else {
     printf("gng: Ghosts_n_Goblins.sid is not a supported PSID\n");
   }
+  main_map = Arena::create<MemMap>();   // ARENA_EXTRA[1]
 }
 
 void gng::reset() {
@@ -131,34 +133,25 @@ void gng::reset() {
   music_song = 0;
   music_request = 0;
 
-  m6809_reset(&main_cpu); // reset vector from $FFFE, read through m6809_read
+  main_map->mapRead(0x0000, 0x2fff, memory + MAIN_RAM);
+  main_map->mapWrite(0x0000, 0x2fff, memory + MAIN_RAM);
+  map_bank();
+  main_map->mapRead(FIXED_BASE, 0xffff, rom + FIXED_BASE - ROM_BASE);
+  m6809_reset_map(&main_cpu, main_map->pages());
+}
 
-  // instruction fetches from the fixed ROM skip the callback chain; must
-  // follow m6809_reset(), which clears it. Banked code goes through
-  // m6809_read_opcode.
-  main_cpu.rom_direct = rom + FIXED_BASE - ROM_BASE;
-  main_cpu.rom_base = FIXED_BASE;
-  main_cpu.rom_size = 0x10000 - FIXED_BASE;
+// ROM bank window $4000-$5FFF
+void gng::map_bank() {
+  const uint8_t *window = bank == BANK_FIXED ? rom : bank_rom + BANK_SIZE * bank;
+  main_map->mapRead(ROM_BASE, FIXED_BASE - 1, window);
 }
 
 unsigned char gng::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   return m6809_read(s, addr);
 }
 
+// I/O only: RAM and ROM are in the map
 unsigned char gng::m6809_read(m6809_state *s, uint16_t addr) {
-  if (addr >= FIXED_BASE) {
-    return rom[addr - ROM_BASE];
-  }
-  if (addr >= ROM_BASE) {
-    if (bank == BANK_FIXED) {
-      return rom[addr - ROM_BASE];
-    }
-    return bank_rom[BANK_SIZE * bank + addr - ROM_BASE];
-  }
-  if (addr < 0x3000) {
-    return memory[MAIN_RAM + addr];
-  }
-
   const unsigned int keys = input->buttons_get();
   switch (addr) {
     case 0x3000: { // SYSTEM
@@ -202,10 +195,6 @@ unsigned char gng::m6809_read(m6809_state *s, uint16_t addr) {
 }
 
 void gng::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
-  if (addr < 0x3000) {
-    memory[MAIN_RAM + addr] = val;
-    return;
-  }
   if (addr >= 0x3800 && addr < 0x3a00) { // palette: RG $38xx, B $39xx
     memory[PALETTE_RAM + addr - 0x3800] = val;
     return;
@@ -230,6 +219,7 @@ void gng::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   }
   if (addr == 0x3e00) {
     bank = val == BANK_FIXED ? BANK_FIXED : (val & 3);
+    map_bank();
   }
 }
 

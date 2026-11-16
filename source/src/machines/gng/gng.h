@@ -80,9 +80,11 @@ private:
   static const uint16_t PALETTE_BYTES = 0x200; // RG + B
   static const uint16_t TUNE_RAM_SIZE = 0x1540; // C64 $3800-$4D3F
   // Arena::alloc besides planned assets, read by romconv (romconv/romconv/plan/arena.py):
-  // SID tune RAM (ctor)
-  static constexpr uint32_t ARENA_EXTRA[] = { 5440 };
+  // SID tune RAM, the 6809 map (ctor; size on 32 bit targets, the host
+  // Arena is not planned)
+  static constexpr uint32_t ARENA_EXTRA[] = { 5440, 768 };
   static_assert(ARENA_EXTRA[0] == TUNE_RAM_SIZE, "update ARENA_EXTRA");
+  static_assert(sizeof(void *) != 4 || sizeof(MemMap) == ARENA_EXTRA[1], "update ARENA_EXTRA");
   static_assert(arenaExtrasKey(ARENA_EXTRA, sizeof(ARENA_EXTRA) / sizeof(uint32_t), false) ==
                 gng_arena_extras_key, "ARENA_EXTRA changed: rerun romconv");
 
@@ -108,6 +110,7 @@ private:
 
   m6809_state main_cpu;
   uint8_t bank = 0;           // $3E00
+  MemMap *main_map = nullptr; // 6809 RAM and ROM, in the Arena
   uint8_t scroll[4] = {};     // $3B08-$3B0B: x lo, x hi, y lo, y hi
   // sprite RAM latched at the previous vblank: MAME buffered_spriteram8
   // copies after screen_update, so sprites trail scroll by one frame
@@ -157,6 +160,7 @@ private:
   uint8_t front_count = 0;
 
   void wrLatch(uint8_t value);
+  void map_bank();
   void runMain(int cycles);
   void runSound();
   void blit_bg_line(uint8_t line, int y);
