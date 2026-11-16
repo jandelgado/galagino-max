@@ -222,6 +222,7 @@ starwars::starwars()
   // reset() clears it, and reset() runs before start()
   math_ram = Arena::alloc(StarWarsMath::RAM_SIZE);
   math.init(starwars_mproms.data(), math_ram);
+  maps = Arena::create<CpuMaps>();
   memset(&main_cpu, 0, sizeof(main_cpu));
   memset(&sound_cpu, 0, sizeof(sound_cpu));
 
@@ -276,29 +277,39 @@ void starwars::reset() {
   tms.reset(&speech, CYCLES_PER_SPEECH_SAMPLE, sound_cycles);
   next_irq = CYCLES_PER_IRQ;
   main_irq = false;
-  m6809_reset(&main_cpu);
-  m6809_reset(&sound_cpu);
-  install_rom_direct();
+  map_cpus();
+  m6809_reset_map(&main_cpu, maps->main.pages());
+  m6809_reset_map(&sound_cpu, maps->sound.pages());
 }
 
-// Opcode fetch windows, m6809_reset() clears them. Main: with bank page
-// 0 the asset is 0x6000-0xffff in one piece; page 1 runs most of the time
-// it is selected, so its window is just the page. Sound code runs from
-// the 0x4000 mirror.
-void starwars::install_rom_direct() {
-  const bool page1 = bank != rom;
-  main_cpu.rom_direct = bank;
-  main_cpu.rom_base = BANK;
-  main_cpu.rom_size = page1 ? BANK_SIZE : 0x10000 - BANK;
-  sound_cpu.rom_direct = srom;
-  sound_cpu.rom_base = S_ROM;
-  sound_cpu.rom_size = S_ROM_SIZE;
+// RAM and ROM pages; I/O, NVRAM and the RIOT stay with the handlers
+void starwars::map_cpus() {
+  MemMap &m = maps->main;
+  m.mapRead(0x0000, VROM - 1, memory + MAIN_RAM_OFS);
+  m.mapWrite(0x0000, VROM - 1, memory + MAIN_RAM_OFS);
+  m.mapRead(VROM, VROM + VROM_SIZE - 1, vrom);
+  m.mapRead(CPU_RAM, MATH_RAM - 1, memory + CPU_RAM_OFS);
+  m.mapWrite(CPU_RAM, MATH_RAM - 1, memory + CPU_RAM_OFS);
+  m.mapRead(MATH_RAM, BANK - 1, math_ram);
+  m.mapWrite(MATH_RAM, BANK - 1, math_ram);
+  map_bank();
+  m.mapRead(ROM, 0xffff, rom + (ROM - BANK));
+
+  MemMap &s = maps->sound;
+  s.mapRead(S_RAM, S_RAM + SOUND_RAM_SIZE - 1, memory + SOUND_RAM_OFS);
+  s.mapWrite(S_RAM, S_RAM + SOUND_RAM_SIZE - 1, memory + SOUND_RAM_OFS);
+  s.mapRead(S_ROM, S_ROM + S_ROM_SIZE - 1, srom);
+  s.mapRead(S_ROM_HI, 0xffff, srom);
+}
+
+// main ROM bank 0x6000-0x7fff
+void starwars::map_bank() {
+  maps->main.mapRead(BANK, ROM - 1, bank);
 }
 
 void starwars::reset_sound_cpu() {
   sound_pending = main_pending = false;
-  m6809_reset(&sound_cpu);
-  install_rom_direct();
+  m6809_reset_map(&sound_cpu, maps->sound.pages());
   riot.edge_detect(riot_pa_in());
 }
 
@@ -346,7 +357,7 @@ void starwars::outlatch_write(uint8_t bit, bool v) {
   outlatch = (outlatch & ~(1 << bit)) | (v << bit);
   if (bit == OUT_BANK) {
     bank = rom + (v ? BANK1_OFS : 0);
-    install_rom_direct();
+    map_bank();
   }
 }
 
@@ -380,25 +391,8 @@ void starwars::go() {
   game_started = 1;
 }
 
+// I/O and NVRAM: RAM and ROM are in the map
 uint8_t starwars::main_read(uint16_t a) {
-  if (a >= ROM) {
-    return rom[a - BANK];
-  }
-  if (a >= BANK) {
-    return bank[a - BANK];
-  }
-  if (a < VROM) {
-    return memory[MAIN_RAM_OFS + a];
-  }
-  if (a < VROM + VROM_SIZE) {
-    return vrom[a - VROM];
-  }
-  if (a >= MATH_RAM) {
-    return math_ram[a - MATH_RAM];
-  }
-  if (a >= CPU_RAM) {
-    return memory[CPU_RAM_OFS + a - CPU_RAM];
-  }
   if ((a & 0xff00) == NVRAM) {
     return nvram[a & 0xff] & 0x0f;
   }
@@ -427,21 +421,6 @@ uint8_t starwars::main_read(uint16_t a) {
 }
 
 void starwars::main_write(uint16_t a, uint8_t v) {
-  if (a < VROM) {
-    memory[MAIN_RAM_OFS + a] = v;
-    return;
-  }
-  if (a >= BANK) {
-    return;
-  }
-  if (a >= MATH_RAM) {
-    math_ram[a - MATH_RAM] = v;
-    return;
-  }
-  if (a >= CPU_RAM) {
-    memory[CPU_RAM_OFS + a - CPU_RAM] = v;
-    return;
-  }
   if ((a & 0xff00) == NVRAM) {
     nvram[a & 0xff] = v & 0x0f;
     return;
@@ -482,16 +461,8 @@ void starwars::main_write(uint16_t a, uint8_t v) {
   }
 }
 
+// latch, RIOT: RAM and ROM are in the map
 uint8_t starwars::sound_read(uint16_t a) {
-  if (a >= S_ROM_HI) {
-    return srom[a - S_ROM_HI];
-  }
-  if (a >= S_ROM && a < S_ROM + S_ROM_SIZE) {
-    return srom[a - S_ROM];
-  }
-  if (a >= S_RAM && a < S_RAM + SOUND_RAM_SIZE) {
-    return memory[SOUND_RAM_OFS + a - S_RAM];
-  }
   if (a >= S_LATCH_R && a < S_RIOT_RAM) {
     sound_pending = false;
     riot.edge_detect(riot_pa_in());
@@ -507,10 +478,6 @@ uint8_t starwars::sound_read(uint16_t a) {
 }
 
 void starwars::sound_write(uint16_t a, uint8_t v) {
-  if (a >= S_RAM && a < S_RAM + SOUND_RAM_SIZE) {
-    memory[SOUND_RAM_OFS + a - S_RAM] = v;
-    return;
-  }
   if (a < S_LATCH_R) {
     main_latch = v;
     main_pending = true;

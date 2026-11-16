@@ -5,6 +5,7 @@
 #include "../../emulation/pokey.h"
 #include "../../cpus/m6809/m6809.h"
 #include "../../emulation/avg.h"
+#include "../../emulation/mem_map.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/speech_ring.h"
 #include "../../emulation/tms5220.h"
@@ -110,7 +111,8 @@ private:
   void sound_write(uint16_t a, uint8_t v);
   void outlatch_write(uint8_t bit, bool v);
   void reset_sound_cpu();
-  void install_rom_direct();
+  void map_cpus();
+  void map_bank();
   uint8_t in0() const;
   uint8_t in1() const;
   uint8_t riot_pa_in();
@@ -125,6 +127,12 @@ private:
   const uint8_t *rom = nullptr, *vrom = nullptr, *srom = nullptr;
   const uint8_t *bank = nullptr; // 0x6000-0x7fff
   uint8_t *math_ram = nullptr;   // 0x5000-0x5fff, Arena
+
+  // RAM and ROM pages of both CPUs, in the Arena
+  struct CpuMaps {
+    MemMap main, sound;
+  };
+  CpuMaps *maps = nullptr;
 
   m6809_state main_cpu, sound_cpu;
   uint32_t main_cycles = 0, sound_cycles = 0; // CPU clock since reset
