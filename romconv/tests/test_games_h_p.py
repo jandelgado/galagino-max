@@ -115,10 +115,11 @@ def test_motorace_prom_colors():
 
 
 def test_mpatrol_decoding_helpers():
-    assert len(mpatrol._decode_chars(bytes(0x2000))) == 512 * 8
-    assert len(mpatrol._decode_sprites(bytes(0x4000))) == 128 * 16
+    assert len(mpatrol._decode_chars(bytes(0x2000))) == 512
+    assert len(mpatrol._decode_sprites(bytes(0x4000))) == 128
     # background decode needs the 0xff fill to be solid pen 3 below row 64
-    assert len(mpatrol._decode_bg(bytes(0x1000))) == 64 * 64
+    bg = mpatrol._decode_bg(bytes(0x1000))
+    assert len(bg) == 64 and len(bg[0]) == 256
     pals = mpatrol._palettes([0] * 512, [0xff] * 32, [0] * 32)
     assert pals[0][0] == (0, 0, 0) and pals[1][0] == (255, 255, 255)
 

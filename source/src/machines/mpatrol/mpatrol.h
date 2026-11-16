@@ -12,6 +12,7 @@
 #include "mpatrol_video.h"
 #include "../../cpus/m6803/m6803.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 
 // Moon Patrol memory layout in memory[]:
 //   0x0000 video RAM  (8000-83ff)
@@ -32,8 +33,8 @@ protected:
   Asset<unsigned char, COMPRESSED> mpatrol_rom;
   Asset<unsigned char, COMPRESSED> mpatrol_snd_rom;
   Asset<unsigned short[8], COMPRESSED> mpatrol_tilemap;
-  Asset<uint32_t[16], COMPRESSED> mpatrol_spritemap;
-  Asset<unsigned char[4096], COMPRESSED> mpatrol_bg;
+  Asset<unsigned short[32], COMPRESSED> mpatrol_spritemap;
+  Asset<unsigned short[mpatrol_video::BG_HALF_WORDS], COMPRESSED> mpatrol_bg;
 public:
   mpatrol();
 
@@ -80,10 +81,9 @@ private:
   Seqlock<VideoState> vblank;
   VideoState video;  // render copy, video core only
 
-  void render_line(unsigned short *dst, int line);
-  void draw_bg(unsigned short *dst, int line, int img, uint8_t bgx, uint8_t bgy);
-  void draw_chars(unsigned short *dst, int line);
-  void draw_sprites(unsigned short *dst, int line);
+  void draw_bg(const blit::Strip &s, int img, uint8_t bgx, uint8_t bgy);
+  void draw_chars(const blit::Strip &s, int trow, int y);
+  void draw_sprites(const blit::Strip &s);
 
   // Z80 I/O registers
   uint8_t scroll, bg1x, bg1y, bg2x, bg2y, bgctl;
@@ -104,8 +104,8 @@ private:
   const unsigned char *rom_ptr = nullptr;
   const unsigned char *snd_rom_ptr = nullptr;
   const unsigned short (*tiles)[8] = nullptr;
-  const uint32_t (*sprites)[16] = nullptr;
-  const unsigned char (*bgs)[4096] = nullptr;
+  const unsigned short (*sprites)[32] = nullptr;
+  const unsigned short (*bgs)[mpatrol_video::BG_HALF_WORDS] = nullptr;  // left, right half per image
 
 private:
   static const uint8_t AY_INC = 5;

@@ -1,8 +1,9 @@
 """Convert the MAME mpatrol ROM set into galagino headers (MAME irem/m52.cpp, m52_v.cpp)."""
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.write import banner, write_array, write_bytes
+from romconv.emit.write import banner, write_asset, write_bytes
 from romconv.gfx.bits import BIT
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, step
 from romconv.gfx.resnet import combine, resistor_weights
@@ -54,29 +55,14 @@ def _palettes(tx_pal, bg_pal, spr_pal):
 
 
 def _decode_chars(tx):
-    tiles = mame_decode(tx, 8, 8, [0, 0x1000 * 8], step(0, 1, 8), step(0, 8, 8), 64, 512)
-    flat = []
-    for t in tiles:
-        for row in t:
-            v = 0
-            for px in row:
-                v = (v << 2) | px
-            flat.append(v)
-    return flat
+    return mame_decode(tx, 8, 8, [0, 0x1000 * 8], step(0, 1, 8), step(0, 8, 8), 64, 512)
 
 
 def _decode_sprites(sp):
     xoffs = step(0, 1, 8) + step(16 * 8, 1, 8)
     sprites = mame_decode(sp, 16, 16, [0x2000 * 8, 0, 0x1000 * 8], xoffs, step(0, 8, 16), 256, 128)
-    flat = []
-    for s in sprites:
-        for row in s:
-            v = 0
-            for px in row:
-                assert px < 4, "sprite plane 2 must be empty"
-                v = (v << 2) | px
-            flat.append(v)
-    return flat
+    assert all(px < 4 for s in sprites for row in s for px in row), "sprite plane 2 must be empty"
+    return sprites
 
 
 def _decode_bg(rom):
@@ -88,11 +74,12 @@ def _decode_bg(rom):
     img = mame_decode(region, 256, 128, [4, 0], xoffs, yoffs, 0, 1)[0]
     # Rows 64..127 come from the 0xff fill: solid pen 3 (render relies on it).
     assert all(px == 3 for row in img[64:] for px in row)
-    out = []
-    for row in img[:64]:
-        for x in range(0, 256, 4):
-            out.append((row[x] << 6) | (row[x + 1] << 4) | (row[x + 2] << 2) | row[x + 3])
-    return out
+    return img[:64]
+
+
+def _halves(img):
+    # cells are narrower than 256 px: left and right 128 px
+    return [[row[:128] for row in img], [row[128:] for row in img]]
 
 
 def _c565(rgb):
@@ -132,7 +119,7 @@ def _convert(ctx: Context) -> None:
     snd = rom_bytes(ctx, _SOUND)
     tx = rom_bytes_all(ctx, _TX)
     sp = rom_bytes_all(ctx, _SP) + b"\x00" * 0x1000
-    bgs = [_decode_bg(rom_bytes(ctx, e)) for e in _BG]
+    bgs = [half for e in _BG for half in _halves(_decode_bg(rom_bytes(ctx, e)))]
     tx_pal, bg_pal = rom_bytes(ctx, _TX_PAL), rom_bytes(ctx, _BG_PAL)
     spr_pal, clut = rom_bytes(ctx, _SPR_PAL), rom_bytes(ctx, _SPR_CLUT)
 
@@ -142,17 +129,15 @@ def _convert(ctx: Context) -> None:
     write_bytes(ctx, "mpatrol_rom.h", "mpatrol_rom", rom, "Z80 ROM 0x0000-0x3fff", __file__)
     write_bytes(ctx, "mpatrol_snd_rom.h", "mpatrol_snd_rom", snd, "M6803 ROM, sound CPU 0x7000-0x7fff",
                 __file__)
-    write_array(ctx, "mpatrol_tilemap.h", "mpatrol_tilemap", "unsigned short", "[8]", 512, chars,
-                "512 chars 8x8 2 bpp, row = 8 pens, pixel 0 in bits 15-14", __file__)
-    write_array(ctx, "mpatrol_spritemap.h", "mpatrol_spritemap", "uint32_t", "[16]", 128, sprites,
-                "128 sprites 16x16 2 bpp, row = 16 pens, pixel 0 in bits 31-30", __file__)
-    write_array(ctx, "mpatrol_bg.h", "mpatrol_bg", "unsigned char", "[4096]", 3, [b for img in bgs for b in img],
-                "mountains, hills, city: 256x64 2 bpp, 4 px per byte, pixel 0 in bits 7-6", __file__)
+    sizes = {"rom": len(rom), "snd": len(snd)}
+    for name, items, what in (("tilemap", chars, "512 chars 8x8"), ("spritemap", sprites, "128 sprites 16x16"),
+                              ("bg", bgs, "mountains, hills, city: 256x64, 128 px halves,")):
+        sizes[name] = write_asset(ctx, f"mpatrol_{name}.h", f"{what} 2 bpp cells",
+                                  lambda f, n=name, i=items: emit_cells(f, f"mpatrol_{n}", i, 2), __file__)
 
     tx_rgb, bg_rgb, spr_rgb = _palettes(tx_pal, bg_pal, spr_pal)
     _write_cmap(ctx, tx_rgb, bg_rgb, spr_rgb, clut)
-    log_sizes(ctx, {"rom": len(rom), "snd": len(snd), "tilemap": len(chars) * 2,
-                    "spritemap": len(sprites) * 4, "bg": 3 * 4096})
+    log_sizes(ctx, sizes)
 
 
 JOB = Job(name="mpatrol", convert=_convert, machine="mpatrol", zips=("mpatrol.zip",))

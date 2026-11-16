@@ -22,9 +22,6 @@
 
 using namespace mpatrol_video;
 
-// sprite_S::flags, = sprite RAM attr b6/b7 shifted down
-static const uint8_t SPR_FLIPX = 0x01;
-static const uint8_t SPR_FLIPY = 0x02;
 
 mpatrol::mpatrol()
   : mpatrol_rom(mpatrol_rom_blob),
@@ -247,100 +244,90 @@ void mpatrol::prepare_frame(void) {
       spr.y = y;
       spr.code = s[2] & 0x7f;
       spr.color = s[1] & 0x0f;  // gfx has 16 colors, MAME wraps
-      spr.flags = (s[1] >> 6) & 3;  // SPR_FLIPX, SPR_FLIPY
+      spr.flags = ((s[1] & 0x40) ? FLIP_PIXELS : 0) | ((s[1] & 0x80) ? FLIP_ROWS : 0);
     }
   }
 }
 
-// Image rows 0..63 from ROM, 64..255 solid pen 3, pen 0 transparent.
-void mpatrol::draw_bg(unsigned short *dst, int line, int img, uint8_t bgx, uint8_t bgy) {
-  int iy = bgImageY(line, bgy);
-  if (iy < 0) { return; }
+// Image rows 0..63 a bitmap (pen 0 transparent), wrapping at 256 px;
+// 64..255 solid pen 3.
+void mpatrol::draw_bg(const blit::Strip &s, int img, uint8_t bgx, uint8_t bgy) {
   const unsigned short *cmap = mpatrol_bg_cmap[img];
-  if (iy >= 64) {
-    unsigned short c = cmap[3];
-    for (int x = 0; x < OUT_WIDTH; x++) dst[x] = c;
-    return;
-  }
-  const unsigned char *row = bgs[img] + iy * 64;
-  uint8_t ix = bgImageX(0, bgx);
-  for (int x = 0; x < OUT_WIDTH; x++, ix++) {
-    uint8_t pen = (row[ix >> 2] >> ((3 - (ix & 3)) * 2)) & 3;
-    if (pen) { dst[x] = cmap[pen]; }
-  }
-}
-
-// Tile rows 0..6 are opaque, the rest has pen 0 transparent.
-void mpatrol::draw_chars(unsigned short *dst, int line) {
-  uint8_t ty = charY(line);
-  int trow = ty >> 3;
-  bool opaque = trow <= 6;
-  uint8_t tx = charX(0, video.scroll, ty);
-  int x = 0;
-  while (x < OUT_WIDTH) {
-    int px0 = tx & 7;
-    int n = 8 - px0;
-    if (n > OUT_WIDTH - x) { n = OUT_WIDTH - x; }
-    int idx = trow * 32 + (tx >> 3);
-    uint8_t attr = video.cram[idx];
-    unsigned short bits = tiles[video.vram[idx] | ((attr & 0x80) << 1)][ty & 7];
-    if (bits || opaque) {
-      const unsigned short *cmap = mpatrol_tx_cmap[attr & 0x7f];
-      for (int k = 0; k < n; k++) {
-        uint8_t pen = (bits >> ((7 - (px0 + k)) * 2)) & 3;
-        if (pen || opaque) { dst[x + k] = cmap[pen]; }
-      }
-    }
-    x += n;
-    tx += n;
-  }
-}
-
-void mpatrol::draw_sprites(unsigned short *dst, int line) {
-  for (int i = 0; i < active_sprites; i++) {
-    const sprite_S &s = sprite[i];
-    int r = line - s.y;
-    if (r < 0 || r > 15) { continue; }
-    if (s.flags & SPR_FLIPY) { r = 15 - r; }
-    uint32_t bits = sprites[s.code][r];
-    if (!bits) { continue; }
-    const unsigned short *cmap = mpatrol_spr_cmap[s.color];
-    uint8_t transp = mpatrol_spr_transp[s.color];
-    bool flipx = s.flags & SPR_FLIPX;
-    for (int c = 0; c < 16; c++) {
-      int x = s.x + c;
-      if (x < 0 || x >= OUT_WIDTH) { continue; }
-      int sc = flipx ? 15 - c : c;
-      uint8_t pen = (bits >> ((15 - sc) * 2)) & 3;
-      if (!((transp >> pen) & 1)) { dst[x] = cmap[pen]; }
-    }
-  }
-}
-
-void mpatrol::render_line(unsigned short *dst, int line) {
-  unsigned short black = mpatrol_spr_cmap[0][0];
-  for (int x = 0; x < OUT_WIDTH; x++) dst[x] = black;
-
-  uint8_t ctl = video.bgctl;
-  if (!(ctl & 0x20)) {
-    if (!(ctl & 0x10)) { draw_bg(dst, line, 0, video.bg2x, video.bg2y); }  // mountains
-    // hills and city share the bg1 scroll registers, only one is drawn
-    if (!(ctl & 0x02)) { draw_bg(dst, line, 1, video.bg1x, video.bg1y); }
-    else if (!(ctl & 0x04)) { draw_bg(dst, line, 2, video.bg1x, video.bg1y); }
-  }
-  draw_chars(dst, line);
-  draw_sprites(dst, line);
-}
-
-void mpatrol::render_row(short row) {
-  for (int sr = 0; sr < 8; sr++) {
-    unsigned short *dst = frame_buffer + sr * OUT_WIDTH;
-    int line = row * 8 + sr - FIRST_ROW;
-    if (line < 0 || line >= VIS_LINES) {
-      memset(dst, 0, OUT_WIDTH * sizeof(unsigned short));
+  for (int sr = 0; sr < blit::LINES; sr++) {
+    if (bgImageY(s.top + sr, bgy) < BG_LINES) {
       continue;
     }
-    render_line(dst, line);
+    unsigned short *dst = s.pixels + sr * OUT_WIDTH;
+    for (int x = 0; x < OUT_WIDTH; x++) {
+      dst[x] = cmap[BG_SOLID];
+    }
+  }
+
+  const int x = (uint8_t)-bgImageX(0, bgx);  // image x 0
+  const int y = bgy - CHAR_Y;                 // image row 0
+  for (int half = 0; half < 2; half++) {
+    const blit::Cells<uint16_t> bitmap = {bgs[2 * img + half], BG_HALF, BG_LINES};
+    const int hx = x + half * BG_HALF;
+    blit::draw(s, bitmap, hx, y, FLIP_NONE, cmap, blit::SKIP_PEN0);
+    blit::draw(s, bitmap, hx - BG_WIDTH, y, FLIP_NONE, cmap, blit::SKIP_PEN0);
+  }
+}
+
+// Tile row trow at output line y, scrolled from tilemap line 192 (charX).
+void mpatrol::draw_chars(const blit::Strip &s, int trow, int y) {
+  const uint16_t opaque = trow < OPAQUE_ROWS ? blit::ALL : blit::SKIP_PEN0;
+  const uint8_t tx = charX(0, video.scroll, trow * 8);
+
+  int col = tx >> 3;
+  for (int x = -(tx & 7); x < OUT_WIDTH; x += 8, col = (col + 1) & (TILE_COLS - 1)) {
+    const int idx = trow * TILE_COLS + col;
+    const uint8_t attr = video.cram[idx];
+    const blit::Cells<uint16_t> tile = {tiles[video.vram[idx] | ((attr & 0x80) << 1)], 8, 8};
+    blit::draw(s, tile, x, y, FLIP_NONE, mpatrol_tx_cmap[attr & 0x7f], opaque);
+  }
+}
+
+void mpatrol::draw_sprites(const blit::Strip &s) {
+  for (int i = 0; i < active_sprites; i++) {
+    const sprite_S &spr = sprite[i];
+    const blit::Cells<uint16_t> cells = {sprites[spr.code], 16, 16};
+    blit::draw(s, cells, spr.x, spr.y, spr.flags, mpatrol_spr_cmap[spr.color],
+               (uint16_t)~mpatrol_spr_transp[spr.color]);
+  }
+}
+
+// Strip y = output lines: black, bg images, the two tile rows the strip
+// covers, sprites. Lines past VIS_LINES stay black.
+void mpatrol::render_row(short row) {
+  const int line = row * blit::LINES - FIRST_ROW;
+  if (line < 0 || line >= VIS_LINES) {
+    return;
+  }
+
+  const blit::Strip s = {frame_buffer, OUT_WIDTH, (int16_t)line};
+  const unsigned short black = mpatrol_spr_cmap[0][0];
+  for (int i = 0; i < OUT_WIDTH * blit::LINES; i++) {
+    frame_buffer[i] = black;
+  }
+
+  const uint8_t ctl = video.bgctl;
+  if (!(ctl & 0x20)) {
+    if (!(ctl & 0x10)) { draw_bg(s, 0, video.bg2x, video.bg2y); }  // mountains
+    // hills and city share the bg1 scroll registers, only one is drawn
+    if (!(ctl & 0x02)) { draw_bg(s, 1, video.bg1x, video.bg1y); }
+    else if (!(ctl & 0x04)) { draw_bg(s, 2, video.bg1x, video.bg1y); }
+  }
+
+  const int trow = charY(line) >> 3;
+  const int y = trow * 8 - CHAR_Y;
+  draw_chars(s, trow, y);
+  draw_chars(s, (trow + 1) & (TILE_ROWS - 1), y + 8);
+  draw_sprites(s);
+
+  const int hidden = line + blit::LINES - VIS_LINES;
+  if (hidden > 0) {
+    memset(frame_buffer + (blit::LINES - hidden) * OUT_WIDTH, 0,
+           hidden * OUT_WIDTH * sizeof(unsigned short));
   }
 }
 

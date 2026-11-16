@@ -10,6 +10,15 @@ namespace mpatrol_video {
 constexpr int OUT_WIDTH = 240;
 constexpr int VIS_LINES = 252;
 constexpr int FIRST_ROW = 16; // line 0 lands on galagino row 16 (strip 2)
+constexpr int CHAR_Y = 6;     // tilemap line of output line 0
+constexpr int TILE_ROWS = 32;
+constexpr int TILE_COLS = 32;
+constexpr int OPAQUE_ROWS = 7; // tile rows 0..6 opaque, the rest pen 0 transparent
+constexpr int BG_WIDTH = 256;  // bg image, stored as two 128 px halves (cells are < 256 wide)
+constexpr int BG_HALF = BG_WIDTH / 2;
+constexpr int BG_LINES = 64;   // bitmap rows of a bg image, below solid pen BG_SOLID
+constexpr int BG_SOLID = 3;
+constexpr int BG_HALF_WORDS = BG_HALF / 8 * BG_LINES;
 
 // Custom chip on the scroll board, mangles the bg1xpos write.
 inline uint8_t protection(uint8_t bg1xpos) {
@@ -23,7 +32,7 @@ inline uint8_t charX(int col, uint8_t scroll, uint8_t tileY) {
   return (uint8_t)(col + 8 - (tileY >= 192 ? scroll : 0));
 }
 
-inline uint8_t charY(int line) { return (uint8_t)(line + 6); }
+inline uint8_t charY(int line) { return (uint8_t)(line + CHAR_Y); }
 
 inline uint8_t bgImageX(int col, uint8_t bgx) { return (uint8_t)(col + 12 - bgx); }
 
