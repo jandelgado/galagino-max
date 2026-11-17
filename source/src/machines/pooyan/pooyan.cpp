@@ -10,7 +10,7 @@
 
 // the time pilot board, timer one value per 44 sound instructions
 static const KonamiSound::Layout POOYAN_SOUND = {
-  KonamiSound::BUS_MEMORY, 2, 0, false, {{0x00, 0x00}, {0x00, 0x00}},
+  KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
   0x3000, 0x0400, 0x3fff, 0, KonamiSound::IRQ_RISING,
   KonamiSound::TIMER, 10, 44, 2, 1, 0, 9, 5
 };

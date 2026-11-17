@@ -9,7 +9,7 @@
 // the time pilot board, RAM not mirrored, AY log; per run() 4 sound
 // instructions, 2 timer ticks, one timer value per 24 ticks
 static const KonamiSound::Layout TUTANKHM_SOUND = {
-  KonamiSound::BUS_MEMORY, 2, 0, false, {{0x00, 0x00}, {0x00, 0x00}},
+  KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
   0x3000, 0x0400, 0x33ff, 0, KonamiSound::IRQ_RISING,
   KonamiSound::TIMER, 10, 24, 4, 0, 2, 7, 7
 };

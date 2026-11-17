@@ -22,7 +22,7 @@ static const uint8_t FROGGER_TIMER[20] = {
 // one AY: data at I/O 0x40, address at 0x80; IRQ on the falling edge of
 // bit 3 of PPI port C
 static const KonamiSound::Layout FROGGER_SOUND = {
-  KonamiSound::BUS_IO, 1, 0, false, {{0x80, 0x40}, {0x00, 0x00}},
+  KonamiSound::BUS_IO, 1, 0, {{0x80, 0x40}, {0x00, 0x00}},
   0x4000, 0x0400, 0x43ff, 0, KonamiSound::IRQ_FALLING,
   FROGGER_TIMER, 20, 20, 2, 1, 0, 9, 11
 };

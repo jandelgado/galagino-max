@@ -17,9 +17,8 @@
 //            --irq()-----> RST 38  +--> sound Z80 --> AY regs --> render()
 //   timer (passes) -----> port B --+                   (or AyLog)
 //
-// Per game quirks of today's code live in the Layout, so every game sounds
-// as before: instruction steps instead of cycles, the timer divisor, one
-// shared AY address latch (scramble family).
+// The Layout holds what differs per game, including today's time base:
+// instruction steps instead of cycles and a timer divisor per game.
 class KonamiSound {
 public:
   static const int MAX_AYS = 2;
@@ -52,7 +51,6 @@ public:
     Bus bus;
     uint8_t ays;            // 1 or 2
     uint8_t io_ay;          // chip whose port A = latch, port B = timer
-    bool shared_addr;       // one address latch for both chips
     IoPorts io[MAX_AYS];    // BUS_IO: per chip
     uint16_t ram_base;      // sound RAM, mirrored up to ram_end
     uint16_t ram_size;
@@ -105,7 +103,6 @@ private:
   static const uint8_t PORT_B = 15;
   static const uint16_t FILTER_SIZE = 0x1000;
 
-  uint8_t &addrOf(int chip) { return addr[layout.shared_addr ? 0 : chip]; }
   uint8_t readReg(int chip);
   void writeReg(int chip, uint8_t v);
   void filterWrite(uint16_t select);

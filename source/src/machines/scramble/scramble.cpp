@@ -11,11 +11,11 @@
 #include "scramble_tilemap.h"
 #include "scramble_cmap.h"
 
-// AY 0 at I/O 0x10 / 0x20, AY 1 (latch, timer) at 0x40 / 0x80, one address
-// latch; RC filter select at 0x9000; IRQ on the rising edge of bit 3 of PPI1
-// port B. Today the timer counts sound instructions: one value per 40.
+// AY 0 at I/O 0x10 / 0x20, AY 1 (latch, timer) at 0x40 / 0x80; RC filter
+// select at 0x9000; IRQ on the rising edge of bit 3 of PPI1 port B. Today
+// the timer counts sound instructions: one value per 40.
 static const KonamiSound::Layout SCRAMBLE_SOUND = {
-  KonamiSound::BUS_IO, 2, 1, true, {{0x10, 0x20}, {0x40, 0x80}},
+  KonamiSound::BUS_IO, 2, 1, {{0x10, 0x20}, {0x40, 0x80}},
   0x8000, 0x1000, 0x8fff, 0x9000, KonamiSound::IRQ_RISING,
   KonamiSound::TIMER, 10, 40, 2, 1, 0, 8, 7
 };

@@ -147,7 +147,7 @@ static void test_frogger(void) {
 
 static void test_anteater(void) {
   check<anteater>("anteater", 6000, false, 0xc1a06b86);
-  check<anteater>("anteater", 12000, true, 0xd304477d);
+  check<anteater>("anteater", 12000, true, 0x47e554ed);
 }
 
 #include "../frame_trace.h"

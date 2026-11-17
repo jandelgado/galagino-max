@@ -95,7 +95,7 @@ void KonamiSound::run(Z80 &z) {
 }
 
 uint8_t KonamiSound::readReg(int chip) {
-  const uint8_t r = addrOf(chip);
+  const uint8_t r = addr[chip];
   if (chip == layout.io_ay && r == PORT_A) {
     return latchValue;
   }
@@ -106,7 +106,7 @@ uint8_t KonamiSound::readReg(int chip) {
 }
 
 void KonamiSound::writeReg(int chip, uint8_t v) {
-  const uint8_t r = addrOf(chip);
+  const uint8_t r = addr[chip];
   regs[chip * Ay8910::REG_COUNT + r] = v;
   if (log && r < PORT_A) {
     log->write(chip * Ay8910::REG_COUNT + r, v);
@@ -141,13 +141,13 @@ void KonamiSound::wr(uint16_t a, uint8_t v) {
       writeReg(0, v);
       return;
     case 0x5000:
-      addrOf(0) = v & 0x0f;
+      addr[0] = v & 0x0f;
       return;
     case 0x6000:
       writeReg(1, v);
       return;
     case 0x7000:
-      addrOf(1) = v & 0x0f;
+      addr[1] = v & 0x0f;
       return;
   }
 }
@@ -164,7 +164,7 @@ uint8_t KonamiSound::in(uint8_t port) {
 void KonamiSound::out(uint8_t port, uint8_t v) {
   for (int c = 0; c < layout.ays; c++) {
     if (port == layout.io[c].addr) {
-      addrOf(c) = v & 0x0f;
+      addr[c] = v & 0x0f;
       return;
     }
     if (port == layout.io[c].data) {
