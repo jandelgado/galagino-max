@@ -102,8 +102,6 @@ private:
     VideoState video = {};
 
 private:
-  // AY writes with their time in the frame
-  KonamiSound::Log aylog;
   KonamiSound sound;
 };
 

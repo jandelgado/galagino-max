@@ -87,8 +87,6 @@ protected:
 
   unsigned char ignoreFireButton;
 
-  // AY writes with their time in the frame, plus the filter select
-  KonamiSound::Log aylog;
   KonamiSound sound;
 
   unsigned short protectionState = 0;

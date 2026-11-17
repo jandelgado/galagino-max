@@ -187,7 +187,7 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<rocnrope>(nullptr);
-  checkAudio("rocnrope", machine, keys, 0xe7c6009a);
+  checkAudio("rocnrope", machine, keys, 0x79a183aa);
 }
 
 #ifdef LED_PIN

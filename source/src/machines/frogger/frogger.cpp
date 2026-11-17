@@ -161,12 +161,14 @@ unsigned char frogger::inZ80(unsigned short Port) {
 }
 
 void frogger::run_frame(void) {
+  sound.beginFrame(INST_PER_FRAME);
   for(int i=0;i<INST_PER_FRAME;i++) {
     // audio CPU speed is crucial here as it determines the
     // audio playback rate
     selectCpu(0, maps[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
     selectCpu(1, maps[1]); sound.run(cpu[1]);
   }
+  sound.endFrame();
       
   if(irq_enable[0]) {
     selectCpu(0, maps[0]);

@@ -160,7 +160,9 @@ void timeplt::run_frame(void) {
   multiplexUsedCopy = 0;
   scanline_counter = 0;
 
-  for(int i = 0; i < 1280; i++) {
+  static const int PASSES = 1280;
+  sound.beginFrame(PASSES);
+  for(int i = 0; i < PASSES; i++) {
     selectCpu(0, maps[0]);
     StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
 
@@ -175,6 +177,7 @@ void timeplt::run_frame(void) {
       memcpy(multiplex.bank1, &memory[MEM_SPRITES1], SPRITE_BYTES);
     }
   }
+  sound.endFrame();
 
   vblank.publish([this](VideoState &v) {
     if (multiplexUsed)

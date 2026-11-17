@@ -6,7 +6,7 @@
 #include "tutankhm_bank_rom.h"
 #include "tutankhm_snd_rom.h"
 
-// the time pilot board, RAM not mirrored, AY log; per run() 4 sound
+// the time pilot board, RAM not mirrored; per run() 4 sound
 // instructions, 2 timer ticks, one timer value per 24 ticks
 static const KonamiSound::Layout TUTANKHM_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
@@ -20,7 +20,7 @@ tutankhm::tutankhm()
   : tutankhm_bank_rom(tutankhm_bank_rom_blob),
     tutankhm_rom(tutankhm_rom_blob),
     tutankhm_snd_rom(tutankhm_snd_rom_blob),
-    sound(TUTANKHM_SOUND, &aylog) {
+    sound(TUTANKHM_SOUND) {
 	// In ctor: m6809_reset() reads the reset vector through these.
 	rom_ptr = tutankhm_rom.data();
 	bank_rom_ptr = tutankhm_bank_rom.data();
@@ -30,7 +30,6 @@ tutankhm::tutankhm()
 
 void tutankhm::reset() {
   machineBase::reset();
-  aylog.reset();
   map_main();
   m6809_reset_map(&main_cpu, main_map->pages());
 

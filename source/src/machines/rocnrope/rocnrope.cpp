@@ -208,13 +208,16 @@ void rocnrope::ioWrite(unsigned short Addr, unsigned char Value) {
 // Frame execution: M6809 @ 1.536 MHz + Z80 @ 1.789 MHz
 // ============================================================
 void rocnrope::run_frame(void) {
-  for (int i = 0; i < INST_PER_FRAME / 2; i++) {
+  static const int PASSES = INST_PER_FRAME / 2;
+  sound.beginFrame(PASSES);
+  for (int i = 0; i < PASSES; i++) {
     // 9 instructions x 625 = 5625/frame ~ 25.3k cycles at ~4.5 CPI, matching
     // the real 1.536 MHz 6809 (25600 cycles/frame). 8 was ~12% too slow.
     m6809_step(&main_cpu, 9);
 
     sound.run(cpu[0]);
   }
+  sound.endFrame();
 
   // VBlank IRQ to main CPU (every frame when irq_mask=1)
   if (irq_mask)

@@ -9,9 +9,8 @@
 
 const uint8_t KonamiSound::TIMER[10] = {0x00, 0x10, 0x20, 0x30, 0x40, 0x90, 0xa0, 0xb0, 0xa0, 0xd0};
 
-KonamiSound::KonamiSound(const Layout &l, Log *aylog)
+KonamiSound::KonamiSound(const Layout &l)
   : layout(l),
-    log(aylog),
     ay{Ay8910(l.ay_inc, l.ay_gain), Ay8910(l.ay_inc, l.ay_gain)} {}
 
 void KonamiSound::attach(const uint8_t *r, uint16_t size, uint8_t *m) {
@@ -60,21 +59,15 @@ void KonamiSound::irq(uint8_t level) {
 
 void KonamiSound::beginFrame(uint32_t passes) {
   pass = 0;
-  if (log) {
-    log->beginFrame(passes);
-  }
+  log.beginFrame(passes);
 }
 
 void KonamiSound::endFrame() {
-  if (log) {
-    log->endFrame();
-  }
+  log.endFrame();
 }
 
 void KonamiSound::run(Z80 &z) {
-  if (log) {
-    log->at(pass);
-  }
+  log.at(pass);
   pass++;
 
   for (int s = 0; s < layout.steps; s++) {
@@ -108,8 +101,8 @@ uint8_t KonamiSound::readReg(int chip) {
 void KonamiSound::writeReg(int chip, uint8_t v) {
   const uint8_t r = addr[chip];
   regs[chip * Ay8910::REG_COUNT + r] = v;
-  if (log && r < PORT_A) {
-    log->write(chip * Ay8910::REG_COUNT + r, v);
+  if (r < PORT_A) {
+    log.write(chip * Ay8910::REG_COUNT + r, v);
   }
 }
 
@@ -177,12 +170,9 @@ void KonamiSound::out(uint8_t port, uint8_t v) {
 // Filter board: two bits per voice pick the capacitors of its RC low-pass.
 // Goes through the log, so it changes in step with the AY writes.
 void KonamiSound::filterWrite(uint16_t select) {
-  if (!log) {
-    return;
-  }
-  log->write(FILTER_LO, select & 0xff);
-  log->write(FILTER_HI, select >> 8);
-  log->write(FILTER_ON, 1);
+  log.write(FILTER_LO, select & 0xff);
+  log.write(FILTER_HI, select >> 8);
+  log.write(FILTER_ON, 1);
 }
 
 // Cutoff of the RC filter per voice, from the capacitors switched in:
@@ -208,11 +198,7 @@ void KonamiSound::applyFilters(const uint8_t *r) {
 }
 
 void KonamiSound::render(int16_t *out, int n) {
-  if (!log) {
-    Ay8910::renderBank(ay, layout.ays, regs, out, n);
-    return;
-  }
-  log->play(out, n, [this](const uint8_t *r, int16_t *slice, int count) {
+  log.play(out, n, [this](const uint8_t *r, int16_t *slice, int count) {
     applyFilters(r);
     Ay8910::renderBank(ay, layout.ays, r, slice, count);
   });

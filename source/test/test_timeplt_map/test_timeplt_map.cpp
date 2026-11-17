@@ -165,7 +165,7 @@ static void test_timeplt(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<timeplt>(nullptr);
-  checkAudio("timeplt", machine, keys, 0xae8dc3df);
+  checkAudio("timeplt", machine, keys, 0xe1e3696d);
 }
 
 #ifdef LED_PIN

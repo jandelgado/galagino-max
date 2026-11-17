@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <unity.h>
 
-// KonamiSound on its own: AY decode, latch, timer, IRQ edge.
+// KonamiSound on its own: AY decode, latch, timer, IRQ edge. The sound
+// Z80 executes NOPs: every byte reads 0.
+#include <stdlib.h>
 #define ENABLE_SCRAMBLE
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/ay8910.cpp"
@@ -28,6 +30,13 @@ static const KonamiSound::Layout SCRAMBLE = {
   KonamiSound::TIMER, 10, 40, 2, 1, 0, 8, 7
 };
 
+// time pilot: AY 0 (latch, timer) data at 0x4000, address at 0x5000
+static const KonamiSound::Layout TIMEPLT = {
+  KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
+  0x3000, 0x0400, 0x3fff, 0, KonamiSound::IRQ_RISING,
+  KonamiSound::TIMER, 10, 45, 2, 1, 0, 9, 5
+};
+
 static const uint8_t AY0_ADDR = 0x10, AY0_DATA = 0x20, AY1_ADDR = 0x40, AY1_DATA = 0x80;
 static const uint8_t TONE_FINE = 0, MIXER = 7, PORT_A = 14;
 
@@ -49,8 +58,57 @@ static void test_address_latch_per_chip(void) {
   TEST_ASSERT_EQUAL_HEX8(0x11, sound.in(AY1_DATA));
 }
 
+static void writeAy0(KonamiSound &sound, uint8_t reg, uint8_t v) {
+  static const uint16_t AY0_ADDR_W = 0x5000, AY0_DATA_W = 0x4000;
+  sound.wr(AY0_ADDR_W, reg);
+  sound.wr(AY0_DATA_W, v);
+}
+
+static int32_t level(const int16_t *out, int n) {
+  int32_t sum = 0;
+  for (int i = 0; i < n; i++) {
+    sum += abs(out[i]);
+  }
+  return sum;
+}
+
+// A tone switched off in the middle of a frame is heard in the frame's
+// first half: the audio side plays each write at its time in the frame,
+// not the registers as they are when it renders.
+static void test_writes_play_at_their_time(void) {
+  static const int PASSES = 100;
+  static const uint8_t VOLUME_A = 8, TONES_ON = 0x3e, PERIOD = 0x40, LOUD = 15;
+  static uint8_t rom[0x1000], ram[0x400];
+
+  KonamiSound sound(TIMEPLT);
+  sound.attach(rom, sizeof(rom), ram);
+  Z80 z = {};
+  ResetZ80(&z);
+
+  sound.beginFrame(PASSES);
+  writeAy0(sound, MIXER, TONES_ON);
+  writeAy0(sound, TONE_FINE, PERIOD);
+  writeAy0(sound, VOLUME_A, LOUD);
+  for (int pass = 0; pass < PASSES; pass++) {
+    if (pass == PASSES / 2) {
+      writeAy0(sound, VOLUME_A, 0);
+    }
+    sound.run(z);
+  }
+  sound.endFrame();
+
+  int16_t first[AUDIO_CHUNK], last[AUDIO_CHUNK];
+  sound.render(first, AUDIO_CHUNK);
+  for (int c = 1; c < 6; c++) {
+    sound.render(last, AUDIO_CHUNK);
+  }
+  TEST_ASSERT_GREATER_THAN(0, level(first, AUDIO_CHUNK));
+  TEST_ASSERT_EQUAL(0, level(last, AUDIO_CHUNK));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_address_latch_per_chip);
+  RUN_TEST(test_writes_play_at_their_time);
   return UNITY_END();
 }

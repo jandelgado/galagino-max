@@ -165,13 +165,16 @@ void pooyan::ioWrite(unsigned short Addr, unsigned char Value) {
 // Pooyan: Main Z80 @ 3.072 MHz + Sound Z80 @ 1.789 MHz + 2x AY-3-8910
 // Stessi clock di Time Pilot: 1280 x (4 step main + 2 step sound) per frame
 void pooyan::run_frame(void) {
-  for(int i = 0; i < 1280; i++) {
+  static const int PASSES = 1280;
+  sound.beginFrame(PASSES);
+  for(int i = 0; i < PASSES; i++) {
     selectCpu(0, maps[0]);
     StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
 
     selectCpu(1, maps[1]);
     sound.run(cpu[1]);
   }
+  sound.endFrame();
 
   // Main CPU: NMI at VBlank
   if(nmi_enable) {

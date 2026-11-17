@@ -14,8 +14,11 @@
 // the board owns its chips.
 //
 //   main CPU --latch()--> port A --+
-//            --irq()-----> RST 38  +--> sound Z80 --> AY regs --> render()
-//   timer (passes) -----> port B --+                   (or AyLog)
+//            --irq()-----> RST 38  +--> sound Z80 --> AyLog --> render()
+//   timer (passes) -----> port B --+
+//
+// AY writes go through an AyLog with their time in the frame, so the audio
+// side plays fast volume and pitch steps in the slice they happened in.
 //
 // The Layout holds what differs per game, including today's time base:
 // instruction steps instead of cycles and a timer divisor per game.
@@ -70,9 +73,7 @@ public:
   // LS90 bi-quinary counter values of the scramble / time pilot boards
   static const uint8_t TIMER[10];
 
-  // log: AY writes with their time in the frame, played by render(); nullptr
-  // renders the registers as they are
-  explicit KonamiSound(const Layout &layout, Log *log = nullptr);
+  explicit KonamiSound(const Layout &layout);
 
   // rom: romSize bytes at 0x0000, ram: layout.ram_size bytes
   void attach(const uint8_t *rom, uint16_t romSize, uint8_t *ram);
@@ -83,7 +84,7 @@ public:
   // IRQ line from the main CPU, level 0 = low
   void irq(uint8_t level);
 
-  // frame of `passes` run() calls, for the log
+  // frame of `passes` run() calls: the time base of the log
   void beginFrame(uint32_t passes);
   void endFrame();
   void run(Z80 &z);
@@ -109,7 +110,7 @@ private:
   void applyFilters(const uint8_t *r);
 
   const Layout layout;
-  Log *const log;
+  Log log;  // AY writes with their time in the frame, plus the filter select
   const uint8_t *rom = nullptr;
   uint16_t romSize = 0;
   uint8_t *ram = nullptr;

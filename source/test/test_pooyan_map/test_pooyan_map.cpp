@@ -182,7 +182,7 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<pooyan>(nullptr);
-  checkAudio("pooyan", machine, keys, 0x815b8890);
+  checkAudio("pooyan", machine, keys, 0x2aa5e450);
 }
 
 #ifdef LED_PIN

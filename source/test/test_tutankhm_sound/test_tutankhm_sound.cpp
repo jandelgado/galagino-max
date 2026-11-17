@@ -73,7 +73,7 @@ static int volume_changes(int cmd, int frames) {
     }
     machine->run_frame();
     for (int c = 0; c < CHUNKS_PER_FRAME; c++) {
-      machine->aylog.play(out, AUDIO_CHUNK, [&](const uint8_t *regs, int16_t *, int) {
+      machine->sound.log.play(out, AUDIO_CHUNK, [&](const uint8_t *regs, int16_t *, int) {
         changes += regs[AY1_VOLUME_A] != last;
         last = regs[AY1_VOLUME_A];
       });

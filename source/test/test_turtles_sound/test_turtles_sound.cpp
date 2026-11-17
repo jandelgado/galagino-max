@@ -88,7 +88,7 @@ static Changes register_changes(int cmd, int frames) {
     m->run_frame();
     for (int c = 0; c < CHUNKS_PER_FRAME; c++) {
       int slice = 0;
-      m->aylog.play(out, AUDIO_CHUNK, [&](const uint8_t *regs, int16_t *, int) {
+      m->sound.log.play(out, AUDIO_CHUNK, [&](const uint8_t *regs, int16_t *, int) {
         for (int r = 0; r < AY_REGS; r++) {
           if (regs[r] != prev[r]) {
             changes.total++;

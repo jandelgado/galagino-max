@@ -165,9 +165,9 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<frogger>();
-  checkAudio("frogger", machine, keys, 0xeb84f75d);
+  checkAudio("frogger", machine, keys, 0xd26bfceb);
   boot<anteater>();
-  checkAudio("anteater", machine, keys, 0x3a4dc71a);
+  checkAudio("anteater", machine, keys, 0xbe767a4b);
 }
 
 #ifdef LED_PIN

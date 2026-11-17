@@ -27,7 +27,7 @@ scramble::scramble(const KonamiSound::Layout &soundLayout)
     scramble_main_rom(scramble_main_rom_blob),
     scramble_spritemap(scramble_spritemap_blob),
     scramble_tilemap(scramble_tilemap_blob),
-    sound(soundLayout, &aylog) {}
+    sound(soundLayout) {}
 
 void scramble::start() {
   stars.init();
