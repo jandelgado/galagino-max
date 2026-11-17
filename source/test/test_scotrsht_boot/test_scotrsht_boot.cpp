@@ -8,12 +8,13 @@
 #if __has_include("../../src/machines/scotrsht/scotrsht_rom.h")
 #define HAVE_ROM 1
 #define GAME_SCOTRSHT
-#define SCOTRSHT_Z80_TABLES_INCLUDED
+#define Z80_TABLES_INCLUDED
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
 #include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/m6809/m6809.c"
 #include "../../src/cpus/z80/Z80.c"
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/emulation/fm_common.cpp"
 #include "../../src/emulation/ym2203fm.cpp"
 #include "../../src/emulation/ay8910.cpp"
@@ -46,6 +47,8 @@ static scotrsht *machine;
 static uint32_t idle_fetches;   // sound opcode fetches at 021d (poll loop start)
 static uint32_t tick_fetches;   // sound opcode fetches at 0223 (timer B tick)
 static uint32_t irq_fetches;    // sound opcode fetches at 0038 (IRQ vector)
+// z80StepCycles peeks the opcode, StepZ80 fetches it: two per instruction
+static const uint32_t FETCHES_PER_OP = 2;
 
 unsigned char m6809_read(m6809_state *s, uint16_t a) { return machine->m6809_read(s, a); }
 unsigned char m6809_read_opcode(m6809_state *s, uint16_t a) {
@@ -160,9 +163,9 @@ static void test_sound_idle_skipped(void) {
   const uint32_t from = frame;
   runTo(from + frames);
   printf("sound idle fetches per frame %u, timer B ticks in %u frames %u\n",
-         idle_fetches / frames, frames, tick_fetches);
-  TEST_ASSERT_LESS_THAN_UINT32(10, idle_fetches / frames);
-  TEST_ASSERT_UINT32_WITHIN(1, 444, tick_fetches);
+         idle_fetches / FETCHES_PER_OP / frames, frames, tick_fetches / FETCHES_PER_OP);
+  TEST_ASSERT_LESS_THAN_UINT32(10, idle_fetches / FETCHES_PER_OP / frames);
+  TEST_ASSERT_UINT32_WITHIN(1, 444, tick_fetches / FETCHES_PER_OP);
 }
 
 // A latch written while the sound CPU sits in a skipped poll with
@@ -190,7 +193,7 @@ static void test_latch_irq_in_skip(void) {
     irq_fetches = 0;
     machine->m6809_write(&machine->main_cpu, 0x3100, 0x0b);
     machine->run_sound(scotrsht::SLICE_CYCLES);
-    TEST_ASSERT_EQUAL_UINT32(1, irq_fetches);
+    TEST_ASSERT_EQUAL_UINT32(FETCHES_PER_OP, irq_fetches);
     TEST_ASSERT_FALSE(machine->latch_pending);
     machine->run_sound(4 * scotrsht::SLICE_CYCLES);  // handler done
     const uint8_t *slots = machine->memory + SC_MEM_SND;
@@ -207,8 +210,8 @@ static void test_latch_irq_in_skip(void) {
       machine->run_sound(scotrsht::SLICE_CYCLES);
     }
     machine->run_sound(scotrsht::SLICE_CYCLES);
-    TEST_ASSERT_LESS_OR_EQUAL_UINT32(1, idle_fetches);  // the pass that sees the flag
-    TEST_ASSERT_EQUAL_UINT32(1, irq_fetches);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(FETCHES_PER_OP, idle_fetches);  // the pass that sees the flag
+    TEST_ASSERT_EQUAL_UINT32(FETCHES_PER_OP, irq_fetches);
     TEST_ASSERT_FALSE(machine->latch_pending);
     waited++;
   }
@@ -221,7 +224,7 @@ static void test_latch_irq_in_skip(void) {
 static void test_idle_pass_cycles(void) {
   boot();
   for (int i = 0; i < 100000 && machine->cpu[0].PC.W != IDLE_PC; i++) {
-    machine->ym.tick(machine->step_sound());
+    machine->ym.tick(z80StepCycles(machine->cpu[0]));
   }
   TEST_ASSERT_EQUAL_HEX16(IDLE_PC, machine->cpu[0].PC.W);
   // step 3-instruction passes until one returns to IDLE_PC
@@ -230,7 +233,7 @@ static void test_idle_pass_cycles(void) {
   for (int n = 0; n < 1000 && !seen; n++) {
     cycles = 0;
     for (int i = 0; i < 3; i++) {
-      cycles += machine->step_sound();
+      cycles += z80StepCycles(machine->cpu[0]);
     }
     seen = machine->cpu[0].PC.W == IDLE_PC;
   }

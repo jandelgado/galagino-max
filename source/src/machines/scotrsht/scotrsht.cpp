@@ -18,12 +18,7 @@
 #include "scotrsht_spritemap.h"
 #include "scotrsht_palette.h"
 #include "scotrsht_lut.h"
-
-// Z80 opcode cycle table (static in Tables.h). A host test including
-// Z80.c already has it in the same translation unit.
-#ifndef SCOTRSHT_Z80_TABLES_INCLUDED
-#include "../../cpus/z80/Tables.h"
-#endif
+#include "../../emulation/z80_step.h"
 
 static const uint16_t ROM_BASE = 0x4000;
 static const uint16_t SND_ROM_END = 0x4000;
@@ -36,8 +31,6 @@ static const uint8_t PAL_BANK_SHIFT = 4, PAL_BANK_MASK = 7;  // 3000 b4-6
 static const uint8_t TILE_PAL = 0x80;  // tiles use colors 80-ff
 static const uint8_t LUT_SPR_SHIFT = 4;  // scotrsht_lut: high nibble sprite
 
-static const uint8_t OP_EI = 0xfb;
-static const int MIN_STEP_CYCLES = 4;
 static const int INT_CYCLES = 13;  // IM 1 acknowledge
 static const uint8_t YM_TIMER_B = 0x02;
 
@@ -190,20 +183,6 @@ void scotrsht::outZ80(unsigned short Port, unsigned char Value) {
   ym.writeData(Value);
 }
 
-// ICount starts at 0 every step: block opcodes (LDIR) loop while ICount > 0
-int scotrsht::step_sound() {
-  const uint8_t op = opZ80(cpu[0].PC.W);
-  cpu[0].ICount = -Cycles[op];
-  StepZ80(&cpu[0]);
-
-  // EI parks ICount at 1 for RunZ80; undo that
-  if (op == OP_EI) {
-    cpu[0].ICount = -Cycles[op];
-  }
-  const int used = -cpu[0].ICount;
-  return used > MIN_STEP_CYCLES ? used : MIN_STEP_CYCLES;
-}
-
 // A pending latch ends the skip only while its IRQ can be taken: the IRQ
 // handler returns with interrupts off, the EI at 021c follows the next tick.
 bool scotrsht::sound_idle() const {
@@ -233,7 +212,7 @@ void scotrsht::run_sound(int cycles) {
       continue;
     }
 
-    const int used = step_sound();
+    const int used = z80StepCycles(cpu[0]);
     ym.tick(used);
     snd_debt -= used;
   }

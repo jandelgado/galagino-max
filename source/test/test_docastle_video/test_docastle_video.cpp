@@ -14,7 +14,8 @@
 #include "../../src/emulation/arena.cpp"
 #include "../../src/emulation/sn76489.cpp"
 #include "../../src/cpus/z80/Z80.c"
-#define DOCASTLE_Z80_TABLES_INCLUDED
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 // tests publish video state and read the flip flag
 #define private public
 #define protected public

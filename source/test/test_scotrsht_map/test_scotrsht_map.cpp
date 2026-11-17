@@ -10,11 +10,12 @@
 #if __has_include("../../src/machines/scotrsht/scotrsht_rom.h")
 #define HAVE_ROM 1
 #define ENABLE_SCOTRSHT
-#define SCOTRSHT_Z80_TABLES_INCLUDED
+#define Z80_TABLES_INCLUDED
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
 #include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/cpus/m6809/m6809.c"
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/emulation/ym2203.cpp"

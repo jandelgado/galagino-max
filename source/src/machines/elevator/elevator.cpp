@@ -8,12 +8,7 @@
 #include "elevator_gfx_rom.h"
 #include "elevator_draw_order.h"
 #endif
-
-// Z80 opcode cycle table (static in Tables.h). The host test includes
-// Z80.c, and with it Tables.h, into the same translation unit.
-#ifndef ELEVATOR_Z80_TABLES_INCLUDED
-#include "../../cpus/z80/Tables.h"
-#endif
+#include "../../emulation/z80_step.h"
 
 // main 4 MHz, sound 3 MHz on cycle budgets, interleaved in slices of
 // 40 / 30 cycles: instruction counts would detune DAC sample playback
@@ -21,8 +16,6 @@ static constexpr uint16_t SLICES = 1666;
 static constexpr int32_t FRAME_CYCLES[2] = {4000000 / 60, 3000000 / 60};
 static constexpr int32_t IRQ_ACK_CYCLES = 13;   // IM 1
 static constexpr int32_t NMI_ACK_CYCLES = 11;
-static constexpr int32_t MIN_STEP_CYCLES = 4;
-static constexpr uint8_t OP_EI = 0xfb;
 // sound IRQ 12 MHz / (2*4*16*16*10*16) = 36.62 Hz: every 1.638 frames
 static constexpr uint16_t SOUND_IRQ_SLICES = SLICES * 60 * 10000 / 366211;
 
@@ -448,8 +441,7 @@ bool elevator::isIdle(uint8_t c) {
 }
 
 // one instruction, pending interrupts first (HOLD_LINE: kept until
-// taken); returns its cycles. StepZ80 only counts prefixed opcodes, so
-// the main opcode's cycles are charged here (z80StepCycles pattern).
+// taken); returns its cycles.
 int elevator::stepCpu(uint8_t c) {
   selectCpu(c, maps[c]);
   Z80 &z = cpu[c];
@@ -465,17 +457,7 @@ int elevator::stepCpu(uint8_t c) {
     IntZ80(&z, INT_RST38);
     ack += IRQ_ACK_CYCLES;
   }
-
-  // ICount starts at -cycles: block opcodes (LDIR) do one pass per step
-  const uint8_t op = opZ80(z.PC.W);
-  z.ICount = -Cycles[op];
-  StepZ80(&z);
-  if (op == OP_EI) {
-    z.ICount = -Cycles[op];   // EI parks ICount for RunZ80
-  }
-
-  const int32_t used = -z.ICount;   // HALT zeroes ICount
-  return ack + (used > MIN_STEP_CYCLES ? used : MIN_STEP_CYCLES);
+  return ack + z80StepCycles(z);
 }
 
 // run CPU c up to cycle target of this frame, idle loops end the slice

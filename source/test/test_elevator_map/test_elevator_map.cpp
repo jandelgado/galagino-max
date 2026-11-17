@@ -12,10 +12,11 @@
 #define HAVE_ROM 1
 #define ENABLE_ELEVATOR
 #define ENABLE_JUNGLEH
-#define ELEVATOR_Z80_TABLES_INCLUDED
+#define Z80_TABLES_INCLUDED
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
 #include "../../src/cpus/z80/Z80.c"
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/emulation/ay8910.cpp"
 #define private public
 #define protected public

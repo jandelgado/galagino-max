@@ -100,7 +100,6 @@ private:
   bool in_main_loop() const;
   void run_sound(int cycles);
   bool sound_idle() const;
-  int step_sound();
   void build_cmaps(uint8_t bank);
   void drawTile(const blit::Strip &strip, unsigned short addr, short x);
   void drawSprite(const blit::Strip &strip, const sprite_S &sp);

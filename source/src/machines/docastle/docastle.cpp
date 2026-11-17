@@ -17,12 +17,7 @@
 #include "docastle_tiles.h"
 #include "docastle_sprites.h"
 #include "docastle_palette.h"
-
-// Z80 opcode cycle table (static in Tables.h). A host test including
-// Z80.c already has it in the same translation unit.
-#ifndef DOCASTLE_Z80_TABLES_INCLUDED
-#include "../../cpus/z80/Tables.h"
-#endif
+#include "../../emulation/z80_step.h"
 
 static const uint8_t MAIN_CPU = 0, SLAVE_CPU = 1;
 
@@ -68,8 +63,7 @@ static const uint8_t MAIN_POLL_BIT = 0x04;
 static const uint16_t RAM_SLAVE_IRQS = 0x8050 - SLAVE_RAM;  // slave IRQ count, 8 a frame
 static const uint8_t SLAVE_IRQS_FRAME = 8;
 
-static const uint8_t OP_EI = 0xfb, OP_ED = 0xed, OP_LDI = 0xa0, OP_LDIR = 0xb0;
-static const int MIN_STEP_CYCLES = 4;
+static const uint8_t OP_ED = 0xed, OP_LDI = 0xa0, OP_LDIR = 0xb0;
 
 // TMS1025 ports by select (read_port1..7 callbacks), active low
 static const uint8_t SEL_DSW2 = 1, SEL_DSW1 = 2, SEL_JOYS = 3, SEL_BUTTONS = 5, SEL_SYSTEM = 7;
@@ -256,19 +250,6 @@ bool GAME_IRAM docastle::latchReadBlocks() {
   return main_wait;
 }
 
-// One instruction; returns its cycles. ICount starts at minus the opcode's
-// cycles, so block opcodes (LDIR) do one pass per step, StepZ80 adds the
-// prefixed opcode cycles.
-static int stepZ80(Z80 &z, uint8_t op) {
-  z.ICount = -Cycles[op];
-  StepZ80(&z);
-  if (op == OP_EI) {
-    z.ICount = -Cycles[op];  // EI parks ICount at 1 for RunZ80
-  }
-  const int used = -z.ICount;
-  return used > MIN_STEP_CYCLES ? used : MIN_STEP_CYCLES;
-}
-
 // Idle loops only wait for an IRQ, which arrives at a line start: no need
 // to step them. The pass after the IRQ runs normally.
 bool GAME_IRAM docastle::mainIdle() {
@@ -301,7 +282,7 @@ int GAME_IRAM docastle::stepMain() {
   if (latchReadBlocks()) {
     return 0;
   }
-  return stepZ80(z, opZ80(z.PC.W));
+  return z80StepCycles(z);
 }
 
 int GAME_IRAM docastle::stepSlave() {
@@ -316,7 +297,7 @@ int GAME_IRAM docastle::stepSlave() {
     slave_irq = false;
   }
   sn_wait = 0;
-  const int used = stepZ80(z, opZ80(z.PC.W));
+  const int used = z80StepCycles(z);
   return used + sn_wait;
 }
 
