@@ -164,12 +164,10 @@ void supercobra::ioWrite(unsigned short Addr, unsigned char Value) {
       case 0xb005: // once on boot
         return;
       case 0xa000: // PPI1 - Port A goes to AY
-        sound_latch = Value;
+        sound.latch(Value);
         return;
       case 0xa001: // PPI1 - Port B
-        if((Value & 0x08) && !snd_irq_last)
-          snd_irq_state = Value;
-        snd_irq_last = Value & 0x08;
+        sound.irq(Value & 0x08);
         return;
       case 0xa002: // PPI1 - Port C
         protectionState = (protectionState << 4) | (Value & 0x0f);
@@ -197,57 +195,20 @@ void supercobra::ioWrite(unsigned short Addr, unsigned char Value) {
     }
   }
   else {
-    // this is memory mapped sound filters, not RAM
-    if (Addr >= CPU2_FILTER_ADDR && Addr < CPU2_FILTER_ADDR + CPU2_FILTER_SIZE) {
-      filterWrite(Addr - CPU2_FILTER_ADDR);
-      return;
-    }
+    // memory mapped sound filters, not RAM
+    sound.wr(Addr, Value);
   }
-}
-
-unsigned char supercobra::inZ80(unsigned short Port) {
-  static const unsigned char _timer[10] = {
-    0x00, 0x10, 0x20, 0x30, 0x40, 0x90, 0xa0, 0xb0, 0xa0, 0xd0
-  };
-
-  switch (Port & 0xff) {
-    case AY1_DATA_PORT:
-      if (ay_port < 14)
-        return soundregs[AY1_OFFSET + ay_port];
-      break;
-    case AY2_DATA_PORT:
-      if (ay_port < 14)
-        return soundregs[AY2_OFFSET + ay_port];
-      if (ay_port == 14)
-        return sound_latch;
-      if (ay_port == 15) {
-        // Port B = timer: LS90 bi-quinary counter, divide-by-5120
-        // MAME: supercobra_timer[(total_cycles / 512) % 10]
-        return _timer[(snd_icnt / 40) % 10];
-      }
-      break;
-  }
-
-  return 0x00;
 }
 
 void supercobra::run_frame(void) {
   // Main Z80 @ 3.072 MHz; Sound Z80 @ 1.789 MHz + 2x AY-3-8910
-  aylog.beginFrame(INST_PER_FRAME);
+  sound.beginFrame(INST_PER_FRAME);
   for(int i= 0; i < INST_PER_FRAME; i++) {
-    aylog.at(i);
     selectCpu(0, maps[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    selectCpu(1, maps[1]); StepZ80(&cpu[1]); snd_icnt++; StepZ80(&cpu[1]); snd_icnt++;
-
-    // "latch" IRQ: only deliver when sound CPU has interrupts enabled (EI)
-    // Same pattern as Frogger — prevents lost IRQs during DI periods
-    if((snd_irq_state & 0x08) && (cpu[1].IFF & IFF_1)) {
-      IntZ80(&cpu[1], INT_RST38);
-      snd_irq_state = 0; //&= ~0x08;
-    }
+    selectCpu(1, maps[1]); sound.run(cpu[1]);
   }
 
-  aylog.endFrame();
+  sound.endFrame();
 
   vblank.publish([this](VideoState &v) {
     memcpy(v.vram, video_ram1, sizeof(v.vram));

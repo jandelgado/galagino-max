@@ -58,7 +58,6 @@ public:
   uint8_t machineType() override { return MCH_SUPERCOBRA; }
 
   void start(void) override;
-  unsigned char inZ80(unsigned short Port) override;
 
   void run_frame(void) override;
   static const Logo &logo(void);
@@ -107,15 +106,10 @@ private:
   static constexpr unsigned short CPU1_MEM_FREE      = CPU1_RAM2_OFFSET   + CPU1_RAM2_SIZE;
   static constexpr unsigned short CPU1_OBJRAM_OFFSET = CPU1_ATTR_OFFSET;
 
-  static constexpr unsigned short CPU2_RAM_ADDR      = 0x8000;
-
   static constexpr unsigned short CPU2_RAM_SIZE      = 0x1000;
 
   static constexpr unsigned short CPU2_RAM_OFFSET    = CPU1_MEM_FREE;
   static constexpr unsigned short CPU2_MEM_FREE      = CPU2_RAM_OFFSET    + CPU2_RAM_SIZE;
-
-  static constexpr unsigned short CPU2_FILTER_ADDR   = 0x9000; // hardware sound filter, not RAM
-  static constexpr unsigned short CPU2_FILTER_SIZE   = 0x1000;
 
   unsigned char *cpu_ram;
   unsigned char *video_ram1;
@@ -129,12 +123,5 @@ private:
   unsigned char *cpu2_ram;
 
   static_assert(CPU2_MEM_FREE <= RAMSIZE, "RAMSIZE is too low");
-
-  static constexpr int AY1_ADDR_PORT = 0x10;
-  static constexpr int AY2_ADDR_PORT = 0x40;
-  static constexpr int AY1_DATA_PORT = 0x20;
-  static constexpr int AY2_DATA_PORT = 0x80;
-  static constexpr int AY1_OFFSET = 0x00;
-  static constexpr int AY2_OFFSET = 0x10;
 };
 #endif

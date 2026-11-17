@@ -12,11 +12,32 @@
 // palette of a tile color: frogger has a very reduced color handling
 static const uint8_t FROGGER_TILE_COLORS[8] = {0, 4, 1, 5, 2, 6, 3, 7};
 
-frogger::frogger()
+// AY and Z80 at 1.79 MHz, the timer counts at the same rate. Today: one
+// value per 20 sound instructions.
+static const uint8_t FROGGER_TIMER[20] = {
+  0x00, 0x10, 0x00, 0x10, 0x08, 0x18, 0x08, 0x18, 0x40, 0x50,
+  0x80, 0x90, 0x80, 0x90, 0x88, 0x98, 0x88, 0x98, 0xc0, 0xd0
+};
+
+// one AY: data at I/O 0x40, address at 0x80; IRQ on the falling edge of
+// bit 3 of PPI port C
+static const KonamiSound::Layout FROGGER_SOUND = {
+  KonamiSound::BUS_IO, 1, 0, false, {{0x80, 0x40}, {0x00, 0x00}},
+  0x4000, 0x0400, 0x43ff, 0, KonamiSound::IRQ_FALLING,
+  FROGGER_TIMER, 20, 20, 2, 1, 0, false, 9, 11
+};
+
+static const uint16_t FROGGER_SOUND_ROM = 0x1800;
+static const uint16_t FROGGER_SOUND_RAM = 0x1000;  // in `memory`
+
+frogger::frogger() : frogger(FROGGER_SOUND) { }
+
+frogger::frogger(const KonamiSound::Layout &soundLayout)
   : frogger_rom_cpu1(frogger_rom_cpu1_blob),
     frogger_rom_cpu2(frogger_rom_cpu2_blob),
     frogger_sprites(frogger_sprites_blob),
-    frogger_tilemap(frogger_tilemap_blob) { }
+    frogger_tilemap(frogger_tilemap_blob),
+    sound(soundLayout) { }
 
 void frogger::start(void) {
   // 12 KB main ROM and 2 KB RAM, 6 KB audio ROM and 1 KB RAM. Tile RAM
@@ -24,9 +45,8 @@ void frogger::start(void) {
   maps[0].mapRead(0x0000, 0x2fff, frogger_rom_cpu1.data());
   maps[0].mapRead(0x8000, 0x87ff, memory);
   maps[0].mapWrite(0x8000, 0x87ff, memory);
-  maps[1].mapRead(0x0000, 0x17ff, frogger_rom_cpu2.data());
-  maps[1].mapRead(0x4000, 0x43ff, memory + 0x1000);
-  maps[1].mapWrite(0x4000, 0x43ff, memory + 0x1000);
+  sound.attach(frogger_rom_cpu2.data(), FROGGER_SOUND_ROM, memory + FROGGER_SOUND_RAM);
+  sound.mapMemory(maps[1]);
   selectCpu(0, maps[0]);
 
   // rule D7: no first unpack after the emulation task started
@@ -111,24 +131,13 @@ void frogger::ioWrite(unsigned short Addr, unsigned char Value) {
     if((Addr & 0xc000) == 0xc000) {
       if(Addr == 0xd000) {
 	      // PA goes to AY port A and can be read by SND CPU through the AY
-	      snd_command = Value;
+	      sound.latch(Value);
 	      return;
       }
-      
+
       if(Addr == 0xd002) {
-	      // rising edge on bit 3 sets audio irq
-	      // bit 4 is "am pm"
-	      // other bits go to connector
-	
-	      // bit 0 = state written by CPU1
-	      if(!(snd_irq_state & 1) && (Value & 8))
-	        snd_irq_state |= 1;
-	
-	      // CPU1 writes 0
-	      if(!(Value & 8) && (snd_irq_state & 1)) {
-	        snd_irq_state |= 2;
-	        snd_irq_state &= 0xfe;
-	      }
+	      // bit 3: audio IRQ, bit 4 is "am pm", other bits go to connector
+	      sound.irq(Value & 8);
 	      return;
       }
       
@@ -140,48 +149,13 @@ void frogger::ioWrite(unsigned short Addr, unsigned char Value) {
 
 void frogger::outZ80(unsigned short Port, unsigned char Value) {
   if(current_cpu == 1) {
-    // 40 is the ay data port
-    if((Port & 0xff) == 0x40) {
-      soundregs[snd_ay_port] = Value;      
-      return;
-    }
-    
-    // 80 is the ay control port selecting the register
-    if((Port & 0xff) == 0x80) {
-      snd_ay_port = Value & 15;
-      return;
-    }
+    sound.out(Port & 0xff, Value);
   }
 }
 
 unsigned char frogger::inZ80(unsigned short Port) {
-  static const unsigned char frogger_timer[20] = {
-	  0x00, 0x10, 0x00, 0x10, 0x08, 0x18, 0x08, 0x18, 0x40, 0x50,
-	  0x80, 0x90, 0x80, 0x90, 0x88, 0x98, 0x88, 0x98, 0xc0, 0xd0
-  };
-
   if(current_cpu == 1) {
-    // read AY data port
-    if((Port & 0xff) == 0x40) {
-      if(snd_ay_port < 14)
-        return soundregs[snd_ay_port];
-      
-      // port A, command register
-      if(snd_ay_port == 14)
-        return snd_command;
-      
-      // port B, timer
-      if(snd_ay_port == 15) {
-        // AY and Z80 run at 1.75 MHz, the counter runs at the same
-        // speed. The cycle time thus is 570ns
-	
-        // using the instruction counter for the rate isn't perfect as it assumes all
-        // instructions run the same time ... which they don't
-        return frogger_timer[(snd_icnt/20)%20];
-      }
-      
-      return 0;
-    }
+    return sound.in(Port & 0xff);
   }
   return 0;
 }
@@ -191,13 +165,7 @@ void frogger::run_frame(void) {
     // audio CPU speed is crucial here as it determines the
     // audio playback rate
     selectCpu(0, maps[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    selectCpu(1, maps[1]); StepZ80(&cpu[1]); snd_icnt++; StepZ80(&cpu[1]); snd_icnt++;
-
-    // "latch" interrupt until CPU has them enabled
-    if(snd_irq_state & 2 && cpu[1].IFF & IFF_1) {
-      IntZ80(&cpu[1], INT_RST38);
-      snd_irq_state &= ~2;  // clear flag
-    } 
+    selectCpu(1, maps[1]); sound.run(cpu[1]);
   }
       
   if(irq_enable[0]) {

@@ -25,6 +25,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/konami/konami_sound.cpp"
+#include "../konami_sound_state.h"
 #include "../../src/machines/galaxianboard/galaxian_board.cpp"
 #include "../../src/machines/galaxianboard/galaxian_stars.cpp"
 #include "../../src/machines/scramble/scramble.cpp"
@@ -113,7 +115,9 @@ template <class M> static uint32_t run(int frames, bool play) {
     h = hash(h, &machine->cpu[c], offsetof(Z80, R) + 1);
   }
   h = hash(h, memory, sizeof(memory));
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  uint8_t soundregs[sizeof(machine->soundregs)];
+  oldSoundregs(static_cast<scramble *>(machine)->sound, soundregs, WITHOUT_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M> static void check(const char *name, int frames, bool play, uint32_t expect) {

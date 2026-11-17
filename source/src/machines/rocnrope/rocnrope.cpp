@@ -7,6 +7,16 @@
 #include "rocnrope_tilemap.h"
 #include "rocnrope_spritemap.h"
 
+// the time pilot board, RAM not mirrored; per run() 4 sound instructions,
+// 3 timer ticks, one timer value per 32 ticks
+static const KonamiSound::Layout ROCNROPE_SOUND = {
+  KonamiSound::BUS_MEMORY, 2, 0, false, {{0x00, 0x00}, {0x00, 0x00}},
+  0x3000, 0x0400, 0x33ff, 0, KonamiSound::IRQ_RISING,
+  KonamiSound::TIMER, 10, 32, 4, 0, 3, false, 8, 7
+};
+
+static const uint16_t SOUND_ROM_SIZE = 0x2000;
+
 rocnrope::rocnrope()
   : rocnrope_audio_rom(rocnrope_audio_rom_blob),
     rocnrope_main_rom(rocnrope_main_rom_blob),
@@ -15,7 +25,8 @@ rocnrope::rocnrope()
     work_ram(Arena::alloc<uint8_t>(WORK_RAM_BYTES)),
     snd_ram(Arena::alloc<uint8_t>(SND_RAM_BYTES)),
     map(*Arena::create<Z80Map>()),
-    main_map(*Arena::create<MemMap>()) {
+    main_map(*Arena::create<MemMap>()),
+    sound(ROCNROPE_SOUND) {
 	// In ctor: m6809_reset() reads the reset vector through these.
 	main_rom_ptr = rocnrope_main_rom.data();
 	audio_rom_ptr = rocnrope_audio_rom.data();
@@ -25,13 +36,8 @@ void rocnrope::reset() {
   machineBase::reset();
   memset(work_ram, 0, WORK_RAM_BYTES);
   memset(snd_ram,  0, SND_RAM_BYTES);
-  memset(ay_addr,  0, sizeof(ay_addr));
-  memset(ay_regs,  0, sizeof(ay_regs));
   irq_mask     = 0;
-  snd_irq_last = 0;
-  snd_irq_pend = 0;
-  soundlatch   = 0;
-  snd_icnt     = 0;
+  sound.reset();
   map_main();
   m6809_reset_map(&main_cpu, main_map.pages());
   // S=0 after reset causes early JSR to push to ROM space (write ignored),
@@ -63,9 +69,8 @@ void rocnrope::start() {
   reset();
   game_started = 1;
 
-  map.mapRead(0x0000, 0x1fff, audio_rom_ptr);
-  map.mapRead(0x3000, 0x33ff, snd_ram);
-  map.mapWrite(0x3000, 0x33ff, snd_ram);
+  sound.attach(audio_rom_ptr, SOUND_ROM_SIZE, snd_ram);
+  sound.mapMemory(map);
   selectCpu(0, map);
 }
 
@@ -161,8 +166,7 @@ void rocnrope::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
     switch (bit) {
       case 0: break;  // Q0 = flip screen (ignored)
       case 1:         // Q1 = sound CPU IRQ trigger (edge-triggered)
-        if (bval && !snd_irq_last) snd_irq_pend = 1;
-        snd_irq_last = bval;
+        sound.irq(bval);
         break;
       case 2: break;  // Q2 = mute (ignored)
       case 3: break;  // Q3 = coin counter 0
@@ -177,7 +181,7 @@ void rocnrope::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
 
   // Sound data latch: 0x8100
   if (addr == 0x8100) {
-    soundlatch = val;
+    sound.latch(val);
     return;
   }
 
@@ -193,54 +197,11 @@ void rocnrope::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
 // Z80 sound CPU (timeplt_audio, same as Tutankham/TimePlt)
 // ============================================================
 unsigned char rocnrope::ioRead(unsigned short Addr) {
-  if (Addr < 0x3000) return 0xFF;
-
-  // AY#1 data read (0x4000-0x4FFF)
-  if ((Addr & 0xF000) == 0x4000) {
-    uint8_t reg = ay_addr[0] & 0x0F;
-    if (reg == 14) return soundlatch;
-    if (reg == 15) {
-      // LS90 bi-quinary music tempo timer. MAME: timer[(Z80_cycles/512)%10]
-      // with Z80 @ 1.79 MHz = 58.3 steps/frame. snd_icnt advances 1875/frame
-      // (625 x 3), so /32 gives 58.6 steps/frame. (/24 was ~11% slow.)
-      static const uint8_t timer[10] = {
-        0x00, 0x10, 0x20, 0x30, 0x40, 0x90, 0xa0, 0xb0, 0xa0, 0xd0
-      };
-      return timer[(snd_icnt / 32) % 10];
-    }
-    return ay_regs[0][reg];
-  }
-
-  // AY#2 data read (0x6000-0x6FFF)
-  if ((Addr & 0xF000) == 0x6000) {
-    uint8_t reg = ay_addr[1] & 0x0F;
-    return ay_regs[1][reg];
-  }
-
-  return 0x00;
+  return sound.rd(Addr);
 }
 
 void rocnrope::ioWrite(unsigned short Addr, unsigned char Value) {
-  if ((Addr & 0xF000) == 0x4000) {
-    uint8_t reg = ay_addr[0] & 0x0F;
-    ay_regs[0][reg] = Value;
-    if (reg < 14) soundregs[reg] = Value;
-    return;
-  }
-  if ((Addr & 0xF000) == 0x5000) {
-    ay_addr[0] = Value & 0x0F;
-    return;
-  }
-  if ((Addr & 0xF000) == 0x6000) {
-    uint8_t reg = ay_addr[1] & 0x0F;
-    ay_regs[1][reg] = Value;
-    if (reg < 14) soundregs[16 + reg] = Value;
-    return;
-  }
-  if ((Addr & 0xF000) == 0x7000) {
-    ay_addr[1] = Value & 0x0F;
-    return;
-  }
+  sound.wr(Addr, Value);
 }
 
 // ============================================================
@@ -252,13 +213,7 @@ void rocnrope::run_frame(void) {
     // the real 1.536 MHz 6809 (25600 cycles/frame). 8 was ~12% too slow.
     m6809_step(&main_cpu, 9);
 
-    StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    snd_icnt += 3;  // music timer resolution: 3 x 625 = 1875/frame (see rdZ80 reg 15)
-
-    if (snd_irq_pend && (cpu[0].IFF & IFF_1)) {
-      IntZ80(&cpu[0], INT_RST38);
-      snd_irq_pend = 0;
-    }
+    sound.run(cpu[0]);
   }
 
   // VBlank IRQ to main CPU (every frame when irq_mask=1)

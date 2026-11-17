@@ -8,11 +8,22 @@
 #include "timeplt_spritemap.h"
 #include "../../emulation/spriteflip.h"
 
+// two AY at 0x4000-0x7fff, 1 KB RAM mirrored over 0x3000-0x3fff, RC filter
+// writes ignored. Today the timer counts sound instructions: one value per 45.
+static const KonamiSound::Layout TIMEPLT_SOUND = {
+  KonamiSound::BUS_MEMORY, 2, 0, false, {{0x00, 0x00}, {0x00, 0x00}},
+  0x3000, 0x0400, 0x3fff, 0, KonamiSound::IRQ_RISING,
+  KonamiSound::TIMER, 10, 45, 2, 1, 0, false, 9, 5
+};
+
+static const uint16_t SOUND_ROM_SIZE = 0x1000;
+
 timeplt::timeplt()
   : timeplt_rom(timeplt_rom_blob),
     timeplt_snd_rom(timeplt_snd_rom_blob),
     timeplt_spritemap(timeplt_spritemap_blob),
-    timeplt_tilemap(timeplt_tilemap_blob) { }
+    timeplt_tilemap(timeplt_tilemap_blob),
+    sound(TIMEPLT_SOUND) { }
 
 // Main CPU: 24 KB ROM, color RAM, work RAM. Video RAM is mapped for reads:
 // its writes mark the boot. Sound CPU: 4 KB ROM, 1 KB RAM mirrored up to
@@ -24,11 +35,8 @@ void timeplt::start(void) {
   maps[0].mapWrite(0xa000, 0xa3ff, memory + MEM_COLORRAM);
   maps[0].mapWrite(0xa800, 0xafff, memory + MEM_WORKRAM);
 
-  maps[1].mapRead(0x0000, 0x0fff, timeplt_snd_rom.data());
-  for (uint16_t mirror = 0x3000; mirror < 0x4000; mirror += sizeof(snd_ram)) {
-    maps[1].mapRead(mirror, mirror + sizeof(snd_ram) - 1, snd_ram);
-    maps[1].mapWrite(mirror, mirror + sizeof(snd_ram) - 1, snd_ram);
-  }
+  sound.attach(timeplt_snd_rom.data(), SOUND_ROM_SIZE, snd_ram);
+  sound.mapMemory(maps[1]);
   selectCpu(0, maps[0]);
 
   // rule D7: no first unpack after the emulation task started
@@ -38,33 +46,7 @@ void timeplt::start(void) {
 
 unsigned char timeplt::ioRead(unsigned short Addr) {
   if(current_cpu == 1) {
-    // ---- Sound CPU memory map (MAME: timeplt_sound_map) ----
-    // 0x1000-0x2FFF: ROM space without data
-    if(Addr < 0x3000)
-      return 0xFF;
-
-    // AY#1 data read (0x4000, mirrored 0x4000-0x4FFF)
-    if((Addr & 0xF000) == 0x4000) {
-      unsigned char reg = ay_addr[0] & 0x0F;
-      if(reg == 14) return soundlatch;         // Port A = soundlatch
-      if(reg == 15) {
-        // Port B = timer: LS90 bi-quinary counter, divide-by-5120
-        // MAME: timeplt_timer[(total_cycles / 512) % 10]
-        static const unsigned char timeplt_timer[10] = {
-          0x00, 0x10, 0x20, 0x30, 0x40, 0x90, 0xa0, 0xb0, 0xa0, 0xd0
-        };
-        return timeplt_timer[(snd_icnt / 45) % 10]; // regolare questo numero per dettare la giusta velocità dell'audio
-      }
-      return ay_regs[0][reg];
-    }
-
-    // AY#2 data read (0x6000, mirrored 0x6000-0x6FFF)
-    if((Addr & 0xF000) == 0x6000) {
-      unsigned char reg = ay_addr[1] & 0x0F;
-      return ay_regs[1][reg];
-    }
-
-    return 0xFF;
+    return sound.rd(Addr);
   }
 
   // ---- Main CPU memory map ----
@@ -119,36 +101,7 @@ unsigned char timeplt::ioRead(unsigned short Addr) {
 
 void timeplt::ioWrite(unsigned short Addr, unsigned char Value) {
   if(current_cpu == 1) {
-    // ---- Sound CPU writes (MAME: timeplt_sound_map) ----
-    // AY#1 data write (0x4000-0x4FFF mirrored)
-    if((Addr & 0xF000) == 0x4000) {
-      unsigned char reg = ay_addr[0] & 0x0F;
-      ay_regs[0][reg] = Value;
-      if(reg < 14) soundregs[reg] = Value;  // copy to audio engine
-      return;
-    }
-
-    // AY#1 address write (0x5000-0x5FFF mirrored)
-    if((Addr & 0xF000) == 0x5000) {
-      ay_addr[0] = Value & 0x0F;
-      return;
-    }
-
-    // AY#2 data write (0x6000-0x6FFF mirrored)
-    if((Addr & 0xF000) == 0x6000) {
-      unsigned char reg = ay_addr[1] & 0x0F;
-      ay_regs[1][reg] = Value;
-      if(reg < 14) soundregs[16 + reg] = Value;  // copy to audio engine
-      return;
-    }
-
-    // AY#2 address write (0x7000-0x7FFF mirrored)
-    if((Addr & 0xF000) == 0x7000) {
-      ay_addr[1] = Value & 0x0F;
-      return;
-    }
-
-    // Filter control writes 0x8000-0xFFFF (ignore, no RC filters in galagino)
+    sound.wr(Addr, Value);
     return;
   }
 
@@ -175,7 +128,7 @@ void timeplt::ioWrite(unsigned short Addr, unsigned char Value) {
 
   // Sound latch 0xC000
   if(Addr == 0xC000) {
-    soundlatch = Value;
+    sound.latch(Value);
     return;
   }
 
@@ -190,11 +143,7 @@ void timeplt::ioWrite(unsigned short Addr, unsigned char Value) {
     switch(bit_sel) {
       case 0: nmi_enable = bit_val; break;           // Q0 = NMI enable
       case 1: break;                                 // Q1 = flip screen (ignored, always upright)
-      case 2:                                        // Q2 = sound CPU IRQ trigger
-        // MAME: edge-triggered (0→1 only), not level-triggered
-        if(bit_val && !snd_irq_last) snd_irq_pending = 1;
-        snd_irq_last = bit_val;
-        break;
+      case 2: sound.irq(bit_val); break;             // Q2 = sound CPU IRQ trigger
       case 3: break;                                 // Q3 = mute audio (ignore)
       case 4: video_enable = bit_val; break;         // Q4 = video enable
       case 5: break;                                 // Q5 = coin counter 1
@@ -216,17 +165,9 @@ void timeplt::run_frame(void) {
     StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
 
     selectCpu(1, maps[1]);
-    StepZ80(&cpu[1]); snd_icnt++;
-    StepZ80(&cpu[1]); snd_icnt++;
+    sound.run(cpu[1]);
 
     if ((i % 5) == 0) scanline_counter++;
-
-    // "latch" IRQ: only deliver when sound CPU has interrupts enabled (EI)
-    // Same pattern as Frogger — prevents lost IRQs during DI periods
-    if(snd_irq_pending && (cpu[1].IFF & IFF_1)) {
-      IntZ80(&cpu[1], INT_RST38);
-      snd_irq_pending = 0;
-    }
 
     if (multiplexUsed && !multiplexUsedCopy) {
       multiplexUsedCopy=1;

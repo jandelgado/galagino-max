@@ -9,8 +9,17 @@
 #include "turtles_tilemap.h"
 #include "turtles_cmap.h"
 
+// the scramble board without frame markers in the AY log and with its
+// filter select ignored
+static const KonamiSound::Layout TURTLES_SOUND = {
+  KonamiSound::BUS_IO, 2, 1, true, {{0x10, 0x20}, {0x40, 0x80}},
+  0x8000, 0x1000, 0x8fff, 0, KonamiSound::IRQ_RISING,
+  KonamiSound::TIMER, 10, 40, 2, 1, 0, false, 8, 7
+};
+
 turtles::turtles()
-  : turtles_audio_rom(turtles_audio_rom_blob),
+  : scramble(TURTLES_SOUND),
+    turtles_audio_rom(turtles_audio_rom_blob),
     turtles_main_rom(turtles_main_rom_blob),
     turtles_spritemap(turtles_spritemap_blob),
     turtles_tilemap(turtles_tilemap_blob) {}
@@ -46,15 +55,12 @@ void turtles::run_frame(void) {
   // Turtles runs ~5% faster than MAME with base INST_PER_FRAME=1250 (display targets
   // 16ms=62.5Hz vs hardware's 60.606Hz). Reduce iterations to compensate.
   static constexpr int TURTLES_IPF = 1150;
+  sound.beginFrame(TURTLES_IPF);
   for(int i = 0; i < TURTLES_IPF; i++) {
     selectCpu(0, maps[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    selectCpu(1, maps[1]); StepZ80(&cpu[1]); snd_icnt++; StepZ80(&cpu[1]); snd_icnt++;
-
-    if((snd_irq_state & 0x08) && (cpu[1].IFF & IFF_1)) {
-      IntZ80(&cpu[1], INT_RST38);
-      snd_irq_state = 0;
-    }
+    selectCpu(1, maps[1]); sound.run(cpu[1]);
   }
+  sound.endFrame();
 
   if(irq_enable[0]) {
     selectCpu(0, maps[0]);
@@ -152,12 +158,10 @@ void turtles::ioWrite(unsigned short Addr, unsigned char Value) {
       unsigned char port = (Addr >> 4) & 3;
       switch (port) {
         case 0: // Port A = sound latch
-          sound_latch = Value;
+          sound.latch(Value);
           return;
         case 1: // Port B = IRQ trigger to audio CPU
-          if ((Value & 0x08) && !snd_irq_last)
-            snd_irq_state = Value;
-          snd_irq_last = Value & 0x08;
+          sound.irq(Value & 0x08);
           return;
         default:
           return;

@@ -5,8 +5,7 @@
 
 #include "../galaxianboard/galaxian_board.h"
 #include "../galaxianboard/galaxian_stars.h"
-#include "../../emulation/ay8910.h"
-#include "../../emulation/ay_log.h"
+#include "../konami/konami_sound.h"
 #include "../../emulation/seqlock.h"
 
 // ============================================================
@@ -53,18 +52,15 @@ protected:
   Asset<unsigned char, COMPRESSED> scramble_main_rom;
   Asset<uint32_t[16], COMPRESSED> scramble_spritemap;
   Asset<unsigned short[8], COMPRESSED> scramble_tilemap;
+  // a subclass on its own sound board variant (turtles)
+  explicit scramble(const KonamiSound::Layout &soundLayout);
 public:
   scramble();
   // RAM pointers need `memory`, which init() sets after the ctor
   void init(Input *input, unsigned short *framebuffer, sprite_S *spritebuffer, unsigned char *memorybuffer) override;
 
   uint8_t machineType() override { return MCH_SCRAMBLE; }
-  void renderAudio(int16_t *out, int n) override {
-    aylog.play(out, n, [this](const uint8_t *regs, int16_t *slice, int count) {
-      applyFilters(regs);
-      Ay8910::renderBank(ay, regs, slice, count);
-    });
-  }
+  void renderAudio(int16_t *out, int n) override { sound.render(out, n); }
   void start() override;
 
   unsigned char inZ80(unsigned short Port) override;
@@ -90,23 +86,10 @@ protected:
   Z80Map maps[2];  // main, audio CPU
 
   unsigned char ignoreFireButton;
-  unsigned char sound_latch;
-  unsigned char ay_port;
-  unsigned char snd_irq_state;
-  unsigned char snd_irq_last = 0;
-  unsigned long snd_icnt = 0;
-
-  // Filter board: the sound CPU writes 0x9000 + select, two bits per voice pick the
-  // capacitors of its RC low-pass. The select goes through the AY log as three extra
-  // registers behind the chips'.
-  static const int FILTER_LO = 2 * Ay8910::REG_COUNT;
-  static const int FILTER_HI = FILTER_LO + 1;
-  static const int FILTER_ON = FILTER_LO + 2;
 
   // AY writes with their time in the frame, plus the filter select
-  AyLog<FILTER_ON + 1> aylog;
-
-  void filterWrite(unsigned short select);
+  KonamiSound::Log aylog;
+  KonamiSound sound;
 
   unsigned short protectionState = 0;
   unsigned char  protectionResult = 0;
@@ -153,15 +136,10 @@ private:
   static constexpr unsigned short CPU1_MEM_FREE      = CPU1_RAM2_OFFSET   + CPU1_RAM2_SIZE;
   static constexpr unsigned short CPU1_OBJRAM_OFFSET = CPU1_ATTR_OFFSET;
 
-  static constexpr unsigned short CPU2_RAM_ADDR      = 0x8000;
-
   static constexpr unsigned short CPU2_RAM_SIZE      = 0x1000;
 
   static constexpr unsigned short CPU2_RAM_OFFSET    = CPU1_MEM_FREE;
   static constexpr unsigned short CPU2_MEM_FREE      = CPU2_RAM_OFFSET    + CPU2_RAM_SIZE;
-
-  static constexpr unsigned short CPU2_FILTER_ADDR   = 0x9000; // hardware sound filter, not RAM
-  static constexpr unsigned short CPU2_FILTER_SIZE   = 0x1000;
 
   unsigned char *cpu_ram;
   unsigned char *video_ram;
@@ -189,25 +167,5 @@ protected:
   };
   Seqlock<VideoState> vblank;
   VideoState video = {};
-
-private:
-
-  static constexpr int AY1_ADDR_PORT = 0x10;
-  static constexpr int AY2_ADDR_PORT = 0x40;
-  static constexpr int AY1_DATA_PORT = 0x20;
-  static constexpr int AY2_DATA_PORT = 0x80;
-  static constexpr int AY1_OFFSET = 0x00;
-  static constexpr int AY2_OFFSET = 0x10;
-
-
-private:
-  void applyFilters(const uint8_t *regs);
-
-  uint16_t filterSelect = 0;
-  uint8_t filterOn = 0;
-
-  static const uint8_t AY_INC = 8;
-  static const uint8_t AY_GAIN = 7;
-  Ay8910 ay[2] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
 };
 #endif

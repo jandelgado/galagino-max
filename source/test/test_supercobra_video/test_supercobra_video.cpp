@@ -16,6 +16,7 @@
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/machines/tileaddr.cpp"
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/konami/konami_sound.cpp"
 #define private public  // the probe reads the visible bullets
 #include "../../src/machines/galaxianboard/galaxian_board.cpp"
 #undef private

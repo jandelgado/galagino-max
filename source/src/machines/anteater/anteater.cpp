@@ -8,8 +8,19 @@
 #include "anteater_spritemap.h"
 #include "anteater_cmap.h"
 
+// scramble style board: AY 0 (latch, no timer) at I/O 0x40 / 0x80, AY 1 at
+// 0x10 / 0x20, one address latch; the IRQ follows bit 3 of PPI1 port B
+static const KonamiSound::Layout ANTEATER_SOUND = {
+  KonamiSound::BUS_IO, 2, 0, true, {{0x40, 0x80}, {0x10, 0x20}},
+  0x8000, 0x1000, 0x8fff, 0, KonamiSound::IRQ_PULSE,
+  nullptr, 0, 1, 2, 1, 0, false, 9, 5
+};
+
+static const uint16_t ANTEATER_SOUND_ROM = 0x1000;
+
 anteater::anteater()
-  : anteater_rom_cpu1(anteater_rom_cpu1_blob),
+  : frogger(ANTEATER_SOUND),
+    anteater_rom_cpu1(anteater_rom_cpu1_blob),
     anteater_rom_cpu2(anteater_rom_cpu2_blob),
     anteater_sprites(anteater_sprites_blob),
     anteater_tilemap(anteater_tilemap_blob) { }
@@ -26,9 +37,8 @@ void anteater::start(void) {
   maps[0].mapRead(0x0000, 0x3fff, anteater_rom_cpu1.data());
   maps[0].mapRead(0x8000, 0x8bff, memory);
   maps[0].mapWrite(0x8000, 0x8bff, memory);
-  maps[1].mapRead(0x0000, 0x0fff, anteater_rom_cpu2.data());
-  maps[1].mapRead(0x8000, 0x8fff, memory + AUDIO_RAM_OFFSET);
-  maps[1].mapWrite(0x8000, 0x8fff, memory + AUDIO_RAM_OFFSET);
+  sound.attach(anteater_rom_cpu2.data(), ANTEATER_SOUND_ROM, memory + AUDIO_RAM_OFFSET);
+  sound.mapMemory(maps[1]);
   selectCpu(0, maps[0]);
 
   // rule D7: no first unpack after the emulation task started
@@ -108,12 +118,12 @@ void anteater::ioWrite(unsigned short Addr, unsigned char Value) {
     if((Addr >= 0xa000) & (Addr <= 0xa003)) {
       // PA goes to AY port A and can be read by SND CPU through the AY
       if(Addr == 0xa000) {
-        snd_command = Value;
+        sound.latch(Value);
       }
-	      
-      // rising edge on bit 3 sets audio irq
+
+      // bit 3: audio IRQ
       if(Addr == 0xa001) {
-	      snd_irq_state = Value & 8;
+        sound.irq(Value & 8);
       }
 	    return;
     }
@@ -132,70 +142,6 @@ void anteater::ioWrite(unsigned short Addr, unsigned char Value) {
     //konami_sound_filter
     if((Addr & 0xf000) == 0x9000) {
     }
-  }
-}
-
-// called by audio cpu only...
-void anteater::outZ80(unsigned short Port, unsigned char Value) {
-  // AY8910 2 address
-  if((Port & 0xff) == 0x10) {
-    snd_ay_port = Value & 15;
-    return;
-  } 
-
-  // AY8910 2 value
-  if((Port & 0xff) == 0x20) {
-    soundregs[16 + snd_ay_port] = Value; 
-    return;
-  }
-
-  // AY8910 1 address
-  if((Port & 0xff) == 0x40) {
-    snd_ay_port = Value & 15;
-    return;
-  }
-
-  // AY8910 1 value
-  if((Port & 0xff) == 0x80) {
-    soundregs[snd_ay_port] = Value;      
-    return;
-  }
-}
-
-// called by audio cpu only...
-unsigned char anteater::inZ80(unsigned short Port) {     
-  // AY8910 2
-  if((Port & 0xff) == 0x20) {
-    if(snd_ay_port < 14)
-      return soundregs[16 + snd_ay_port];
-  }
-
-  // AY8910 1
-  if((Port & 0xff) == 0x80) {
-    if(snd_ay_port < 14)
-      return soundregs[snd_ay_port];
-
-    // command register Port A
-    if(snd_ay_port == 14)
-      return snd_command;    
-  }
-  return 0x0;
-}
-
-void anteater::run_frame(void) {
-  for(int i=0;i<INST_PER_FRAME;i++) {
-    selectCpu(0, maps[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    selectCpu(1, maps[1]); StepZ80(&cpu[1]); StepZ80(&cpu[1]);
-    
-    if(snd_irq_state) {
-      snd_irq_state = 0;
-      IntZ80(&cpu[1], INT_RST38);
-    } 
-  }
-
-  if(irq_enable[0]) {
-    selectCpu(0, maps[0]);
-    IntZ80(&cpu[0], INT_NMI);
   }
 }
 

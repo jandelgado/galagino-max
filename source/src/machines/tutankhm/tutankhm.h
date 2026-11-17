@@ -2,8 +2,7 @@
 #define TUTANKHM_H
 
 #include "../mappedZ80.h"
-#include "../../emulation/ay8910.h"
-#include "../../emulation/ay_log.h"
+#include "../konami/konami_sound.h"
 #include "../../emulation/seqlock.h"
 #include "tutankhm_dipswitches.h"
 #include "tutankhm_logo.h"
@@ -37,11 +36,7 @@ public:
     void reset() override;
 
     uint8_t machineType() override { return MCH_TUTANKHM; }
-    void renderAudio(int16_t *out, int n) override {
-      aylog.play(out, n, [this](const uint8_t *regs, int16_t *slice, int count) {
-        Ay8910::renderBank(ay, regs, slice, count);
-      });
-    }
+    void renderAudio(int16_t *out, int n) override { sound.render(out, n); }
 
     unsigned char m6809_read(m6809_state *s, uint16_t addr) override;
     void m6809_write(m6809_state *s, uint16_t addr, uint8_t val) override;
@@ -81,15 +76,9 @@ private:
     unsigned char irq_enable;
     unsigned char irq_toggle;   // fires IRQ every other frame
     unsigned char scroll_reg;   // scroll register at 0x8100
-    unsigned char soundlatch;
 
     // Sound CPU state (timeplt_audio clone)
     unsigned char snd_ram[1024];
-    unsigned char snd_irq_pending;
-    unsigned char ay_addr[2];
-    unsigned char ay_regs[2][16];
-    unsigned long snd_icnt;
-    unsigned char snd_irq_last;
     Z80Map map;
 
     // ROM bank select
@@ -113,12 +102,9 @@ private:
     VideoState video = {};
 
 private:
-  static const uint8_t AY_INC = 7;
-  static const uint8_t AY_GAIN = 7;
-  Ay8910 ay[2] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
-
-  // AY writes with their time in the frame; 2 chips x 16 registers
-  AyLog<2 * Ay8910::REG_COUNT> aylog;
+  // AY writes with their time in the frame
+  KonamiSound::Log aylog;
+  KonamiSound sound;
 };
 
 #endif

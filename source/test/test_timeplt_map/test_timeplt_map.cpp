@@ -18,6 +18,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/konami/konami_sound.cpp"
+#include "../konami_sound_state.h"
 #include "../../src/machines/timeplt/timeplt.cpp"
 #undef private
 #undef protected
@@ -117,9 +119,10 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   }
   h = hash(h, memory, sizeof(memory));
   h = hash(h, m->snd_ram, sizeof(m->snd_ram));
-  h = hash(h, m->ay_regs, sizeof(m->ay_regs));
-  (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  h = hash(h, m->sound.regs, sizeof(m->sound.regs));
+  uint8_t soundregs[sizeof(machine->soundregs)];
+  oldSoundregs(m->sound, soundregs, WITHOUT_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>

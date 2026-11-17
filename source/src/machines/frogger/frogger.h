@@ -3,7 +3,7 @@
 
 #include "frogger_dipswitches.h"
 #include "../galaxianboard/galaxian_board.h"
-#include "../../emulation/ay8910.h"
+#include "../konami/konami_sound.h"
 
 class frogger : public galaxianBoard
 {
@@ -13,11 +13,13 @@ protected:
   Asset<unsigned char, COMPRESSED> frogger_rom_cpu2;
   Asset<uint32_t[16], COMPRESSED> frogger_sprites;
   Asset<unsigned short[8], COMPRESSED> frogger_tilemap;
+  // a subclass on its own sound board (anteater)
+  explicit frogger(const KonamiSound::Layout &soundLayout);
 public:
 	frogger();
 
 	uint8_t machineType() override { return MCH_FROGGER; }
-	void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
+	void renderAudio(int16_t *out, int n) override { sound.render(out, n); }
 	void start(void) override;
 	void outZ80(unsigned short Port, unsigned char Value) override;
 	unsigned char inZ80(unsigned short Port) override;
@@ -36,17 +38,7 @@ protected:
 	unsigned char ioRead(unsigned short Addr) override;
 	void ioWrite(unsigned short Addr, unsigned char Value) override;
 	Z80Map maps[2];  // main, audio CPU
-
-	unsigned char snd_irq_state = 0;
-	unsigned char snd_command;
-	unsigned char snd_filter;
-	unsigned long snd_icnt;
-	unsigned char snd_ay_port;
-
-private:
-  static const uint8_t AY_INC = 9;
-  static const uint8_t AY_GAIN = 11;
-  Ay8910 ay[1] = {Ay8910(AY_INC, AY_GAIN)};
+	KonamiSound sound;
 };
 
 #endif

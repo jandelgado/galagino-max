@@ -27,15 +27,19 @@ public:
   // one-pole low-pass on voice ch, 0 Hz = off (RC filters of the Konami sound board)
   void setLowpass(int ch, uint16_t hz);
 
-  // sum of N chips, chip c's registers at regs[c * REG_COUNT]
-  template <int N>
-  static void renderBank(Ay8910 (&chips)[N], const uint8_t *regs, int16_t *out, int n) {
+  // sum of count chips, chip c's registers at regs[c * REG_COUNT]
+  static void renderBank(Ay8910 *chips, int count, const uint8_t *regs, int16_t *out, int n) {
     chips[0].render(regs, out, n);
-    for (int c = 1; c < N; c++) {
+    for (int c = 1; c < count; c++) {
       int16_t part[AUDIO_CHUNK];
       chips[c].render(regs + c * REG_COUNT, part, n);
       audioAdd(out, part, n);
     }
+  }
+
+  template <int N>
+  static void renderBank(Ay8910 (&chips)[N], const uint8_t *regs, int16_t *out, int n) {
+    renderBank(chips, N, regs, out, n);
   }
 
 private:

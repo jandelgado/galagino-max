@@ -16,6 +16,7 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/konami/konami_sound.cpp"
 #include "../../src/machines/galaxianboard/galaxian_board.cpp"
 #include "../../src/machines/galaxianboard/galaxian_stars.cpp"
 #include "../../src/machines/scramble/scramble.cpp"

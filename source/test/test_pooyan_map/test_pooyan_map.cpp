@@ -19,6 +19,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/konami/konami_sound.cpp"
+#include "../konami_sound_state.h"
 #include "../../src/machines/pooyan/pooyan.cpp"
 #undef private
 #undef protected
@@ -118,15 +120,18 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   }
   h = hash(h, memory, sizeof(memory));
   h = hash(h, m->snd_ram, sizeof(m->snd_ram));
-  h = hash(h, m->ay_addr, sizeof(m->ay_addr));
-  h = hash(h, m->ay_regs, sizeof(m->ay_regs));
+  const KonamiSound &s = m->sound;
+  h = hash(h, s.addr, sizeof(s.addr));
+  h = hash(h, s.regs, sizeof(s.regs));
   h = hash(h, &m->nmi_enable, sizeof(m->nmi_enable));
-  h = hash(h, &m->soundlatch, sizeof(m->soundlatch));
-  h = hash(h, &m->snd_irq_pending, sizeof(m->snd_irq_pending));
-  h = hash(h, &m->snd_irq_last, sizeof(m->snd_irq_last));
-  h = hash(h, &m->snd_icnt, sizeof(m->snd_icnt));
-  (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  h = hash(h, &s.latchValue, sizeof(s.latchValue));
+  h = hash(h, &s.irqPending, sizeof(s.irqPending));
+  h = hash(h, &s.irqLast, sizeof(s.irqLast));
+  const unsigned long ticks = s.ticks;  // the old instruction counter's type
+  h = hash(h, &ticks, sizeof(ticks));
+  uint8_t soundregs[sizeof(machine->soundregs)];
+  oldSoundregs(s, soundregs, WITHOUT_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>

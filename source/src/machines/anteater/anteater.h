@@ -21,11 +21,7 @@ public:
   void start(void) override;
 
   uint8_t machineType() override { return MCH_ANTEATER; }
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(anteater_ay, soundregs, out, n); }
-  void outZ80(unsigned short Port, unsigned char Value) override;
-  unsigned char inZ80(unsigned short Port) override;
 
-  void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
 
@@ -45,11 +41,6 @@ private:
 
   unsigned char showCustomBackground;
   unsigned char ignoreFireButton;
-
-private:
-  static const uint8_t AY_INC = 9;
-  static const uint8_t AY_GAIN = 5;
-  Ay8910 anteater_ay[2] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
 };
 
 #endif

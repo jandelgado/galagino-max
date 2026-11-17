@@ -13,6 +13,7 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/konami/konami_sound.cpp"
 #include "../../src/machines/tutankhm/tutankhm.cpp"
 #undef private
 #undef protected

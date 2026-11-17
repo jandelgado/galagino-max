@@ -6,10 +6,21 @@
 #include "tutankhm_bank_rom.h"
 #include "tutankhm_snd_rom.h"
 
+// the time pilot board, RAM not mirrored, AY log; per run() 4 sound
+// instructions, 2 timer ticks, one timer value per 24 ticks
+static const KonamiSound::Layout TUTANKHM_SOUND = {
+  KonamiSound::BUS_MEMORY, 2, 0, false, {{0x00, 0x00}, {0x00, 0x00}},
+  0x3000, 0x0400, 0x33ff, 0, KonamiSound::IRQ_RISING,
+  KonamiSound::TIMER, 10, 24, 4, 0, 2, true, 7, 7
+};
+
+static const uint16_t SOUND_ROM_SIZE = 0x2000;
+
 tutankhm::tutankhm()
   : tutankhm_bank_rom(tutankhm_bank_rom_blob),
     tutankhm_rom(tutankhm_rom_blob),
-    tutankhm_snd_rom(tutankhm_snd_rom_blob) {
+    tutankhm_snd_rom(tutankhm_snd_rom_blob),
+    sound(TUTANKHM_SOUND, &aylog) {
 	// In ctor: m6809_reset() reads the reset vector through these.
 	rom_ptr = tutankhm_rom.data();
 	bank_rom_ptr = tutankhm_bank_rom.data();
@@ -57,14 +68,11 @@ void tutankhm::start() {
   memset(snd_ram, 0, sizeof(snd_ram));
   irq_toggle = 0;
   irq_enable = 0;
-  snd_irq_pending = 0;
-  snd_irq_last = 0;
-  snd_icnt = 0;
+  sound.reset();
 
   // sound Z80: ROM and RAM; the AY chips stay with ioRead / ioWrite
-  map.mapRead(0x0000, 0x1fff, snd_rom_ptr);
-  map.mapRead(0x3000, 0x33ff, snd_ram);
-  map.mapWrite(0x3000, 0x33ff, snd_ram);
+  sound.attach(snd_rom_ptr, SOUND_ROM_SIZE, snd_ram);
+  sound.mapMemory(map);
   selectCpu(0, map);
 }
 
@@ -181,15 +189,13 @@ void tutankhm::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
 
   // Sound trigger 0x8600 (mirror 0x00FF) — pulse IRQ to sound CPU
   if ((addr & 0xFF00) == 0x8600) {
-    unsigned char bit_val = val & 1;
-    if(bit_val && !snd_irq_last) snd_irq_pending = 1;
-    snd_irq_last = bit_val;
+    sound.irq(val & 1);
     return;
   }
 
   // Sound data latch 0x8700 (mirror 0x00FF)
   if ((addr & 0xFF00) == 0x8700) {
-    soundlatch = val;
+    sound.latch(val);
     return;
   }
 
@@ -213,86 +219,24 @@ unsigned short tutankhm::palette_to_rgb565(uint8_t val) {
 }
 
 unsigned char tutankhm::ioRead(unsigned short Addr) {
-  // AY#1 data read (0x4000)
-  if ((Addr & 0xF000) == 0x4000) {
-    unsigned char reg = ay_addr[0] & 0x0F;
-    if (reg == 14) {
-      return soundlatch;
-    }
-    if (reg == 15) {
-      static const unsigned char timer[10] = {
-        0x00, 0x10, 0x20, 0x30, 0x40, 0x90, 0xa0, 0xb0, 0xa0, 0xd0
-      };
-      return timer[(snd_icnt / 24) % 10];
-    }
-    return ay_regs[0][reg];
-  }
-
-  // AY#2 data read (0x6000)
-  if ((Addr & 0xF000) == 0x6000) {
-    unsigned char reg = ay_addr[1] & 0x0F;
-    return ay_regs[1][reg];
-  }
-
-  return 0x00;
+  return sound.rd(Addr);
 }
 
 void tutankhm::ioWrite(unsigned short Addr, unsigned char Value) {
-  // AY#1 data write (0x4000)
-  if ((Addr & 0xF000) == 0x4000) {
-    unsigned char reg = ay_addr[0] & 0x0F;
-    ay_regs[0][reg] = Value;
-    if (reg < 14) aylog.write(reg, Value);
-    return;
-  }
-
-  // AY#1 address write (0x5000)
-  if ((Addr & 0xF000) == 0x5000) {
-    ay_addr[0] = Value & 0x0F;
-    return;
-  }
-
-  // AY#2 data write (0x6000)
-  if ((Addr & 0xF000) == 0x6000) {
-    unsigned char reg = ay_addr[1] & 0x0F;
-    ay_regs[1][reg] = Value;
-    if (reg < 14) aylog.write(Ay8910::REG_COUNT + reg, Value);
-    return;
-  }
-
-  // AY#2 address write (0x7000)
-  if ((Addr & 0xF000) == 0x7000) {
-    ay_addr[1] = Value & 0x0F;
-    return;
-  }
-
-  // Filter
-  if (Addr >= 0x8000) {
-    return;
-  }
+  sound.wr(Addr, Value);
 }
 
 void tutankhm::run_frame(void) {
   // Main CPU: M6809E @ 1.5 MHz = ~25000 cycles/frame at 60Hz
   // Sound CPU: Z80 @ 1.789 MHz
   static const int FRAME_STEPS = INST_PER_FRAME / 2;
-  aylog.beginFrame(FRAME_STEPS);
+  sound.beginFrame(FRAME_STEPS);
   for (int i = 0; i < FRAME_STEPS; i++) {
-    aylog.at(i);
     m6809_step(&main_cpu, 8);
-
-    StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
-    snd_icnt += 2;
-
-    // "latch" IRQ: only deliver when sound CPU has interrupts enabled (EI)
-    // Same pattern as Frogger — prevents lost IRQs during DI periods
-    if (snd_irq_pending && (cpu[0].IFF & IFF_1)) {
-      IntZ80(&cpu[0], INT_RST38);
-      snd_irq_pending = 0;
-    }
+    sound.run(cpu[0]);
   }
 
-  aylog.endFrame();
+  sound.endFrame();
 
   vblank.publish([this](VideoState &v) { v.scroll = scroll_reg; });
 

@@ -18,6 +18,7 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/konami/konami_sound.cpp"
 #include "../../src/machines/tutankhm/tutankhm.cpp"
 #undef private
 #undef protected
@@ -126,9 +127,10 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, regs, sizeof(regs));
   h = hash(h, m->videoram, 32768);
   h = hash(h, m->snd_ram, sizeof(m->snd_ram));
-  h = hash(h, m->ay_regs, sizeof(m->ay_regs));
-  const uint32_t state[] = {m->irq_enable, m->irq_toggle, m->scroll_reg, m->soundlatch, m->snd_irq_pending,
-                            m->ay_addr[0], m->ay_addr[1], (uint32_t)m->snd_icnt, m->snd_irq_last};
+  const KonamiSound &s = m->sound;
+  h = hash(h, s.regs, sizeof(s.regs));
+  const uint32_t state[] = {m->irq_enable, m->irq_toggle, m->scroll_reg, s.latchValue, s.irqPending,
+                            s.addr[0], s.addr[1], s.ticks, s.irqLast};
   h = hash(h, state, sizeof(state));
   (void)m;
   return hash(h, machine->soundregs, sizeof(machine->soundregs));

@@ -5,7 +5,7 @@
 #include "rocnrope_dipswitches.h"
 #include "../tileaddr.h"
 #include "../mappedZ80.h"
-#include "../../emulation/ay8910.h"
+#include "../konami/konami_sound.h"
 #include "../../emulation/blit.h"
 #include "../../cpus/m6809/m6809.h"
 
@@ -68,7 +68,7 @@ public:
   rocnrope();
 
   uint8_t machineType() override { return MCH_ROCNROPE; }
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
+  void renderAudio(int16_t *out, int n) override { sound.render(out, n); }
   void start() override;
   void reset() override;
 
@@ -112,9 +112,6 @@ private:
 
   // Control registers
   uint8_t irq_mask      = 0;
-  uint8_t snd_irq_last  = 0;
-  uint8_t snd_irq_pend  = 0;
-  uint8_t soundlatch    = 0;
 
   // Sound CPU state (timeplt_audio)
   static const uint16_t SND_RAM_BYTES = 1024;
@@ -122,18 +119,11 @@ private:
   Z80Map &map;  // in the Arena, as snd_ram
   MemMap &main_map;  // 6809 RAM and ROM, in the Arena
   void map_main();
-  uint8_t ay_addr[2];
-  uint8_t ay_regs[2][16];
-  unsigned long snd_icnt = 0;
+  KonamiSound sound;
 
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *main_rom_ptr = nullptr;
   const unsigned char *audio_rom_ptr = nullptr;
-
-private:
-  static const uint8_t AY_INC = 8;
-  static const uint8_t AY_GAIN = 7;
-  Ay8910 ay[2] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
 };
 
 #endif

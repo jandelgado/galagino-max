@@ -5,7 +5,7 @@
 #include "pooyan_dipswitches.h"
 #include "../tileaddr.h"
 #include "../mappedZ80.h"
-#include "../../emulation/ay8910.h"
+#include "../konami/konami_sound.h"
 #include "../../emulation/blit.h"
 
 // Pooyan (Konami 1982) memory map — hardware gemello di Time Pilot, gfx 4bpp:
@@ -53,7 +53,7 @@ public:
 	pooyan();
 
 	uint8_t machineType() override { return MCH_POOYAN; }
-	void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
+	void renderAudio(int16_t *out, int n) override { sound.render(out, n); }
 	void start(void) override;
 
 	void run_frame(void) override;
@@ -78,16 +78,9 @@ protected:
 private:
 	unsigned char nmi_enable;
 	unsigned char flip_screen;
-	unsigned char soundlatch;
 
 	unsigned char snd_ram[1024];
-	unsigned char snd_irq_pending = 0;
-	unsigned char snd_irq_last = 0;    // previous Q1 state for edge detection
-	unsigned long snd_icnt = 0;
-
-	// AY-3-8910 registers
-	unsigned char ay_addr[2];
-	unsigned char ay_regs[2][16];
+	KonamiSound sound;
 
 	// Cached: hot path reads these per access; data() checks the cache on every call.
 	const unsigned char *rom_ptr = nullptr;
@@ -95,11 +88,6 @@ private:
 	Z80Map maps[2];  // main, sound Z80
 
 	void mapVideoRam();
-
-private:
-  static const uint8_t AY_INC = 9;
-  static const uint8_t AY_GAIN = 5;
-  Ay8910 ay[2] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
 };
 
 #endif

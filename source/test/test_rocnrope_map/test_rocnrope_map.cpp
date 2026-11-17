@@ -20,6 +20,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/konami/konami_sound.cpp"
+#include "../konami_sound_state.h"
 #include "../../src/machines/rocnrope/rocnrope.cpp"
 #undef private
 #undef protected
@@ -128,12 +130,13 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, regs, sizeof(regs));
   h = hash(h, m->work_ram, m->WORK_RAM_BYTES);
   h = hash(h, m->snd_ram, m->SND_RAM_BYTES);
-  h = hash(h, m->ay_regs, sizeof(m->ay_regs));
-  const uint32_t state[] = {m->irq_mask, m->snd_irq_last, m->snd_irq_pend, m->soundlatch, m->ay_addr[0],
-                            m->ay_addr[1], (uint32_t)m->snd_icnt};
+  const KonamiSound &s = m->sound;
+  h = hash(h, s.regs, sizeof(s.regs));
+  const uint32_t state[] = {m->irq_mask, s.irqLast, s.irqPending, s.latchValue, s.addr[0], s.addr[1], s.ticks};
   h = hash(h, state, sizeof(state));
-  (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  uint8_t soundregs[sizeof(machine->soundregs)];
+  oldSoundregs(s, soundregs, WITHOUT_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>
