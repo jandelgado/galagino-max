@@ -39,10 +39,10 @@ public:
     BUS_MEMORY,  // AY chips at 0x4000-0x7fff (time pilot)
   };
 
+  // edge on the line, held until the Z80 takes it (MAME HOLD_LINE)
   enum Irq : uint8_t {
-    IRQ_RISING,   // edge on the line, held until the Z80 enables interrupts
-    IRQ_FALLING,  // as rising, on the falling edge (frogger)
-    IRQ_PULSE,    // line level taken at once, even with interrupts off (anteater)
+    IRQ_RISING,   // time pilot (timeplt_audio sh_irqtrigger_w)
+    IRQ_FALLING,  // galaxian boards (konami_sound_control_w)
   };
 
   // port B: counters clocked by the sound CPU clock (MAME)
@@ -127,6 +127,7 @@ private:
   uint8_t latchValue = 0;
   uint8_t irqLast = 0;
   uint8_t irqPending = 0;
+  uint8_t eiShadow = 0;  // last instruction enabled IRQs (EI)
   uint16_t timerCycles = 0;  // sound cycles modulo TIMER_PERIOD
   int32_t debt = 0;          // cycles to run, below 0 when an instruction ran over
   uint32_t pass = 0;         // run() calls in the frame

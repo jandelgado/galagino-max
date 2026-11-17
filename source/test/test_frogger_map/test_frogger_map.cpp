@@ -144,13 +144,13 @@ template <class M> static void check(const char *name, int frames, bool play, ui
 }
 
 static void test_frogger(void) {
-  check<frogger>("frogger", 6000, false, 0x063e9a4e);
-  check<frogger>("frogger", 12000, true, 0xc6001c21);
+  check<frogger>("frogger", 6000, false, 0xcfea8f03);
+  check<frogger>("frogger", 12000, true, 0xc7a65a33);
 }
 
 static void test_anteater(void) {
   check<anteater>("anteater", 6000, false, 0xcb1f70f1);
-  check<anteater>("anteater", 12000, true, 0x7b74f59d);
+  check<anteater>("anteater", 12000, true, 0x521d1e98);
 }
 
 #include "../frame_trace.h"
@@ -168,9 +168,9 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<frogger>();
-  checkAudio("frogger", machine, keys, 0x5e3cf428);
+  checkAudio("frogger", machine, keys, 0x3cc18bc2);
   boot<anteater>();
-  checkAudio("anteater", machine, keys, 0xcd2cffd9);
+  checkAudio("anteater", machine, keys, 0xecc87551);
 }
 
 // The sound CPU's RC filter select (frogger 0x6000-0x7fff, anteater

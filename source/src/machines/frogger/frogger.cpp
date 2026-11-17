@@ -12,11 +12,12 @@
 // palette of a tile color: frogger has a very reduced color handling
 static const uint8_t FROGGER_TILE_COLORS[8] = {0, 4, 1, 5, 2, 6, 3, 7};
 
-// one AY: data at I/O 0x40, address at 0x80; RC filter select at
-// 0x6000-0x7fff; IRQ on the falling edge of bit 3 of PPI port C
+// one AY: data at I/O 0x40, address at 0x80; 1 KB RAM mirrored over
+// 0x4000-0x5fff; RC filter select at 0x6000-0x7fff; IRQ on the falling
+// edge of bit 3 of PPI port C
 static const KonamiSound::Layout FROGGER_SOUND = {
   KonamiSound::BUS_IO, 1, 0, {{0x80, 0x40}, {0x00, 0x00}},
-  0x4000, 0x0400, 0x43ff, 0x6000, 0x7fff, KonamiSound::IRQ_FALLING,
+  0x4000, 0x0400, 0x5fff, 0x6000, 0x7fff, KonamiSound::IRQ_FALLING,
   KonamiSound::TIMER_FROGGER, 9, 11
 };
 

@@ -12,21 +12,19 @@
 #include "scramble_cmap.h"
 
 // AY 0 at I/O 0x10 / 0x20, AY 1 (latch, timer) at 0x40 / 0x80; RC filter
-// select at 0x9000; IRQ on the rising edge of bit 3 of PPI1 port B.
+// select at 0x9000; IRQ on the falling edge of bit 3 of PPI1 port B.
 static const KonamiSound::Layout SCRAMBLE_SOUND = {
   KonamiSound::BUS_IO, 2, 1, {{0x10, 0x20}, {0x40, 0x80}},
-  0x8000, 0x1000, 0x8fff, 0x9000, 0x9fff, KonamiSound::IRQ_RISING,
+  0x8000, 0x1000, 0x8fff, 0x9000, 0x9fff, KonamiSound::IRQ_FALLING,
   KonamiSound::TIMER_GALAXIAN, 8, 7
 };
 
-scramble::scramble() : scramble(SCRAMBLE_SOUND) {}
-
-scramble::scramble(const KonamiSound::Layout &soundLayout)
+scramble::scramble()
   : scramble_audio_rom(scramble_audio_rom_blob),
     scramble_main_rom(scramble_main_rom_blob),
     scramble_spritemap(scramble_spritemap_blob),
     scramble_tilemap(scramble_tilemap_blob),
-    sound(soundLayout) {}
+    sound(SCRAMBLE_SOUND) {}
 
 void scramble::start() {
   stars.init();

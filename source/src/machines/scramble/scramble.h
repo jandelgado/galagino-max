@@ -52,8 +52,6 @@ protected:
   Asset<unsigned char, COMPRESSED> scramble_main_rom;
   Asset<uint32_t[16], COMPRESSED> scramble_spritemap;
   Asset<unsigned short[8], COMPRESSED> scramble_tilemap;
-  // a subclass on its own sound board variant (turtles)
-  explicit scramble(const KonamiSound::Layout &soundLayout);
 public:
   scramble();
   // RAM pointers need `memory`, which init() sets after the ctor

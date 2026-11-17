@@ -7,10 +7,10 @@
 #include "rocnrope_tilemap.h"
 #include "rocnrope_spritemap.h"
 
-// the time pilot board, RAM not mirrored
+// the time pilot board, 1 KB RAM mirrored over 0x3000-0x3fff
 static const KonamiSound::Layout ROCNROPE_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
-  0x3000, 0x0400, 0x33ff, 0x8000, 0xffff, KonamiSound::IRQ_RISING,
+  0x3000, 0x0400, 0x3fff, 0x8000, 0xffff, KonamiSound::IRQ_RISING,
   KonamiSound::TIMER_TIMEPLT, 8, 7
 };
 

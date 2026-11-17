@@ -31,6 +31,7 @@ void KonamiSound::reset() {
   latchValue = 0;
   irqLast = 0;
   irqPending = 0;
+  eiShadow = 0;
   timerCycles = 0;
   debt = 0;
   pass = 0;
@@ -48,9 +49,6 @@ void KonamiSound::irq(uint8_t level) {
       if (!high && irqLast) {
         irqPending = 1;
       }
-      break;
-    case IRQ_PULSE:
-      irqPending = high;
       break;
   }
   irqLast = high;
@@ -72,8 +70,14 @@ void KonamiSound::run(Z80 &z) {
   pass++;
 
   while (debt > 0) {
-    takeIrq(z);
+    if (!eiShadow) {
+      takeIrq(z);
+    }
+
+    // EI enables IRQs only after the instruction that follows it
+    const uint8_t wasOn = z.IFF & IFF_1;
     const int used = z80StepCycles(z);
+    eiShadow = !wasOn && (z.IFF & IFF_1);
     debt -= used;
     timerCycles += used;
     if (timerCycles >= TIMER_PERIOD) {
@@ -82,12 +86,9 @@ void KonamiSound::run(Z80 &z) {
   }
 }
 
-// the IRQ waits for EI (pulse: taken or lost now)
+// the IRQ waits for EI
 void KonamiSound::takeIrq(Z80 &z) {
-  if (!irqPending) {
-    return;
-  }
-  if (layout.irq != IRQ_PULSE && !(z.IFF & IFF_1)) {
+  if (!irqPending || !(z.IFF & IFF_1)) {
     return;
   }
   irqPending = 0;

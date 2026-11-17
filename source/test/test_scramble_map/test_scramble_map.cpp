@@ -164,7 +164,7 @@ static void test_turtles(void) {
 
 static void test_amidar(void) {
   check<amidar>("amidar", 6000, false, 0xc4101ce5);
-  check<amidar>("amidar", 12000, true, 0x93e54d47);
+  check<amidar>("amidar", 12000, true, 0x49df0dce);
 }
 
 #include "../frame_trace.h"
@@ -191,11 +191,11 @@ static void test_audio(void) {
   boot<scramble>();
   checkAudio("scramble", machine, keys, 0x90b98bd3, BOOT_FRAMES);
   boot<supercobra>();
-  checkAudio("supercobra", machine, keys, 0x21a03a94, BOOT_FRAMES);
+  checkAudio("supercobra", machine, keys, 0x48c6a477, BOOT_FRAMES);
   boot<turtles>();
-  checkAudio("turtles", machine, keys, 0xf09abf33, BOOT_FRAMES);
+  checkAudio("turtles", machine, keys, 0x16a6834f, BOOT_FRAMES);
   boot<amidar>();
-  checkAudio("amidar", machine, keys, 0x311e66b5, BOOT_FRAMES);
+  checkAudio("amidar", machine, keys, 0xfcd8785f, BOOT_FRAMES);
 }
 
 // The sound CPU's RC filter select (0x9000) reaches the renderer: after the audio

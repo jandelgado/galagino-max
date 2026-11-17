@@ -2,7 +2,7 @@
 #include <unity.h>
 
 // KonamiSound on its own: AY decode, latch, timer, IRQ edge. The sound
-// Z80 executes NOPs: every byte reads 0.
+// Z80 runs from `program`, 64 KB of NOPs unless a test writes code.
 #include <stdlib.h>
 #include <string.h>
 #define ENABLE_SCRAMBLE
@@ -12,18 +12,20 @@
 #include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 
+static uint8_t program[0x10000];
+
 extern "C" {
-unsigned char OpZ80_INL(unsigned short) { return 0x00; }
-unsigned char OpPrefixZ80_INL(unsigned short) { return 0x00; }
-unsigned char RdZ80(unsigned short) { return 0x00; }
-void WrZ80(unsigned short, unsigned char) {}
+unsigned char OpZ80_INL(unsigned short a) { return program[a]; }
+unsigned char OpPrefixZ80_INL(unsigned short a) { return program[a]; }
+unsigned char RdZ80(unsigned short a) { return program[a]; }
+void WrZ80(unsigned short a, unsigned char v) { program[a] = v; }
 unsigned char InZ80(unsigned short) { return 0x00; }
 void OutZ80(unsigned short, unsigned char) {}
 void PatchZ80(Z80 *) {}
 word LoopZ80(Z80 *) { return INT_NONE; }
 }
 
-void setUp(void) {}
+void setUp(void) { memset(program, 0, sizeof(program)); }
 void tearDown(void) {}
 
 // scramble: AY 0 at I/O 0x10 / 0x20, AY 1 (latch, timer) at 0x40 / 0x80
@@ -189,8 +191,32 @@ static void test_galaxian_timer_counts_cycles(void) {
   TEST_ASSERT_INT_WITHIN(3, 6991, changes);
 }
 
+// A Z80 takes an IRQ only after the instruction that follows EI: an ISR
+// ending in EI; RET returns before the next IRQ. A pending IRQ before
+// `EI; NOP` pushes the address after the NOP.
+static void test_irq_waits_one_instruction_after_ei(void) {
+  static const uint8_t OP_EI = 0xfb;
+  static uint8_t rom[0x1000], ram[0x400];
+
+  program[0x0000] = OP_EI;
+  KonamiSound sound(SCRAMBLE);
+  sound.attach(rom, sizeof(rom), ram);
+  Z80 z = {};
+  ResetZ80(&z);
+  const uint16_t sp = z.SP.W;
+
+  sound.irq(1);
+  sound.beginFrame(1);
+  sound.run(z);
+  sound.endFrame();
+
+  const uint16_t pushed = program[sp - 2] | (program[sp - 1] << 8);
+  TEST_ASSERT_EQUAL_HEX16(0x0002, pushed);
+}
+
 int main(void) {
   UNITY_BEGIN();
+  RUN_TEST(test_irq_waits_one_instruction_after_ei);
   RUN_TEST(test_address_latch_per_chip);
   RUN_TEST(test_writes_play_at_their_time);
   RUN_TEST(test_filter_select_bit_switches_capacitor_in);

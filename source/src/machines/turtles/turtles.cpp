@@ -9,15 +9,8 @@
 #include "turtles_tilemap.h"
 #include "turtles_cmap.h"
 
-// the scramble board
-static const KonamiSound::Layout TURTLES_SOUND = {
-  KonamiSound::BUS_IO, 2, 1, {{0x10, 0x20}, {0x40, 0x80}},
-  0x8000, 0x1000, 0x8fff, 0x9000, 0x9fff, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER_GALAXIAN, 8, 7
-};
-
 turtles::turtles()
-  : scramble(TURTLES_SOUND),
+  : scramble(),
     turtles_audio_rom(turtles_audio_rom_blob),
     turtles_main_rom(turtles_main_rom_blob),
     turtles_spritemap(turtles_spritemap_blob),
@@ -52,7 +45,8 @@ void turtles::mapRam() {
 
 void turtles::run_frame(void) {
   // Turtles runs ~5% faster than MAME with base INST_PER_FRAME=1250 (display targets
-  // 16ms=62.5Hz vs hardware's 60.606Hz). Reduce iterations to compensate.
+  // 16ms=62.5Hz vs hardware's 60.606Hz). Reduce main CPU iterations to compensate;
+  // the sound CPU runs KonamiSound::FRAME_CYCLES whatever the pass count.
   static constexpr int TURTLES_IPF = 1150;
   sound.beginFrame(TURTLES_IPF);
   for(int i = 0; i < TURTLES_IPF; i++) {
