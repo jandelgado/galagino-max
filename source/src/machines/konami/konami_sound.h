@@ -21,7 +21,16 @@
 //
 // AY writes go through an AyLog with their time in the frame, so the audio
 // side plays fast volume and pitch steps in the slice they happened in.
-// The Layout holds what differs per game.
+// The Layout holds what differs per board, the IdleLoops what differs per
+// sound program.
+//
+// The sound programs spend most cycles polling port B for the next timer
+// tick. A pass of such a loop is far longer than the ~23 cycles of one
+// run(), so the CPU parks at the loop head: run() only adds to debt while
+// the cycles owed stay in passes that loop again. An IRQ, a pass that may
+// leave the loop, or the frame's last run() unparks it: whole passes are
+// charged at once, the last one runs, so registers, stack and the IRQ's
+// return address are those of plain stepping.
 class KonamiSound {
 public:
   static const int MAX_AYS = 2;
@@ -73,10 +82,33 @@ public:
     uint8_t ay_gain;
   };
 
+  // what keeps a wait loop of the sound program going
+  enum Stay : uint8_t {
+    STAY_SET,    // port B & mask nonzero
+    STAY_CLEAR,  // port B & mask zero
+    STAY_ZERO,   // the RAM word at flag is 0 (set by the IRQ handler)
+  };
+
+  // A wait loop of the sound program: each pass from pc does the same
+  // until port B (a function of the cycle count) or an IRQ ends it, so
+  // its passes can be charged without running them.
+  struct IdleLoop {
+    uint16_t pc;    // first instruction of a pass, 0: no loop
+    uint8_t pass;   // cycles of a pass, branch back taken
+    uint8_t read;   // cycles from pc to the port B read
+    uint8_t mask;
+    Stay stay;
+    uint16_t flag;  // STAY_ZERO
+  };
+  static const int MAX_IDLE = 2;
+  typedef IdleLoop IdleLoops[MAX_IDLE];
+  static const IdleLoops NO_IDLE;
+
   // sound Z80 cycles per 60 Hz frame: 14.318181 MHz / 8 / 60
   static const int32_t FRAME_CYCLES = 29830;
 
-  explicit KonamiSound(const Layout &layout);
+  // layout: the board; idle: wait loops of its sound program
+  explicit KonamiSound(const Layout &layout, const IdleLoops &idle = NO_IDLE);
 
   // rom: romSize bytes at 0x0000, ram: layout.ram_size bytes
   void attach(const uint8_t *rom, uint16_t romSize, uint8_t *ram);
@@ -109,8 +141,14 @@ private:
   static const uint16_t TIMER_PERIOD = 5120;  // sound cycles until port B repeats
 
   uint8_t readReg(int chip);
-  uint8_t timerValue() const;
+  uint8_t timerValue(uint16_t cycles) const;
   void takeIrq(Z80 &z);
+  void step(Z80 &z);
+  void skipPasses(const IdleLoop &l, uint32_t stay);
+  const IdleLoop *idleAt(uint16_t pc) const;
+  uint32_t stayingPasses(const IdleLoop &l) const;
+  bool park(const IdleLoop &l);
+  void unpark(Z80 &z);
   void writeReg(int chip, uint8_t v);
   void filterWrite(uint16_t select);
   void applyFilters(const uint8_t *r);
@@ -134,6 +172,10 @@ private:
   uint32_t passes = 1;
   uint16_t filterSelect = 0;  // audio core: filters as set
   uint8_t filterOn = 0;
+
+  IdleLoop idle[MAX_IDLE];
+  const IdleLoop *parked = nullptr;  // loop the CPU waits in, its cycles owed in debt
+  uint32_t parkedPasses = 0;         // passes from the park that stay in the loop
 };
 
 #endif

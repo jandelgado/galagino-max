@@ -9,8 +9,17 @@
 #include "supercobra_tilemap.h"
 #include "supercobra_cmap.h"
 
+// Wait loops of the sound program, as scramble's (pass 48 cycles, read 18 in):
+//   02e5: ld a,0f; out (40),a; in a,(80); and 80; jr nz,02e5
+//   02ef: ld a,0f; out (40),a; in a,(80); and 80; jr z,02ef
+static const KonamiSound::IdleLoops SUPERCOBRA_IDLE = {
+  {0x02e5, 48, 18, 0x80, KonamiSound::STAY_SET, 0},
+  {0x02ef, 48, 18, 0x80, KonamiSound::STAY_CLEAR, 0},
+};
+
 supercobra::supercobra()
-  : supercobra_audio_rom(supercobra_audio_rom_blob),
+  : scramble(SUPERCOBRA_IDLE),
+    supercobra_audio_rom(supercobra_audio_rom_blob),
     supercobra_main_rom(supercobra_main_rom_blob),
     supercobra_spritemap(supercobra_spritemap_blob),
     supercobra_tilemap(supercobra_tilemap_blob) {}

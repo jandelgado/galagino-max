@@ -22,6 +22,7 @@
 #include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 #include "../../src/machines/tutankhm/tutankhm.cpp"
+#include "../konami_sound_state.h"
 #undef private
 #undef protected
 #endif
@@ -58,7 +59,11 @@ unsigned char m6809_read(m6809_state *s, uint16_t a) { return machine->m6809_rea
 unsigned char m6809_read_opcode(m6809_state *s, uint16_t a) { return machine->m6809_read_opcode(s, a); }
 void m6809_write(m6809_state *s, uint16_t a, uint8_t v) { machine->m6809_write(s, a, v); }
 extern "C" {
-unsigned char OpZ80_INL(unsigned short a) { PROBE(0); return machine->opZ80(a); }
+unsigned char OpZ80_INL(unsigned short a) {
+  PROBE(0);
+  countIdleFetch(a);  // the sound Z80 is the only one
+  return machine->opZ80(a);
+}
 unsigned char OpPrefixZ80_INL(unsigned short a) { PROBE(1); return machine->opPrefixZ80(a); }
 unsigned char RdZ80(unsigned short a) { PROBE(1); return machine->rdZ80(a); }
 void WrZ80(unsigned short a, unsigned char v) { PROBE(2); machine->wrZ80(a, v); }
@@ -92,6 +97,8 @@ template <class M> static M *boot(const ArenaPlan *plan) {
   }
   M *m = new M();
   machine = m;
+  idleSound = &m->sound;
+  idleFetches = 0;
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();
   machine->start();
@@ -164,6 +171,7 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
   shareTotal = shareMapped = 0;
 #endif
   TEST_ASSERT_EQUAL_HEX32(expect, h);
+  checkIdleFetches(name, frames);
   TEST_ASSERT_TRUE(machine->game_started);
 #endif
 }

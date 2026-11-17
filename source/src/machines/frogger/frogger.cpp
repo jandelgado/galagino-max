@@ -21,17 +21,27 @@ static const KonamiSound::Layout FROGGER_SOUND = {
   KonamiSound::TIMER_FROGGER, 9, 11
 };
 
+// Wait loops of the sound program for the next timer tick: port B is read
+// by call 02c1 (out (80),a; in a,(40); ld b,a; ret):
+//   013b: ld a,0f; call 02c1; and 08; jr nz,013b
+//   0144: ld a,0f; call 02c1; and 08; jr z,0144
+// A pass takes 79 cycles, the read comes 35 cycles in.
+static const KonamiSound::IdleLoops FROGGER_IDLE = {
+  {0x013b, 79, 35, 0x08, KonamiSound::STAY_SET, 0},
+  {0x0144, 79, 35, 0x08, KonamiSound::STAY_CLEAR, 0},
+};
+
 static const uint16_t FROGGER_SOUND_ROM = 0x1800;
 static const uint16_t FROGGER_SOUND_RAM = 0x1000;  // in `memory`
 
-frogger::frogger() : frogger(FROGGER_SOUND) { }
+frogger::frogger() : frogger(FROGGER_SOUND, FROGGER_IDLE) { }
 
-frogger::frogger(const KonamiSound::Layout &soundLayout)
+frogger::frogger(const KonamiSound::Layout &soundLayout, const KonamiSound::IdleLoops &soundIdle)
   : frogger_rom_cpu1(frogger_rom_cpu1_blob),
     frogger_rom_cpu2(frogger_rom_cpu2_blob),
     frogger_sprites(frogger_sprites_blob),
     frogger_tilemap(frogger_tilemap_blob),
-    sound(soundLayout) { }
+    sound(soundLayout, soundIdle) { }
 
 void frogger::start(void) {
   // 12 KB main ROM and 2 KB RAM, 6 KB audio ROM and 1 KB RAM. Tile RAM

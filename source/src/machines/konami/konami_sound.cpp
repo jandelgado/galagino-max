@@ -7,9 +7,13 @@
 #include "konami_sound.h"
 #include <string.h>
 
-KonamiSound::KonamiSound(const Layout &l)
+const KonamiSound::IdleLoops KonamiSound::NO_IDLE = {};
+
+KonamiSound::KonamiSound(const Layout &l, const IdleLoops &loops)
   : layout(l),
-    ay{Ay8910(l.ay_inc, l.ay_gain), Ay8910(l.ay_inc, l.ay_gain)} {}
+    ay{Ay8910(l.ay_inc, l.ay_gain), Ay8910(l.ay_inc, l.ay_gain)} {
+  memcpy(idle, loops, sizeof(idle));
+}
 
 void KonamiSound::attach(const uint8_t *r, uint16_t size, uint8_t *m) {
   rom = r;
@@ -35,6 +39,7 @@ void KonamiSound::reset() {
   timerCycles = 0;
   debt = 0;
   pass = 0;
+  parked = nullptr;
 }
 
 void KonamiSound::irq(uint8_t level) {
@@ -66,23 +71,117 @@ void KonamiSound::endFrame() {
 
 void KonamiSound::run(Z80 &z) {
   log.at(pass);
-  debt += (pass + 1) * FRAME_CYCLES / passes - pass * FRAME_CYCLES / passes;
+  const int32_t slice = (pass + 1) * FRAME_CYCLES / passes - pass * FRAME_CYCLES / passes;
   pass++;
 
+  // parked: owe the slice while it stays in passes that loop again. An IRQ
+  // comes where the owed cycles end, so they run first.
+  if (parked) {
+    const bool irq = irqPending && (z.IFF & IFF_1);
+    if (!irq && pass < passes && debt + slice <= (int32_t)(parked->pass * parkedPasses)) {
+      debt += slice;
+      return;
+    }
+    unpark(z);
+  }
+
+  debt += slice;
   while (debt > 0) {
     if (!eiShadow) {
       takeIrq(z);
+      const IdleLoop *l = idleAt(z.PC.W);
+      if (l && park(*l)) {
+        return;
+      }
     }
+    step(z);
+  }
+}
 
-    // EI enables IRQs only after the instruction that follows it
-    const uint8_t wasOn = z.IFF & IFF_1;
-    const int used = z80StepCycles(z);
-    eiShadow = !wasOn && (z.IFF & IFF_1);
-    debt -= used;
-    timerCycles += used;
-    if (timerCycles >= TIMER_PERIOD) {
-      timerCycles -= TIMER_PERIOD;
+void KonamiSound::step(Z80 &z) {
+  // EI enables IRQs only after the instruction that follows it
+  const uint8_t wasOn = z.IFF & IFF_1;
+  const int used = z80StepCycles(z);
+  eiShadow = !wasOn && (z.IFF & IFF_1);
+  debt -= used;
+  timerCycles += used;
+  if (timerCycles >= TIMER_PERIOD) {
+    timerCycles -= TIMER_PERIOD;
+  }
+}
+
+// Charges the whole passes the debt covers, `stay` at most, but the last:
+// that one runs, so registers and stack hold what a real pass left.
+void KonamiSound::skipPasses(const IdleLoop &l, uint32_t stay) {
+  const uint32_t whole = (uint32_t)(debt - 1) / l.pass;
+  const uint32_t n = whole < stay ? whole : stay;
+  if (n < 2) {
+    return;
+  }
+  const int32_t cycles = (int32_t)(n - 1) * l.pass;
+  debt -= cycles;
+  timerCycles = (timerCycles + cycles) % TIMER_PERIOD;
+}
+
+const KonamiSound::IdleLoop *KonamiSound::idleAt(uint16_t pc) const {
+  for (int i = 0; i < MAX_IDLE; i++) {
+    if (idle[i].pc && idle[i].pc == pc) {
+      return &idle[i];
     }
+  }
+  return nullptr;
+}
+
+// Passes from the loop head that loop again: port B at each pass's read
+// keeps the branch. All of them: a timer that never ends the loop, or a
+// flag only the IRQ handler sets.
+uint32_t KonamiSound::stayingPasses(const IdleLoop &l) const {
+  static const uint32_t ALL = 0x10000;  // > FRAME_CYCLES passes, no int32 overflow
+
+  if (l.stay == STAY_ZERO) {
+    const uint16_t at = (l.flag - layout.ram_base) % layout.ram_size;
+    return ram[at] || ram[at + 1] ? 0 : ALL;
+  }
+
+  const bool set = l.stay == STAY_SET;
+  uint16_t t = (timerCycles + l.read) % TIMER_PERIOD;
+  const uint32_t period = TIMER_PERIOD / l.pass + 1;
+  for (uint32_t n = 0; n < period; n++) {
+    if (((timerValue(t) & l.mask) != 0) != set) {
+      return n;
+    }
+    t = (t + l.pass) % TIMER_PERIOD;
+  }
+  return ALL;
+}
+
+// At a loop head with no IRQ to take: the CPU parks when the debt ends
+// inside passes that loop again, else the passes it covers are charged.
+// The frame's last run() does not park: the state at the frame end is
+// that of plain stepping.
+bool KonamiSound::park(const IdleLoop &l) {
+  const uint32_t stay = stayingPasses(l);
+  if (!stay) {
+    return false;
+  }
+  if (pass < passes && debt <= (int32_t)(l.pass * stay)) {
+    parked = &l;
+    parkedPasses = stay;
+    return true;
+  }
+  skipPasses(l, stay);
+  return false;
+}
+
+// Runs the cycles owed in the loop, without IRQ checks: no IRQ was
+// pending while they were owed.
+void KonamiSound::unpark(Z80 &z) {
+  const IdleLoop &l = *parked;
+  parked = nullptr;
+
+  skipPasses(l, parkedPasses);
+  while (debt > 0) {
+    step(z);
   }
 }
 
@@ -96,7 +195,7 @@ void KonamiSound::takeIrq(Z80 &z) {
 }
 
 // Port B as MAME computes it from the sound CPU's cycles.
-uint8_t KonamiSound::timerValue() const {
+uint8_t KonamiSound::timerValue(uint16_t cycles) const {
   static const uint8_t TIMEPLT_TIMER[10] = {0x00, 0x10, 0x20, 0x30, 0x40, 0x90, 0xa0, 0xb0, 0xa0, 0xd0};
   static const uint16_t TIMEPLT_STEP = 512;
   // galaxian: the CPU clock is the counter clock / 8; LS393, LS93 and LS90
@@ -106,10 +205,10 @@ uint8_t KonamiSound::timerValue() const {
   static const uint8_t HIGH_BITS = 0x0e;  // B1-B3 high, B0 grounded
 
   if (layout.timer == TIMER_TIMEPLT) {
-    return TIMEPLT_TIMER[timerCycles / TIMEPLT_STEP];
+    return TIMEPLT_TIMER[cycles / TIMEPLT_STEP];
   }
 
-  uint16_t c = timerCycles * COUNTER_PER_CPU;
+  uint16_t c = cycles * COUNTER_PER_CPU;
   const uint8_t b7 = c >= HALF;
   if (b7) {
     c -= HALF;
@@ -129,7 +228,7 @@ uint8_t KonamiSound::readReg(int chip) {
     return latchValue;
   }
   if (chip == layout.io_ay && r == PORT_B) {
-    return timerValue();
+    return timerValue(timerCycles);
   }
   return regs[chip * Ay8910::REG_COUNT + r];
 }

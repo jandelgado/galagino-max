@@ -8,8 +8,19 @@
 #include "amidar_tilemap.h"
 #include "amidar_cmap.h"
 
+// Wait loops of the sound program for the next timer tick: port B is read
+// by rst 08 (out (40),a; in a,(80); ret):
+//   01e2: ld a,0f; rst 08; and 80; jr nz,01e2
+//   01e9: ld a,0f; rst 08; and 80; jr z,01e9
+// A pass takes 69 cycles, the read comes 29 cycles in.
+static const KonamiSound::IdleLoops AMIDAR_IDLE = {
+  {0x01e2, 69, 29, 0x80, KonamiSound::STAY_SET, 0},
+  {0x01e9, 69, 29, 0x80, KonamiSound::STAY_CLEAR, 0},
+};
+
 amidar::amidar()
-  : amidar_audio_rom(amidar_audio_rom_blob),
+  : turtles(AMIDAR_IDLE),
+    amidar_audio_rom(amidar_audio_rom_blob),
     amidar_main_rom(amidar_main_rom_blob),
     amidar_spritemap(amidar_spritemap_blob),
     amidar_tilemap(amidar_tilemap_blob) {}

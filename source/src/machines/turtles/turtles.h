@@ -41,6 +41,8 @@ protected:
   Asset<unsigned char, COMPRESSED> turtles_main_rom;
   Asset<uint32_t[16], COMPRESSED> turtles_spritemap;
   Asset<unsigned short[8], COMPRESSED> turtles_tilemap;
+  // a subclass with its own sound program (amidar)
+  explicit turtles(const KonamiSound::IdleLoops &soundIdle);
 public:
   turtles();
 

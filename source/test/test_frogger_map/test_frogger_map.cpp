@@ -55,7 +55,13 @@ static uint32_t probe[2][3][64];
 #define PROBE(k)
 #endif
 extern "C" {
-unsigned char OpZ80_INL(unsigned short a) { PROBE(0); return machine->opZ80(a); }
+unsigned char OpZ80_INL(unsigned short a) {
+  PROBE(0);
+  if (machine->current_cpu == 1) {
+    countIdleFetch(a);
+  }
+  return machine->opZ80(a);
+}
 unsigned char OpPrefixZ80_INL(unsigned short a) { PROBE(0); return machine->opPrefixZ80(a); }
 unsigned char RdZ80(unsigned short a) { PROBE(1); return machine->rdZ80(a); }
 void WrZ80(unsigned short a, unsigned char v) { PROBE(2); machine->wrZ80(a, v); }
@@ -83,7 +89,10 @@ template <class M> static void boot(void) {
   }
   delete machine;
   Arena::reset();  // as the menu does between games
-  machine = new M();
+  M *m = new M();
+  machine = m;
+  idleSound = &m->sound;
+  idleFetches = 0;
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();
   machine->start();
@@ -139,6 +148,7 @@ template <class M> static void check(const char *name, int frames, bool play, ui
   }
 #else
   TEST_ASSERT_EQUAL_HEX32(expect, h);
+  checkIdleFetches(name, frames);
   TEST_ASSERT_TRUE(machine->game_started);
 #endif
 }

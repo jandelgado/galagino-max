@@ -19,12 +19,23 @@ static const KonamiSound::Layout SCRAMBLE_SOUND = {
   KonamiSound::TIMER_GALAXIAN, 8, 7
 };
 
-scramble::scramble()
+// Wait loops of the sound program for the next timer tick on port B:
+//   02b3: ld a,0f; out (40),a; in a,(80); and 80; jr nz,02b3
+//   02bd: ld a,0f; out (40),a; in a,(80); and 80; jr z,02bd
+// A pass takes 48 cycles, the read comes 18 cycles in.
+static const KonamiSound::IdleLoops SCRAMBLE_IDLE = {
+  {0x02b3, 48, 18, 0x80, KonamiSound::STAY_SET, 0},
+  {0x02bd, 48, 18, 0x80, KonamiSound::STAY_CLEAR, 0},
+};
+
+scramble::scramble() : scramble(SCRAMBLE_IDLE) {}
+
+scramble::scramble(const KonamiSound::IdleLoops &soundIdle)
   : scramble_audio_rom(scramble_audio_rom_blob),
     scramble_main_rom(scramble_main_rom_blob),
     scramble_spritemap(scramble_spritemap_blob),
     scramble_tilemap(scramble_tilemap_blob),
-    sound(SCRAMBLE_SOUND) {}
+    sound(SCRAMBLE_SOUND, soundIdle) {}
 
 void scramble::start() {
   stars.init();

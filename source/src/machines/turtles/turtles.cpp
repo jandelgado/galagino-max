@@ -9,8 +9,18 @@
 #include "turtles_tilemap.h"
 #include "turtles_cmap.h"
 
-turtles::turtles()
-  : scramble(),
+// Wait loops of the sound program, as scramble's (pass 48 cycles, read 18 in):
+//   0296: ld a,0f; out (40),a; in a,(80); and 80; jr nz,0296
+//   02a0: ld a,0f; out (40),a; in a,(80); and 80; jr z,02a0
+static const KonamiSound::IdleLoops TURTLES_IDLE = {
+  {0x0296, 48, 18, 0x80, KonamiSound::STAY_SET, 0},
+  {0x02a0, 48, 18, 0x80, KonamiSound::STAY_CLEAR, 0},
+};
+
+turtles::turtles() : turtles(TURTLES_IDLE) {}
+
+turtles::turtles(const KonamiSound::IdleLoops &soundIdle)
+  : scramble(soundIdle),
     turtles_audio_rom(turtles_audio_rom_blob),
     turtles_main_rom(turtles_main_rom_blob),
     turtles_spritemap(turtles_spritemap_blob),

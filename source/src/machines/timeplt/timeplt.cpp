@@ -16,6 +16,14 @@ static const KonamiSound::Layout TIMEPLT_SOUND = {
   KonamiSound::TIMER_TIMEPLT, 9, 5
 };
 
+// Wait loops of the sound program for the next timer tick: port B is read
+// by rst 08 (ld (5000),a; ld a,(4000); ret):
+//   00c0: ld a,0f; rst 08; and f0; jr nz,00c0
+// A pass takes 73 cycles, the read comes 31 cycles in.
+static const KonamiSound::IdleLoops TIMEPLT_IDLE = {
+  {0x00c0, 73, 31, 0xf0, KonamiSound::STAY_SET, 0},
+};
+
 static const uint16_t SOUND_ROM_SIZE = 0x1000;
 
 timeplt::timeplt()
@@ -23,7 +31,7 @@ timeplt::timeplt()
     timeplt_snd_rom(timeplt_snd_rom_blob),
     timeplt_spritemap(timeplt_spritemap_blob),
     timeplt_tilemap(timeplt_tilemap_blob),
-    sound(TIMEPLT_SOUND) { }
+    sound(TIMEPLT_SOUND, TIMEPLT_IDLE) { }
 
 // Main CPU: 24 KB ROM, color RAM, work RAM. Video RAM is mapped for reads:
 // its writes mark the boot. Sound CPU: 4 KB ROM, 1 KB RAM mirrored up to

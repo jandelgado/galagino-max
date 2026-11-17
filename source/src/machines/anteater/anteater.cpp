@@ -17,10 +17,17 @@ static const KonamiSound::Layout ANTEATER_SOUND = {
   KonamiSound::TIMER_GALAXIAN, 9, 5
 };
 
+// The sound program waits for its IRQ handler to set the word at 0x8101:
+//   0cfe: ld bc,(8101); ld a,b; or c; jp nz,0b34; jr 0cfe
+// A pass takes 50 cycles.
+static const KonamiSound::IdleLoops ANTEATER_IDLE = {
+  {0x0cfe, 50, 0, 0, KonamiSound::STAY_ZERO, 0x8101},
+};
+
 static const uint16_t ANTEATER_SOUND_ROM = 0x1000;
 
 anteater::anteater()
-  : frogger(ANTEATER_SOUND),
+  : frogger(ANTEATER_SOUND, ANTEATER_IDLE),
     anteater_rom_cpu1(anteater_rom_cpu1_blob),
     anteater_rom_cpu2(anteater_rom_cpu2_blob),
     anteater_sprites(anteater_sprites_blob),

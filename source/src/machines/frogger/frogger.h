@@ -14,7 +14,7 @@ protected:
   Asset<uint32_t[16], COMPRESSED> frogger_sprites;
   Asset<unsigned short[8], COMPRESSED> frogger_tilemap;
   // a subclass on its own sound board (anteater)
-  explicit frogger(const KonamiSound::Layout &soundLayout);
+  frogger(const KonamiSound::Layout &soundLayout, const KonamiSound::IdleLoops &soundIdle);
 public:
 	frogger();
 

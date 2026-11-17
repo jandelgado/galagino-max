@@ -25,4 +25,28 @@ static void oldSoundregs(const KonamiSound &sound, uint8_t (&out)[N], PortRegs p
   }
 }
 
+// Opcode fetches of the sound CPU at the heads of its idle loops. A parked
+// loop runs a few passes per frame (loop entry, IRQ, frame end), a stepped
+// one hundreds. Test glue: set idleSound at boot, count in OpZ80_INL.
+static const KonamiSound *idleSound = nullptr;
+static uint32_t idleFetches = 0;
+
+static void countIdleFetch(uint16_t a) {
+  if (!idleSound) {
+    return;
+  }
+  for (const KonamiSound::IdleLoop &l : idleSound->idle) {
+    idleFetches += l.pc && a == l.pc;
+  }
+}
+
+// The loop pcs are right (fetched at all) and the loops park: parked
+// 5-145 fetches per frame, stepped 470-1190 (2026-11-17).
+static void checkIdleFetches(const char *name, int frames) {
+  static const uint32_t MAX_PER_FRAME = 200;
+  printf("%s: %u idle fetches per 100 frames\n", name, (unsigned)(idleFetches * 100 / frames));
+  TEST_ASSERT_GREATER_THAN(0, idleFetches);
+  TEST_ASSERT_LESS_THAN(frames * MAX_PER_FRAME, idleFetches);
+}
+
 #endif

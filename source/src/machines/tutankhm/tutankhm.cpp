@@ -13,13 +13,23 @@ static const KonamiSound::Layout TUTANKHM_SOUND = {
   KonamiSound::TIMER_TIMEPLT, 7, 7
 };
 
+// Wait loops of the sound program for the next timer tick: port B is read
+// by rst 08 (ld (5000),a; ld a,(4000); ret):
+//   01b7: ld a,0f; rst 08; and 40; jr nz,01b7
+//   01be: ld a,0f; rst 08; and 40; jr z,01be
+// A pass takes 73 cycles, the read comes 31 cycles in.
+static const KonamiSound::IdleLoops TUTANKHM_IDLE = {
+  {0x01b7, 73, 31, 0x40, KonamiSound::STAY_SET, 0},
+  {0x01be, 73, 31, 0x40, KonamiSound::STAY_CLEAR, 0},
+};
+
 static const uint16_t SOUND_ROM_SIZE = 0x2000;
 
 tutankhm::tutankhm()
   : tutankhm_bank_rom(tutankhm_bank_rom_blob),
     tutankhm_rom(tutankhm_rom_blob),
     tutankhm_snd_rom(tutankhm_snd_rom_blob),
-    sound(TUTANKHM_SOUND) {
+    sound(TUTANKHM_SOUND, TUTANKHM_IDLE) {
 	// In ctor: m6809_reset() reads the reset vector through these.
 	rom_ptr = tutankhm_rom.data();
 	bank_rom_ptr = tutankhm_bank_rom.data();

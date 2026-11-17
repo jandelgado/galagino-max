@@ -15,6 +15,16 @@ static const KonamiSound::Layout POOYAN_SOUND = {
   KonamiSound::TIMER_TIMEPLT, 9, 5
 };
 
+// Wait loops of the sound program for the next timer tick: port B is read
+// by rst 08 (ld (5000),a; ld a,(4000); ret):
+//   00cc: ld a,0f; rst 08; and 80; jr nz,00cc
+//   00d3: ld a,0f; rst 08; and 80; jr z,00d3
+// A pass takes 73 cycles, the read comes 31 cycles in.
+static const KonamiSound::IdleLoops POOYAN_IDLE = {
+  {0x00cc, 73, 31, 0x80, KonamiSound::STAY_SET, 0},
+  {0x00d3, 73, 31, 0x80, KonamiSound::STAY_CLEAR, 0},
+};
+
 static const uint16_t SOUND_ROM_SIZE = 0x2000;
 
 pooyan::pooyan()
@@ -22,7 +32,7 @@ pooyan::pooyan()
     pooyan_snd_rom(pooyan_snd_rom_blob),
     pooyan_spritemap(pooyan_spritemap_blob),
     pooyan_tilemap(pooyan_tilemap_blob),
-    sound(POOYAN_SOUND) { }
+    sound(POOYAN_SOUND, POOYAN_IDLE) { }
 
 // ROMs and RAM through the maps; sprite RAM (256 bytes mirrored inside a
 // page) and I/O are left for ioRead / ioWrite

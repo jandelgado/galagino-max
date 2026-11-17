@@ -14,6 +14,16 @@ static const KonamiSound::Layout ROCNROPE_SOUND = {
   KonamiSound::TIMER_TIMEPLT, 8, 7
 };
 
+// Wait loops of the sound program for the next timer tick: port B is read
+// by rst 08 (ld (5000),a; ld a,(4000); ret):
+//   00c3: ld a,0f; rst 08; and 80; jr nz,00c3
+//   00ca: ld a,0f; rst 08; and 80; jr z,00ca
+// A pass takes 73 cycles, the read comes 31 cycles in.
+static const KonamiSound::IdleLoops ROCNROPE_IDLE = {
+  {0x00c3, 73, 31, 0x80, KonamiSound::STAY_SET, 0},
+  {0x00ca, 73, 31, 0x80, KonamiSound::STAY_CLEAR, 0},
+};
+
 static const uint16_t SOUND_ROM_SIZE = 0x2000;
 
 rocnrope::rocnrope()
@@ -25,7 +35,7 @@ rocnrope::rocnrope()
     snd_ram(Arena::alloc<uint8_t>(SND_RAM_BYTES)),
     map(*Arena::create<Z80Map>()),
     main_map(*Arena::create<MemMap>()),
-    sound(ROCNROPE_SOUND) {
+    sound(ROCNROPE_SOUND, ROCNROPE_IDLE) {
 	// In ctor: m6809_reset() reads the reset vector through these.
 	main_rom_ptr = rocnrope_main_rom.data();
 	audio_rom_ptr = rocnrope_audio_rom.data();
