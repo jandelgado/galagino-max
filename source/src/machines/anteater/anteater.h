@@ -39,7 +39,7 @@ protected:
 private:
   static const unsigned short AUDIO_RAM_OFFSET = 0x0d00;  // of the audio CPU's RAM in `memory`
 
-  unsigned char showCustomBackground;
+  unsigned char showCustomBackground = 0;
   unsigned char ignoreFireButton;
 };
 

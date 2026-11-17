@@ -1,3 +1,4 @@
+#include <new>
 #include <stdio.h>
 #include <string.h>
 #include <unity.h>
@@ -157,7 +158,7 @@ static void test_frames(void) {
   boot<frogger>();
   checkFrames("frogger", machine, frame_buffer, keys, 0xa298cc54);
   boot<anteater>();
-  checkFrames("anteater", machine, frame_buffer, keys, 0xe2d0ce39);
+  checkFrames("anteater", machine, frame_buffer, keys, 0x8c0ebf39);
 }
 
 #include "../audio_trace.h"
@@ -183,6 +184,22 @@ static void test_filters(void) {
   TEST_ASSERT_TRUE(static_cast<anteater *>(machine)->sound.filterOn);
 }
 
+// A machine object comes from heap that held the previous game: no member
+// may depend on its old bytes. anteater's custom background starts off.
+static void test_anteater_starts_clean(void) {
+  alignas(anteater) static unsigned char heap[sizeof(anteater)];
+  memset(heap, 0xff, sizeof(heap));
+  delete machine;
+  machine = nullptr;
+  Arena::reset();
+  anteater *m = new (heap) anteater();
+  m->init(&input, frame_buffer, sprites, memory);
+  m->reset();
+  m->start();
+  TEST_ASSERT_EQUAL(0, m->showCustomBackground);
+  m->~anteater();
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -204,6 +221,7 @@ int main(int, char **) {
   RUN_TEST(test_frames);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
+  RUN_TEST(test_anteater_starts_clean);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
