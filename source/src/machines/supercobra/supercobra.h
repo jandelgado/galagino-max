@@ -106,7 +106,7 @@ private:
   static constexpr unsigned short CPU1_MEM_FREE      = CPU1_RAM2_OFFSET   + CPU1_RAM2_SIZE;
   static constexpr unsigned short CPU1_OBJRAM_OFFSET = CPU1_ATTR_OFFSET;
 
-  static constexpr unsigned short CPU2_RAM_SIZE      = 0x1000;
+  static constexpr unsigned short CPU2_RAM_SIZE      = 0x0400;
 
   static constexpr unsigned short CPU2_RAM_OFFSET    = CPU1_MEM_FREE;
   static constexpr unsigned short CPU2_MEM_FREE      = CPU2_RAM_OFFSET    + CPU2_RAM_SIZE;

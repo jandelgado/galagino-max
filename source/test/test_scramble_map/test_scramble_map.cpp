@@ -177,6 +177,18 @@ static void test_amidar(void) {
   check<amidar>("amidar", 12000, true, 0x49df0dce);
 }
 
+// MAME konami_sound_map: 1 KB at 0x8000, mirrored over 0x8000-0x8fff
+static void test_sound_ram_mirror(void) {
+  boot<scramble>();
+  checkRamMirror(*static_cast<scramble *>(machine), 0x8000, 0x0400, 0x8fff);
+  boot<supercobra>();
+  checkRamMirror(*static_cast<supercobra *>(machine), 0x8000, 0x0400, 0x8fff);
+  boot<turtles>();
+  checkRamMirror(*static_cast<turtles *>(machine), 0x8000, 0x0400, 0x8fff);
+  boot<amidar>();
+  checkRamMirror(*static_cast<amidar *>(machine), 0x8000, 0x0400, 0x8fff);
+}
+
 #include "../frame_trace.h"
 
 // rendered frames, recorded before the cells
@@ -255,6 +267,7 @@ int main(int, char **) {
   RUN_TEST(test_supercobra);
   RUN_TEST(test_turtles);
   RUN_TEST(test_amidar);
+  RUN_TEST(test_sound_ram_mirror);
   RUN_TEST(test_frames);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);

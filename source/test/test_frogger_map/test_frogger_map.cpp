@@ -163,6 +163,15 @@ static void test_anteater(void) {
   check<anteater>("anteater", 12000, true, 0x521d1e98);
 }
 
+// MAME frogger_sound_map: 1 KB at 0x4000 mirrored up to 0x5fff; anteater
+// konami_sound_map: 1 KB at 0x8000 mirrored up to 0x8fff
+static void test_sound_ram_mirror(void) {
+  boot<frogger>();
+  checkRamMirror(*static_cast<frogger *>(machine), 0x4000, 0x0400, 0x5fff);
+  boot<anteater>();
+  checkRamMirror(*static_cast<anteater *>(machine), 0x8000, 0x0400, 0x8fff);
+}
+
 #include "../frame_trace.h"
 
 // rendered frames, recorded before the cells
@@ -238,6 +247,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_frogger);
   RUN_TEST(test_anteater);
+  RUN_TEST(test_sound_ram_mirror);
   RUN_TEST(test_frames);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);

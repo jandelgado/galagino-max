@@ -49,4 +49,18 @@ static void checkIdleFetches(const char *name, int frames) {
   TEST_ASSERT_LESS_THAN(frames * MAX_PER_FRAME, idleFetches);
 }
 
+// Sound RAM as MAME maps it: `size` bytes at base, mirrored up to end. A
+// byte written through each mirror reads back at base.
+template <class M>
+static void checkRamMirror(M &m, uint16_t base, uint16_t size, uint16_t end) {
+  static const uint16_t AT = 5;
+
+  m.selectCpu(1, m.maps[1]);
+  for (uint32_t a = base; a <= end; a += size) {
+    const uint8_t v = (uint8_t)(a >> 8);
+    m.wrZ80(a + AT, v);
+    TEST_ASSERT_EQUAL_HEX8(v, m.rdZ80(base + AT));
+  }
+}
+
 #endif
