@@ -449,7 +449,7 @@ bool elevator::isIdle(uint8_t c) {
 
 // one instruction, pending interrupts first (HOLD_LINE: kept until
 // taken); returns its cycles. StepZ80 only counts prefixed opcodes, so
-// the main opcode's cycles are charged here (mcrStepZ80 pattern).
+// the main opcode's cycles are charged here (z80StepCycles pattern).
 int elevator::stepCpu(uint8_t c) {
   selectCpu(c, maps[c]);
   Z80 &z = cpu[c];

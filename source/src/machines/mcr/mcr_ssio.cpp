@@ -2,18 +2,8 @@
 #if defined(GAME_TRON) || defined(GAME_DOTRON) || defined(GAME_SHOLLOW) || defined(GAME_TAPPER)
 
 #include "mcr_ssio.h"
+#include "../../emulation/z80_step.h"
 #include <string.h>
-
-// Z80 opcode cycle table (static in Tables.h). The host test includes
-// Z80.c, and with it Tables.h, into the same translation unit.
-#ifndef MCR_Z80_TABLES_INCLUDED
-#include "../../cpus/z80/Tables.h"
-#endif
-
-extern "C" unsigned char OpZ80_INL(unsigned short Addr);
-
-static const uint8_t OP_EI = 0xfb;
-static const int MIN_STEP_CYCLES = 4;
 
 // ld a,(flag) / or a / jr z,$-4: 13 + 4 + 12 cycles per pass
 static const uint8_t IDLE_LOOP[] = {0x3a, 0x00, 0x00, 0xb7, 0x28, 0xfa};
@@ -24,23 +14,6 @@ static const uint8_t IDLE_CMP_LOOP[] = {0x21, 0x00, 0x00, 0x3a, 0x00, 0x00, 0xbe
 static const uint8_t IDLE_CMP_REF_LO = 1, IDLE_CMP_REF_HI = 2, IDLE_CMP_LOOP_OFFS = 3;
 static const int IDLE_CMP_PASS_CYCLES = 32;
 static const uint8_t RAM_PAGE = 0x8;  // 8000-8fff, see rd()
-
-// ICount starts at 0 every step: block opcodes (LDIR) loop while ICount > 0,
-// so a long-running count would turn them into one atomic copy.
-int mcrStepZ80(Z80 &z) {
-  const uint8_t op = OpZ80_INL(z.PC.W);
-  z.ICount = -Cycles[op];
-  StepZ80(&z);
-
-  // EI parks ICount at 1 for RunZ80; undo that
-  if (op == OP_EI) {
-    z.ICount = -Cycles[op];
-  }
-
-  // HALT zeroes ICount and re-executes itself: still costs time
-  const int used = -z.ICount;
-  return used > MIN_STEP_CYCLES ? used : MIN_STEP_CYCLES;
-}
 
 void McrSsio::attach(const uint8_t *r, uint16_t size, uint8_t *m, const uint8_t *duty) {
   rom = r;
@@ -139,7 +112,7 @@ void McrSsio::run(Z80 &cpu, int cycles) {
     if (irqLine && (cpu.IFF & IFF_1)) {
       IntZ80(&cpu, INT_RST38);
     }
-    const int used = idle(cpu) ? idlePassCycles : mcrStepZ80(cpu);
+    const int used = idle(cpu) ? idlePassCycles : z80StepCycles(cpu);
     debt -= used;
     tickCounter(used);
   }

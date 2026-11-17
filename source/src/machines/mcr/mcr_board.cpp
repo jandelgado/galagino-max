@@ -2,6 +2,7 @@
 #if defined(GAME_TRON) || defined(GAME_DOTRON) || defined(GAME_SHOLLOW) || defined(GAME_TAPPER)
 
 #include "mcr_board.h"
+#include "../../emulation/z80_step.h"
 #include <string.h>
 
 static const int SLICES = 240;
@@ -123,7 +124,7 @@ void mcrBoard::run_frame(void) {
         game_started = 1;
       }
       const bool waiting = z.PC.W == wait_pc && wait_cycles && !*wait_flag;
-      const int used = waiting ? wait_cycles : mcrStepZ80(z);
+      const int used = waiting ? wait_cycles : z80StepCycles(z);
       main_debt -= used;
       ctc_pending += used;
       if (ctc_pending < ctc_batch) {

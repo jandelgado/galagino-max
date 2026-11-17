@@ -74,8 +74,4 @@ private:
   static const int MIX_SHIFT = 4;
 };
 
-// execute one Z80 instruction, return its cycles. StepZ80 only charges
-// prefixed opcodes, so the main opcode's cycles come from Tables.h here.
-int mcrStepZ80(Z80 &z);
-
 #endif

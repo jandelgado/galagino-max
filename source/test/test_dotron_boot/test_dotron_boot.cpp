@@ -16,7 +16,8 @@
 #include "../../src/emulation/arena.cpp"
 #include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
-#define MCR_Z80_TABLES_INCLUDED
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/machines/mcr/mcr_ssio.cpp"
 // tests read sprite and input state

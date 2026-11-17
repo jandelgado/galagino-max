@@ -5,7 +5,8 @@
 
 #define ENABLE_DOTRON
 #include "../../src/cpus/z80/Z80.c"
-#define MCR_Z80_TABLES_INCLUDED
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/machines/mcr/mcr_ssio.cpp"
 
@@ -126,7 +127,7 @@ static void test_mute_bit(void) {
   TEST_ASSERT_EQUAL(0, peak());
 }
 
-// mcrStepZ80 must charge one LDIR iteration per step even after a long
+// z80StepCycles must charge one LDIR iteration per step even after a long
 // run (ICount far from 0), and HALT must still cost cycles
 // ROM ends at the size given to attach(): tron 12 KB, dotron 16 KB
 static uint8_t rom16k[0x4000];
@@ -148,7 +149,7 @@ static void test_step_ldir_one_iteration(void) {
   cpu.DE.W = 0x8100;
   cpu.BC.W = 10;
   cpu.ICount = 1000000;  // as after ~15 min of counting down and wrapping
-  const int used = mcrStepZ80(cpu);
+  const int used = z80StepCycles(cpu);
   TEST_ASSERT_EQUAL(9, cpu.BC.W);
   TEST_ASSERT_EQUAL(21, used);
 }
@@ -157,8 +158,8 @@ static void test_step_halt_costs_cycles(void) {
   memset(rom, 0, sizeof(rom));
   rom[0] = 0x76;  // HALT
   ResetZ80(&cpu);
-  TEST_ASSERT_GREATER_THAN(0, mcrStepZ80(cpu));
-  TEST_ASSERT_GREATER_THAN(0, mcrStepZ80(cpu));
+  TEST_ASSERT_GREATER_THAN(0, z80StepCycles(cpu));
+  TEST_ASSERT_GREATER_THAN(0, z80StepCycles(cpu));
 }
 
 // SSIO program idle loop (tron 0x0101, dotron 0x010b): poll a RAM flag the
