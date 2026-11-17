@@ -4,6 +4,7 @@
 // KonamiSound on its own: AY decode, latch, timer, IRQ edge. The sound
 // Z80 executes NOPs: every byte reads 0.
 #include <stdlib.h>
+#include <string.h>
 #define ENABLE_SCRAMBLE
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/ay8910.cpp"
@@ -106,9 +107,47 @@ static void test_writes_play_at_their_time(void) {
   TEST_ASSERT_EQUAL(0, level(last, AUDIO_CHUNK));
 }
 
+// One frame with a loud square tone on AY 0 voice A, an optional filter
+// select write, rendered in AUDIO_CHUNK pieces.
+static const uint16_t NO_SELECT = 0xffff;
+static void scrambleTone(uint16_t select, int16_t (&out)[6][AUDIO_CHUNK]) {
+  static const uint8_t VOLUME_A = 8, TONE_A_ONLY = 0x3e, PERIOD = 0x10, LOUD = 15;
+  static const uint16_t FILTER_SELECT = 0x9000;
+
+  KonamiSound sound(SCRAMBLE);
+  sound.beginFrame(1);
+  sound.out(AY0_ADDR, MIXER);
+  sound.out(AY0_DATA, TONE_A_ONLY);
+  sound.out(AY0_ADDR, TONE_FINE);
+  sound.out(AY0_DATA, PERIOD);
+  sound.out(AY0_ADDR, VOLUME_A);
+  sound.out(AY0_DATA, LOUD);
+  if (select != NO_SELECT) {
+    sound.wr(FILTER_SELECT + select, 0);
+  }
+  sound.endFrame();
+  for (int c = 0; c < 6; c++) {
+    sound.render(out[c], AUDIO_CHUNK);
+  }
+}
+
+// The select bits drive the CD4066 gates of the RC filters: a set bit
+// switches its capacitor in (MAME konami netlist). Select 0 leaves every
+// voice unfiltered, bit 0 puts 0.22 uF on AY 0 voice A.
+static void test_filter_select_bit_switches_capacitor_in(void) {
+  static int16_t plain[6][AUDIO_CHUNK], zero[6][AUDIO_CHUNK], cap[6][AUDIO_CHUNK];
+  scrambleTone(NO_SELECT, plain);
+  scrambleTone(0x000, zero);
+  scrambleTone(0x001, cap);
+
+  TEST_ASSERT_EQUAL_INT16_ARRAY(plain[0], zero[0], 6 * AUDIO_CHUNK);
+  TEST_ASSERT_TRUE(memcmp(plain, cap, sizeof(plain)) != 0);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_address_latch_per_chip);
   RUN_TEST(test_writes_play_at_their_time);
+  RUN_TEST(test_filter_select_bit_switches_capacitor_in);
   return UNITY_END();
 }

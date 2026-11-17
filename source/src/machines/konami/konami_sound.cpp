@@ -175,8 +175,9 @@ void KonamiSound::filterWrite(uint16_t select) {
   log.write(FILTER_ON, 1);
 }
 
-// Cutoff of the RC filter per voice, from the capacitors switched in:
-// 0.22 uF alone 720 Hz, 0.047 uF alone 3.4 kHz, both 600 Hz, none unfiltered.
+// Cutoff of the RC filter per voice, from the capacitors switched in (a set
+// select bit closes its CD4066 gate): 0.22 uF alone 720 Hz, 0.047 uF alone
+// 3.4 kHz, both 600 Hz, none unfiltered.
 void KonamiSound::applyFilters(const uint8_t *r) {
   static const uint16_t CUTOFF_HZ[4] = {0, 720, 3400, 600};
   static const int VOICES_PER_CHIP = 3;
@@ -192,7 +193,7 @@ void KonamiSound::applyFilters(const uint8_t *r) {
   filterOn = 1;
 
   for (int v = 0; v < layout.ays * VOICES_PER_CHIP; v++) {
-    const int caps = ~(select >> (2 * v)) & 3;
+    const int caps = (select >> (2 * v)) & 3;
     ay[v / VOICES_PER_CHIP].setLowpass(v % VOICES_PER_CHIP, CUTOFF_HZ[caps]);
   }
 }

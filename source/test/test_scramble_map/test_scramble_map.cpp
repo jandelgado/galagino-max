@@ -187,9 +187,9 @@ static void test_frames(void) {
 static void test_audio(void) {
   static const int BOOT_FRAMES = 1000;
   boot<scramble>();
-  checkAudio("scramble", machine, keys, 0x45a173a6, BOOT_FRAMES);
+  checkAudio("scramble", machine, keys, 0x4465c0f0, BOOT_FRAMES);
   boot<supercobra>();
-  checkAudio("supercobra", machine, keys, 0x4e069bdc, BOOT_FRAMES);
+  checkAudio("supercobra", machine, keys, 0xea5ac8b8, BOOT_FRAMES);
   boot<turtles>();
   checkAudio("turtles", machine, keys, 0x37239fef, BOOT_FRAMES);
   boot<amidar>();
