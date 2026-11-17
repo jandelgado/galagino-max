@@ -176,7 +176,16 @@ static void test_tutankhm(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<tutankhm>(nullptr);
-  checkAudio("tutankhm", machine, keys, 0x5c7df4dd);
+  checkAudio("tutankhm", machine, keys, 0x1123db68);
+}
+
+// The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
+// run the filters were set at least once.
+static void test_filters(void) {
+  uint32_t audible;
+  boot<tutankhm>(nullptr);
+  audioHash(machine, keys, 0, 3000, audible);
+  TEST_ASSERT_TRUE(static_cast<tutankhm *>(machine)->sound.filterOn);
 }
 
 #ifdef LED_PIN
@@ -195,6 +204,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_tutankhm);
   RUN_TEST(test_audio);
+  RUN_TEST(test_filters);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

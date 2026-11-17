@@ -191,9 +191,19 @@ static void test_audio(void) {
   boot<supercobra>();
   checkAudio("supercobra", machine, keys, 0xea5ac8b8, BOOT_FRAMES);
   boot<turtles>();
-  checkAudio("turtles", machine, keys, 0x37239fef, BOOT_FRAMES);
+  checkAudio("turtles", machine, keys, 0xb1598fa9, BOOT_FRAMES);
   boot<amidar>();
-  checkAudio("amidar", machine, keys, 0xa6341592, BOOT_FRAMES);
+  checkAudio("amidar", machine, keys, 0xef5080ea, BOOT_FRAMES);
+}
+
+// The sound CPU's RC filter select (0x9000) reaches the renderer: after the audio
+// run the filters were set at least once.
+static void test_filters(void) {
+  static const int BOOT_FRAMES = 1000;
+  uint32_t audible;
+  boot<turtles>();
+  audioHash(machine, keys, BOOT_FRAMES, 3000, audible);
+  TEST_ASSERT_TRUE(static_cast<turtles *>(machine)->sound.filterOn);
 }
 
 #ifdef LED_PIN
@@ -222,6 +232,7 @@ int main(int, char **) {
   RUN_TEST(test_amidar);
   RUN_TEST(test_frames);
   RUN_TEST(test_audio);
+  RUN_TEST(test_filters);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

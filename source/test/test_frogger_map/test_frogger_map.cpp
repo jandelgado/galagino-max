@@ -167,16 +167,20 @@ static void test_audio(void) {
   boot<frogger>();
   checkAudio("frogger", machine, keys, 0xd26bfceb);
   boot<anteater>();
-  checkAudio("anteater", machine, keys, 0xbe767a4b);
+  checkAudio("anteater", machine, keys, 0x34a25cb3);
 }
 
-// The sound CPU's RC filter select (0x6000-0x7fff) reaches the renderer:
+// The sound CPU's RC filter select (frogger 0x6000-0x7fff, anteater
+// 0x9000-0x9fff) reaches the renderer:
 // after the audio run the filters were set at least once.
 static void test_filters(void) {
   uint32_t audible;
   boot<frogger>();
   audioHash(machine, keys, 0, 3000, audible);
   TEST_ASSERT_TRUE(static_cast<frogger *>(machine)->sound.filterOn);
+  boot<anteater>();
+  audioHash(machine, keys, 0, 3000, audible);
+  TEST_ASSERT_TRUE(static_cast<anteater *>(machine)->sound.filterOn);
 }
 
 #ifdef LED_PIN

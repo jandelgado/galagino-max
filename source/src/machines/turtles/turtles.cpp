@@ -9,10 +9,10 @@
 #include "turtles_tilemap.h"
 #include "turtles_cmap.h"
 
-// the scramble board with its filter select ignored
+// the scramble board
 static const KonamiSound::Layout TURTLES_SOUND = {
   KonamiSound::BUS_IO, 2, 1, {{0x10, 0x20}, {0x40, 0x80}},
-  0x8000, 0x1000, 0x8fff, 0x0000, 0x0000, KonamiSound::IRQ_RISING,
+  0x8000, 0x1000, 0x8fff, 0x9000, 0x9fff, KonamiSound::IRQ_RISING,
   KonamiSound::TIMER, 10, 40, 2, 1, 0, 8, 7
 };
 
@@ -167,7 +167,10 @@ void turtles::ioWrite(unsigned short Addr, unsigned char Value) {
       }
     }
   }
-  // audio CPU: only its filters at 0x9000 are left, ignored
+  else {
+    // audio CPU: RC filter select
+    sound.wr(Addr, Value);
+  }
 }
 
 void turtles::prepare_frame(void) {

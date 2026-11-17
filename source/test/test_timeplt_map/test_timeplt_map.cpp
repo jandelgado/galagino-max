@@ -165,7 +165,16 @@ static void test_timeplt(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<timeplt>(nullptr);
-  checkAudio("timeplt", machine, keys, 0xe1e3696d);
+  checkAudio("timeplt", machine, keys, 0x261f6c31);
+}
+
+// The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
+// run the filters were set at least once.
+static void test_filters(void) {
+  uint32_t audible;
+  boot<timeplt>(nullptr);
+  audioHash(machine, keys, 0, 3000, audible);
+  TEST_ASSERT_TRUE(static_cast<timeplt *>(machine)->sound.filterOn);
 }
 
 #ifdef LED_PIN
@@ -184,6 +193,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_timeplt);
   RUN_TEST(test_audio);
+  RUN_TEST(test_filters);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

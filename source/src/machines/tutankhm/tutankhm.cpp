@@ -10,7 +10,7 @@
 // instructions, 2 timer ticks, one timer value per 24 ticks
 static const KonamiSound::Layout TUTANKHM_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
-  0x3000, 0x0400, 0x33ff, 0x0000, 0x0000, KonamiSound::IRQ_RISING,
+  0x3000, 0x0400, 0x33ff, 0x8000, 0xffff, KonamiSound::IRQ_RISING,
   KonamiSound::TIMER, 10, 24, 4, 0, 2, 7, 7
 };
 

@@ -24,7 +24,7 @@
 // Audio CPU (Z80 @ 1.78975 MHz):
 //   0x0000-0x1fff: ROM (2x4KB = 8KB)
 //   0x8000-0x8fff: Sound RAM (4KB)
-//   0x9000-0x9fff: Audio filters (ignored)
+//   0x9000-0x9fff: Audio filters
 //
 // IO (audio CPU, mask 0x00ff):
 //   0x0010: AY8910 #1 address_w

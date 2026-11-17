@@ -11,7 +11,7 @@
 // 3 timer ticks, one timer value per 32 ticks
 static const KonamiSound::Layout ROCNROPE_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
-  0x3000, 0x0400, 0x33ff, 0x0000, 0x0000, KonamiSound::IRQ_RISING,
+  0x3000, 0x0400, 0x33ff, 0x8000, 0xffff, KonamiSound::IRQ_RISING,
   KonamiSound::TIMER, 10, 32, 4, 0, 3, 8, 7
 };
 
