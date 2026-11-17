@@ -12,7 +12,7 @@
 // 0x10 / 0x20; the IRQ follows bit 3 of PPI1 port B
 static const KonamiSound::Layout ANTEATER_SOUND = {
   KonamiSound::BUS_IO, 2, 0, {{0x40, 0x80}, {0x10, 0x20}},
-  0x8000, 0x1000, 0x8fff, 0, KonamiSound::IRQ_PULSE,
+  0x8000, 0x1000, 0x8fff, 0x0000, 0x0000, KonamiSound::IRQ_PULSE,
   nullptr, 0, 1, 2, 1, 0, 9, 5
 };
 

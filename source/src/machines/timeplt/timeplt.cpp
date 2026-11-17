@@ -12,7 +12,7 @@
 // writes ignored. Today the timer counts sound instructions: one value per 45.
 static const KonamiSound::Layout TIMEPLT_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
-  0x3000, 0x0400, 0x3fff, 0, KonamiSound::IRQ_RISING,
+  0x3000, 0x0400, 0x3fff, 0x0000, 0x0000, KonamiSound::IRQ_RISING,
   KonamiSound::TIMER, 10, 45, 2, 1, 0, 9, 5
 };
 

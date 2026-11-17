@@ -19,11 +19,11 @@ static const uint8_t FROGGER_TIMER[20] = {
   0x80, 0x90, 0x80, 0x90, 0x88, 0x98, 0x88, 0x98, 0xc0, 0xd0
 };
 
-// one AY: data at I/O 0x40, address at 0x80; IRQ on the falling edge of
-// bit 3 of PPI port C
+// one AY: data at I/O 0x40, address at 0x80; RC filter select at
+// 0x6000-0x7fff; IRQ on the falling edge of bit 3 of PPI port C
 static const KonamiSound::Layout FROGGER_SOUND = {
   KonamiSound::BUS_IO, 1, 0, {{0x80, 0x40}, {0x00, 0x00}},
-  0x4000, 0x0400, 0x43ff, 0, KonamiSound::IRQ_FALLING,
+  0x4000, 0x0400, 0x43ff, 0x6000, 0x7fff, KonamiSound::IRQ_FALLING,
   FROGGER_TIMER, 20, 20, 2, 1, 0, 9, 11
 };
 
@@ -144,7 +144,11 @@ void frogger::ioWrite(unsigned short Addr, unsigned char Value) {
       if(Addr == 0xd006) return;  // ignore write to first 8255 control register	
       if(Addr == 0xe006) return;  // ignore write to second 8255 control register
     }
+    return;
   }
+
+  // audio CPU: RC filter select
+  sound.wr(Addr, Value);
 }
 
 void frogger::outZ80(unsigned short Port, unsigned char Value) {

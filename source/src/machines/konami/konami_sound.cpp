@@ -122,8 +122,8 @@ uint8_t KonamiSound::rd(uint16_t a) {
 }
 
 void KonamiSound::wr(uint16_t a, uint8_t v) {
-  if (layout.filter_base && a >= layout.filter_base && a < layout.filter_base + FILTER_SIZE) {
-    filterWrite(a - layout.filter_base);
+  if (layout.filter_base && a >= layout.filter_base && a <= layout.filter_end) {
+    filterWrite((a - layout.filter_base) & SELECT_MASK);
     return;
   }
   if (layout.bus != BUS_MEMORY) {
@@ -177,10 +177,14 @@ void KonamiSound::filterWrite(uint16_t select) {
 
 // Cutoff of the RC filter per voice, from the capacitors switched in (a set
 // select bit closes its CD4066 gate): 0.22 uF alone 720 Hz, 0.047 uF alone
-// 3.4 kHz, both 600 Hz, none unfiltered.
+// 3.4 kHz, both 600 Hz, none unfiltered. Two bits per voice; the latch chip
+// on select bits 6-11, the other on 0-5 (MAME konami_sound_filter_w,
+// timeplt_audio filter_w).
 void KonamiSound::applyFilters(const uint8_t *r) {
   static const uint16_t CUTOFF_HZ[4] = {0, 720, 3400, 600};
   static const int VOICES_PER_CHIP = 3;
+  static const int BITS_PER_VOICE = 2;
+  static const int LATCH_CHIP_BIT = VOICES_PER_CHIP * BITS_PER_VOICE;
 
   if (!r[FILTER_ON]) {
     return;
@@ -192,9 +196,12 @@ void KonamiSound::applyFilters(const uint8_t *r) {
   filterSelect = select;
   filterOn = 1;
 
-  for (int v = 0; v < layout.ays * VOICES_PER_CHIP; v++) {
-    const int caps = (select >> (2 * v)) & 3;
-    ay[v / VOICES_PER_CHIP].setLowpass(v % VOICES_PER_CHIP, CUTOFF_HZ[caps]);
+  for (int c = 0; c < layout.ays; c++) {
+    const int first = c == layout.io_ay ? LATCH_CHIP_BIT : 0;
+    for (int v = 0; v < VOICES_PER_CHIP; v++) {
+      const int caps = (select >> (first + BITS_PER_VOICE * v)) & 3;
+      ay[c].setLowpass(v, CUTOFF_HZ[caps]);
+    }
   }
 }
 

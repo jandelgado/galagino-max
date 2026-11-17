@@ -170,6 +170,15 @@ static void test_audio(void) {
   checkAudio("anteater", machine, keys, 0xbe767a4b);
 }
 
+// The sound CPU's RC filter select (0x6000-0x7fff) reaches the renderer:
+// after the audio run the filters were set at least once.
+static void test_filters(void) {
+  uint32_t audible;
+  boot<frogger>();
+  audioHash(machine, keys, 0, 3000, audible);
+  TEST_ASSERT_TRUE(static_cast<frogger *>(machine)->sound.filterOn);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -190,6 +199,7 @@ int main(int, char **) {
   RUN_TEST(test_anteater);
   RUN_TEST(test_frames);
   RUN_TEST(test_audio);
+  RUN_TEST(test_filters);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

@@ -58,7 +58,8 @@ public:
     uint16_t ram_base;      // sound RAM, mirrored up to ram_end
     uint16_t ram_size;
     uint16_t ram_end;
-    uint16_t filter_base;   // RC filter select writes, 0: ignored
+    uint16_t filter_base;   // RC filter select writes, select = (a - base) & 0xfff;
+    uint16_t filter_end;    // 0 base: ignored
     Irq irq;
     const uint8_t *timer;   // port B values, nullptr: reads 0
     uint8_t timer_len;
@@ -102,7 +103,7 @@ public:
 private:
   static const uint8_t PORT_A = 14;
   static const uint8_t PORT_B = 15;
-  static const uint16_t FILTER_SIZE = 0x1000;
+  static const uint16_t SELECT_MASK = 0x0fff;
 
   uint8_t readReg(int chip);
   void writeReg(int chip, uint8_t v);
