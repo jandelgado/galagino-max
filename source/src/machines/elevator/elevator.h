@@ -173,10 +173,12 @@ private:
   int32_t cycles_run[2] = {};   // per CPU, this frame, may run ahead into the next
   uint8_t ay_addr[4] = {};  // register select per chip, regs in soundregs[16 * chip]
 
-  // MAME mix: AY#0 0.15, AY#1 0.5, AY#2 0.5, AY#3 1.0 (AY#0 rounded up)
+  // MAME mix: AY#0 0.15, AY#1 0.5, AY#2 0.5, AY#3 1.0 (AY#0 rounded up).
+  // All four at full volume would reach 810, renderAudio() clamps; played
+  // peaks stay below 400 (jungleh 190)
   static const uint8_t AY_INC = 8;   // 1.5 MHz / 8 / 24 kHz
-  static const uint8_t AY3_GAIN = 4;
-  Ay8910 ay[4] = {Ay8910(AY_INC, 1), Ay8910(AY_INC, AY3_GAIN / 2),
+  static const uint8_t AY3_GAIN = 8;
+  Ay8910 ay[4] = {Ay8910(AY_INC, 2), Ay8910(AY_INC, AY3_GAIN / 2),
                   Ay8910(AY_INC, AY3_GAIN / 2), Ay8910(AY_INC, AY3_GAIN)};
 
   // 8 bit DAC on AY#1 port A, volume ladder on port B. The sound CPU

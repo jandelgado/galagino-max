@@ -51,8 +51,8 @@ static constexpr uint8_t AY_SOUND_STATUS = 2;   // port A -> main CPU IN4 b4-7
 static constexpr uint8_t AY_NMI_MASK = 3;       // port B b0: 1 masks the latch NMI
 static constexpr uint8_t AY_DAC = 1;            // port A DAC data, port B DAC volume
 static constexpr uint8_t SOUND_ON = 0x02;       // d50e b1, 0 mutes all chips (MAME)
-// DAC full scale: MAME route 0.15 of AY#3's full output (3 voices x 15 x gain)
-static constexpr int32_t DAC_FULL = 3 * 15 * 4 * 15 / 100;
+// DAC full scale: MAME route 0.15 of AY#3's full output (3 voices x 15 x gain 8)
+static constexpr int32_t DAC_FULL = 3 * 15 * 8 * 15 / 100;
 static constexpr uint16_t SAMPLES_PER_FRAME = 24000 / 60;
 
 // IN0 active low
