@@ -189,13 +189,13 @@ static void test_frames(void) {
 static void test_audio(void) {
   static const int BOOT_FRAMES = 1000;
   boot<scramble>();
-  checkAudio("scramble", machine, keys, 0x10f46e3d, BOOT_FRAMES);
+  checkAudio("scramble", machine, keys, 0x90b98bd3, BOOT_FRAMES);
   boot<supercobra>();
-  checkAudio("supercobra", machine, keys, 0x3f2b51bb, BOOT_FRAMES);
+  checkAudio("supercobra", machine, keys, 0x21a03a94, BOOT_FRAMES);
   boot<turtles>();
-  checkAudio("turtles", machine, keys, 0x03c0dd5c, BOOT_FRAMES);
+  checkAudio("turtles", machine, keys, 0xf09abf33, BOOT_FRAMES);
   boot<amidar>();
-  checkAudio("amidar", machine, keys, 0x4a881d18, BOOT_FRAMES);
+  checkAudio("amidar", machine, keys, 0x311e66b5, BOOT_FRAMES);
 }
 
 // The sound CPU's RC filter select (0x9000) reaches the renderer: after the audio
@@ -206,6 +206,19 @@ static void test_filters(void) {
   boot<turtles>();
   audioHash(machine, keys, BOOT_FRAMES, 3000, audible);
   TEST_ASSERT_TRUE(static_cast<turtles *>(machine)->sound.filterOn);
+}
+
+// Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.
+static void test_audio_in_range(void) {
+  static const int BOOT_FRAMES = 1000;
+  boot<scramble>();
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys, BOOT_FRAMES));
+  boot<supercobra>();
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys, BOOT_FRAMES));
+  boot<turtles>();
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys, BOOT_FRAMES));
+  boot<amidar>();
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys, BOOT_FRAMES));
 }
 
 #ifdef LED_PIN
@@ -235,6 +248,7 @@ int main(int, char **) {
   RUN_TEST(test_frames);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
+  RUN_TEST(test_audio_in_range);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

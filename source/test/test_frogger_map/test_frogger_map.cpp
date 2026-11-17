@@ -170,7 +170,7 @@ static void test_audio(void) {
   boot<frogger>();
   checkAudio("frogger", machine, keys, 0x5e3cf428);
   boot<anteater>();
-  checkAudio("anteater", machine, keys, 0xe5a5ad30);
+  checkAudio("anteater", machine, keys, 0xcd2cffd9);
 }
 
 // The sound CPU's RC filter select (frogger 0x6000-0x7fff, anteater
@@ -202,6 +202,14 @@ static void test_anteater_starts_clean(void) {
   m->~anteater();
 }
 
+// Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.
+static void test_audio_in_range(void) {
+  boot<frogger>();
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys));
+  boot<anteater>();
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys));
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -223,6 +231,7 @@ int main(int, char **) {
   RUN_TEST(test_frames);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
+  RUN_TEST(test_audio_in_range);
   RUN_TEST(test_anteater_starts_clean);
 #ifdef LED_PIN
   RUN_TEST(test_leds);

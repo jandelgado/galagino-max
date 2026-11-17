@@ -48,10 +48,6 @@ private:
   static const int ENV_MAX = 15;
   static const int SAMPLE_HZ = 24000;
   static const int ALPHA_SHIFT = 15;    // low-pass coefficient in Q15
-  // the filter board's amplifier gives back what the low-pass removes: x1.75,
-  // from the Super Cobra helicopter level against MAME
-  static const int LOWPASS_MAKEUP = 14;
-  static const int MAKEUP_SHIFT = 3;
   static const int LOWPASS_SHIFT = 8;   // low-pass state keeps 8 fractional bits
   static const int NOISE_ONLY = 2;  // enable[] with the noise bit set, tone bit clear
 

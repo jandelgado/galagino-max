@@ -184,7 +184,7 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<pooyan>(nullptr);
-  checkAudio("pooyan", machine, keys, 0x759729dd);
+  checkAudio("pooyan", machine, keys, 0xc3bc0287);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
@@ -194,6 +194,12 @@ static void test_filters(void) {
   boot<pooyan>(nullptr);
   audioHash(machine, keys, 0, 3000, audible);
   TEST_ASSERT_TRUE(static_cast<pooyan *>(machine)->sound.filterOn);
+}
+
+// Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.
+static void test_audio_in_range(void) {
+  boot<pooyan>(nullptr);
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys));
 }
 
 #ifdef LED_PIN
@@ -214,6 +220,7 @@ int main(int, char **) {
   RUN_TEST(test_frames);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
+  RUN_TEST(test_audio_in_range);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

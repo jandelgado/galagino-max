@@ -53,7 +53,7 @@ static void test_noise_only_voice_with_zero_period(void) {
   TEST_ASSERT_EQUAL(2 * 15, p);
 }
 
-// 720 Hz low-pass on a 6 kHz square: the voice is mostly gone, even after the makeup gain
+// 720 Hz low-pass on a 6 kHz square: the voice is mostly gone
 static void test_lowpass_cuts_high_tone(void) {
   static const uint8_t HIGH[16] = {20, 0, 0, 0, 0, 0, 0, 0x3e, 0x0f};  // toggles every 2 samples
   Ay8910 plain(10, 2), filtered(10, 2);

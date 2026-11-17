@@ -240,11 +240,14 @@ void KonamiSound::applyFilters(const uint8_t *r) {
   }
 }
 
+// Two chips at full volume reach 2 * 3 * 15 * ay_gain (scramble: 630):
+// clamped to the audio_mix.h contract instead of wrapping in Audio.
 void KonamiSound::render(int16_t *out, int n) {
   log.play(out, n, [this](const uint8_t *r, int16_t *slice, int count) {
     applyFilters(r);
     Ay8910::renderBank(ay, layout.ays, r, slice, count);
   });
+  audioClampAll(out, n, AUDIO_MAX);
 }
 
 #endif

@@ -167,7 +167,7 @@ static void test_timeplt(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<timeplt>(nullptr);
-  checkAudio("timeplt", machine, keys, 0xb6b7e44d);
+  checkAudio("timeplt", machine, keys, 0x6071cad1);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
@@ -177,6 +177,12 @@ static void test_filters(void) {
   boot<timeplt>(nullptr);
   audioHash(machine, keys, 0, 3000, audible);
   TEST_ASSERT_TRUE(static_cast<timeplt *>(machine)->sound.filterOn);
+}
+
+// Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.
+static void test_audio_in_range(void) {
+  boot<timeplt>(nullptr);
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys));
 }
 
 #ifdef LED_PIN
@@ -196,6 +202,7 @@ int main(int, char **) {
   RUN_TEST(test_timeplt);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
+  RUN_TEST(test_audio_in_range);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

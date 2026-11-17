@@ -80,7 +80,7 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
 
       if (lowpassAlpha[c]) {
         lowpassState[c] += (((sample << LOWPASS_SHIFT) - lowpassState[c]) * lowpassAlpha[c]) >> ALPHA_SHIFT;
-        sample = (lowpassState[c] * LOWPASS_MAKEUP) >> (LOWPASS_SHIFT + MAKEUP_SHIFT);
+        sample = lowpassState[c] >> LOWPASS_SHIFT;
       }
       value += sample;
     }

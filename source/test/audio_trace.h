@@ -36,6 +36,25 @@ static uint32_t audioHash(machineBase *m, unsigned int &keys, int boot, int fram
 }
 
 // The audio hash of a booted machine against the recorded one
+// Samples at or beyond +-AUDIO_MAX over the checkAudio run: Audio scales
+// by 64 in int16, beyond the limit the sound wraps (or clips if clamped).
+static uint32_t audioAtLimit(machineBase *m, unsigned int &keys, int boot = 0) {
+  static const int FRAMES = 3000;
+  int16_t chunk[AUDIO_CHUNK];
+  uint32_t seed = TRACE_SEED, count = 0;
+  for (int f = 0; f < boot + FRAMES; f++) {
+    keys = f < boot ? 0 : traceKeys(f - boot, seed);
+    m->run_frame();
+    for (int c = 0; c < AUDIO_CHUNKS_PER_FRAME; c++) {
+      m->renderAudio(chunk, AUDIO_CHUNK);
+      for (int s = 0; s < AUDIO_CHUNK; s++) {
+        count += chunk[s] >= AUDIO_MAX || chunk[s] <= -AUDIO_MAX;
+      }
+    }
+  }
+  return count;
+}
+
 static void checkAudio(const char *name, machineBase *m, unsigned int &keys, uint32_t expect,
                        int boot = 0) {
   static const int FRAMES = 3000;

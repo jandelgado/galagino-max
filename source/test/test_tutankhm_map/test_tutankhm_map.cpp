@@ -178,7 +178,7 @@ static void test_tutankhm(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<tutankhm>(nullptr);
-  checkAudio("tutankhm", machine, keys, 0x2aee9b87);
+  checkAudio("tutankhm", machine, keys, 0x4633c2cd);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
@@ -188,6 +188,12 @@ static void test_filters(void) {
   boot<tutankhm>(nullptr);
   audioHash(machine, keys, 0, 3000, audible);
   TEST_ASSERT_TRUE(static_cast<tutankhm *>(machine)->sound.filterOn);
+}
+
+// Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.
+static void test_audio_in_range(void) {
+  boot<tutankhm>(nullptr);
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys));
 }
 
 #ifdef LED_PIN
@@ -207,6 +213,7 @@ int main(int, char **) {
   RUN_TEST(test_tutankhm);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
+  RUN_TEST(test_audio_in_range);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

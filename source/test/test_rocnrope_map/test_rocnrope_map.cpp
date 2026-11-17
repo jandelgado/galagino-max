@@ -202,6 +202,12 @@ static void test_filters(void) {
   TEST_ASSERT_TRUE(static_cast<rocnrope *>(machine)->sound.filterOn);
 }
 
+// Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.
+static void test_audio_in_range(void) {
+  boot<rocnrope>(nullptr);
+  TEST_ASSERT_EQUAL(0, audioAtLimit(machine, keys));
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -220,6 +226,7 @@ int main(int, char **) {
   RUN_TEST(test_frames);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
+  RUN_TEST(test_audio_in_range);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
