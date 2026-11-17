@@ -23,6 +23,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 #include "../konami_sound_state.h"
 #include "../../src/machines/galaxianboard/galaxian_board.cpp"
@@ -142,13 +144,13 @@ template <class M> static void check(const char *name, int frames, bool play, ui
 }
 
 static void test_frogger(void) {
-  check<frogger>("frogger", 6000, false, 0x24412cff);
-  check<frogger>("frogger", 12000, true, 0x0e02d0d2);
+  check<frogger>("frogger", 6000, false, 0x063e9a4e);
+  check<frogger>("frogger", 12000, true, 0xc6001c21);
 }
 
 static void test_anteater(void) {
-  check<anteater>("anteater", 6000, false, 0xc1a06b86);
-  check<anteater>("anteater", 12000, true, 0x47e554ed);
+  check<anteater>("anteater", 6000, false, 0xcb1f70f1);
+  check<anteater>("anteater", 12000, true, 0x7b74f59d);
 }
 
 #include "../frame_trace.h"
@@ -166,9 +168,9 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<frogger>();
-  checkAudio("frogger", machine, keys, 0xd26bfceb);
+  checkAudio("frogger", machine, keys, 0x5e3cf428);
   boot<anteater>();
-  checkAudio("anteater", machine, keys, 0x34a25cb3);
+  checkAudio("anteater", machine, keys, 0xe5a5ad30);
 }
 
 // The sound CPU's RC filter select (frogger 0x6000-0x7fff, anteater

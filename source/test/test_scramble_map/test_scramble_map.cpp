@@ -25,6 +25,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 #include "../konami_sound_state.h"
 #include "../../src/machines/galaxianboard/galaxian_board.cpp"
@@ -146,23 +148,23 @@ template <class M> static void check(const char *name, int frames, bool play, ui
 }
 
 static void test_scramble(void) {
-  check<scramble>("scramble", 6000, false, 0x2c27840c);
-  check<scramble>("scramble", 12000, true, 0xe7cb4170);
+  check<scramble>("scramble", 6000, false, 0xddc5e5fb);
+  check<scramble>("scramble", 12000, true, 0x26ab93f4);
 }
 
 static void test_supercobra(void) {
-  check<supercobra>("supercobra", 6000, false, 0xdf4474e3);
-  check<supercobra>("supercobra", 12000, true, 0x0d4e47ec);
+  check<supercobra>("supercobra", 6000, false, 0xe29e9492);
+  check<supercobra>("supercobra", 12000, true, 0x9f13db28);
 }
 
 static void test_turtles(void) {
-  check<turtles>("turtles", 6000, false, 0xabcb8f31);
-  check<turtles>("turtles", 12000, true, 0x4fe496c4);
+  check<turtles>("turtles", 6000, false, 0xa471b1e8);
+  check<turtles>("turtles", 12000, true, 0x5b093253);
 }
 
 static void test_amidar(void) {
-  check<amidar>("amidar", 6000, false, 0x563ca0f8);
-  check<amidar>("amidar", 12000, true, 0xb354c1ca);
+  check<amidar>("amidar", 6000, false, 0xc4101ce5);
+  check<amidar>("amidar", 12000, true, 0x93e54d47);
 }
 
 #include "../frame_trace.h"
@@ -187,13 +189,13 @@ static void test_frames(void) {
 static void test_audio(void) {
   static const int BOOT_FRAMES = 1000;
   boot<scramble>();
-  checkAudio("scramble", machine, keys, 0x4465c0f0, BOOT_FRAMES);
+  checkAudio("scramble", machine, keys, 0x10f46e3d, BOOT_FRAMES);
   boot<supercobra>();
-  checkAudio("supercobra", machine, keys, 0xea5ac8b8, BOOT_FRAMES);
+  checkAudio("supercobra", machine, keys, 0x3f2b51bb, BOOT_FRAMES);
   boot<turtles>();
-  checkAudio("turtles", machine, keys, 0xb1598fa9, BOOT_FRAMES);
+  checkAudio("turtles", machine, keys, 0x03c0dd5c, BOOT_FRAMES);
   boot<amidar>();
-  checkAudio("amidar", machine, keys, 0xef5080ea, BOOT_FRAMES);
+  checkAudio("amidar", machine, keys, 0x4a881d18, BOOT_FRAMES);
 }
 
 // The sound CPU's RC filter select (0x9000) reaches the renderer: after the audio

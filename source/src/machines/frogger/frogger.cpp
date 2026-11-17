@@ -12,19 +12,12 @@
 // palette of a tile color: frogger has a very reduced color handling
 static const uint8_t FROGGER_TILE_COLORS[8] = {0, 4, 1, 5, 2, 6, 3, 7};
 
-// AY and Z80 at 1.79 MHz, the timer counts at the same rate. Today: one
-// value per 20 sound instructions.
-static const uint8_t FROGGER_TIMER[20] = {
-  0x00, 0x10, 0x00, 0x10, 0x08, 0x18, 0x08, 0x18, 0x40, 0x50,
-  0x80, 0x90, 0x80, 0x90, 0x88, 0x98, 0x88, 0x98, 0xc0, 0xd0
-};
-
 // one AY: data at I/O 0x40, address at 0x80; RC filter select at
 // 0x6000-0x7fff; IRQ on the falling edge of bit 3 of PPI port C
 static const KonamiSound::Layout FROGGER_SOUND = {
   KonamiSound::BUS_IO, 1, 0, {{0x80, 0x40}, {0x00, 0x00}},
   0x4000, 0x0400, 0x43ff, 0x6000, 0x7fff, KonamiSound::IRQ_FALLING,
-  FROGGER_TIMER, 20, 20, 2, 1, 0, 9, 11
+  KonamiSound::TIMER_FROGGER, 9, 11
 };
 
 static const uint16_t FROGGER_SOUND_ROM = 0x1800;

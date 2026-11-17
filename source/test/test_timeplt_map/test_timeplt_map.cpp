@@ -18,6 +18,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 #include "../konami_sound_state.h"
 #include "../../src/machines/timeplt/timeplt.cpp"
@@ -156,8 +158,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_timeplt(void) {
-  check<timeplt>("timeplt", nullptr, 6000, false, 0xa174354b);
-  check<timeplt>("timeplt", nullptr, 12000, true, 0x97f30ed2);
+  check<timeplt>("timeplt", nullptr, 6000, false, 0xfa27b2cd);
+  check<timeplt>("timeplt", nullptr, 12000, true, 0x6844b2a7);
 }
 
 #include "../audio_trace.h"
@@ -165,7 +167,7 @@ static void test_timeplt(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<timeplt>(nullptr);
-  checkAudio("timeplt", machine, keys, 0x261f6c31);
+  checkAudio("timeplt", machine, keys, 0xb6b7e44d);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio

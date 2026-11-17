@@ -8,13 +8,13 @@
 #include "anteater_spritemap.h"
 #include "anteater_cmap.h"
 
-// scramble style board: AY 0 (latch, no timer) at I/O 0x40 / 0x80, AY 1 at
+// scramble style board: AY 0 (latch, timer) at I/O 0x40 / 0x80, AY 1 at
 // 0x10 / 0x20; RC filter select at 0x9000; the IRQ follows bit 3 of PPI1
 // port B
 static const KonamiSound::Layout ANTEATER_SOUND = {
   KonamiSound::BUS_IO, 2, 0, {{0x40, 0x80}, {0x10, 0x20}},
   0x8000, 0x1000, 0x8fff, 0x9000, 0x9fff, KonamiSound::IRQ_PULSE,
-  nullptr, 0, 1, 2, 1, 0, 9, 5
+  KonamiSound::TIMER_GALAXIAN, 9, 5
 };
 
 static const uint16_t ANTEATER_SOUND_ROM = 0x1000;

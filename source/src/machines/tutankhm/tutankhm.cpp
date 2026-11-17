@@ -6,12 +6,11 @@
 #include "tutankhm_bank_rom.h"
 #include "tutankhm_snd_rom.h"
 
-// the time pilot board, RAM not mirrored; per run() 4 sound
-// instructions, 2 timer ticks, one timer value per 24 ticks
+// the time pilot board, RAM not mirrored
 static const KonamiSound::Layout TUTANKHM_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
   0x3000, 0x0400, 0x33ff, 0x8000, 0xffff, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER, 10, 24, 4, 0, 2, 7, 7
+  KonamiSound::TIMER_TIMEPLT, 7, 7
 };
 
 static const uint16_t SOUND_ROM_SIZE = 0x2000;

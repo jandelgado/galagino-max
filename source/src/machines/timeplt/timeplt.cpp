@@ -9,11 +9,11 @@
 #include "../../emulation/spriteflip.h"
 
 // two AY at 0x4000-0x7fff, 1 KB RAM mirrored over 0x3000-0x3fff, RC filter
-// select at 0x8000-0xffff. Today the timer counts sound instructions: one value per 45.
+// select at 0x8000-0xffff.
 static const KonamiSound::Layout TIMEPLT_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
   0x3000, 0x0400, 0x3fff, 0x8000, 0xffff, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER, 10, 45, 2, 1, 0, 9, 5
+  KonamiSound::TIMER_TIMEPLT, 9, 5
 };
 
 static const uint16_t SOUND_ROM_SIZE = 0x1000;

@@ -16,6 +16,8 @@
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/machines/tileaddr.cpp"
 #include "../../src/machines/mappedZ80.cpp"
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 #define private public  // the probe reads the visible bullets
 #include "../../src/machines/galaxianboard/galaxian_board.cpp"

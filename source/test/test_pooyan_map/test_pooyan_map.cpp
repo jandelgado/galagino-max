@@ -19,6 +19,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 #include "../konami_sound_state.h"
 #include "../../src/machines/pooyan/pooyan.cpp"
@@ -127,8 +129,8 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, &s.latchValue, sizeof(s.latchValue));
   h = hash(h, &s.irqPending, sizeof(s.irqPending));
   h = hash(h, &s.irqLast, sizeof(s.irqLast));
-  const unsigned long ticks = s.ticks;  // the old instruction counter's type
-  h = hash(h, &ticks, sizeof(ticks));
+  h = hash(h, &s.timerCycles, sizeof(s.timerCycles));
+  h = hash(h, &s.debt, sizeof(s.debt));
   uint8_t soundregs[sizeof(machine->soundregs)];
   oldSoundregs(s, soundregs, WITHOUT_PORTS);
   return hash(h, soundregs, sizeof(soundregs));
@@ -165,8 +167,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_pooyan(void) {
-  check<pooyan>("pooyan", nullptr, 6000, false, 0x7247c0f7);
-  check<pooyan>("pooyan", nullptr, 12000, true, 0xdbf3719d);
+  check<pooyan>("pooyan", nullptr, 6000, false, 0x8e96b3ea);
+  check<pooyan>("pooyan", nullptr, 12000, true, 0xf2625779);
 }
 
 #include "../frame_trace.h"
@@ -182,7 +184,7 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<pooyan>(nullptr);
-  checkAudio("pooyan", machine, keys, 0xc86a7ec1);
+  checkAudio("pooyan", machine, keys, 0x759729dd);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio

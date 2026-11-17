@@ -18,6 +18,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 #include "../../src/machines/tutankhm/tutankhm.cpp"
 #undef private
@@ -130,7 +132,7 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   const KonamiSound &s = m->sound;
   h = hash(h, s.regs, sizeof(s.regs));
   const uint32_t state[] = {m->irq_enable, m->irq_toggle, m->scroll_reg, s.latchValue, s.irqPending,
-                            s.addr[0], s.addr[1], s.ticks, s.irqLast};
+                            s.addr[0], s.addr[1], s.timerCycles, s.irqLast, (uint32_t)s.debt};
   h = hash(h, state, sizeof(state));
   (void)m;
   return hash(h, machine->soundregs, sizeof(machine->soundregs));
@@ -167,8 +169,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_tutankhm(void) {
-  check<tutankhm>("tutankhm", nullptr, 6000, false, 0x86bda424);
-  check<tutankhm>("tutankhm", nullptr, 12000, true, 0x83ac29f9);
+  check<tutankhm>("tutankhm", nullptr, 6000, false, 0x2796830a);
+  check<tutankhm>("tutankhm", nullptr, 12000, true, 0x15b5700c);
 }
 
 #include "../audio_trace.h"
@@ -176,7 +178,7 @@ static void test_tutankhm(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<tutankhm>(nullptr);
-  checkAudio("tutankhm", machine, keys, 0x1123db68);
+  checkAudio("tutankhm", machine, keys, 0x2aee9b87);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio

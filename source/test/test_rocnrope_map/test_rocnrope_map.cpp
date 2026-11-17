@@ -20,6 +20,8 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 #include "../konami_sound_state.h"
 #include "../../src/machines/rocnrope/rocnrope.cpp"
@@ -132,7 +134,8 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, m->snd_ram, m->SND_RAM_BYTES);
   const KonamiSound &s = m->sound;
   h = hash(h, s.regs, sizeof(s.regs));
-  const uint32_t state[] = {m->irq_mask, s.irqLast, s.irqPending, s.latchValue, s.addr[0], s.addr[1], s.ticks};
+  const uint32_t state[] = {m->irq_mask, s.irqLast, s.irqPending, s.latchValue, s.addr[0], s.addr[1], s.timerCycles,
+                            (uint32_t)s.debt};
   h = hash(h, state, sizeof(state));
   uint8_t soundregs[sizeof(machine->soundregs)];
   oldSoundregs(s, soundregs, WITHOUT_PORTS);
@@ -170,8 +173,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_rocnrope(void) {
-  check<rocnrope>("rocnrope", nullptr, 6000, false, 0x5a2879a0);
-  check<rocnrope>("rocnrope", nullptr, 12000, true, 0xecb13b31);
+  check<rocnrope>("rocnrope", nullptr, 6000, false, 0xff14774f);
+  check<rocnrope>("rocnrope", nullptr, 12000, true, 0x4bd3acbb);
 }
 
 #include "../frame_trace.h"
@@ -187,7 +190,7 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<rocnrope>(nullptr);
-  checkAudio("rocnrope", machine, keys, 0x79a183aa);
+  checkAudio("rocnrope", machine, keys, 0xf21aa47d);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio

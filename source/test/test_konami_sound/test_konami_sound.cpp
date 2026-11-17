@@ -8,6 +8,8 @@
 #define ENABLE_SCRAMBLE
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/ay8910.cpp"
+#define Z80_TABLES_INCLUDED
+#include "../../src/emulation/z80_step.cpp"
 #include "../../src/machines/konami/konami_sound.cpp"
 
 extern "C" {
@@ -28,18 +30,18 @@ void tearDown(void) {}
 static const KonamiSound::Layout SCRAMBLE = {
   KonamiSound::BUS_IO, 2, 1, {{0x10, 0x20}, {0x40, 0x80}},
   0x8000, 0x1000, 0x8fff, 0x9000, 0x9fff, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER, 10, 40, 2, 1, 0, 8, 7
+  KonamiSound::TIMER_GALAXIAN, 8, 7
 };
 
 // time pilot: AY 0 (latch, timer) data at 0x4000, address at 0x5000
 static const KonamiSound::Layout TIMEPLT = {
   KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
   0x3000, 0x0400, 0x3fff, 0x0000, 0x0000, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER, 10, 45, 2, 1, 0, 9, 5
+  KonamiSound::TIMER_TIMEPLT, 9, 5
 };
 
 static const uint8_t AY0_ADDR = 0x10, AY0_DATA = 0x20, AY1_ADDR = 0x40, AY1_DATA = 0x80;
-static const uint8_t TONE_FINE = 0, MIXER = 7, PORT_A = 14;
+static const uint8_t TONE_FINE = 0, MIXER = 7, PORT_A = 14, PORT_B = 15;
 
 // Each AY has its own address latch: selecting a register on AY 1 leaves
 // the one selected on AY 0 (hardware: BC1 / BDIR per chip).
@@ -144,10 +146,55 @@ static void test_filter_select_bit_switches_capacitor_in(void) {
   TEST_ASSERT_TRUE(memcmp(plain, cap, sizeof(plain)) != 0);
 }
 
+// Changes of port B (timer) seen once per run() over one second of frames,
+// the sound Z80 executing NOPs.
+template <typename Read>
+static int timerChanges(KonamiSound &sound, int passes, Read read) {
+  static const int FRAMES_PER_SECOND = 60;
+  Z80 z = {};
+  ResetZ80(&z);
+  int changes = 0;
+  uint8_t last = read();
+  for (int f = 0; f < FRAMES_PER_SECOND; f++) {
+    sound.beginFrame(passes);
+    for (int p = 0; p < passes; p++) {
+      sound.run(z);
+      const uint8_t v = read();
+      changes += v != last;
+      last = v;
+    }
+    sound.endFrame();
+  }
+  return changes;
+}
+
+// The LS90 timer counts sound CPU cycles (MAME timeplt_audio portB_r:
+// total_cycles / 512): one second steps it 1789772 / 512 = 3496 times.
+static void test_timeplt_timer_counts_cycles(void) {
+  static const uint16_t AY0_ADDR_W = 0x5000, AY0_DATA_R = 0x4000;
+  KonamiSound sound(TIMEPLT);
+  sound.wr(AY0_ADDR_W, PORT_B);
+  const int changes = timerChanges(sound, 1280, [&]() { return sound.rd(AY0_DATA_R); });
+  TEST_ASSERT_INT_WITHIN(3, 3496, changes);
+}
+
+// The scramble board computes port B from the cycle count (MAME
+// konami_sound_timer_r): low bits 0x0e, a new value every 256 sound
+// cycles, 1789772 / 256 = 6991 per second.
+static void test_galaxian_timer_counts_cycles(void) {
+  KonamiSound sound(SCRAMBLE);
+  sound.out(AY1_ADDR, PORT_B);
+  TEST_ASSERT_EQUAL_HEX8(0x0e, sound.in(AY1_DATA));
+  const int changes = timerChanges(sound, 1250, [&]() { return sound.in(AY1_DATA); });
+  TEST_ASSERT_INT_WITHIN(3, 6991, changes);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_address_latch_per_chip);
   RUN_TEST(test_writes_play_at_their_time);
   RUN_TEST(test_filter_select_bit_switches_capacitor_in);
+  RUN_TEST(test_timeplt_timer_counts_cycles);
+  RUN_TEST(test_galaxian_timer_counts_cycles);
   return UNITY_END();
 }

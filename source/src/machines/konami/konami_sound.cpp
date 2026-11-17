@@ -7,8 +7,6 @@
 #include "konami_sound.h"
 #include <string.h>
 
-const uint8_t KonamiSound::TIMER[10] = {0x00, 0x10, 0x20, 0x30, 0x40, 0x90, 0xa0, 0xb0, 0xa0, 0xd0};
-
 KonamiSound::KonamiSound(const Layout &l)
   : layout(l),
     ay{Ay8910(l.ay_inc, l.ay_gain), Ay8910(l.ay_inc, l.ay_gain)} {}
@@ -33,7 +31,8 @@ void KonamiSound::reset() {
   latchValue = 0;
   irqLast = 0;
   irqPending = 0;
-  ticks = 0;
+  timerCycles = 0;
+  debt = 0;
   pass = 0;
 }
 
@@ -57,9 +56,10 @@ void KonamiSound::irq(uint8_t level) {
   irqLast = high;
 }
 
-void KonamiSound::beginFrame(uint32_t passes) {
+void KonamiSound::beginFrame(uint32_t framePasses) {
   pass = 0;
-  log.beginFrame(passes);
+  passes = framePasses;
+  log.beginFrame(framePasses);
 }
 
 void KonamiSound::endFrame() {
@@ -68,15 +68,22 @@ void KonamiSound::endFrame() {
 
 void KonamiSound::run(Z80 &z) {
   log.at(pass);
+  debt += (pass + 1) * FRAME_CYCLES / passes - pass * FRAME_CYCLES / passes;
   pass++;
 
-  for (int s = 0; s < layout.steps; s++) {
-    StepZ80(&z);
-    ticks += layout.step_ticks;
+  while (debt > 0) {
+    takeIrq(z);
+    const int used = z80StepCycles(z);
+    debt -= used;
+    timerCycles += used;
+    if (timerCycles >= TIMER_PERIOD) {
+      timerCycles -= TIMER_PERIOD;
+    }
   }
-  ticks += layout.pass_ticks;
+}
 
-  // the IRQ waits for EI (pulse: taken or lost now)
+// the IRQ waits for EI (pulse: taken or lost now)
+void KonamiSound::takeIrq(Z80 &z) {
   if (!irqPending) {
     return;
   }
@@ -87,13 +94,41 @@ void KonamiSound::run(Z80 &z) {
   IntZ80(&z, INT_RST38);
 }
 
+// Port B as MAME computes it from the sound CPU's cycles.
+uint8_t KonamiSound::timerValue() const {
+  static const uint8_t TIMEPLT_TIMER[10] = {0x00, 0x10, 0x20, 0x30, 0x40, 0x90, 0xa0, 0xb0, 0xa0, 0xd0};
+  static const uint16_t TIMEPLT_STEP = 512;
+  // galaxian: the CPU clock is the counter clock / 8; LS393, LS93 and LS90
+  // divide it by 16 * 16 * 2 * 8 * 5 * 2, the last divide-by-2 is B7
+  static const uint8_t COUNTER_PER_CPU = 8;
+  static const uint16_t HALF = TIMER_PERIOD * COUNTER_PER_CPU / 2;
+  static const uint8_t HIGH_BITS = 0x0e;  // B1-B3 high, B0 grounded
+
+  if (layout.timer == TIMER_TIMEPLT) {
+    return TIMEPLT_TIMER[timerCycles / TIMEPLT_STEP];
+  }
+
+  uint16_t c = timerCycles * COUNTER_PER_CPU;
+  const uint8_t b7 = c >= HALF;
+  if (b7) {
+    c -= HALF;
+  }
+  const uint8_t v = (b7 << 7) | (((c >> 14) & 1) << 6) | (((c >> 13) & 1) << 5) | (((c >> 11) & 1) << 4) | HIGH_BITS;
+  if (layout.timer == TIMER_GALAXIAN) {
+    return v;
+  }
+
+  // frogger: bits 3 and 5 swapped
+  return (v & ~0x28) | ((v >> 2) & 0x08) | ((v << 2) & 0x20);
+}
+
 uint8_t KonamiSound::readReg(int chip) {
   const uint8_t r = addr[chip];
   if (chip == layout.io_ay && r == PORT_A) {
     return latchValue;
   }
   if (chip == layout.io_ay && r == PORT_B) {
-    return layout.timer ? layout.timer[(ticks / layout.timer_div) % layout.timer_len] : 0;
+    return timerValue();
   }
   return regs[chip * Ay8910::REG_COUNT + r];
 }
