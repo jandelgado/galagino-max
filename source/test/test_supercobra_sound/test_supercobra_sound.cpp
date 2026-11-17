@@ -54,8 +54,8 @@ static const int AY_REGS = 28;
 
 // Register changes between the states the audio side renders, 100 frames
 // after a sound command. Command 34 writes about 950 AY registers in that
-// time (MAME: 977); one register snapshot per audio chunk sees at most 6
-// states per frame.
+// time; one register snapshot per audio chunk sees at most 6 states per
+// frame.
 static int register_changes(int cmd, int frames) {
   Arena::init();
   supercobra *m = new supercobra();
