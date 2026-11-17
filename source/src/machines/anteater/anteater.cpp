@@ -13,7 +13,7 @@
 static const KonamiSound::Layout ANTEATER_SOUND = {
   KonamiSound::BUS_IO, 2, 0, true, {{0x40, 0x80}, {0x10, 0x20}},
   0x8000, 0x1000, 0x8fff, 0, KonamiSound::IRQ_PULSE,
-  nullptr, 0, 1, 2, 1, 0, false, 9, 5
+  nullptr, 0, 1, 2, 1, 0, 9, 5
 };
 
 static const uint16_t ANTEATER_SOUND_ROM = 0x1000;

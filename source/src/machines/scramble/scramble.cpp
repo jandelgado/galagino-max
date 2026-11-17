@@ -17,7 +17,7 @@
 static const KonamiSound::Layout SCRAMBLE_SOUND = {
   KonamiSound::BUS_IO, 2, 1, true, {{0x10, 0x20}, {0x40, 0x80}},
   0x8000, 0x1000, 0x8fff, 0x9000, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER, 10, 40, 2, 1, 0, true, 8, 7
+  KonamiSound::TIMER, 10, 40, 2, 1, 0, 8, 7
 };
 
 scramble::scramble() : scramble(SCRAMBLE_SOUND) {}

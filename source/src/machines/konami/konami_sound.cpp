@@ -60,19 +60,19 @@ void KonamiSound::irq(uint8_t level) {
 
 void KonamiSound::beginFrame(uint32_t passes) {
   pass = 0;
-  if (log && layout.frame_markers) {
+  if (log) {
     log->beginFrame(passes);
   }
 }
 
 void KonamiSound::endFrame() {
-  if (log && layout.frame_markers) {
+  if (log) {
     log->endFrame();
   }
 }
 
 void KonamiSound::run(Z80 &z) {
-  if (log && layout.frame_markers) {
+  if (log) {
     log->at(pass);
   }
   pass++;

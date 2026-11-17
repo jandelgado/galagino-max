@@ -24,7 +24,7 @@ static const uint8_t FROGGER_TIMER[20] = {
 static const KonamiSound::Layout FROGGER_SOUND = {
   KonamiSound::BUS_IO, 1, 0, false, {{0x80, 0x40}, {0x00, 0x00}},
   0x4000, 0x0400, 0x43ff, 0, KonamiSound::IRQ_FALLING,
-  FROGGER_TIMER, 20, 20, 2, 1, 0, false, 9, 11
+  FROGGER_TIMER, 20, 20, 2, 1, 0, 9, 11
 };
 
 static const uint16_t FROGGER_SOUND_ROM = 0x1800;

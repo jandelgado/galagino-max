@@ -11,7 +11,7 @@
 static const KonamiSound::Layout TUTANKHM_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, false, {{0x00, 0x00}, {0x00, 0x00}},
   0x3000, 0x0400, 0x33ff, 0, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER, 10, 24, 4, 0, 2, true, 7, 7
+  KonamiSound::TIMER, 10, 24, 4, 0, 2, 7, 7
 };
 
 static const uint16_t SOUND_ROM_SIZE = 0x2000;

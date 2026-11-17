@@ -13,7 +13,7 @@
 static const KonamiSound::Layout TIMEPLT_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, false, {{0x00, 0x00}, {0x00, 0x00}},
   0x3000, 0x0400, 0x3fff, 0, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER, 10, 45, 2, 1, 0, false, 9, 5
+  KonamiSound::TIMER, 10, 45, 2, 1, 0, 9, 5
 };
 
 static const uint16_t SOUND_ROM_SIZE = 0x1000;

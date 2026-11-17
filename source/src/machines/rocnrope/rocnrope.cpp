@@ -12,7 +12,7 @@
 static const KonamiSound::Layout ROCNROPE_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, false, {{0x00, 0x00}, {0x00, 0x00}},
   0x3000, 0x0400, 0x33ff, 0, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER, 10, 32, 4, 0, 3, false, 8, 7
+  KonamiSound::TIMER, 10, 32, 4, 0, 3, 8, 7
 };
 
 static const uint16_t SOUND_ROM_SIZE = 0x2000;

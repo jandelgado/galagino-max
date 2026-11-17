@@ -191,9 +191,9 @@ static void test_audio(void) {
   boot<supercobra>();
   checkAudio("supercobra", machine, keys, 0x4e069bdc, BOOT_FRAMES);
   boot<turtles>();
-  checkAudio("turtles", machine, keys, 0xceaa1a5d, BOOT_FRAMES);
+  checkAudio("turtles", machine, keys, 0x37239fef, BOOT_FRAMES);
   boot<amidar>();
-  checkAudio("amidar", machine, keys, 0xe4ea86c9, BOOT_FRAMES);
+  checkAudio("amidar", machine, keys, 0xa6341592, BOOT_FRAMES);
 }
 
 #ifdef LED_PIN

@@ -19,7 +19,7 @@
 //
 // Per game quirks of today's code live in the Layout, so every game sounds
 // as before: instruction steps instead of cycles, the timer divisor, one
-// shared AY address latch (scramble family), no frame markers (turtles).
+// shared AY address latch (scramble family).
 class KonamiSound {
 public:
   static const int MAX_AYS = 2;
@@ -65,7 +65,6 @@ public:
     uint8_t steps;          // Z80 instructions per run()
     uint8_t step_ticks;     // timer ticks per instruction
     uint8_t pass_ticks;     // timer ticks per run()
-    bool frame_markers;     // log frames: beginFrame() / endFrame() reach the log
     uint8_t ay_inc;
     uint8_t ay_gain;
   };

@@ -9,12 +9,11 @@
 #include "turtles_tilemap.h"
 #include "turtles_cmap.h"
 
-// the scramble board without frame markers in the AY log and with its
-// filter select ignored
+// the scramble board with its filter select ignored
 static const KonamiSound::Layout TURTLES_SOUND = {
   KonamiSound::BUS_IO, 2, 1, true, {{0x10, 0x20}, {0x40, 0x80}},
   0x8000, 0x1000, 0x8fff, 0, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER, 10, 40, 2, 1, 0, false, 8, 7
+  KonamiSound::TIMER, 10, 40, 2, 1, 0, 8, 7
 };
 
 turtles::turtles()
