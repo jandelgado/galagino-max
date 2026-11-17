@@ -28,11 +28,40 @@ static uint32_t videoSum = 0;
 
 #ifdef DEBUG_TIMING_FPS_HUD
 volatile uint16_t emulation_fps;
+// HUD rate over the last 6 of the 10-frame windows (1 s): frame starts
+// jitter by the 1 ms sleep tick, +-0.5 Hz over one window, the integer
+// flickered 59 / 60 / 61
+static const uint8_t HUD_WINDOWS = 6;
+static const uint32_t WINDOW_FRAMES = 10;
+static uint32_t hudStarts[HUD_WINDOWS];  // window starts, oldest at hudSlot
+static uint8_t hudSlot;
+static uint8_t hudWindows;               // windows since the machine start, up to 6
+
+// at a window start: rounded Hz since the oldest window start
+static void hudUpdate(uint32_t now) {
+  if (counter == 0) {
+    for (uint8_t i = 0; i < HUD_WINDOWS; i++) {
+      hudStarts[i] = now;
+    }
+    hudWindows = 0;
+    return;
+  }
+
+  if (hudWindows < HUD_WINDOWS) {
+    hudWindows++;
+  }
+  const uint32_t us = now - hudStarts[hudSlot];
+  const uint32_t frames = hudWindows * WINDOW_FRAMES;
+  emulation_fps = us ? (frames * 1000000 + us / 2) / us : 0;
+  hudStarts[hudSlot] = now;
+  hudSlot = (hudSlot + 1) % HUD_WINDOWS;
+}
 #endif
 
 void emulation_start() {
 #ifdef EMULATION_MEASURE_FPS
   timeTotal = hal::micros();
+  counter = 0;
 #endif
   currentMachine->reset();
   currentMachine->start();
@@ -113,11 +142,11 @@ HAL_FAST_CODE void emulation_task(void *p) {
     // good time total: 160...170ms
     uint32_t now = cpuStart;
     uint32_t dt = (now - timeTotal) / 1000;  // ms
-    uint32_t hz = now != timeTotal ? 10000000 / (now - timeTotal) : 0;
 #ifdef DEBUG_TIMING_FPS_HUD
-    emulation_fps = hz;
+    hudUpdate(now);
 #endif
 #ifdef DEBUG_TIMING
+    uint32_t hz = now != timeTotal ? 10000000 / (now - timeTotal) : 0;
     printf("10-frames: %3u Hz | Total: %3u ms | Cpu: %3u ms | Max: %5u us | Video: %3u ms\n", hz, dt,
            (cpuSum + 500) / 1000, cpuMax, (videoSum + 500) / 1000);
 #endif
