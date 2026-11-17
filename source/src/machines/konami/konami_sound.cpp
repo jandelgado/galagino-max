@@ -39,7 +39,7 @@ void KonamiSound::reset() {
   timerCycles = 0;
   debt = 0;
   pass = 0;
-  parked = nullptr;
+  parked = NOT_PARKED;
 }
 
 void KonamiSound::irq(uint8_t level) {
@@ -76,9 +76,9 @@ void KonamiSound::run(Z80 &z) {
 
   // parked: owe the slice while it stays in passes that loop again. An IRQ
   // comes where the owed cycles end, so they run first.
-  if (parked) {
+  if (parked != NOT_PARKED) {
     const bool irq = irqPending && (z.IFF & IFF_1);
-    if (!irq && pass < passes && debt + slice <= (int32_t)(parked->pass * parkedPasses)) {
+    if (!irq && pass < passes && debt + slice <= (int32_t)(idle[parked].pass * parkedPasses)) {
       debt += slice;
       return;
     }
@@ -140,7 +140,7 @@ uint32_t KonamiSound::stayingPasses(const IdleLoop &l) const {
 
   if (l.stay == STAY_ZERO) {
     const uint16_t at = (l.flag - layout.ram_base) % layout.ram_size;
-    return ram[at] || ram[at + 1] ? 0 : ALL;
+    return ram[at] || ram[(at + 1) % layout.ram_size] ? 0 : ALL;
   }
 
   const bool set = l.stay == STAY_SET;
@@ -165,7 +165,7 @@ bool KonamiSound::park(const IdleLoop &l) {
     return false;
   }
   if (pass < passes && debt <= (int32_t)(l.pass * stay)) {
-    parked = &l;
+    parked = (int8_t)(&l - idle);
     parkedPasses = stay;
     return true;
   }
@@ -176,8 +176,8 @@ bool KonamiSound::park(const IdleLoop &l) {
 // Runs the cycles owed in the loop, without IRQ checks: no IRQ was
 // pending while they were owed.
 void KonamiSound::unpark(Z80 &z) {
-  const IdleLoop &l = *parked;
-  parked = nullptr;
+  const IdleLoop &l = idle[parked];
+  parked = NOT_PARKED;
 
   skipPasses(l, parkedPasses);
   while (debt > 0) {

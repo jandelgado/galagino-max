@@ -174,7 +174,8 @@ private:
   uint8_t filterOn = 0;
 
   IdleLoop idle[MAX_IDLE];
-  const IdleLoop *parked = nullptr;  // loop the CPU waits in, its cycles owed in debt
+  static const int8_t NOT_PARKED = -1;
+  int8_t parked = NOT_PARKED;  // idle[] index the CPU waits in, its cycles owed in debt
   uint32_t parkedPasses = 0;         // passes from the park that stay in the loop
 };
 
