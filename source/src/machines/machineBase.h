@@ -26,8 +26,9 @@
 
 #define RAMSIZE     16384 // max usage is Xevious with 16384
 
+// 10 bytes, 128 in the sprite buffer (was 16 with int coordinates)
 struct sprite_S {
-  int x, y;
+  int16_t x, y;
   unsigned char code;
   unsigned char color;
   unsigned char color_block;
@@ -40,6 +41,7 @@ struct sprite_S {
   unsigned char flip_y    : 1;
   unsigned char reserved  : 5;
 };
+static_assert(sizeof(sprite_S) == 10, "sprite_S layout");
 
 enum {
   MCH_MENU = 0,
