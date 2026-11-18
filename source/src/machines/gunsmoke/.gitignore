@@ -1,0 +1,9 @@
+gunsmoke_rom.h
+gunsmoke_sound.h
+gunsmoke_chars.h
+gunsmoke_bg.h
+gunsmoke_sprites.h
+gunsmoke_tilemap.h
+gunsmoke_cmap.h
+gunsmoke_arena_plan.h
+gunsmoke_bundle.h

@@ -14,8 +14,9 @@ from romconv.emit.text import hex_block
 from romconv.emit.write import banner
 from romconv.gfx.color import prom_level_4bit, rgb565_swapped
 from romconv.gfx.cells import emit_cells
-from romconv.gfx.gfxutil import mame_decode, rot_ccw, step
+from romconv.gfx.gfxutil import rot_ccw
 from romconv.gfx.rom import rom_bytes_all
+from romconv.hw.capcom import decode_chars, decode_sprites, decode_tiles
 
 # MAME ROM_START( 1943b ); bootleg files live in 1943b/ of the merged zip
 _MAIN = (("1943b/1.12d", "6f84e906656f132ffcb63022f6d067580d261431"),
@@ -57,27 +58,6 @@ _BG1_CLEAR = 0x0f   # configure_groups(gfx2, 0x0f): lookup 0x0f is transparent
 _SPR_BEHIND = 0x08  # bm7.7c bit 3: sprite pen hidden behind bg1
 
 
-def _decode_chars(data):
-    # charlayout: planes {4, 0}, x STEP4(0,1) STEP4(8,1), y STEP8(0,16)
-    return mame_decode(data, 8, 8, [4, 0], step(0, 1, 4) + step(8, 1, 4), step(0, 16, 8), 128, len(data) // 16)
-
-
-def _decode_tiles(data):
-    # tilelayout: 32x32, planes {half+4, half+0, 4, 0}, 256 bytes per tile
-    half = len(data) * 4
-    xoffs = []
-    for blk in range(4):
-        xoffs += step(blk * 512, 1, 4) + step(blk * 512 + 8, 1, 4)
-    return mame_decode(data, 32, 32, [half + 4, half, 4, 0], xoffs, step(0, 16, 32), 2048, len(data) // 512)
-
-
-def _decode_sprites(data):
-    # spritelayout: 16x16, planes {half+4, half+0, 4, 0}, 64 bytes per sprite
-    half = len(data) * 4
-    xoffs = step(0, 1, 4) + step(8, 1, 4) + step(256, 1, 4) + step(264, 1, 4)
-    return mame_decode(data, 16, 16, [half + 4, half, 4, 0], xoffs, step(0, 16, 16), 512, len(data) // 128)
-
-
 def _emit_bytes(f, name: str, data: bytes) -> None:
     emit_plain(f, name, "unsigned char", "", len(data), "  " + hex_block(data))
 
@@ -108,26 +88,26 @@ def _convert(ctx: Context) -> None:
         _emit_bytes(f, "_1943_sound", sound)
 
     # chars: 2048 x 8x8 2bpp
-    chars = [rot_ccw(t) for t in _decode_chars(rom_bytes_all(ctx, _CHARS))]
+    chars = [rot_ccw(t) for t in decode_chars(rom_bytes_all(ctx, _CHARS))]
     with ctx.header("1943_chars.h") as f:
         f.write(banner(__file__))
         emit_cells(f, "_1943_chars", chars, 2)
 
     # bg1 (front, clouds): 512 x 32x32 4bpp
-    bg1 = [rot_ccw(t) for t in _decode_tiles(rom_bytes_all(ctx, _BG1))]
+    bg1 = [rot_ccw(t) for t in decode_tiles(rom_bytes_all(ctx, _BG1))]
     with ctx.header("1943_bg1.h", plan=False) as f:
         f.write(banner(__file__))
         # PLAIN: 256 KB, larger than an Arena block; read per visible line
         emit_cells(f, "_1943_bg1", bg1, 4, plain=True)
 
     # bg2 (back, sea): 128 x 32x32 4bpp
-    bg2 = [rot_ccw(t) for t in _decode_tiles(rom_bytes_all(ctx, _BG2))]
+    bg2 = [rot_ccw(t) for t in decode_tiles(rom_bytes_all(ctx, _BG2))]
     with ctx.header("1943_bg2.h") as f:
         f.write(banner(__file__))
         emit_cells(f, "_1943_bg2", bg2, 4)
 
     # sprites: 2048 x 16x16 4bpp
-    sprites = [rot_ccw(t) for t in _decode_sprites(rom_bytes_all(ctx, _SPRITES))]
+    sprites = [rot_ccw(t) for t in decode_sprites(rom_bytes_all(ctx, _SPRITES))]
     with ctx.header("1943_sprites.h", plan=False) as f:
         f.write(banner(__file__))
         # PLAIN: 256 KB, larger than an Arena block; read per visible sprite
