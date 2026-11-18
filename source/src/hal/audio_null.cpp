@@ -45,6 +45,8 @@ void AudioOut::writeBlocking(const int16_t *samples) {
 }
 
 void AudioOut::flushSilence() { playUntil = micros(); }
+void AudioOut::pause() {}
+void AudioOut::resume() {}
 
 } // namespace hal
 #endif // HAL_AUDIO_NULL && !HAL_HOST

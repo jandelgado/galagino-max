@@ -16,6 +16,9 @@ public:
   void init();
   void start(machineBase *machine);
   void stop();
+  // output off during long silent work (download), after stop()
+  void pause() { hal::AudioOut::pause(); }
+  void resume() { hal::AudioOut::resume(); }
   void transmit();
   void volumeUpDown(bool up, bool down);
   void mute(int m);

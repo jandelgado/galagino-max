@@ -61,6 +61,9 @@ public:
     }
   }
 
+  static void pause() {}
+  static void resume() {}
+
 private:
   static void deliver(const int16_t *samples) {
     host::AudioState &s = host::_audioState();

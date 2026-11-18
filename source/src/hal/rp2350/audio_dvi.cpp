@@ -62,6 +62,10 @@ void AudioOut::flushSilence() {
   }
 }
 
+// digital output: no analog idle level
+void AudioOut::pause() {}
+void AudioOut::resume() {}
+
 } // namespace hal
 
 #endif // HAL_AUDIO_DVI

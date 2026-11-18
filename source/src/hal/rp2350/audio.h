@@ -14,6 +14,8 @@ public:
   static bool write(const int16_t *samples);
   static void writeBlocking(const int16_t *samples);
   static void flushSilence();
+  static void pause();
+  static void resume();
 };
 
 } // namespace hal

@@ -41,9 +41,12 @@ signature. Portable code includes only `hal/hal.h` (and `hal_attr.h`). Backend s
 ## Audio (`audio.h`, `audio_config.h`)
 - `struct AudioConfig { uint32_t rate; uint32_t chunk; uint32_t buffers; }` (24000, 64, 4).
 - `class AudioOut { static void init(const AudioConfig&); static bool write(const int16_t*);
-  static void writeBlocking(const int16_t*); static void flushSilence(); }`: signed 16 bit mono
-  after volume. `init` ramps the output to idle level without a click; `write` takes one chunk if
-  a buffer is free, else returns false (all or nothing); `flushSilence` fills every buffer.
+  static void writeBlocking(const int16_t*); static void flushSilence(); static void pause();
+  static void resume(); }`: signed 16 bit mono after volume. `init` ramps the output to idle level
+  without a click; `write` takes one chunk if a buffer is free, else returns false (all or
+  nothing); `flushSilence` fills every buffer. `pause` ramps the output to 0 V for long silent work
+  (download, flash erase; the ESP DAC idle level carries supply noise), `resume` back to idle
+  level; no-ops where idle level is 0 or digital.
 - Backend by define (selected in hal/audio.h, set by the board profile; build defines, not API):
   HAL_AUDIO_ESP_DAC, HAL_AUDIO_ES8311 (I2S stream; Audio::init sets up the codec over I2c first),
   HAL_AUDIO_NULL, HAL_AUDIO_DVI (HDMI audio in the DVI stream, scanout clocked; DVI boards'

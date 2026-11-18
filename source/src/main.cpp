@@ -273,7 +273,10 @@ static void switchTo(int16_t index) {
     menuPreselect = index;
 #ifdef ASSETS_REMOTE
     LoaderScreen screen(video, frame_buffer, input);
-    if (!Loader::prepare(machines[index].bundle, screen)) {
+    audio.pause();
+    const bool loaded = Loader::prepare(machines[index].bundle, screen);
+    audio.resume();
+    if (!loaded) {
       switchTo(SHOW_MENU);
       return;
     }

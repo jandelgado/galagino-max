@@ -88,17 +88,30 @@ void stage(const int16_t *samples) {
 #endif
 }
 
-// Output sits at 0 after boot. Move it to the idle level slowly: a jump clicks.
-void rampToSilence() {
+const uint8_t IDLE_LEVEL = esp::SILENCE >> 8;
+
+// Every buffer at one level: the DMA replays them while nothing is written.
+void fill(uint8_t level) {
+  for (uint32_t i = 0; i < chunkSamples * CHANNELS; i++) {
+    staged[i] = level;
+  }
+  for (uint32_t i = 0; i < bufferCount; i++) {
+    load(portMAX_DELAY);
+  }
+}
+
+// Moves the output between two levels slowly: a jump clicks.
+void ramp(uint8_t from, uint8_t to) {
   const uint32_t entries = chunkSamples * CHANNELS;
-  const uint32_t steps = RAMP_CHUNKS * entries;
+  const int32_t steps = RAMP_CHUNKS * entries;
+  const int32_t delta = (int32_t)to - from;
   for (uint32_t chunk = 0; chunk < RAMP_CHUNKS; chunk++) {
     for (uint32_t i = 0; i < entries; i++) {
-      staged[i] = (uint8_t)((esp::SILENCE >> 8) * (chunk * entries + i) / steps);
+      staged[i] = (uint8_t)(from + delta * (int32_t)(chunk * entries + i) / steps);
     }
     load(portMAX_DELAY);
   }
-  AudioOut::flushSilence();
+  fill(to);
 }
 
 } // namespace
@@ -144,7 +157,8 @@ void AudioOut::init(const AudioConfig &cfg) {
   dac_continuous_enable(dac);
   dac_continuous_start_async_writing(dac);
 
-  rampToSilence();
+  // output sits at 0 after boot
+  ramp(0, IDLE_LEVEL);
 }
 
 bool AudioOut::write(const int16_t *samples) {
@@ -160,14 +174,11 @@ void AudioOut::writeBlocking(const int16_t *samples) {
 
 // Fill all DMA buffers with silence. Without writes (self-test, machine
 // load) the DMA replays them in a loop: old content hums.
-void AudioOut::flushSilence() {
-  for (uint32_t i = 0; i < chunkSamples * CHANNELS; i++) {
-    staged[i] = esp::SILENCE >> 8;
-  }
-  for (uint32_t i = 0; i < bufferCount; i++) {
-    load(portMAX_DELAY);
-  }
-}
+void AudioOut::flushSilence() { fill(IDLE_LEVEL); }
+
+void AudioOut::pause() { ramp(IDLE_LEVEL, 0); }
+
+void AudioOut::resume() { ramp(0, IDLE_LEVEL); }
 
 } // namespace hal
 

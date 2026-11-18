@@ -71,6 +71,10 @@ void AudioOut::flushSilence() {
   }
 }
 
+// the codec's idle level is 0 already
+void AudioOut::pause() {}
+void AudioOut::resume() {}
+
 } // namespace hal
 
 #endif // HAL_AUDIO_ES8311

@@ -20,6 +20,11 @@ public:
   // Fills every DMA buffer with idle level: left alone, the DMA replays old
   // content in a loop and hums.
   static void flushSilence();
+  // Output off while nothing plays for long (WiFi download, flash erase):
+  // the DAC's idle level carries supply noise, 0 V does not. No click.
+  static void pause();
+  // Back to the idle level after pause(). No click.
+  static void resume();
 };
 
 } // namespace hal
