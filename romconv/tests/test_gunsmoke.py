@@ -1,5 +1,6 @@
 from romconv import registry
 from romconv.games import gunsmoke
+from romconv.gfx.color import rgb565_swapped
 from romconv.hw import capcom
 
 
@@ -12,7 +13,7 @@ def test_job_registered():
 
 def test_gfx_counts():
     # MAME gunsmoke layouts: chars 1024 (16 KB), tiles 512 (256 KB), sprites 2048 (256 KB)
-    assert len(capcom.decode_chars(bytes(0x4000))) == 1024
+    assert len(gunsmoke._decode_chars(bytes(0x4000))) == 1024
     assert len(capcom.decode_tiles(bytes(0x40000))) == 512
     assert len(capcom.decode_sprites(bytes(0x40000))) == 2048
 
@@ -40,3 +41,19 @@ def test_color_table_pens():
     assert gunsmoke._char_ct(bytes([0x05] * 128))[0] == 0x45
     assert gunsmoke._bg_ct(bytes([0x0a] * 256), bytes([0xff] * 256))[7] == 0x3a
     assert gunsmoke._spr_ct(bytes([0x0a] * 256), bytes([0xff] * 256))[7] == 0xfa
+
+
+def test_char_axis_order():
+    # gunsmoke charlayout xoffs { 8+3, 8+2, 8+1, 8+0, 3, 2, 1, 0 }, yoffs { 7*16 .. 0*16 }
+    # (1943 runs both forward): bit offset 11 of byte 0..1 (byte 1, 0x10) is x 0, y 7 in plane {0},
+    # the low pen bit
+    data = bytearray(16)
+    data[1] = 0x10
+    tile = gunsmoke._decode_chars(bytes(data))[0]
+    assert tile[7][0] == 1 and sum(map(sum, tile)) == 1
+
+
+def test_palette_is_plain_4bit():
+    # MAME pal4bit: nibble * 17 (no resistor weights, unlike 1943), swapped RGB565
+    r, g, b = bytes([0x8] * 256), bytes([0x6] * 256), bytes([0x4] * 256)
+    assert gunsmoke._palette_from(r, g, b)[0] == rgb565_swapped(0x88, 0x66, 0x44)

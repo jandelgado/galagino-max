@@ -2,7 +2,7 @@
 (MAME capcom/gunsmoke.cpp).
 
 Gfx are cells turned to galagino's ROT270 panel (rot_ccw): chars 8x8 2bpp, sprites 16x16
-4bpp, bg tiles 32x32 4bpp (layouts shared with 1943, hw/capcom.py).
+4bpp, bg tiles 32x32 4bpp (tile and sprite layouts shared with 1943, hw/capcom.py; chars run x and y backwards).
 """
 from collections.abc import Sequence
 from types import MappingProxyType
@@ -14,10 +14,10 @@ from romconv.emit.asset import emit_compressed, emit_plain
 from romconv.emit.text import hex_block
 from romconv.emit.write import banner
 from romconv.gfx.cells import emit_cells
-from romconv.gfx.color import prom_level_4bit, rgb565_swapped
-from romconv.gfx.gfxutil import rot_ccw
+from romconv.gfx.color import rgb565_swapped
+from romconv.gfx.gfxutil import mame_decode, rot_ccw, step
 from romconv.gfx.rom import rom_bytes_all
-from romconv.hw.capcom import decode_chars, decode_sprites, decode_tiles
+from romconv.hw.capcom import decode_sprites, decode_tiles
 
 _MAIN = (("09n_gs03.bin", "3e2a52d476298b7252f0adaefdb42090351e921c"),
          ("10n_gs04.bin", "149274c2ed1526ca1f419fdf8a24059ff138f7f2"),
@@ -55,6 +55,13 @@ _PROMS = MappingProxyType({
 _CHAR_CLEAR = 0x0f  # configure_groups(gfx0, 0x4f): char lookup 0x0f is transparent
 
 
+def _decode_chars(data: bytes):
+    # charlayout: planes {4, 0}, x { 8+3, 8+2, 8+1, 8+0, 3, 2, 1, 0 }, y { 7*16 .. 0*16 }
+    # (1943 runs both forward)
+    xoffs = step(8 + 3, -1, 4) + step(3, -1, 4)
+    return mame_decode(data, 8, 8, [4, 0], xoffs, step(7 * 16, -16, 8), 128, len(data) // 16)
+
+
 def _split_main(rom: bytes) -> tuple[bytes, bytes, bytes]:
     if len(rom) != 3 * _CHUNK:
         raise ConversionError("gunsmoke main ROM size")
@@ -85,11 +92,9 @@ def _emit_bytes(f, name: str, data: bytes) -> None:
     emit_plain(f, name, "unsigned char", "", len(data), "  " + hex_block(data))
 
 
-def _palette(ctx: Context) -> list[int]:
-    r, g, b = (ctx.rom(*_PROMS[c]) for c in ("red", "green", "blue"))
-    # 4 bit per gun: 2.2k, 1k, 470, 220 ohm
-    return [rgb565_swapped(prom_level_4bit(r[i]), prom_level_4bit(g[i]), prom_level_4bit(b[i]))
-            for i in range(256)]
+def _palette_from(r: Sequence[int], g: Sequence[int], b: Sequence[int]) -> list[int]:
+    """MAME pal4bit: nibble * 17 per gun."""
+    return [rgb565_swapped((r[i] & 15) * 17, (g[i] & 15) * 17, (b[i] & 15) * 17) for i in range(256)]
 
 
 def _convert(ctx: Context) -> None:
@@ -106,7 +111,7 @@ def _convert(ctx: Context) -> None:
         _emit_bytes(f, "gunsmoke_sound", rom_bytes_all(ctx, _SOUND))
 
     # chars: 1024 x 8x8 2bpp
-    chars = [rot_ccw(t) for t in decode_chars(rom_bytes_all(ctx, _CHARS))]
+    chars = [rot_ccw(t) for t in _decode_chars(rom_bytes_all(ctx, _CHARS))]
     with ctx.header("gunsmoke_chars.h") as f:
         f.write(banner(__file__))
         emit_cells(f, "gunsmoke_chars", chars, 2)
@@ -132,8 +137,8 @@ def _convert(ctx: Context) -> None:
         emit_compressed(f, "gunsmoke_tilemap", "unsigned char", "", len(tilemap), list(tilemap))
 
     # colors per layer, RGB565 (byte swapped) per color and pen
-    pal = _palette(ctx)
     p = {k: ctx.rom(*v) for k, v in _PROMS.items()}
+    pal = _palette_from(p["red"], p["green"], p["blue"])
     with ctx.header("gunsmoke_cmap.h") as f:
         f.write(banner(__file__))
         emit_compressed(f, "gunsmoke_cmap_chars", "unsigned short", "[4]", 32,
