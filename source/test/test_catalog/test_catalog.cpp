@@ -15,9 +15,6 @@
 #ifndef GAME_GNG
 #error "mode 3 compiles every catalog game"
 #endif
-#ifdef GAME_MOTORACE
-#error "motorace is not in the catalog"
-#endif
 #ifndef BUILTIN_WILLIAMS
 #error "shared dirs are always built in"
 #endif

@@ -39,7 +39,8 @@
   #define USE_PIO_CONFIG
 #endif
 
-#if __has_include("config_local.h")
+// CONFIG_NO_LOCAL (native tests): ignore the developer's config_local.h.
+#if !defined(CONFIG_NO_LOCAL) && __has_include("config_local.h")
 #include "config_local.h"
 #endif
 
@@ -55,7 +56,7 @@
 
 #if defined(HAL_BOARD_PROFILE)
   #include HAL_BOARD_PROFILE
-#elif !defined(USE_PIO_CONFIG)
+#elif !defined(USE_PIO_CONFIG) && defined(HAL_ESP)  // host: no board, null backends
   #ifdef CHEAP_YELLOW_DISPLAY_CONF
     #include "boards/cyd_manual.h"
   #else
