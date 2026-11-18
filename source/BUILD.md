@@ -28,6 +28,8 @@ without a block for the build's layout is an `#error`, stale sizes fail a `stati
 after editing a row, rerun romconv. Native tests build with `esp32_local`. A `_remote` layout
 in a local env (or the reverse) stops the build. `DEFINES=DEBUG_ARENA` prints `Asset: late unpack` when a COMPRESSED asset's first access
 comes after the emulation task spawned: machines take `data()` in the ctor or `start()`.
+`DEFINES=AUDIO_TAP` (built-in DAC) streams every DAC byte over UART0 at 921600 baud;
+`uv run --with pyserial python tools/audio_tap.py out.wav [seconds] [port]` records a WAV.
 
 | Subsystem | Implementation |
 | --- | --- |
