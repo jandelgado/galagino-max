@@ -68,10 +68,34 @@ static void boot(void) {
   machine->start();
 }
 
-static void runFrame(void) {
+static const uint32_t COIN_FRAME = 600;
+static const uint32_t START_FRAME = 660;
+static const uint32_t PRESS_FRAMES = 5;
+static const int AUDIO_CHUNKS = 6; // Audio::transmit() per screen
+
+// one 60 Hz frame as main.cpp drives it: emulation, then the audio core
+// drains the FM queue 6 x 64 samples; returns the FM peak of the frame
+static int32_t runFrame(void) {
   keys = 0;
+  if (frame >= COIN_FRAME && frame < COIN_FRAME + PRESS_FRAMES) {
+    keys = BUTTON_COIN;
+  }
+  if (frame >= START_FRAME && frame < START_FRAME + PRESS_FRAMES) {
+    keys = BUTTON_START;
+  }
   machine->run_frame();
   frame++;
+
+  int32_t peak = 0;
+  for (int c = 0; c < AUDIO_CHUNKS; c++) {
+    int16_t out[64];
+    machine->renderFm(out, 64);
+    for (int i = 0; i < 64; i++) {
+      const int32_t a = out[i] < 0 ? -out[i] : out[i];
+      peak = a > peak ? a : peak;
+    }
+  }
+  return peak;
 }
 
 // the game sends its first sound command during boot
@@ -145,6 +169,48 @@ static void test_fire_buttons(void) {
   keys = BUTTON_UP | BUTTON_LEFT;
   TEST_ASSERT_EQUAL_HEX8(0xf5, machine->rdZ80(0xc001));
 }
+
+// the sound CPU waits in "EI; JR $-1" at 0070/0071 between IRQs: its slice ends there
+static void test_sound_cpu_idles_between_irqs(void) {
+  boot();
+  int idle = 0, frames = 0;
+  for (; frames < 120; frames++) {
+    runFrame();
+    idle += machine->cpu[1].PC.W == 0x0071;
+  }
+  TEST_ASSERT_GREATER_THAN_INT(frames * 9 / 10, idle);
+}
+
+// coin + start brings the music: the FM chips play
+static void test_fm_music_after_coin(void) {
+  boot();
+  while (frame < START_FRAME) {
+    runFrame();
+  }
+  int32_t game = 0;
+  while (frame < START_FRAME + 600) {
+    const int32_t p = runFrame();
+    game = p > game ? p : game;
+  }
+  TEST_ASSERT_GREATER_THAN_INT32(20, game);
+}
+
+#ifdef LED_PIN
+// sound command 0x09 plays when the player dies (3 times in a 3 life MAME game): LEDs go red
+static void test_death_sound_flashes_leds(void) {
+  boot();
+  CRGB leds[NUM_LEDS];
+  machine->wrZ80(0xc800, 0x01);
+  machine->gameLeds(leds);
+  TEST_ASSERT_EQUAL_UINT8(gunsmoke::MENU_LEDS[0].r, leds[0].r);
+  TEST_ASSERT_EQUAL_UINT8(gunsmoke::MENU_LEDS[0].g, leds[0].g);
+  machine->wrZ80(0xc800, 0x09);
+  machine->gameLeds(leds);
+  const CRGB red = CRGB(LED_RED);
+  TEST_ASSERT_EQUAL_UINT8(red.r, leds[0].r);
+  TEST_ASSERT_EQUAL_UINT8(red.g, leds[0].g);
+}
+#endif
 #endif
 
 int main(int argc, char **argv) {
@@ -156,6 +222,11 @@ int main(int argc, char **argv) {
   RUN_TEST(test_reset_selects_page_0);
   RUN_TEST(test_protection_read);
   RUN_TEST(test_fire_buttons);
+  RUN_TEST(test_sound_cpu_idles_between_irqs);
+  RUN_TEST(test_fm_music_after_coin);
+#ifdef LED_PIN
+  RUN_TEST(test_death_sound_flashes_leds);
+#endif
 #endif
   return UNITY_END();
 }

@@ -18,11 +18,16 @@ static const uint16_t BANK_END = 0xc000;
 static const uint16_t BANK_SIZE = 0x4000;
 
 // sound Z80: 3 MHz, IRQ 4 x per frame (MAME 4 * 60 Hz). The IRQ handler
-// returns to an idle loop at SOUND_IDLE_PC; stepping it is wasted.
+// returns to an "EI; JR $-1" idle loop at $0070; stepping it is wasted.
 static const uint16_t SOUND_ROM_END = 0x8000;
 static const uint16_t SOUND_IRQS = 4;
 static const uint16_t SOUND_STEPS = 12500 / 4; // 3 MHz / 240 Hz, >= 4 cycles each
-static const uint16_t SOUND_IDLE_PC = 0xffff;
+static const uint16_t SOUND_IDLE_PC = 0x0071;
+static const uint32_t FM_RATE = 24000;         // audio.cpp I2S rate
+static const int FM_SHIFT = 9; // full-scale chip -> 64, an SSG channel peaks at 75
+static const uint16_t YM_FIRST = 0xe000, YM_LAST = 0xe003;
+static const uint16_t SOUND_LATCH = 0xc800;
+static const uint8_t SND_PLAYER_DIED = 0x09; // sound latch: once per lost life
 
 // $C804
 static const uint8_t C804_BANK_SHIFT = 2;
@@ -227,7 +232,12 @@ void HAL_HOT_CODE gunsmoke::ioWrite(unsigned short Addr, unsigned char Value) {
   }
 
   switch (Addr) {
-    case 0xc800:
+    case SOUND_LATCH:
+#ifdef LED_PIN
+      if (Value == SND_PLAYER_DIED) {
+        led_flash = LED_FLASH_FRAMES;
+      }
+#endif
       sound_latch = Value;
       game_started = 1; // first command comes right after the boot test
       return;
@@ -242,13 +252,36 @@ void HAL_HOT_CODE gunsmoke::ioWrite(unsigned short Addr, unsigned char Value) {
 }
 
 unsigned char gunsmoke::rdSound(unsigned short Addr) {
-  return Addr == 0xc800 ? sound_latch : 0x00;
+  return Addr == SOUND_LATCH ? sound_latch : 0x00;
 }
 
-void gunsmoke::wrSound(unsigned short Addr, unsigned char Value) {
+// $E000/$E001 YM2203 #1, $E002/$E003 #2: even = address, odd = data.
+// Both YM2203 ports go to the chip (Ym2203: SSG registers 0-15, FM queue
+// for the rest). The game sets prescaler 1/3: SSG 750 kHz (AY_INC).
+void HAL_HOT_CODE gunsmoke::wrSound(unsigned short Addr, unsigned char Value) {
+  if (Addr < YM_FIRST || Addr > YM_LAST) {
+    return;
+  }
+
+  const uint8_t chip = (Addr >> 1) & 1;
+  if (!(Addr & 1)) {
+    ym[chip].writeAddress(Value);
+    return;
+  }
+  ym[chip].writeData(Value);
 }
 
 void gunsmoke::runSound() {
+  selectCpu(1, maps[1]);
+  Z80 *z = &cpu[1];
+  IntZ80(z, INT_RST38);
+  for (int i = 0; i < SOUND_STEPS; i++) {
+    if (z->PC.W == SOUND_IDLE_PC && (z->IFF & IFF_1)) {
+      break;
+    }
+    StepZ80(z);
+  }
+  selectCpu(0, maps[0]);
 }
 
 void gunsmoke::run_frame() {
@@ -437,7 +470,26 @@ void gunsmoke::gameLeds(CRGB *leds) {
 }
 #endif
 
-void gunsmoke::renderAudio(int16_t *out, int n) {
+void HAL_HOT_CODE gunsmoke::renderFm(int16_t *out, int n) {
+  static const int CHUNK = 64; // Audio renders 64 samples per call
+  for (int done = 0; done < n; done += CHUNK) {
+    const int len = n - done < CHUNK ? n - done : CHUNK;
+    int32_t acc[CHUNK] = {};
+    fm[0].render(acc, len, FM_RATE);
+    fm[1].render(acc, len, FM_RATE);
+    for (int i = 0; i < len; i++) {
+      out[done + i] = (int16_t)(acc[i] >> FM_SHIFT);
+    }
+  }
+}
+
+// YM2203 FM plus the SSG parts, clipped
+void HAL_HOT_CODE gunsmoke::renderAudio(int16_t *out, int n) {
+  int16_t ssg[AUDIO_CHUNK];
+  renderFm(out, n);
+  Ym2203::renderSsgBank(ym, ssg, n);
+  audioAdd(out, ssg, n);
+  audioClampAll(out, n, AUDIO_MAX);
 }
 
 #endif // GAME_GUNSMOKE
