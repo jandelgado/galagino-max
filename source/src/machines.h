@@ -860,6 +860,12 @@
     #include "machines/hal21/hal21_bundle.h"
   #endif
 #endif
+#ifdef GAME_GUNSMOKE
+  #include "machines/gunsmoke/gunsmoke.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/gunsmoke/gunsmoke_bundle.h"
+  #endif
+#endif
 #ifdef GAME_CBDASH
   #include "machines/cbdash/cbdash.h"
   #ifdef ASSETS_REMOTE
@@ -1580,6 +1586,13 @@ constexpr machineInfo machines[] = {
     hal21::MENU_LEDS,
 #endif
     MCH_HAL21, &hal21_arena_plan BUNDLE_REF(hal21_bundle_ref) },
+#endif
+#ifdef GAME_GUNSMOKE
+  { createMachine<gunsmoke>, gunsmoke::logo,
+#ifdef LED_PIN
+    gunsmoke::MENU_LEDS,
+#endif
+    MCH_GUNSMOKE, &gunsmoke_arena_plan BUNDLE_REF(gunsmoke_bundle_ref) },
 #endif
 #ifdef GAME_CBDASH
   { createMachine<cbdash>, cbdash::logo,
