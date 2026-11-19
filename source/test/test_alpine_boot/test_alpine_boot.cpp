@@ -34,15 +34,21 @@ unsigned int Input::buttons_get(void) { return keys; }
 bool Input::demoSoundsOff(void) { return false; }
 
 static alpine *machine;
-static uint32_t frame;
 
 // opcode fetches at the idle loop entry per CPU
 static const uint16_t IDLE_PC[2] = {0x01aa, 0x0495};
 static uint32_t idleFetches[2];
 
+// game restart after START: the reset path wipes RAM from 06a3
+static const uint16_t RESET_PC = 0x06a3;
+static uint32_t resetsInPlay;
+static uint32_t frame;
+static uint32_t coinFrame = 1000, startFrame = 1200;
+
 extern "C" {
 unsigned char OpZ80_INL(unsigned short a) {
   idleFetches[machine->current_cpu] += a == IDLE_PC[machine->current_cpu];
+  resetsInPlay += machine->current_cpu == elevator::MAIN_CPU && a == RESET_PC && frame >= startFrame;
   return machine->opZ80(a);
 }
 unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opZ80(a); }
@@ -75,15 +81,14 @@ static void boot(void) {
 
 // credit counter (MAME alpine: $8099 0 -> 1 on a coin, 0 after start)
 static const uint16_t CREDITS = 0x0099;
-static const uint32_t COIN_FRAME = 1000, START_FRAME = 1200;
 
 static void runTo(uint32_t f) {
   while (frame < f) {
     keys = 0;
-    if (frame >= COIN_FRAME && frame < COIN_FRAME + 5) {
+    if (frame >= coinFrame && frame < coinFrame + 5) {
       keys = BUTTON_COIN;
     }
-    if (frame >= START_FRAME && frame < START_FRAME + 5) {
+    if (frame >= startFrame && frame < startFrame + 5) {
       keys = BUTTON_START;
     }
     machine->run_frame();
@@ -185,12 +190,59 @@ static void test_idle_loops_skipped(void) {
 // credit and starts
 static void test_coin_and_start(void) {
   boot();
-  runTo(COIN_FRAME - 10);
+  runTo(coinFrame - 10);
   TEST_ASSERT_EQUAL_UINT8(0, memory[elevator::RAM_OFS + CREDITS]);
-  runTo(COIN_FRAME + 100);
+  runTo(coinFrame + 100);
   TEST_ASSERT_EQUAL_UINT8(1, memory[elevator::RAM_OFS + CREDITS]);
-  runTo(START_FRAME + 500);
+  runTo(startFrame + 500);
   TEST_ASSERT_EQUAL_UINT8(0, memory[elevator::RAM_OFS + CREDITS]);
+}
+
+// a race runs on: no restart through the reset path (MAME: the race
+// still runs 700 frames after START with 2:27 on the clock). The task
+// scheduler ends in EI; RET: an IRQ between them corrupted a task context.
+// A fresh machine with MAME's input timing
+static void test_race_runs(void) {
+  boot();
+  delete machine;
+  Arena::reset();
+  machine = new alpine();
+  machine->init(&input, frame_buffer, sprites, memory);
+  machine->reset();
+  machine->start();
+  machine->start();
+  frame = 0;
+  coinFrame = 599;   // MAME probe: coin in frames 600-604, start 800-804 (1-based)
+  startFrame = 799;
+  runTo(startFrame + 900);
+  TEST_ASSERT_EQUAL_UINT32(0, resetsInPlay);
+}
+
+// a Z80 takes an IRQ only after the instruction that follows EI: EI; RET
+// returns before the pending vblank IRQ is taken (Alpine's scheduler)
+static void test_irq_waits_one_instruction_after_ei(void) {
+  boot();
+  static const uint8_t OP_EI = 0xfb, OP_RET = 0xc9;
+  Z80 &z = machine->cpu[elevator::MAIN_CPU];
+  const Z80 saved = z;
+  memory[elevator::RAM_OFS + 0x00] = OP_EI;   // 8000
+  memory[elevator::RAM_OFS + 0x01] = OP_RET;
+  memory[elevator::RAM_OFS + 0x40] = 0x10;    // stack 8040: return to 8010
+  memory[elevator::RAM_OFS + 0x41] = 0x80;
+  z.PC.W = 0x8000;
+  z.SP.W = 0x8040;
+  z.IFF = 0;
+  machine->main_irq = true;
+
+  machine->stepCpu(elevator::MAIN_CPU);   // EI
+  machine->stepCpu(elevator::MAIN_CPU);   // RET, IRQ still held
+  TEST_ASSERT_EQUAL_HEX16(0x8010, z.PC.W);
+  TEST_ASSERT_TRUE(machine->main_irq);
+  machine->stepCpu(elevator::MAIN_CPU);   // IRQ taken first
+  TEST_ASSERT_FALSE(machine->main_irq);
+  TEST_ASSERT_EQUAL_HEX16(0x8010, memory[elevator::RAM_OFS + 0x40] | (memory[elevator::RAM_OFS + 0x41] << 8));
+
+  z = saved;
 }
 #endif
 
@@ -203,6 +255,8 @@ int main(int argc, char **argv) {
   RUN_TEST(test_rom_bounds);
   RUN_TEST(test_idle_loops_skipped);
   RUN_TEST(test_coin_and_start);
+  RUN_TEST(test_irq_waits_one_instruction_after_ei);
+  RUN_TEST(test_race_runs);
 #endif
   return UNITY_END();
 }
