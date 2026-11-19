@@ -172,6 +172,17 @@ unsigned char HAL_HOT_CODE gunsmoke::ioRead(unsigned short Addr) {
   return rdInput(Addr);
 }
 
+// The single FIRE button shoots where the stick points sideways
+static uint8_t aimedFire(unsigned int keys) {
+  if (keys & BUTTON_LEFT) {
+    return P1_FIRE_LEFT;
+  }
+  if (keys & BUTTON_RIGHT) {
+    return P1_FIRE_RIGHT;
+  }
+  return P1_FIRE_FORWARD;
+}
+
 unsigned char gunsmoke::rdInput(unsigned short Addr) {
   const unsigned int keys = input->buttons_get();
   switch (Addr) {
@@ -185,7 +196,7 @@ unsigned char gunsmoke::rdInput(unsigned short Addr) {
       }
       return v;
     }
-    case 0xc001: { // P1: three fire buttons, FIRE shoots forward
+    case 0xc001: { // P1: three fire buttons, FIRE aims with the stick
       unsigned char v = PORT_IDLE;
       if (keys & BUTTON_RIGHT) {
         v &= ~P1_RIGHT;
@@ -203,7 +214,7 @@ unsigned char gunsmoke::rdInput(unsigned short Addr) {
         v &= ~P1_FIRE_LEFT;
       }
       if (keys & BUTTON_FIRE) {
-        v &= ~P1_FIRE_FORWARD;
+        v &= ~aimedFire(keys);
       }
       if (keys & BUTTON_R1) {
         v &= ~P1_FIRE_RIGHT;

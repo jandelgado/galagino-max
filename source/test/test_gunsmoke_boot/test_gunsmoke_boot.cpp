@@ -170,6 +170,20 @@ static void test_fire_buttons(void) {
   TEST_ASSERT_EQUAL_HEX8(0xf5, machine->rdZ80(0xc001));
 }
 
+// one FIRE button aims with the stick: left shoots the left diagonal, right the right
+// diagonal, anything else forward
+static void test_fire_aims_with_stick(void) {
+  boot();
+  keys = BUTTON_FIRE | BUTTON_LEFT;
+  TEST_ASSERT_EQUAL_HEX8(0xed, machine->rdZ80(0xc001)); // left + button 1
+  keys = BUTTON_FIRE | BUTTON_RIGHT;
+  TEST_ASSERT_EQUAL_HEX8(0xbe, machine->rdZ80(0xc001)); // right + button 3
+  keys = BUTTON_FIRE | BUTTON_UP;
+  TEST_ASSERT_EQUAL_HEX8(0xd7, machine->rdZ80(0xc001)); // up + button 2
+  keys = BUTTON_FIRE | BUTTON_LEFT | BUTTON_R1;
+  TEST_ASSERT_EQUAL_HEX8(0xad, machine->rdZ80(0xc001)); // pad: R1 still adds button 3
+}
+
 // the sound CPU waits in "EI; JR $-1" at 0070/0071 between IRQs: its slice ends there
 static void test_sound_cpu_idles_between_irqs(void) {
   boot();
@@ -222,6 +236,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_reset_selects_page_0);
   RUN_TEST(test_protection_read);
   RUN_TEST(test_fire_buttons);
+  RUN_TEST(test_fire_aims_with_stick);
   RUN_TEST(test_sound_cpu_idles_between_irqs);
   RUN_TEST(test_fm_music_after_coin);
 #ifdef LED_PIN
