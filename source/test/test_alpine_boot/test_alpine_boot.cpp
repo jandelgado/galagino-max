@@ -36,8 +36,15 @@ bool Input::demoSoundsOff(void) { return false; }
 static alpine *machine;
 static uint32_t frame;
 
+// opcode fetches at the idle loop entry per CPU
+static const uint16_t IDLE_PC[2] = {0x01aa, 0x0495};
+static uint32_t idleFetches[2];
+
 extern "C" {
-unsigned char OpZ80_INL(unsigned short a) { return machine->opZ80(a); }
+unsigned char OpZ80_INL(unsigned short a) {
+  idleFetches[machine->current_cpu] += a == IDLE_PC[machine->current_cpu];
+  return machine->opZ80(a);
+}
 unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opZ80(a); }
 unsigned char RdZ80(unsigned short a) { return machine->rdZ80(a); }
 void WrZ80(unsigned short a, unsigned char v) { machine->wrZ80(a, v); }
@@ -66,13 +73,24 @@ static void boot(void) {
   machine->start();
 }
 
+// credit counter (MAME alpine: $8099 0 -> 1 on a coin, 0 after start)
+static const uint16_t CREDITS = 0x0099;
+static const uint32_t COIN_FRAME = 1000, START_FRAME = 1200;
+
 static void runTo(uint32_t f) {
-  keys = 0;
   while (frame < f) {
+    keys = 0;
+    if (frame >= COIN_FRAME && frame < COIN_FRAME + 5) {
+      keys = BUTTON_COIN;
+    }
+    if (frame >= START_FRAME && frame < START_FRAME + 5) {
+      keys = BUTTON_START;
+    }
     machine->run_frame();
     frame++;
     machine->dac_rd = machine->dac_wr;
   }
+  keys = 0;
 }
 
 static uint32_t nonZero(const uint8_t *p, uint32_t n) {
@@ -147,6 +165,32 @@ static void test_rom_bounds(void) {
   machine->wrMain(0xd50e, 0x00);
   TEST_ASSERT_EQUAL_HEX8(machine->main_rom[0x7000], machine->rdZ80(0x7000));
 }
+
+// idle loops (main: wait for the vblank IRQ, sound: wait for a command)
+// are skipped: a few fetches per frame, not thousands
+static void test_idle_loops_skipped(void) {
+  boot();
+  runTo(600);
+  idleFetches[0] = idleFetches[1] = 0;
+  const uint32_t frames = 300;
+  runTo(600 + frames);
+  printf("idle fetches per frame: main %u, sound %u\n", idleFetches[0] / frames,
+         idleFetches[1] / frames);
+  TEST_ASSERT_LESS_THAN_UINT32(10 * frames, idleFetches[0]);
+  TEST_ASSERT_LESS_THAN_UINT32(10 * frames, idleFetches[1]);
+}
+
+// coin active high and start pass the protection: the game takes the
+// credit and starts
+static void test_coin_and_start(void) {
+  boot();
+  runTo(COIN_FRAME - 10);
+  TEST_ASSERT_EQUAL_UINT8(0, memory[elevator::RAM_OFS + CREDITS]);
+  runTo(COIN_FRAME + 100);
+  TEST_ASSERT_EQUAL_UINT8(1, memory[elevator::RAM_OFS + CREDITS]);
+  runTo(START_FRAME + 500);
+  TEST_ASSERT_EQUAL_UINT8(0, memory[elevator::RAM_OFS + CREDITS]);
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -156,6 +200,8 @@ int main(int argc, char **argv) {
   RUN_TEST(test_inputs_map);
   RUN_TEST(test_in2_and_protection);
   RUN_TEST(test_rom_bounds);
+  RUN_TEST(test_idle_loops_skipped);
+  RUN_TEST(test_coin_and_start);
 #endif
   return UNITY_END();
 }

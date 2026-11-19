@@ -14,10 +14,19 @@ static constexpr uint8_t ALPINE_IN1_LEFT = 0x01, ALPINE_IN1_RIGHT = 0x02, ALPINE
 // IN2: coins active high, starts active low, b1-4 protection
 static constexpr uint8_t ALPINE_IN2_COIN1 = 0x20, ALPINE_IN2_START1 = 0x40, ALPINE_IN2_START2 = 0x80;
 
+// Idle loops (ROM dump), 67 % main and 99 % sound of all host instructions:
+// main  01aa nop / nop / nop / jp $01aa: the game runs in its vblank IRQ
+// sound 0489 ld hl,$800e / ld ($4800),hl / ld hl,$000f / ld ($4800),hl
+//       (DAC idle level, volume 0) / 0495 ld a,($4009) / and a / jr z,$0495:
+//       waits for the NMI handler to store a command. Skipped from 0495 on.
+static constexpr uint16_t ALPINE_MAIN_IDLE_PC = 0x01aa;
+static constexpr uint16_t ALPINE_SOUND_IDLE_PC = 0x0495, ALPINE_SOUND_IDLE_FLAG = 0x0009;
+
 alpine::alpine()
   : elevator(alpine_main_rom_blob, alpine_sound_rom_blob, alpine_gfx_rom_blob,
              alpine_draw_order_blob,
-             Variant{0, 0, 0, 0, 0, ALPINE_DSW1, ALPINE_DSW2, ALPINE_DSW3, ROT270, JUMP_NONE,
+             Variant{ALPINE_MAIN_IDLE_PC, IRQ_ONLY, ALPINE_SOUND_IDLE_PC, ALPINE_SOUND_IDLE_FLAG,
+                     0xff, ALPINE_DSW1, ALPINE_DSW2, ALPINE_DSW3, ROT270, JUMP_NONE,
                      COLLISION}) { }
 
 const Logo &alpine::logo(void) {

@@ -2,16 +2,18 @@
 #include <string.h>
 #include <unity.h>
 
-// Elevator Action and Jungle Hunt (main and sound Z80) with its plain ROM and RAM served by the shared memory map
+// Elevator Action, Jungle Hunt and Alpine Ski (main and sound Z80) with its plain ROM and RAM served by the shared memory map
 // (mappedZ80): each game must do exactly what it did with its own address
 // compare chains. RAM, CPU and sound registers hash to the values recorded
 // with the old handlers, in attract and with coin, start, stick and fire
 // input. ROM headers come from romconv; without them the tests are skipped.
 #if __has_include("../../src/machines/elevator/elevator_main_rom.h") && \
-    __has_include("../../src/machines/jungleh/jungleh_main_rom.h")
+    __has_include("../../src/machines/jungleh/jungleh_main_rom.h") && \
+    __has_include("../../src/machines/alpine/alpine_main_rom.h")
 #define HAVE_ROM 1
 #define ENABLE_ELEVATOR
 #define ENABLE_JUNGLEH
+#define ENABLE_ALPINE
 #define Z80_TABLES_INCLUDED
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
@@ -23,6 +25,7 @@
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/elevator/elevator.cpp"
 #include "../../src/machines/jungleh/jungleh.cpp"
+#include "../../src/machines/alpine/alpine.cpp"
 #undef private
 #undef protected
 #endif
@@ -180,6 +183,13 @@ static void test_jungleh(void) {
   check<jungleh>("jungleh", nullptr, 12000, true, 0x80871a9b);
 }
 
+// recorded at the first version (2026-11-19), MAME video and collision
+// checked in test_alpine_video
+static void test_alpine(void) {
+  check<alpine>("alpine", nullptr, 6000, false, 0xe0cc497e);
+  check<alpine>("alpine", nullptr, 12000, true, 0x2c3300ec);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -198,6 +208,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_elevator);
   RUN_TEST(test_jungleh);
+  RUN_TEST(test_alpine);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
