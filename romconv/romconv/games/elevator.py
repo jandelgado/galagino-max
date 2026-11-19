@@ -2,6 +2,8 @@
 #   elevator: Elevator Action, set elevatorb (bootleg, protection patched
 #             out), files of romszip/elevator.zip
 #   jungleh:  Jungle Hunt (US), clone of junglek, files of romszip/junglek.zip
+#   alpine:   Alpine Ski (set 1), files of romszip/alpine.zip: main ROM 0000-7fff
+#             only (no bank 1 ROM), gfx 16 KB (the rest of the region reads 0)
 # Main ROM: 0000-7fff, then bank 1 7000-7fff (ic52, MAME region 0x11000).
 # Gfx ROM: read by the CPU through d404 and copied into character RAM, so
 # tiles are decoded at render time, not here.
@@ -73,6 +75,28 @@ def _jungleh_roms(ctx):
     return main, sound, gfx, prom
 
 
+# MAME ROM_START( alpine ): set 1 files at the top of the zip
+def _alpine_roms(ctx):
+    def rh(names_sha1):
+        return b"".join(bytes(ctx.rom([n], h)) for n, h in names_sha1)
+
+    main = rh([("rh16.069", "d1904eac06f2ee0c491c2da04ec6191eb1ddca69"),
+               ("rh17.068", "a4f9c2b61d0d73c30f7e3a440b9c879c19809303"),
+               ("rh18.067", "37b97dd4a5d53df9a86593fd0a53c95475fa09d0"),
+               ("rh19.066", "29fb6405ced78662c4d98deeac5593d7bc42d954"),
+               ("rh20.065", "0849aa0aa64c87b7f5c10f8a78caae8219059cfa"),
+               ("rh21.064", "728714ec24962da1c54fc35dc3688d555a4ad101"),
+               ("rh22.055", "b9b275014572c4c67558516d0c3c36d01e84e9ef"),
+               ("rh23.054", "a48bf7044afa7388f68e05fdb2e63c2b04945462")])
+    sound = rh([("rh13.070", "1d5479f10cdcc437241bb17c22204fb3ee60f8cb")])
+    gfx = rh([("rh24.001", "df68a1bae7f06dff9469f8ef3095a802af3cb354"),
+              ("rh25.002", "0016e9fff506e3d1f6a9bd8ebb23b62af00902ca"),
+              ("rh26.003", "e3dd30a1036ec81b3867dc1c0d20449422d50c31"),
+              ("rh27.004", "1a3046a7d12ad8107750abfb8a801cf9cd372d0f")])
+    prom = ctx.rom(["eb16.22"], "d233f1bf8a3e6cd876853ffd721b9b64c61c9047")
+    return main, sound, gfx, prom
+
+
 def _check_draw_order(order):
     # attract mode: back to front b m s f (tilemap 3, 2, sprites, tilemap 1)
     if order[4 * 0x06:4 * 0x06 + 4] != [3, 2, 0, 1]:
@@ -96,7 +120,7 @@ _CHARRAM = 0x3000   # Arena::alloc in the machine ctor
 
 
 def _convert(game: str, ctx: Context) -> None:
-    main, sound, gfx, prom = {"elevator": _elevator_roms, "jungleh": _jungleh_roms}[game](ctx)
+    main, sound, gfx, prom = {"elevator": _elevator_roms, "jungleh": _jungleh_roms, "alpine": _alpine_roms}[game](ctx)
 
     order = _draw_order(prom)
     _check_draw_order(order)
@@ -114,4 +138,5 @@ def _convert(game: str, ctx: Context) -> None:
 JOBS = (
     Job(name="elevator", convert=partial(_convert, "elevator"), machine="elevator", zips=("elevator.zip",)),
     Job(name="jungleh", convert=partial(_convert, "jungleh"), machine="jungleh", zips=("junglek.zip",)),
+    Job(name="alpine", convert=partial(_convert, "alpine"), machine="alpine", zips=("alpine.zip",)),
 )
