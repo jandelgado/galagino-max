@@ -198,6 +198,43 @@ static void test_sprite_wrap_rot270(void) {
   TEST_ASSERT_EQUAL_HEX16(0, screen[16 + 255 - 2][90]);
   TEST_ASSERT_EQUAL_HEX16(0, screen[16 + 255 - 10][90]);
 }
+
+// MAME state blob -> live machine RAM and registers (emulation core view)
+static void loadLive(const MameFrame &m) {
+  const uint8_t *p = m.state;
+  memcpy(&memory[elevator::TILEMAP_OFS], p, 0xc00); p += 0xc00;
+  memcpy(&memory[elevator::COLSCROLL_OFS], p, 0x60); p += 0x60;
+  const uint8_t *spr = p; p += 0x80;
+  memcpy(&memory[elevator::PAL_OFS], p, 0x80); p += 0x80;
+  memcpy(machine->scroll, p, 6); p += 6;
+  memcpy(machine->colorbank, p, 2); p += 2;
+  machine->video_mode = *p++;
+  machine->priority = *p;
+  const uint16_t page = (machine->video_mode & 0x04) ? 0x80 : 0;
+  memcpy(&memory[elevator::SPR_OFS + page], spr, 0x80);
+  memcpy(machine->charram, m.charram, sizeof(m.charram));
+}
+
+// d400-d403 after the vblank check equal MAME's registers of the frame:
+// title (sprites stacked: ff ff 7f 01), play, skier on a flag (d403 02)
+static void test_collision_matches_mame(void) {
+  create();
+  machine->selectCpu(elevator::MAIN_CPU, machine->maps[elevator::MAIN_CPU]);
+  for (const MameFrame &m : MAME_FRAMES) {
+    loadLive(m);
+    machine->wrMain(0xd508, 0);   // clear
+    machine->checkCollision();
+    printf("frame %u: %02x %02x %02x %02x, MAME %02x %02x %02x %02x\n", m.frame,
+           machine->rdMain(0xd400), machine->rdMain(0xd401), machine->rdMain(0xd402),
+           machine->rdMain(0xd403), m.collision[0], m.collision[1], m.collision[2], m.collision[3]);
+    for (uint8_t i = 0; i < 4; i++) {
+      TEST_ASSERT_EQUAL_HEX8(m.collision[i], machine->rdMain(0xd400 + i));
+    }
+  }
+  machine->wrMain(0xd508, 0);
+  TEST_ASSERT_EQUAL_HEX8(0, machine->rdMain(0xd400));
+  TEST_ASSERT_EQUAL_HEX8(0, machine->rdMain(0xd403));
+}
 #endif
 
 int main(int, char **) {
@@ -206,6 +243,7 @@ int main(int, char **) {
   RUN_TEST(test_render_matches_mame);
   RUN_TEST(test_sprite_rot270);
   RUN_TEST(test_sprite_wrap_rot270);
+  RUN_TEST(test_collision_matches_mame);
 #endif
   return UNITY_END();
 }

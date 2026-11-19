@@ -23,7 +23,7 @@ jungleh::jungleh()
              jungleh_draw_order_blob,
              Variant{JUNGLEH_MAIN_IDLE_PC, IRQ_ONLY, JUNGLEH_SOUND_IDLE_PC,
                      JUNGLEH_SOUND_IDLE_FLAG, 0x80, JUNGLEH_DSW1, JUNGLEH_DSW2, JUNGLEH_DSW3,
-                     ROT180, JUMP_NONE}) { }
+                     ROT180, JUMP_NONE, NO_COLLISION}) { }
 
 const Logo &jungleh::logo(void) {
   return jungleh_logo;

@@ -17,7 +17,8 @@ static constexpr uint8_t ALPINE_IN2_COIN1 = 0x20, ALPINE_IN2_START1 = 0x40, ALPI
 alpine::alpine()
   : elevator(alpine_main_rom_blob, alpine_sound_rom_blob, alpine_gfx_rom_blob,
              alpine_draw_order_blob,
-             Variant{0, 0, 0, 0, 0, ALPINE_DSW1, ALPINE_DSW2, ALPINE_DSW3, ROT270, JUMP_NONE}) { }
+             Variant{0, 0, 0, 0, 0, ALPINE_DSW1, ALPINE_DSW2, ALPINE_DSW3, ROT270, JUMP_NONE,
+                     COLLISION}) { }
 
 const Logo &alpine::logo(void) {
   return alpine_logo;

@@ -33,6 +33,10 @@ protected:
     JUMP_NONE      // FIRE is IN0 b4 always (1 button game)
   };
   static constexpr uint16_t IRQ_ONLY = 0xffff;  // mainIdleFlag: loop left by IRQ only
+  enum Collision : uint8_t {
+    NO_COLLISION,  // d400-d403 read 0 (the game never reads them)
+    COLLISION      // sprite/sprite and sprite/layer registers, checked at vblank
+  };
   struct Variant {
     uint16_t mainIdlePc;     // 0: no idle skip; loop polls RAM flag until 0
     uint16_t mainIdleFlag;   // RAM offset (8000-based) or IRQ_ONLY
@@ -42,6 +46,7 @@ protected:
     uint8_t dsw1, dsw2, dsw3;
     Orientation orientation;
     JumpKey jump;
+    Collision collision;
   };
   elevator(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
            const FlashAsset<unsigned char, COMPRESSED> &soundBlob,
@@ -151,6 +156,12 @@ private:
   void drawSpriteLine(const sprite_S &s, uint8_t y, uint16_t *dst);
   void drawLayerRot(uint8_t w, uint8_t x0);
   void drawSpritesRot(uint8_t x0);
+
+  // collision registers (MAME taitosj_v.cpp check_collision), from live RAM
+  uint8_t collision[4] = {};
+  void checkCollision(void);
+  void spriteMask(const uint8_t *s, uint16_t mask[16]);
+  uint16_t layerMask(uint8_t w, uint8_t x, uint8_t y);
 
   const Variant variant;
   const uint8_t *main_rom = nullptr;
