@@ -312,6 +312,12 @@
     #include "machines/jungleh/jungleh_bundle.h"
   #endif
 #endif
+#ifdef GAME_ALPINE
+  #include "machines/alpine/alpine.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/alpine/alpine_bundle.h"
+  #endif
+#endif
 #ifdef GAME_MOTOS
   #include "machines/motos/motos.h"
   #ifdef ASSETS_REMOTE
@@ -1758,6 +1764,13 @@ constexpr machineInfo machines[] = {
     jungleh::MENU_LEDS,
 #endif
     MCH_JUNGLEH, nullptr BUNDLE_REF(jungleh_bundle_ref) },
+#endif
+#ifdef GAME_ALPINE
+  { createMachine<alpine>, alpine::logo,
+#ifdef LED_PIN
+    alpine::MENU_LEDS,
+#endif
+    MCH_ALPINE, nullptr BUNDLE_REF(alpine_bundle_ref) },
 #endif
 #ifdef GAME_MOTOS
   { createMachine<motos>, motos::logo,

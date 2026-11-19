@@ -27,7 +27,7 @@ class elevator : public mappedZ80 {
 protected:
   // Taito SJ games without MCU (MAME nomcu) differ in ROMs, DIPs, idle loops,
   // controls and orientation
-  enum Orientation : uint8_t { ROT0, ROT180 };
+  enum Orientation : uint8_t { ROT0, ROT180, ROT270 };
   enum JumpKey : uint8_t {
     JUMP_FIRE_UP,  // FIRE with UP held (or B) presses IN0 b5 instead of b4
     JUMP_NONE      // FIRE is IN0 b4 always (1 button game)
@@ -81,6 +81,12 @@ protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
 
+  // inputs and protection: per game wiring (alpine)
+  virtual uint8_t in0(void);
+  virtual uint8_t in1(void);
+  virtual uint8_t in2(void);
+  virtual void wrProtection(uint8_t Value);
+
 private:
   static uint16_t pen(uint8_t lo, uint8_t hi);
 
@@ -113,8 +119,6 @@ private:
   void mapBank();
   unsigned char rdIo(uint8_t reg);
   void wrIo(uint8_t reg, unsigned char Value);
-  uint8_t in0(void);
-  uint8_t in2(void);
   void updateNmi(void);
   int stepCpu(uint8_t c);
   bool isIdle(uint8_t c);
@@ -146,9 +150,11 @@ private:
 
   const Variant variant;
   const uint8_t *main_rom = nullptr;
+  uint32_t main_rom_size = 0;   // 0x9000 with bank 1 ROM (7000-7fff), else 0x8000
   const uint8_t *sound_rom = nullptr;
   uint16_t sound_rom_size = 0;
   const uint8_t *gfx_rom = nullptr;
+  uint16_t gfx_rom_size = 0;
   const uint8_t *draw_order = nullptr;  // [d300 & 0x1f][4], back to front
   uint8_t *charram;                     // Arena
   Z80Map maps[2];                       // main, sound CPU

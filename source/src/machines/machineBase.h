@@ -176,6 +176,7 @@ enum {
   MCH_IKARI,
   MCH_TNK3,
   MCH_HAL21,
+  MCH_ALPINE,
   MCH_SELFTEST
 };
 

@@ -1,5 +1,5 @@
 #include "../../catalog.h"
-#if defined(GAME_ELEVATOR) || defined(GAME_JUNGLEH)
+#if defined(GAME_ELEVATOR) || defined(GAME_JUNGLEH) || defined(GAME_ALPINE)
 
 #include "elevator.h"
 #ifdef GAME_ELEVATOR
@@ -23,7 +23,6 @@ static constexpr uint16_t BANK_ADDR = 0x6000;
 static constexpr uint16_t BANK1_ROM = 0x7000;   // bank 1: 6000-6fff empty, 7000-7fff ic52
 static constexpr uint16_t BANK1_OFS = 0x8000;   // ic52 in elevator_main_rom
 static constexpr uint16_t MAIN_ROM_END = 0x8000;
-static constexpr uint16_t GFX_ROM_SIZE = 0x8000;
 static constexpr uint16_t SOUND_ROM_END = 0x4000;   // 4000+: RAM, AYs, latch
 static constexpr uint8_t BANK_SEL = 0x80;
 // d600 video mode
@@ -97,9 +96,11 @@ elevator::elevator(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
   : elevator_main_rom(mainBlob), elevator_sound_rom(soundBlob), elevator_gfx_rom(gfxBlob),
     elevator_draw_order(orderBlob), variant(v), charram(Arena::alloc<uint8_t>(CHARRAM_SIZE)) {
   main_rom = elevator_main_rom.data();
+  main_rom_size = elevator_main_rom.size();
   sound_rom = elevator_sound_rom.data();
   sound_rom_size = elevator_sound_rom.size();
   gfx_rom = elevator_gfx_rom.data();
+  gfx_rom_size = elevator_gfx_rom.size();
   draw_order = elevator_draw_order.data();
 
   for (int b = 0; b < 256; b++) {
@@ -159,10 +160,15 @@ void elevator::start() {
 }
 
 // 6000-7fff: ROM in bank 0; bank 1 reads 0 (ioRead) up to 6fff, ic52 above
+// (0 as well on a board without ic52: alpine)
 void elevator::mapBank() {
   Z80Map &main = maps[MAIN_CPU];
   if (!(bank_ctrl & BANK_SEL)) {
     main.mapRead(BANK_ADDR, MAIN_ROM_END - 1, main_rom + BANK_ADDR);
+    return;
+  }
+  if (main_rom_size <= BANK1_OFS) {
+    main.unmap(BANK_ADDR, MAIN_ROM_END - 1);
     return;
   }
   main.unmap(BANK_ADDR, BANK1_ROM - 1);
@@ -185,7 +191,7 @@ void elevator::ioWrite(unsigned short Addr, unsigned char Value) {
 
 unsigned char elevator::rdMain(unsigned short Addr) {
   if (Addr < MAIN_ROM_END) {
-    return 0;   // bank 1 at 6000-6fff: empty (all other ROM is mapped)
+    return 0;   // bank 1 without ROM: empty (all other ROM is mapped)
   }
   if (Addr >= 0x8800 && Addr < 0x9000) {
     return (Addr & 1) ? MCU_STATUS : MCU_DATA;
@@ -214,12 +220,12 @@ unsigned char elevator::rdIo(uint8_t reg) {
     case 0x0: case 0x1: case 0x2: case 0x3:
       return 0;   // collision registers: never read by this game
     case 0x4: case 0x5: case 0x6: case 0x7: {
-      const uint8_t v = gfx_ptr < GFX_ROM_SIZE ? gfx_rom[gfx_ptr] : 0;
+      const uint8_t v = gfx_ptr < gfx_rom_size ? gfx_rom[gfx_ptr] : 0;
       gfx_ptr++;
       return v;
     }
     case 0x8: return in0();
-    case 0x9: return 0xff;   // IN1: player 2
+    case 0x9: return in1();
     case 0xa: return variant.dsw1;
     case 0xb: return in2();
     case 0xc: return IN3_IDLE;
@@ -255,6 +261,11 @@ uint8_t elevator::in0(void) {
   if (fire && !up) { v &= ~IN0_SHOOT; }
   if ((fire && up) || (keys & BUTTON_B)) { v &= ~IN0_JUMP; }
   return v;
+}
+
+// IN1: player 2
+uint8_t elevator::in1(void) {
+  return 0xff;
 }
 
 uint8_t elevator::in2(void) {
@@ -311,8 +322,15 @@ void elevator::wrIo(uint8_t reg, unsigned char Value) {
       bank_ctrl = Value;
       mapBank();
       return;
+    case 0xf:
+      wrProtection(Value);
+      return;
   }
-  // 8 collision clear, d watchdog, f PAL: ignored
+  // 8 collision clear, d watchdog: ignored
+}
+
+// d50f: PAL, ignored (alpine: protection latch)
+void elevator::wrProtection(uint8_t) {
 }
 
 unsigned char elevator::rdSound(unsigned short Addr) {
