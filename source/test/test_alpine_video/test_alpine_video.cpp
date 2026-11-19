@@ -235,6 +235,24 @@ static void test_collision_matches_mame(void) {
   TEST_ASSERT_EQUAL_HEX8(0, machine->rdMain(0xd400));
   TEST_ASSERT_EQUAL_HEX8(0, machine->rdMain(0xd403));
 }
+
+// MAME's rough test passes sprites on both sides of the x wrap (sx 250
+// and 5: int8 -6 and 5), its pixel test never runs for them: no hit
+static void test_collision_across_wrap(void) {
+  create();
+  memset(machine->charram, 0xff, elevator::CHARRAM_SIZE);   // all opaque
+  memset(&memory[elevator::SPR_OFS], 0, 0x100);
+  uint8_t *spr = &memory[elevator::SPR_OFS];
+  for (uint8_t n = 0; n < 32; n++) {
+    spr[4 * n + 1] = 0;             // sy 240: off
+  }
+  spr[0] = 251; spr[1] = 240 - 100; // sprite 0 at sx 250
+  spr[4] = 6; spr[5] = 240 - 100;   // sprite 1 at sx 5
+  machine->video_mode = 0x80;       // sprites on, tilemaps off
+  machine->wrMain(0xd508, 0);
+  machine->checkCollision();
+  TEST_ASSERT_EQUAL_HEX8(0, machine->rdMain(0xd400));
+}
 #endif
 
 int main(int, char **) {
@@ -244,6 +262,7 @@ int main(int, char **) {
   RUN_TEST(test_sprite_rot270);
   RUN_TEST(test_sprite_wrap_rot270);
   RUN_TEST(test_collision_matches_mame);
+  RUN_TEST(test_collision_across_wrap);
 #endif
   return UNITY_END();
 }

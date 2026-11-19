@@ -22,6 +22,7 @@ protected:
   uint8_t in0(void) override;
   uint8_t in1(void) override;
   uint8_t in2(void) override;
+  uint8_t in3(void) override;
   void wrProtection(uint8_t Value) override;
 
 private:

@@ -128,6 +128,7 @@ static void test_inputs_map(void) {
   }
   keys = 0;
   TEST_ASSERT_EQUAL_HEX8(0xff, machine->rdMain(0xd40a));   // DSW1: MAME defaults, upright
+  TEST_ASSERT_EQUAL_HEX8(0xff, machine->rdMain(0xd40c));   // IN3: coin 3 active low, idle
 }
 
 // IN2 (d40b): coins active high, starts active low, b1-4 protection

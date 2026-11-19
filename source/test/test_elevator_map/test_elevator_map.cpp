@@ -186,8 +186,8 @@ static void test_jungleh(void) {
 // recorded at the first version (2026-11-19), MAME video and collision
 // checked in test_alpine_video
 static void test_alpine(void) {
-  check<alpine>("alpine", nullptr, 6000, false, 0xe0cc497e);
-  check<alpine>("alpine", nullptr, 12000, true, 0x2c3300ec);
+  check<alpine>("alpine", nullptr, 6000, false, 0xa65a2d9e);
+  check<alpine>("alpine", nullptr, 12000, true, 0xc821dd6c);
 }
 
 #ifdef LED_PIN

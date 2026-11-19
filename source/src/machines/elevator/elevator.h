@@ -92,6 +92,7 @@ protected:
   virtual uint8_t in0(void);
   virtual uint8_t in1(void);
   virtual uint8_t in2(void);
+  virtual uint8_t in3(void);
   virtual void wrProtection(uint8_t Value);
 
 private:

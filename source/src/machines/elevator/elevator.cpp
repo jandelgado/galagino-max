@@ -229,7 +229,7 @@ unsigned char elevator::rdIo(uint8_t reg) {
     case 0x9: return in1();
     case 0xa: return variant.dsw1;
     case 0xb: return in2();
-    case 0xc: return IN3_IDLE;
+    case 0xc: return in3();
     case 0xd: return IN4_IDLE | (soundregs[16 * AY_SOUND_STATUS + AY_PORT_A] & 0xf0);
     case 0xf:
       if (ay_addr[0] == AY_PORT_A) {
@@ -267,6 +267,11 @@ uint8_t elevator::in0(void) {
 // IN1: player 2
 uint8_t elevator::in1(void) {
   return 0xff;
+}
+
+// IN3: coin 3 active high (elevator, jungleh), not wired
+uint8_t elevator::in3(void) {
+  return IN3_IDLE;
 }
 
 uint8_t elevator::in2(void) {
@@ -936,9 +941,13 @@ void elevator::checkCollision(void) {
         continue;
       }
 
-      // the lower of each coordinate at 0, the other at the distance
+      // the lower of each coordinate at 0, the other at the distance; MAME's
+      // pixel test finds nothing 16 or more apart (pairs across the x wrap)
       const int ax = sx[a] < sx[b] ? 0 : sx[a] - sx[b], bx = sx[a] < sx[b] ? sx[b] - sx[a] : 0;
       const int ay = sy[a] < sy[b] ? 0 : sy[a] - sy[b], by = sy[a] < sy[b] ? sy[b] - sy[a] : 0;
+      if (ax >= 16 || bx >= 16 || ay >= 16 || by >= 16) {
+        continue;
+      }
       const int miny = ay > by ? ay : by;
       bool hit = false;
       for (int y = miny; y < 16 && !hit; y++) {

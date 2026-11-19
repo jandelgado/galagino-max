@@ -55,6 +55,11 @@ uint8_t alpine::in2(void) {
   return v;
 }
 
+// IN3: coin 3 active low (MAME COMMON_IN3(IP_ACTIVE_LOW)), not wired
+uint8_t alpine::in3(void) {
+  return 0xff;
+}
+
 // MAME alpine_protection_w (taitosj_m.cpp)
 void alpine::wrProtection(uint8_t Value) {
   switch (Value) {
