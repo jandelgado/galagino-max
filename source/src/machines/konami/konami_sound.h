@@ -165,7 +165,6 @@ private:
   uint8_t latchValue = 0;
   uint8_t irqLast = 0;
   uint8_t irqPending = 0;
-  uint8_t eiShadow = 0;  // last instruction enabled IRQs (EI)
   uint16_t timerCycles = 0;  // sound cycles modulo TIMER_PERIOD
   int32_t debt = 0;          // cycles to run, below 0 when an instruction ran over
   uint32_t pass = 0;         // run() calls in the frame

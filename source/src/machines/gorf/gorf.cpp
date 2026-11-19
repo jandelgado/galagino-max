@@ -12,6 +12,7 @@
 #ifndef GORF_Z80_TABLES_INCLUDED
 #include "../../cpus/z80/Tables.h"
 #endif
+#include "../../emulation/z80_step.h"
 
 using namespace gorf_video;
 
@@ -138,7 +139,7 @@ void gorf::reset() {
   pattern = astrocade::Pattern();
   regs = Regs();
   irqEnable = irqVector = irqLine = pendingVector = 0;
-  irqPending = irqPulse = eiShadow = false;
+  irqPending = irqPulse = false;
   vFeedback = hFeedback = 0;
   ramWriteEnable = false;
   soundSwitch = lamp = false;
@@ -382,7 +383,7 @@ void gorf::runLine(void) {
 
   while (z.ICount > 0) {
     // HOLD_LINE: pending until taken; pulse mode: one instruction only
-    if (irqPending && !eiShadow && (z.IFF & IFF_1)) {
+    if (irqPending && z80IrqReady(z)) {
       irqPending = irqPulse = false;
       IntZ80(&z, pendingVector);
       z.ICount -= IRQ_ACK_CYCLES;
@@ -393,9 +394,8 @@ void gorf::runLine(void) {
     z.ICount = left;
     StepZ80(&z);
 
-    // EI parks ICount for RunZ80; IRQs wait one more instruction
-    eiShadow = op == OP_EI;
-    if (eiShadow) {
+    // EI parks ICount for RunZ80
+    if (op == OP_EI) {
       z.ICount = left;
     }
     if (irqPulse) {

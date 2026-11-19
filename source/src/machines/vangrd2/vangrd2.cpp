@@ -177,7 +177,6 @@ void vangrd2::reset() {
   pal_bank = 0;
   memset(ay_addr, 0, sizeof(ay_addr));
   snd_nmi_line = false;
-  snd_ei = false;
   snd_tick = 0;
   snd_budget = 0;
   wave.reset();
@@ -463,8 +462,7 @@ void GAME_IRAM vangrd2::runSound(int32_t cycles) {
   Z80 &z = cpu[CPU_SOUND];
   snd_budget += cycles;
   while (snd_budget > 0) {
-    // no IRQ right after EI: StepZ80 sets IFF1 at once, a Z80 waits one opcode
-    if ((sound_status & SND_CMD) && (z.IFF & IFF_1) && !snd_ei) {
+    if ((sound_status & SND_CMD) && z80IrqReady(z)) {
       soundClear(SND_CMD);
       IntZ80(&z, INT_RST38);
     }
@@ -472,11 +470,9 @@ void GAME_IRAM vangrd2::runSound(int32_t cycles) {
     int32_t used;
     if (z.PC.W == SCAN_PC) {
       used = soundScan(z);
-      snd_ei = false;
+      z80EndShadow(z);
     } else {
-      const uint8_t iff = z.IFF;
       used = stepCpu(z, snd_budget, rom_snd, SOUND_ROM_END);
-      snd_ei = !(iff & IFF_1) && (z.IFF & IFF_1);
     }
     snd_budget -= used;
 

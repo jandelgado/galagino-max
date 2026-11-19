@@ -2,6 +2,7 @@
 #ifdef GAME_CIRCUSC
 
 #include "circusc.h"
+#include "../../emulation/z80_step.h"
 #include "circusc_main_rom.h"
 #include "circusc_audio_rom.h"
 #include "circusc_tilemap.h"
@@ -216,7 +217,7 @@ void circusc::run_frame(void) {
     StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]); StepZ80(&cpu[0]);
     snd_icnt += 3;   // timer 0x8000: 1875/frame, /32 = 58.6 tick/frame
 
-    if (snd_irq_pend && (cpu[0].IFF & IFF_1)) {
+    if (snd_irq_pend && z80IrqReady(cpu[0])) {
       IntZ80(&cpu[0], INT_RST38);
       snd_irq_pend = 0;
     }

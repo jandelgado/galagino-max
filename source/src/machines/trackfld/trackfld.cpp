@@ -11,6 +11,7 @@
 #ifdef GAME_TRACKFLD
 
 #include "trackfld.h"
+#include "../../emulation/z80_step.h"
 #include "../../emulation/input.h"
 #include "trackfld_rom_main.h"
 #include "trackfld_rom_sound.h"
@@ -307,7 +308,7 @@ void trackfld::run_frame(void) {
     }
 
     for (int i = 0; i < Z80_STEPS_PER_LINE; i++) {
-      if (snd_irq && (cpu[0].IFF & IFF_1)) {
+      if (snd_irq && z80IrqReady(cpu[0])) {
         IntZ80(&cpu[0], INT_RST38);
         snd_irq = false;
       }

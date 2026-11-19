@@ -2,6 +2,7 @@
 #ifdef GAME_BUBLBOBL
 
 #include "bublbobl.h"
+#include "../../emulation/z80_step.h"
 #include "bublbobl_bank_rom.h"
 #include "bublbobl_main_rom.h"
 #include "bublbobl_sub_rom.h"
@@ -315,14 +316,14 @@ void bublbobl::stepCpu(uint8_t c) {
 
 // in its idle loop with interrupts enabled: only an IRQ gets it out
 bool bublbobl::isIdle(uint8_t c, uint16_t idle_pc) const {
-  return cpu[c].PC.W == idle_pc && (cpu[c].IFF & IFF_1);
+  return cpu[c].PC.W == idle_pc && z80IrqReady(cpu[c]);
 }
 
 void bublbobl::run_frame(void) {
   for (uint16_t i = 0; i < SLICES; i++) {
     // irq0_line_hold: held until the CPU enables interrupts
     for (uint8_t c = 0; c < CPUS; c++) {
-      if (irq_pending[c] && (cpu[c].IFF & IFF_1)) {
+      if (irq_pending[c] && z80IrqReady(cpu[c])) {
         selectCpu(c, maps[c]);
         IntZ80(&cpu[c], INT_RST38);
         irq_pending[c] = false;

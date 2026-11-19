@@ -184,13 +184,14 @@ static void test_fire_aims_with_stick(void) {
   TEST_ASSERT_EQUAL_HEX8(0xad, machine->rdZ80(0xc001)); // pad: R1 still adds button 3
 }
 
-// the sound CPU waits in "EI; JR $-1" at 0070/0071 between IRQs: its slice ends there
+// the sound CPU waits in "EI; JR $-1" at 0070/0071 between IRQs: its slice ends
+// at the EI (the JR runs in the EI shadow)
 static void test_sound_cpu_idles_between_irqs(void) {
   boot();
   int idle = 0, frames = 0;
   for (; frames < 120; frames++) {
     runFrame();
-    idle += machine->cpu[1].PC.W == 0x0071;
+    idle += machine->cpu[1].PC.W == 0x0070;
   }
   TEST_ASSERT_GREATER_THAN_INT(frames * 9 / 10, idle);
 }

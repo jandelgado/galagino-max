@@ -2,6 +2,7 @@
 #define SNK_BOARD_H
 
 #include "../mappedZ80.h"
+#include "../../emulation/z80_step.h"
 #include "../../emulation/ym3526.h"
 #include "../../emulation/ym3526fm.h"
 
@@ -204,9 +205,6 @@ private:
   uint8_t ym_addr[MAX_CHIPS] = {}; // latched register of each chip
   bool ym_rechunk = false;         // timer control written: end the runSound() chunk
   int32_t sound_budget = 0;
-  // the sound CPU just ran EI: a Z80 takes no IRQ before the next
-  // instruction (the handler's RETI), StepZ80 sets IFF1 at once
-  bool sound_ei = false;
 
   // sound loop skip: cycles stepped so far, the loop measured, length of
   // its idle pass (0: not known), clock at the last idle pass start

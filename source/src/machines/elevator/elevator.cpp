@@ -124,7 +124,6 @@ void elevator::reset() {
   soundlatch = 0;
   latch_full = sema2 = nmi_line = nmi_pending = false;
   main_irq = sound_irq = false;
-  ei_shadow[MAIN_CPU] = ei_shadow[SOUND_CPU] = false;
   sound_irq_slices = 0;
   cycles_run[MAIN_CPU] = cycles_run[SOUND_CPU] = 0;
   dac_acc = 0;
@@ -455,7 +454,7 @@ void elevator::updateNmi(void) {
 // interrupt is pending: the CPU idles out the slice, as the loop would.
 bool elevator::isIdle(uint8_t c) {
   const Z80 &z = cpu[c];
-  if (!(z.IFF & IFF_1) || ei_shadow[c]) {
+  if (!z80IrqReady(z)) {
     return false;
   }
   if (c == MAIN_CPU) {
@@ -480,16 +479,13 @@ int elevator::stepCpu(uint8_t c) {
     ack += NMI_ACK_CYCLES;
   }
   bool &irq = c == MAIN_CPU ? main_irq : sound_irq;
-  if (irq && (z.IFF & IFF_1) && !ei_shadow[c]) {
+  if (irq && z80IrqReady(z)) {
     irq = false;
     IntZ80(&z, INT_RST38);
     ack += IRQ_ACK_CYCLES;
   }
 
-  const uint8_t was_on = z.IFF & IFF_1;
-  const int used = z80StepCycles(z);
-  ei_shadow[c] = !was_on && (z.IFF & IFF_1);
-  return ack + used;
+  return ack + z80StepCycles(z);
 }
 
 // run CPU c up to cycle target of this frame, idle loops end the slice

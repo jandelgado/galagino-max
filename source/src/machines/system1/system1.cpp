@@ -13,6 +13,7 @@
     defined(GAME_TOKISENS)
 
 #include "system1.h"
+#include "../../emulation/z80_step.h"
 #include "system1_palette.h"
 #include <algorithm>
 
@@ -594,13 +595,13 @@ void system1::startVblank() {
 // IRQs are HOLD_LINE in MAME: kept until the CPU accepts them, so one that
 // lands in a DI section (e.g. the sound NMI handler) is delayed, not lost.
 void system1::irqLines() {
-  if (mainIrq && (cpu[MAIN_CPU].IFF & IFF_1)) {
+  if (mainIrq && z80IrqReady(cpu[MAIN_CPU])) {
     mainIrq = false;
     selectMainCpu();
     IntZ80(&cpu[MAIN_CPU], INT_IRQ);
     noteWrites(idle[MAIN_CPU]);
   }
-  if (soundIrq && (cpu[SOUND_CPU].IFF & IFF_1)) {
+  if (soundIrq && z80IrqReady(cpu[SOUND_CPU])) {
     soundIrq = false;
     selectCpu(SOUND_CPU, maps[SOUND_CPU]);
     IntZ80(&cpu[SOUND_CPU], INT_IRQ);

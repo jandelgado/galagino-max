@@ -2,6 +2,7 @@
 #ifdef GAME_MIKIE
 
 #include "mikie.h"
+#include "../../emulation/z80_step.h"
 #include "mikie_rom_main.h"
 #include "mikie_rom_audio.h"
 #include "mikie_tiles.h"
@@ -202,7 +203,7 @@ void mikie::run_frame(void) {
 
     for (int i = 0; i < MIKIE_Z80_STEPS_LINE; i++) { StepZ80(&cpu[0]); }
     snd_cycles = (snd_cycles + MIKIE_Z80_CYCLES_LINE) & 0x1FFFF;
-    if (snd_irq_pend && (cpu[0].IFF & IFF_1)) {
+    if (snd_irq_pend && z80IrqReady(cpu[0])) {
       IntZ80(&cpu[0], INT_RST38);
       snd_irq_pend = 0;
     }

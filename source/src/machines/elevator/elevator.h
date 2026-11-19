@@ -191,9 +191,6 @@ private:
   bool nmi_pending = false;
   bool main_irq = false;
   bool sound_irq = false;
-  // last step was EI: StepZ80 sets IFF1 at once, a Z80 takes no IRQ before
-  // the next instruction (alpine's scheduler ends in EI; RET)
-  bool ei_shadow[2] = {};
   uint16_t sound_irq_slices = 0;
   int32_t cycles_run[2] = {};   // per CPU, this frame, may run ahead into the next
   uint8_t ay_addr[4] = {};  // register select per chip, regs in soundregs[16 * chip]

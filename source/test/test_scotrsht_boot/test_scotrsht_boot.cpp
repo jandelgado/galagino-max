@@ -210,7 +210,9 @@ static void test_latch_irq_in_skip(void) {
       machine->run_sound(scotrsht::SLICE_CYCLES);
     }
     machine->run_sound(scotrsht::SLICE_CYCLES);
-    TEST_ASSERT_LESS_OR_EQUAL_UINT32(FETCHES_PER_OP, idle_fetches);  // the pass that sees the flag
+    // the pass that sees the flag, then 021d once more: the instruction after
+    // the EI at 021c runs before the IRQ (EI shadow)
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(2 * FETCHES_PER_OP, idle_fetches);
     TEST_ASSERT_EQUAL_UINT32(FETCHES_PER_OP, irq_fetches);
     TEST_ASSERT_FALSE(machine->latch_pending);
     waited++;

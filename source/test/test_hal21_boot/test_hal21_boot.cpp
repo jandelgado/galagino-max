@@ -43,7 +43,7 @@ static uint16_t pc_min[2] = {0xffff, 0xffff}, pc_max[2] = {0, 0};
 
 // fetches at the wait loop heads (hal21.cpp idle skips)
 static const uint16_t WAIT_PC_A = 0x0090;
-static const uint16_t WAIT_PC_B = 0x0133;
+static const uint16_t WAIT_PC_B = 0x0132;
 static uint32_t idle_fetches[2];
 
 static void notePc(uint16_t a) {

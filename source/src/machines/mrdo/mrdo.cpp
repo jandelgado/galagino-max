@@ -15,6 +15,7 @@
 #ifndef MRDO_Z80_TABLES_INCLUDED
 #include "../../cpus/z80/Tables.h"
 #endif
+#include "../../emulation/z80_step.h"
 
 // Z80 at 8.2 MHz / 2, 59.94 Hz (MAME mrdo.cpp)
 static const int32_t CYCLES_PER_FRAME = 68402;
@@ -33,7 +34,7 @@ mrdo::mrdo()
 void mrdo::reset() {
   machineBase::reset();
   cpu[0].ICount = 0;
-  irqPending = eiShadow = false;
+  irqPending = false;
   ignoreFireButton = 1;
 }
 
@@ -167,7 +168,7 @@ void mrdo::run_frame(void) {
   z.ICount += CYCLES_PER_FRAME;
 
   while (z.ICount > 0) {
-    const bool enabled = (z.IFF & IFF_1) && !eiShadow;
+    const bool enabled = z80IrqReady(z);
     if (irqPending && enabled) {
       irqPending = false;
       IntZ80(&z, INT_IRQ);
@@ -185,9 +186,8 @@ void mrdo::run_frame(void) {
     z.ICount = left;
     StepZ80(&z);
 
-    // EI parks ICount for RunZ80; IRQs wait one more instruction
-    eiShadow = op == OP_EI;
-    if (eiShadow) {
+    // EI parks ICount for RunZ80
+    if (op == OP_EI) {
       z.ICount = left;
     }
   }

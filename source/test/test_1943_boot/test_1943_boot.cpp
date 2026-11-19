@@ -37,7 +37,11 @@ unsigned int Input::buttons_get(void) { return keys; }
 static _1943 *machine;
 
 extern "C" {
-unsigned char OpZ80_INL(unsigned short a) { return machine->opZ80(a); }
+uint32_t sound_fetches;
+unsigned char OpZ80_INL(unsigned short a) {
+  sound_fetches += machine->current_cpu == 1;
+  return machine->opZ80(a);
+}
 unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opPrefixZ80(a); }
 unsigned char RdZ80(unsigned short a) { return machine->rdZ80(a); }
 void WrZ80(unsigned short a, unsigned char v) { machine->wrZ80(a, v); }
@@ -125,6 +129,21 @@ static void test_fm_music_after_coin(void) {
   TEST_ASSERT_GREATER_THAN_INT32(20, game);
 }
 
+// The sound CPU waits for its IRQ in "007c EI / 007d JR 007c": skipped at
+// the EI, it runs ~2200 of its 12500 steps a frame (all when not skipped)
+static void test_sound_idle_skipped(void) {
+  boot();
+  while (frame < 300) {
+    runFrame();
+  }
+  sound_fetches = 0;
+  const uint32_t frames = 300;
+  for (uint32_t f = 0; f < frames; f++) {
+    runFrame();
+  }
+  TEST_ASSERT_LESS_THAN_UINT32(5000, sound_fetches / frames);
+}
+
 // main Z80 ROM in three planned chunks: 0000-7fff fixed, 8000-bfff one of
 // 8 pages selected by c804 bits 4-2 (pages 0-3 in p03, 4-7 in p47)
 static void test_rom_pages_follow_c804(void) {
@@ -151,6 +170,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_boot_starts_game);
   RUN_TEST(test_fm_music_after_coin);
   RUN_TEST(test_rom_pages_follow_c804);
+  RUN_TEST(test_sound_idle_skipped);
 #endif
   return UNITY_END();
 }

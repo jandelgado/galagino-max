@@ -109,10 +109,16 @@ void McrSsio::tickCounter(int cycles) {
 void McrSsio::run(Z80 &cpu, int cycles) {
   debt += cycles;
   while (debt > 0) {
-    if (irqLine && (cpu.IFF & IFF_1)) {
+    if (irqLine && z80IrqReady(cpu)) {
       IntZ80(&cpu, INT_RST38);
     }
-    const int used = idle(cpu) ? idlePassCycles : z80StepCycles(cpu);
+    int used;
+    if (idle(cpu)) {
+      used = idlePassCycles;
+      z80EndShadow(cpu);
+    } else {
+      used = z80StepCycles(cpu);
+    }
     debt -= used;
     tickCounter(used);
   }

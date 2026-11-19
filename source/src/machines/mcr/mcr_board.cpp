@@ -119,12 +119,17 @@ void mcrBoard::run_frame(void) {
     selectCpu(0, maps[0]);
     main_debt += (slice + 1) * main_cycles / SLICES - slice * main_cycles / SLICES;
     while (main_debt > 0) {
-      if (ctc.irq() && (z.IFF & IFF_1)) {
+      if (ctc.irq() && z80IrqReady(z)) {
         IntZ80(&z, ctc.ack());
         game_started = 1;
       }
-      const bool waiting = z.PC.W == wait_pc && wait_cycles && !*wait_flag;
-      const int used = waiting ? wait_cycles : z80StepCycles(z);
+      int used;
+      if (z.PC.W == wait_pc && wait_cycles && !*wait_flag) {
+        used = wait_cycles;
+        z80EndShadow(z);
+      } else {
+        used = z80StepCycles(z);
+      }
       main_debt -= used;
       ctc_pending += used;
       if (ctc_pending < ctc_batch) {

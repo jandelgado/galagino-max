@@ -2,6 +2,7 @@
 #ifdef GAME_TP84
 
 #include "tp84.h"
+#include "../../emulation/z80_step.h"
 #include "tp84_rom_main.h"
 #include "tp84_rom_sub.h"
 #include "tp84_rom_audio.h"
@@ -250,7 +251,7 @@ void tp84::run_frame(void) {
       StepZ80(&cpu[0]);
     }
     snd_cycles = (snd_cycles + TP84_Z80_CYCLES_LINE) & 0x3FFF;
-    if (snd_irq_pend && (cpu[0].IFF & IFF_1)) {
+    if (snd_irq_pend && z80IrqReady(cpu[0])) {
       IntZ80(&cpu[0], INT_RST38);
       snd_irq_pend = 0;
     }

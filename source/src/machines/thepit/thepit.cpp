@@ -2,6 +2,7 @@
 #ifdef GAME_THEPIT
 
 #include "thepit.h"
+#include "../../emulation/z80_step.h"
 #include <algorithm>
 #include "thepit_logo.h"
 #include "thepit_main_rom.h"
@@ -197,7 +198,7 @@ void thepit::run_frame(void) {
     StepZ80(&cpu[SOUND_CPU]); StepZ80(&cpu[SOUND_CPU]); StepZ80(&cpu[SOUND_CPU]);
 
     // MAME holds the vsync IRQ until acknowledged: deliver once enabled
-    if (snd_irq_pending && (cpu[SOUND_CPU].IFF & IFF_1)) {
+    if (snd_irq_pending && z80IrqReady(cpu[SOUND_CPU])) {
       IntZ80(&cpu[SOUND_CPU], INT_RST38);
       snd_irq_pending = 0;
     }

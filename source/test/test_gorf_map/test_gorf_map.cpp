@@ -122,8 +122,9 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, &m->funcgen, sizeof(m->funcgen));
   h = hash(h, &m->pattern, sizeof(m->pattern));
   h = hash(h, m->vram, 0x4000);
+  const uint8_t shadow = (machine->cpu[0].IFF & IFF_SHADOW) != 0;
   const uint8_t irq[] = {m->irqEnable, m->irqVector, m->irqLine, m->pendingVector,
-                         m->irqPending, m->eiShadow, m->ramWriteEnable, m->soundSwitch, m->lamp};
+                         m->irqPending, shadow, m->ramWriteEnable, m->soundSwitch, m->lamp};
   h = hash(h, irq, sizeof(irq));
   (void)m;
   return hash(h, machine->soundregs, sizeof(machine->soundregs));

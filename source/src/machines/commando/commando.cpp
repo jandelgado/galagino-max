@@ -2,6 +2,7 @@
 #ifdef GAME_COMMANDO
 
 #include "commando.h"
+#include "../../emulation/z80_step.h"
 #include "commando_rom.h"
 #include "commando_chars.h"
 #include "commando_tiles.h"
@@ -27,10 +28,11 @@ static const uint16_t MAIN_STEPS = INST_PER_FRAME; // per quarter frame, 3 MHz m
 
 // sound Z80: 3 MHz, IRQ 4 x per frame (MAME 4 * 60 Hz). The IRQ handler
 // returns to an "EI; JR $-1" idle loop at $0073; stepping it is wasted.
+// Skipped at the EI: the JR runs in the EI shadow, no IRQ before it.
 static const uint16_t SOUND_ROM_END = 0x4000;
 static const uint16_t SOUND_IRQS = 4;
 static const uint16_t SOUND_STEPS = 12500 / 4; // 3 MHz / 240 Hz, >= 4 cycles each
-static const uint16_t SOUND_IDLE_PC = 0x0074;
+static const uint16_t SOUND_IDLE_PC = 0x0073;
 static const uint8_t SOUND_RESET = 0x10; // $C804
 
 // bg/fg attribute bits (MAME TILE_FLIPYX((attr & 0x30) >> 4))
@@ -286,7 +288,7 @@ void commando::runSound() {
   Z80 *z = &cpu[1];
   IntZ80(z, INT_RST38);
   for (int i = 0; i < SOUND_STEPS; i++) {
-    if (z->PC.W == SOUND_IDLE_PC && (z->IFF & IFF_1)) {
+    if (z->PC.W == SOUND_IDLE_PC && z80IrqReady(*z)) {
       break;
     }
     StepZ80(z);

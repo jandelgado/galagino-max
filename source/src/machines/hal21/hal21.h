@@ -91,7 +91,6 @@ private:
   uint8_t ay_addr[AY_CHIPS] = {};
   bool snd_nmi_line = false;
   bool snd_irq = false;
-  bool snd_ei = false; // last opcode was EI
   uint32_t snd_tick = 0;
   int32_t snd_budget = 0;
   Ay8910 ay[AY_CHIPS] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};

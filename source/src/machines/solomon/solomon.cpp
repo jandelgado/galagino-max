@@ -2,6 +2,7 @@
 #ifdef GAME_SOLOMON
 
 #include "solomon.h"
+#include "../../emulation/z80_step.h"
 #include "solomon_main_rom.h"
 #include "solomon_audio_rom.h"
 #include "solomon_fg_tiles.h"
@@ -258,7 +259,7 @@ void solomon::run_frame(void) {
       IntZ80(&cpu[1], INT_NMI);
     }
     // irq0_line_hold: held until the CPU takes it
-    if (audio_irq && (cpu[1].IFF & IFF_1)) {
+    if (audio_irq && z80IrqReady(cpu[1])) {
       audio_irq = false;
       IntZ80(&cpu[1], INT_IRQ);
     }

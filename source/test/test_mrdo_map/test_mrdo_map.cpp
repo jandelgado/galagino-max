@@ -119,7 +119,8 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   }
   h = hash(h, memory, sizeof(memory));
   h = hash(h, &m->sn, sizeof(m->sn));
-  const uint8_t state[] = {m->irqPending, m->eiShadow, m->flipscreen_w, m->scrollx_w, m->scrolly_w,
+  const uint8_t shadow = (machine->cpu[0].IFF & IFF_SHADOW) != 0;
+  const uint8_t state[] = {m->irqPending, shadow, m->flipscreen_w, m->scrollx_w, m->scrolly_w,
                            m->ignoreFireButton};
   h = hash(h, state, sizeof(state));
   (void)m;

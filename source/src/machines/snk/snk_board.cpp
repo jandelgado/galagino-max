@@ -65,7 +65,6 @@ void snkBoard::resetBoard() {
   sound_status = 0;
   sound_budget = 0;
   ym_rechunk = false;
-  sound_ei = false;
   sound_clock = 0;
   loop_at = NO_IDLE;
   loop_pass = 0;
@@ -183,7 +182,7 @@ void GAME_IRAM HAL_HOT_CODE snkBoard::runCpu(uint8_t c, int32_t cycles) {
     IntZ80(&z, INT_NMI);
   }
   while (left > 0) {
-    const bool irq_on = z.IFF & IFF_1;
+    const bool irq_on = z80IrqReady(z);
     // irq0_line_hold: held until the CPU enables interrupts
     if (irq_on && irq_pending[c]) {
       irq_pending[c] = false;
@@ -263,26 +262,24 @@ void GAME_IRAM snkBoard::runSound(int32_t cycles) {
 
     uint32_t used = 0;
     while (used < chunk) {
-      if (soundIrq() && (z.IFF & IFF_1) && !sound_ei) {
+      if (soundIrq() && z80IrqReady(z)) {
         IntZ80(&z, INT_RST38);
         loop_pass = 0; // the handler may change what a pass does
         loop_mark = NO_MARK;
       }
-      sound_ei = false; // a step or a skipped pass runs the next instruction
       // whole idle passes to the chunk end: the IRQ comes at its end
-      if (z.PC.W == idle_pc && (z.IFF & IFF_1) && (*idle_flag & idle_mask) == idle_wait) {
+      if (z.PC.W == idle_pc && z80IrqReady(z) && (*idle_flag & idle_mask) == idle_wait) {
         used += (chunk - used + idle_pass - 1) / idle_pass * idle_pass;
         break;
       }
-      if (z.PC.W == loop_pc0 || z.PC.W == loop_pc1) {
+      // the instruction after EI is stepped, not skipped
+      if ((z.PC.W == loop_pc0 || z.PC.W == loop_pc1) && !(z.IFF & IFF_SHADOW)) {
         used += skipLoop(z.PC.W, chunk, to_irq, used);
         if (used >= chunk) {
           break;
         }
       }
-      const uint8_t iff = z.IFF;
       used += stepZ80(z, chunk - used, rom, rom_end);
-      sound_ei = !(iff & IFF_1) && (z.IFF & IFF_1);
       if (ym_rechunk) {
         ym_rechunk = false;
         break;

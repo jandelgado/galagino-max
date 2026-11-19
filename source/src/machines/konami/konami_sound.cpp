@@ -35,7 +35,6 @@ void KonamiSound::reset() {
   latchValue = 0;
   irqLast = 0;
   irqPending = 0;
-  eiShadow = 0;
   timerCycles = 0;
   debt = 0;
   pass = 0;
@@ -77,7 +76,7 @@ void KonamiSound::run(Z80 &z) {
   // parked: owe the slice while it stays in passes that loop again. An IRQ
   // comes where the owed cycles end, so they run first.
   if (parked != NOT_PARKED) {
-    const bool irq = irqPending && (z.IFF & IFF_1);
+    const bool irq = irqPending && z80IrqReady(z);
     if (!irq && pass < passes && debt + slice <= (int32_t)(idle[parked].pass * parkedPasses)) {
       debt += slice;
       return;
@@ -87,7 +86,8 @@ void KonamiSound::run(Z80 &z) {
 
   debt += slice;
   while (debt > 0) {
-    if (!eiShadow) {
+    // the instruction after EI runs first: no IRQ, no park (MAME after_ei)
+    if (!(z.IFF & IFF_SHADOW)) {
       takeIrq(z);
       const IdleLoop *l = idleAt(z.PC.W);
       if (l && park(*l)) {
@@ -99,10 +99,7 @@ void KonamiSound::run(Z80 &z) {
 }
 
 void KonamiSound::step(Z80 &z) {
-  // EI enables IRQs only after the instruction that follows it
-  const uint8_t wasOn = z.IFF & IFF_1;
   const int used = z80StepCycles(z);
-  eiShadow = !wasOn && (z.IFF & IFF_1);
   debt -= used;
   timerCycles += used;
   if (timerCycles >= TIMER_PERIOD) {
@@ -187,7 +184,7 @@ void KonamiSound::unpark(Z80 &z) {
 
 // the IRQ waits for EI
 void KonamiSound::takeIrq(Z80 &z) {
-  if (!irqPending || !(z.IFF & IFF_1)) {
+  if (!irqPending || !z80IrqReady(z)) {
     return;
   }
   irqPending = 0;

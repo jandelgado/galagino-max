@@ -185,6 +185,7 @@ void scotrsht::outZ80(unsigned short Port, unsigned char Value) {
 
 // A pending latch ends the skip only while its IRQ can be taken: the IRQ
 // handler returns with interrupts off, the EI at 021c follows the next tick.
+// In the EI shadow the IRQ is one instruction away: stepped, not skipped.
 bool scotrsht::sound_idle() const {
   return cpu[0].PC.W == IDLE_PC && idle_ok && !(latch_pending && (cpu[0].IFF & IFF_1)) &&
          !(ym.readStatus() & YM_TIMER_B);
@@ -194,7 +195,7 @@ bool scotrsht::sound_idle() const {
 void scotrsht::run_sound(int cycles) {
   snd_debt += cycles;
   while (snd_debt > 0) {
-    if (latch_pending && (cpu[0].IFF & IFF_1)) {
+    if (latch_pending && z80IrqReady(cpu[0])) {
       IntZ80(&cpu[0], INT_RST38);
       ym.tick(INT_CYCLES);
       snd_debt -= INT_CYCLES;
@@ -209,6 +210,7 @@ void scotrsht::run_sound(int cycles) {
       const uint32_t spun = (budget + IDLE_PASS_CYCLES - 1) / IDLE_PASS_CYCLES * IDLE_PASS_CYCLES;
       ym.tick(spun);
       snd_debt -= spun;
+      z80EndShadow(cpu[0]);
       continue;
     }
 

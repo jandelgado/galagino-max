@@ -133,7 +133,6 @@ private:
   uint8_t curSub = 0;         // the Z8002 running, for its NVI enable
   bool subIrqMask = false;    // 6000 / 6002 (one mask for both)
   bool z80Irq = false;        // IRQ line, held until latch b0 clears it
-  bool eiShadow = false;
   bool adcDone = false;
   uint8_t adcValue = 0;
   int32_t z80Debt = 0;

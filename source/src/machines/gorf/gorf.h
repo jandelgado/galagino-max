@@ -103,7 +103,6 @@ private:
   uint8_t irqEnable = 0, irqVector = 0, irqLine = 0;
   uint8_t pendingVector = 0;
   bool irqPending = false, irqPulse = false;
-  bool eiShadow = false;  // EI just ran: IRQs wait one instruction
   uint8_t vFeedback = 0, hFeedback = 0;
   int32_t cycleFrac = 0;  // Q8 CPU cycles owed to the next line
   bool ramWriteEnable = false;

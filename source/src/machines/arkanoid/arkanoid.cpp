@@ -2,6 +2,7 @@
 #ifdef GAME_ARKANOID
 
 #include "arkanoid.h"
+#include "../../emulation/z80_step.h"
 #include "arkanoid_rom.h"
 #include "arkanoid_tiles.h"
 #include "arkanoid_palette.h"
@@ -97,7 +98,7 @@ void arkanoid::run_frame(void) {
 
   for (int i = 0; i < MAIN_STEPS; i++) {
     // irq0_line_hold: taken once the game enables interrupts
-    if (irq_pending && (cpu[0].IFF & IFF_1)) {
+    if (irq_pending && z80IrqReady(cpu[0])) {
       IntZ80(&cpu[0], INT_RST38);
       irq_pending = false;
     }

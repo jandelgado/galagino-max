@@ -2,6 +2,7 @@
 #ifdef GAME_JUNOFRST
 
 #include "junofrst.h"
+#include "../../emulation/z80_step.h"
 #include "junofrst_rom.h"
 #include "junofrst_bank.h"
 #include "junofrst_snd.h"
@@ -316,7 +317,7 @@ void junofrst::run_frame(void) {
     }
 
     // HOLD_LINE: held until the Z80 takes it
-    if (snd_irq && (cpu[0].IFF & IFF_1)) {
+    if (snd_irq && z80IrqReady(cpu[0])) {
       IntZ80(&cpu[0], INT_RST38);
       snd_irq = 0;
     }

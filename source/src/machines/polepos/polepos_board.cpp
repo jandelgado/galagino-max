@@ -75,7 +75,7 @@ void poleposBoard::reset() {
   hscroll = roadVscroll = 0;
   scanline = 0;
   curSub = 0;
-  subIrqMask = z80Irq = eiShadow = adcDone = false;
+  subIrqMask = z80Irq = adcDone = false;
   adcValue = 0;
   z80Debt = 0;
   for (uint8_t i = 0; i < SUBS; i++) {
@@ -316,24 +316,22 @@ void poleposBoard::runZ80(int32_t cycles) {
   Z80 &z = cpu[0];
 
   while (left > 0) {
-    if (z80Irq && (z.IFF & IFF_1) && !eiShadow) {
+    if (z80Irq && z80IrqReady(z)) {
       IntZ80(&z, INT_RST38);
       left -= IRQ_ACK_CYCLES;
     }
     if (z80Idle(z)) {
       const int32_t skip = customs.cyclesToNmi(left);
       left -= skip;
-      eiShadow = false;
+      z80EndShadow(z);
       if (customs.nmiDue(skip)) {
         IntZ80(&z, INT_NMI);
       }
       continue;
     }
 
-    const uint8_t wasOn = z.IFF & IFF_1;
     const int used = z80StepCycles(z);
     left -= used;
-    eiShadow = !wasOn && (z.IFF & IFF_1);
     if (customs.nmiDue(used)) {
       IntZ80(&z, INT_NMI);
     }

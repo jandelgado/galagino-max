@@ -2,6 +2,7 @@
 #ifdef GAME_MEGAZONE
 
 #include "megazone.h"
+#include "../../emulation/z80_step.h"
 #include "megazone_rom_main.h"
 #include "megazone_rom_sound.h"
 #include "megazone_rom_i8039.h"
@@ -244,7 +245,7 @@ void megazone::run_frame(void) {
       main_debt -= c > 0 ? c : 1;
     }
 
-    if (z80_irq && (cpu[0].IFF & IFF_1)) {
+    if (z80_irq && z80IrqReady(cpu[0])) {
       IntZ80(&cpu[0], INT_RST38);
       z80_irq = false;
     }

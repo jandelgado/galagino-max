@@ -2,6 +2,7 @@
 #ifdef GAME_GYRUSS
 
 #include "gyruss.h"
+#include "../../emulation/z80_step.h"
 #include "gyruss_rom_main.h"
 #include "gyruss_rom_sub.h"
 #include "gyruss_rom_audio.h"
@@ -365,12 +366,13 @@ void gyruss::runAudio(int steps) {
   const bool timer_set = audioTimer() & TIMER_EDGE_BIT;
   const uint16_t wait_pc = timer_set ? AUDIO_WAIT_SET_PC : AUDIO_WAIT_CLEAR_PC;
   for (int i = 0; i < steps; i++) {
-    if (sound_irq && (z.IFF & IFF_1)) {
+    if (sound_irq && z80IrqReady(z)) {
       IntZ80(&z, INT_RST38);
       sound_irq = false;
     }
     if (z.PC.W == wait_pc) {
       ay_address[TIMER_CHIP] = TIMER_PORT;
+      z80EndShadow(z);
       break;
     }
     StepZ80(&z);

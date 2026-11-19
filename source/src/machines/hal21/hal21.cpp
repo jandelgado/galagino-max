@@ -78,14 +78,15 @@ static const uint8_t SPR_BANK = 0x40;  // code bit 8
 // Wait loops for the vblank IRQ handler (A 49 %, B 63 % of their fetches
 // in attract); no cycle timers on A and B: their slice ends.
 //   A $0090: bit 7,(hl) / jr nz,$0090              hl = $FCE0
-//   B $0132: ei / jr $0132                         (skipped at the jr)
+//   B $0132: ei / jr $0132                         (skipped at the ei: the jr
+//                                                   runs in the EI shadow)
 // The sound CPU has no wait loop: its tasks yield to a round robin
 // scheduler (CALL $0138) all the time, 3/4 of its instructions. runSound()
 // runs the scheduler natively (soundSchedule()).
 static const uint16_t A_IDLE_PC = 0x0090;
 static const uint16_t A_IDLE_FLAG = 0xfce0;
 static const uint8_t A_IDLE_BUSY = 0x80;
-static const uint16_t B_IDLE_PC = 0x0133;
+static const uint16_t B_IDLE_PC = 0x0132;
 
 // sound task scheduler: entry, current task, yield type and argument
 // pointer, task table of 12 entries (status, -, -, -, start, saved SP),
@@ -167,7 +168,6 @@ void hal21::reset() {
   memset(ay_addr, 0, sizeof(ay_addr));
   snd_nmi_line = false;
   snd_irq = false;
-  snd_ei = false;
   snd_tick = 0;
   snd_budget = 0;
   resetBoard();
@@ -493,8 +493,7 @@ void GAME_IRAM hal21::runSound(int32_t cycles) {
       IntZ80(&z, INT_NMI);
     }
     snd_nmi_line = nmi;
-    // no IRQ right after EI: StepZ80 sets IFF1 at once, a Z80 waits one opcode
-    if (snd_irq && (z.IFF & IFF_1) && !snd_ei) {
+    if (snd_irq && z80IrqReady(z)) {
       snd_irq = false;
       IntZ80(&z, INT_RST38);
     }
@@ -502,11 +501,9 @@ void GAME_IRAM hal21::runSound(int32_t cycles) {
     int32_t used;
     if (z.PC.W == SCHED_PC) {
       used = soundSchedule(z);
-      snd_ei = false;
+      z80EndShadow(z);
     } else {
-      const uint8_t iff = z.IFF;
       used = stepCpu(z, snd_budget, rom_snd, SOUND_ROM_END);
-      snd_ei = !(iff & IFF_1) && (z.IFF & IFF_1);
     }
     snd_budget -= used;
     snd_tick += used * SOUND_IRQ_HZ;

@@ -2,6 +2,7 @@
 #ifdef GAME_GNG
 
 #include "gng.h"
+#include "../../emulation/z80_step.h"
 #include "gng_rom.h"
 #include "gng_bank.h"
 #include "gng_sound.h"
@@ -24,9 +25,10 @@ static const uint8_t BANK_FIXED = 4;       // $3E00 = 4: gng_rom $4000
 
 // sound Z80: 3 MHz, IRQ 4 x per frame (MAME 4 * 60 Hz). The IRQ handler
 // returns to an "EI; JR $010B" idle loop (MAME trace 2026-10-10).
+// Skipped at the EI: the JR runs in the EI shadow, no IRQ before it.
 static const uint16_t SOUND_IRQS = 4;
 static const uint16_t SOUND_STEPS = 12500 / 4; // 3 MHz / 240 Hz, >= 4 cycles each
-static const uint16_t SOUND_IDLE_PC = 0x010c;
+static const uint16_t SOUND_IDLE_PC = 0x010b;
 
 // LS259 at $3D00-$3D07, data bit 0 (MAME mainlatch)
 static const uint16_t LATCH_SOUND_RUN = 0x3d01; // low: sound CPU + YM reset
@@ -298,7 +300,7 @@ void gng::runSound() {
   Z80 *z = &cpu[0];
   IntZ80(z, INT_RST38);
   for (int i = 0; i < SOUND_STEPS; i++) {
-    if (z->PC.W == SOUND_IDLE_PC && (z->IFF & IFF_1)) {
+    if (z->PC.W == SOUND_IDLE_PC && z80IrqReady(*z)) {
       break;
     }
     StepZ80(z);

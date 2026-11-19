@@ -2,6 +2,7 @@
 #ifdef GAME_1943
 
 #include "1943.h"
+#include "../../emulation/z80_step.h"
 #include "1943_rom.h"
 #include "1943_sound.h"
 #include "1943_chars.h"
@@ -27,7 +28,8 @@ static const uint16_t BANK_END = 0xc000;
 static const uint16_t BANK_SIZE = 0x4000;
 
 // sound Z80: 3 MHz, IRQ 4 x per frame (MAME 4 * 60 Hz). The IRQ handler
-// returns to an "EI; JR $-1" idle loop at $007B; stepping it is wasted.
+// returns to an "EI; JR $-1" idle loop at $007C; stepping it is wasted.
+// Skipped at the EI: the JR runs in the EI shadow, no IRQ before it.
 static const uint16_t SOUND_ROM_END = 0x8000;
 static const uint16_t SOUND_IRQS = 4;
 static const uint16_t SOUND_STEPS = 12500 / 4; // 3 MHz / 240 Hz, >= 4 cycles each
@@ -270,7 +272,7 @@ void _1943::runSound() {
   Z80 *z = &cpu[1];
   IntZ80(z, INT_RST38);
   for (int i = 0; i < SOUND_STEPS; i++) {
-    if (z->PC.W == SOUND_IDLE_PC && (z->IFF & IFF_1)) {
+    if (z->PC.W == SOUND_IDLE_PC && z80IrqReady(*z)) {
       break;
     }
     StepZ80(z);
@@ -283,7 +285,7 @@ void _1943::run_frame() {
     selectCpu(0, maps[0]);
     for (int i = 0; i < MAIN_STEPS; i++) {
       // irq0_line_hold: the main loop runs with DI and only briefly EI
-      if (irq_pending && (cpu[0].IFF & IFF_1)) {
+      if (irq_pending && z80IrqReady(cpu[0])) {
         IntZ80(&cpu[0], INT_RST38);
         irq_pending = false;
       }

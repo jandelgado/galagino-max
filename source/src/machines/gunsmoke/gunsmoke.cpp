@@ -2,6 +2,7 @@
 #ifdef GAME_GUNSMOKE
 
 #include "gunsmoke.h"
+#include "../../emulation/z80_step.h"
 #include "gunsmoke_rom.h"
 #include "gunsmoke_sound.h"
 #include "gunsmoke_chars.h"
@@ -19,10 +20,11 @@ static const uint16_t BANK_SIZE = 0x4000;
 
 // sound Z80: 3 MHz, IRQ 4 x per frame (MAME 4 * 60 Hz). The IRQ handler
 // returns to an "EI; JR $-1" idle loop at $0070; stepping it is wasted.
+// Skipped at the EI: the JR runs in the EI shadow, no IRQ before it.
 static const uint16_t SOUND_ROM_END = 0x8000;
 static const uint16_t SOUND_IRQS = 4;
 static const uint16_t SOUND_STEPS = 12500 / 4; // 3 MHz / 240 Hz, >= 4 cycles each
-static const uint16_t SOUND_IDLE_PC = 0x0071;
+static const uint16_t SOUND_IDLE_PC = 0x0070;
 static const uint32_t FM_RATE = 24000;         // audio.cpp I2S rate
 static const int FM_SHIFT = 9; // full-scale chip -> 64, an SSG channel peaks at 75
 static const uint16_t YM_FIRST = 0xe000, YM_LAST = 0xe003;
@@ -287,7 +289,7 @@ void gunsmoke::runSound() {
   Z80 *z = &cpu[1];
   IntZ80(z, INT_RST38);
   for (int i = 0; i < SOUND_STEPS; i++) {
-    if (z->PC.W == SOUND_IDLE_PC && (z->IFF & IFF_1)) {
+    if (z->PC.W == SOUND_IDLE_PC && z80IrqReady(*z)) {
       break;
     }
     StepZ80(z);
@@ -300,7 +302,7 @@ void gunsmoke::run_frame() {
     selectCpu(0, maps[0]);
     for (int i = 0; i < MAIN_STEPS; i++) {
       // irq0_line_hold: the main loop runs with DI and only briefly EI
-      if (irq_pending && (cpu[0].IFF & IFF_1)) {
+      if (irq_pending && z80IrqReady(cpu[0])) {
         IntZ80(&cpu[0], INT_RST38);
         irq_pending = false;
       }

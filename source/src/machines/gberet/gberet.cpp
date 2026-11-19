@@ -8,6 +8,7 @@
 // 48 16x16 sprites; category-0 tiles cover sprites on non-transparent pens.
 // ============================================================================
 #include "gberet.h"
+#include "../../emulation/z80_step.h"
 #include "../../emulation/input.h"
 
 #include "../../catalog.h"
@@ -159,7 +160,7 @@ void gberet::run_frame(void) {
     interrupt_tick();
     for (int i = 0; i < STEPS_PER_TICK; i++) {
       // level-triggered IRQ: taken whenever enabled while held (IM 1)
-      if (irq_line && (cpu[0].IFF & IFF_1)) { IntZ80(&cpu[0], INT_IRQ); }
+      if (irq_line && z80IrqReady(cpu[0])) { IntZ80(&cpu[0], INT_IRQ); }
       StepZ80(&cpu[0]);
     }
   }

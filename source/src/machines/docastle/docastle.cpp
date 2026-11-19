@@ -254,7 +254,7 @@ bool GAME_IRAM docastle::latchReadBlocks() {
 // to step them. The pass after the IRQ runs normally.
 bool GAME_IRAM docastle::mainIdle() {
   const Z80 &z = cpu[MAIN_CPU];
-  if (main_irq || !(z.IFF & IFF_1)) {
+  if (main_irq || !z80IrqReady(z)) {
     return false;
   }
   if (z.PC.W == MAIN_IDLE_PC) {
@@ -265,7 +265,7 @@ bool GAME_IRAM docastle::mainIdle() {
 
 bool GAME_IRAM docastle::slaveIdle() {
   const Z80 &z = cpu[SLAVE_CPU];
-  if (slave_nmi || slave_irq || !(z.IFF & IFF_1) || z.PC.W != SLAVE_IDLE_PC) {
+  if (slave_nmi || slave_irq || !z80IrqReady(z) || z.PC.W != SLAVE_IDLE_PC) {
     return false;
   }
   return memory[DOCASTLE_MEM_SLAVE_RAM + RAM_SLAVE_IRQS] < SLAVE_IRQS_FRAME;
@@ -274,7 +274,7 @@ bool GAME_IRAM docastle::slaveIdle() {
 int GAME_IRAM docastle::stepMain() {
   Z80 &z = cpu[MAIN_CPU];
   selectCpu(MAIN_CPU, maps[MAIN_CPU]);
-  if (main_irq && (z.IFF & IFF_1)) {
+  if (main_irq && z80IrqReady(z)) {
     IntZ80(&z, INT_RST38);
     main_irq = false;
     game_started = 1;
@@ -292,7 +292,7 @@ int GAME_IRAM docastle::stepSlave() {
     IntZ80(&z, INT_NMI);
     slave_nmi = false;
   }
-  if (slave_irq && (z.IFF & IFF_1)) {
+  if (slave_irq && z80IrqReady(z)) {
     IntZ80(&z, INT_RST38);  // HOLD_LINE: until accepted
     slave_irq = false;
   }

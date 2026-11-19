@@ -2,6 +2,7 @@
 #ifdef GAME_BERZERK
 
 #include "berzerk.h"
+#include "../../emulation/z80_step.h"
 #include "berzerk_rom.h"
 #include "berzerk_speech.h"
 #include "../../emulation/arena.h"
@@ -205,7 +206,7 @@ void GAME_IRAM berzerk::run_frame(void) {
 
     for (int i = 0; i < STEPS_PER_LINE; i++) {
       // MAME HOLD_LINE: stays pending until the CPU takes it
-      if (irq_pending && (cpu[0].IFF & IFF_1)) {
+      if (irq_pending && z80IrqReady(cpu[0])) {
         irq_pending = false;
         IntZ80(&cpu[0], (cpu[0].IFF & IFF_IM2) ? IRQ_VECTOR : INT_RST38);
       }
