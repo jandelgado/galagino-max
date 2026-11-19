@@ -19,7 +19,7 @@ FUDGE1, FUDGE2 = (3, 1, -1), (8, 10, 12)
 
 
 def parse(path):
-    cur, prev, charram = open(path).read().split()
+    cur, prev, charram = open(path).read().split()[:3]
     b = lambda h: bytes.fromhex(h)
     return b(cur), b(prev), b(charram)
 

@@ -58,10 +58,11 @@ public:
   static const int NATIVE_WIDTH = 256;
   // 240 columns: native x 8..247; 256 (DVI): all
   static constexpr int WIDTH = hal::fitWidth(NATIVE_WIDTH, 240);
+  static const int ROT_WIDTH = 224;   // ROT270: native visible lines 16..239
 
   elevator();
   uint8_t machineType() override { return MCH_ELEVATOR; }
-  const int renderWidth() override { return WIDTH; }
+  const int renderWidth() override { return variant.orientation == ROT270 ? ROT_WIDTH : WIDTH; }
   const int renderBuffer() override { return WIDTH * 2 * 8; }
   void renderAudio(int16_t *out, int n) override;
   void reset() override;
@@ -71,6 +72,7 @@ public:
   void prepare_frame(void) override;
   void render_row(short row) override;
   void renderStrip(short row);
+  void renderRot270(short row);
 #ifdef LED_PIN
   static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
@@ -147,6 +149,8 @@ private:
   void drawLayer(uint8_t w, uint8_t y0);
   void drawSprites(uint8_t y0);
   void drawSpriteLine(const sprite_S &s, uint8_t y, uint16_t *dst);
+  void drawLayerRot(uint8_t w, uint8_t x0);
+  void drawSpritesRot(uint8_t x0);
 
   const Variant variant;
   const uint8_t *main_rom = nullptr;

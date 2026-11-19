@@ -682,6 +682,10 @@ void GAME_IRAM elevator::drawSprites(uint8_t y0) {
 // FIRST_ROW + LAST_ROW - 1 - row turned 180 degrees; reversing the whole
 // strip buffer turns it (the crop is symmetric, native x 8..247 or none).
 void GAME_IRAM elevator::render_row(short row) {
+  if (variant.orientation == ROT270) {
+    renderRot270(row);
+    return;
+  }
   if (row < FIRST_ROW || row >= LAST_ROW) {
     return;
   }
@@ -715,6 +719,124 @@ void GAME_IRAM elevator::renderStrip(short row) {
     }
     if (video.mode & (MODE_LAYER1 << (plane - 1))) {
       drawLayer(plane - 1, y0);
+    }
+  }
+}
+
+// ---- ROT270 (alpine) ----
+//
+// The screen is turned: native x runs up the panel, native line y across.
+// Panel strip row shows native x 271 - 8 row - l on its line l (strips 2..33
+// = native x 255..0), panel column = native line y - 16.
+//
+//   native 256 x 224              panel 224 x 256 (strips 2..33)
+//   y 16 +---------> x 255        x 255 +-----------> y 239
+//        |                              |
+//   y 239 v                         x 0  v
+
+static constexpr uint8_t ROT_FIRST_ROW = 2, ROT_LAST_ROW = 34;
+static constexpr uint8_t VIS_BOTTOM = 239;
+
+static inline uint8_t planePixel(const uint8_t *c, uint8_t bit) {
+  return ((c[0] >> bit) & 1) | (((c[PLANE] >> bit) & 1) << 1) | (((c[2 * PLANE] >> bit) & 1) << 2);
+}
+
+void GAME_IRAM elevator::renderRot270(short row) {
+  if (row < ROT_FIRST_ROW || row >= ROT_LAST_ROW) {
+    return;
+  }
+
+  const uint8_t x0 = (uint8_t)(264 - 8 * row);   // native x on line 7
+  const uint16_t bg = palette[8 * (video.colorbank[1] & 7)];
+  for (int i = 0; i < 8 * ROT_WIDTH; i++) {
+    frame_buffer[i] = bg;
+  }
+
+  const uint8_t *order = draw_order + 4 * (video.prio & 0x1f);
+  for (uint8_t i = 0; i < 4; i++) {
+    const uint8_t plane = order[i];
+    if (plane == 0) {
+      drawSpritesRot(x0);
+      continue;
+    }
+    if (video.mode & (MODE_LAYER1 << (plane - 1))) {
+      drawLayerRot(plane - 1, x0);
+    }
+  }
+}
+
+// tilemap w on native x0..x0+7 (MAME copy_layer, as drawLayer): native x
+// shows tile column c = (x - scrollx) >> 3, at most two columns per strip;
+// each column's lines move by colscroll[c] + scrolly
+void GAME_IRAM elevator::drawLayerRot(uint8_t w, uint8_t x0) {
+  static const int8_t FUDGE1[LAYERS] = {3, 1, -1};
+  static const int8_t FUDGE2[LAYERS] = {8, 10, 12};
+
+  const uint8_t sx = video.scroll[2 * w];
+  const uint8_t sy = video.scroll[2 * w + 1];
+  const uint8_t scrollx = (uint8_t)(-(sx & 0xf8) + ((sx + FUDGE1[w]) & 7) + FUDGE2[w]);
+  const uint8_t cb = w == 2 ? video.colorbank[1] : video.colorbank[0] >> (4 * w);
+  const uint8_t *chars = charram + ((cb & 0x08) ? CHAR_BANK : 0);
+  const uint16_t *pal = &palette[8 * (cb & 7)];
+  const uint8_t *map = video.tilemap[w];
+
+  // i = x - x0 = 0..7: tile pixel k = x0 - scrollx + i
+  const uint8_t k0 = (uint8_t)(x0 - scrollx);
+  uint8_t i = 0;
+  while (i < 8) {
+    const uint8_t c = (uint8_t)(k0 + i) >> 3;
+    const uint8_t bit0 = (k0 + i) & 7;
+    const uint8_t n = 8 - bit0 < 8 - i ? 8 - bit0 : 8 - i;   // pixels in this column
+    const uint8_t dy = video.colscroll[32 * w + c] + sy;
+
+    for (uint8_t y = VIS_TOP; y <= VIS_BOTTOM; y++) {
+      const uint8_t srcy = y + dy;
+      const uint8_t code = map[(srcy >> 3) * 32 + c];
+      const uint32_t px = charRow(chars + 8 * code + (srcy & 7)) >> (4 * bit0);
+      if (!px) {
+        continue;
+      }
+      uint16_t *dst = frame_buffer + (7 - i) * ROT_WIDTH + (y - VIS_TOP);
+      for (uint8_t j = 0; j < n; j++, dst -= ROT_WIDTH) {
+        const uint8_t p = (px >> (4 * j)) & 7;
+        if (p) {
+          *dst = pal[p];
+        }
+      }
+    }
+    i += n;
+  }
+}
+
+// 16x16 sprites on native x0..x0+7, drawn at x and x - 256, clipped to
+// native x 3..254 and lines 16..239
+void GAME_IRAM elevator::drawSpritesRot(uint8_t x0) {
+  for (int s = 0; s < active_sprites; s++) {
+    const sprite_S &d = sprite[s];
+    const uint16_t *pal = &palette[8 * d.color];
+    const uint8_t *bank = charram + (d.flags ? CHAR_BANK : 0) + 8 * 4 * d.code;
+
+    for (uint8_t i = 0; i < 8; i++) {
+      const uint8_t x = x0 + i;
+      const uint8_t xx = (uint8_t)(x - d.x);
+      if (xx >= 16 || x < SPRITE_X_MIN || x > SPRITE_X_MAX) {
+        continue;
+      }
+      const uint8_t sxx = d.flip_x ? 15 - xx : xx;
+      uint16_t *line = frame_buffer + (7 - i) * ROT_WIDTH;
+
+      for (uint8_t yy = 0; yy < 16; yy++) {
+        const int y = d.y + yy;
+        if (y < VIS_TOP || y > VIS_BOTTOM) {
+          continue;
+        }
+        const uint8_t r = d.flip_y ? 15 - yy : yy;
+        const uint8_t *c = bank + 8 * (2 * (r >> 3) + (sxx >> 3)) + (r & 7);
+        const uint8_t p = planePixel(c, sxx & 7);
+        if (p) {
+          line[y - VIS_TOP] = pal[p];
+        }
+      }
     }
   }
 }
