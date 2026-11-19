@@ -7,7 +7,7 @@ from romconv.cpu.pypatch import apply_patch
 _ZIP = "Z80-081707.zip"
 
 # Files copied verbatim from the vendor ZIP (CRLF normalized only).
-# Z80.h / Z80.c additionally receive local modifications via the patch.
+# Z80.h / Z80.c / Codes.h additionally receive local modifications via the patch.
 _FILES = ("CodesCB.h", "Codes.h", "CodesXX.h", "CodesED.h", "CodesXCB.h", "Tables.h", "Z80.h", "Z80.c")
 
 
@@ -22,7 +22,7 @@ def _convert(ctx: Context) -> None:
         ctx.log.info(f"Copying {name}")
         (dest / name).write_bytes(ctx.rom(f"Z80/{name}").replace(b"\r\n", b"\n"))
 
-    ctx.log.info("Patching Z80.h / Z80.c")
+    ctx.log.info("Patching Z80.h / Z80.c / Codes.h")
     apply_patch(Path(__file__).parent / "patches" / "z80.patch", dest)
 
 

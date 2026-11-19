@@ -1,3 +1,21 @@
+diff -ruN --no-dereference a/z80/Codes.h b/z80/Codes.h
+--- a/Codes.h	2026-10-05 14:12:00.385571975 +0200
++++ b/Codes.h	2026-11-19 21:00:00.000000000 +0100
+@@ -230,6 +230,14 @@
+   break;
+ 
+ case EI:
++#ifdef Z80_STEP_EI
++  /* StepZ80, EI as MAME (ei, after_ei): IFF1 and IFF2 at once, the  */
++  /* IFF_SHADOW blocks maskable IRQs until the next instruction ran, */
++  /* see z80IrqReady(). ICount park as below: LD A,R reads it.       */
++  if(!(R->IFF&IFF_1)) { R->IBackup=R->ICount;R->ICount=1; }
++  R->IFF|=IFF_1|IFF_2|IFF_SHADOW;
++  return;
++#endif
+   if(!(R->IFF&(IFF_1|IFF_EI)))
+   {
+     R->IFF|=IFF_2|IFF_EI;
 diff -ruN --no-dereference a/z80/Z80.c b/z80/Z80.c
 --- a/Z80.c	2026-10-05 14:12:00.386571976 +0200
 +++ b/Z80.c	2026-10-05 14:12:00.397174634 +0200
@@ -37,7 +55,7 @@ diff -ruN --no-dereference a/z80/Z80.c b/z80/Z80.c
    R->ICount-=CyclesXX[I];
    switch(I)
    {
-@@ -682,3 +682,23 @@
+@@ -682,3 +682,25 @@
    return(R->PC.W);
  }
  #endif /* !EXECZ80 */
@@ -51,15 +69,17 @@ diff -ruN --no-dereference a/z80/Z80.c b/z80/Z80.c
 +
 +  switch(I)
 +  {
++#define Z80_STEP_EI /* EI returns at once, with IFF_SHADOW set */
 +#include "Codes.h"
++#undef Z80_STEP_EI
 +    case PFX_CB: CodesCB(R);break;
 +    case PFX_ED: CodesED(R);break;
 +    case PFX_FD: CodesFD(R);break;
 +    case PFX_DD: CodesDD(R);break;
 +  }
 +
-+  if(R->IFF&IFF_EI)
-+    R->IFF=(R->IFF&~IFF_EI)|IFF_1; /* Done with AfterEI state */
++  /* the instruction after EI ran */
++  if(R->IFF&IFF_SHADOW) R->IFF&=~IFF_SHADOW;
 +}
 diff -ruN --no-dereference a/z80/Z80.h b/z80/Z80.h
 --- a/Z80.h	2026-10-05 14:12:00.385571975 +0200
@@ -73,7 +93,15 @@ diff -ruN --no-dereference a/z80/Z80.h b/z80/Z80.h
  /* #define MSB_FIRST */        /* Compile for hi-endian CPU  */
  
                                 /* LoopZ80() may return:      */
-@@ -62,7 +62,9 @@
+@@ -50,6 +50,7 @@
+ #define IFF_IM1     0x02       /* 1: IM1 mode                */
+ #define IFF_IM2     0x04       /* 1: IM2 mode                */
+ #define IFF_2       0x08       /* IFF2 flip-flop             */
++#define IFF_SHADOW  0x10       /* 1: StepZ80 EI shadow       */
+ #define IFF_EI      0x20       /* 1: EI pending              */
+ #define IFF_HALT    0x80       /* 1: CPU HALTed              */
+ 
+@@ -62,7 +63,9 @@
  #endif
  #ifndef WORD_TYPE_DEFINED
  #define WORD_TYPE_DEFINED
@@ -84,7 +112,7 @@ diff -ruN --no-dereference a/z80/Z80.h b/z80/Z80.h
  #endif
  typedef signed char offset;
  
-@@ -182,7 +184,16 @@
+@@ -182,7 +185,16 @@
  void JumpZ80(word PC);
  #endif
  
