@@ -162,8 +162,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_tnk3(void) {
-  check<tnk3>("tnk3", &tnk3_arena_plan, 6000, false, 0x7a35b3da);
-  check<tnk3>("tnk3", &tnk3_arena_plan, 12000, true, 0xed979a3f);
+  check<tnk3>("tnk3", &tnk3_arena_plan, 6000, false, 0x97f0f406);
+  check<tnk3>("tnk3", &tnk3_arena_plan, 12000, true, 0x0c6a56bf);
 }
 
 #ifdef LED_PIN

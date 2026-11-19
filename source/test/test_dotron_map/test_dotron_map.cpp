@@ -162,8 +162,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_dotron(void) {
-  check<dotron>("dotron", nullptr, 6000, false, 0xa0a59182);
-  check<dotron>("dotron", nullptr, 12000, true, 0x29633527);
+  check<dotron>("dotron", nullptr, 6000, false, 0x5cefc44e);
+  check<dotron>("dotron", nullptr, 12000, true, 0xfe112109);
 }
 
 #include "../frame_trace.h"

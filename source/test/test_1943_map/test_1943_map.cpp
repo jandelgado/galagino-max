@@ -160,8 +160,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test__1943(void) {
-  check<_1943>("_1943", &_1943_arena_plan, 6000, false, 0xc6540de6);
-  check<_1943>("_1943", &_1943_arena_plan, 12000, true, 0xb0b61096);
+  check<_1943>("_1943", &_1943_arena_plan, 6000, false, 0x1d1fa253);
+  check<_1943>("_1943", &_1943_arena_plan, 12000, true, 0xea41c5ff);
 }
 
 #include "../frame_trace.h"

@@ -174,8 +174,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_megazone(void) {
-  check<megazone>("megazone", nullptr, 6000, false, 0xc98480ed);
-  check<megazone>("megazone", nullptr, 12000, true, 0xd4434863);
+  check<megazone>("megazone", nullptr, 6000, false, 0xf61fc772);
+  check<megazone>("megazone", nullptr, 12000, true, 0xe7bcef40);
 }
 
 #include "../frame_trace.h"

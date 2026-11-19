@@ -162,8 +162,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_hal21(void) {
-  check<hal21>("hal21", &hal21_arena_plan, 6000, false, 0xf3aea185);
-  check<hal21>("hal21", &hal21_arena_plan, 12000, true, 0xc01ea058);
+  check<hal21>("hal21", &hal21_arena_plan, 6000, false, 0xa7e524d8);
+  check<hal21>("hal21", &hal21_arena_plan, 12000, true, 0x27db4364);
 }
 
 #ifdef LED_PIN

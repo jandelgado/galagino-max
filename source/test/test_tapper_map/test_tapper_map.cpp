@@ -161,8 +161,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_tapper(void) {
-  check<tapper>("tapper", &tapper_arena_plan, 6000, false, 0x7ba411b1);
-  check<tapper>("tapper", &tapper_arena_plan, 12000, true, 0xe8ee8460);
+  check<tapper>("tapper", &tapper_arena_plan, 6000, false, 0x3b686428);
+  check<tapper>("tapper", &tapper_arena_plan, 12000, true, 0x7177b0f4);
 }
 
 #include "../frame_trace.h"

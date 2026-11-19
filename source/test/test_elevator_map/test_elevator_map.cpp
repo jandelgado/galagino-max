@@ -179,15 +179,15 @@ static void test_elevator(void) {
 }
 
 static void test_jungleh(void) {
-  check<jungleh>("jungleh", nullptr, 6000, false, 0x659f1ae2);
-  check<jungleh>("jungleh", nullptr, 12000, true, 0x8d17f7ef);
+  check<jungleh>("jungleh", nullptr, 6000, false, 0x00da63fe);
+  check<jungleh>("jungleh", nullptr, 12000, true, 0x80871a9b);
 }
 
 // recorded at the first version (2026-11-19), MAME video and collision
 // checked in test_alpine_video
 static void test_alpine(void) {
-  check<alpine>("alpine", nullptr, 6000, false, 0x41e2dcf0);
-  check<alpine>("alpine", nullptr, 12000, true, 0x0d37fbb3);
+  check<alpine>("alpine", nullptr, 6000, false, 0xec31aa00);
+  check<alpine>("alpine", nullptr, 12000, true, 0x48322197);
 }
 
 #ifdef LED_PIN

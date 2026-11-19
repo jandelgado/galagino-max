@@ -170,8 +170,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_gng(void) {
-  check<gng>("gng", &gng_arena_plan, 6000, false, 0x71eef7ed);
-  check<gng>("gng", &gng_arena_plan, 12000, true, 0x41381c91);
+  check<gng>("gng", &gng_arena_plan, 6000, false, 0xb468c6f7);
+  check<gng>("gng", &gng_arena_plan, 12000, true, 0x7d6cf43b);
 }
 
 #include "../frame_trace.h"

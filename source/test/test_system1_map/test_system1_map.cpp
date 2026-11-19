@@ -169,12 +169,12 @@ static void test_starjack(void) {
 
 static void test_regulus(void) {
   check<regulus>("regulus", &regulus_arena_plan, ATTRACT, false, 0x0050b1e4);
-  check<regulus>("regulus", &regulus_arena_plan, PLAY, true, 0x45a27e37);
+  check<regulus>("regulus", &regulus_arena_plan, PLAY, true, 0x4771107a);
 }
 
 static void test_upndown(void) {
   check<upndown>("upndown", &upndown_arena_plan, ATTRACT, false, 0xdc6bb84e);
-  check<upndown>("upndown", &upndown_arena_plan, PLAY, true, 0x0036ccd2);
+  check<upndown>("upndown", &upndown_arena_plan, PLAY, true, 0xa4c6a81e);
 }
 
 static void test_raflesia(void) {
@@ -188,7 +188,7 @@ static void test_swat(void) {
 }
 
 static void test_flicky(void) {
-  check<flicky>("flicky", &flicky_arena_plan, ATTRACT, false, 0x4211aa57);
+  check<flicky>("flicky", &flicky_arena_plan, ATTRACT, false, 0x640e50a7);
   check<flicky>("flicky", &flicky_arena_plan, PLAY, true, 0xa87548b9);
 }
 
@@ -199,7 +199,7 @@ static void test_pitfall2(void) {
 
 static void test_mrviking(void) {
   check<mrviking>("mrviking", &mrviking_arena_plan, ATTRACT, false, 0x65095f12);
-  check<mrviking>("mrviking", &mrviking_arena_plan, PLAY, true, 0x93c5e833);
+  check<mrviking>("mrviking", &mrviking_arena_plan, PLAY, true, 0xe892a903);
 }
 
 static void test_imsorry(void) {

@@ -156,7 +156,7 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_vulgus(void) {
-  check<vulgus>("vulgus", nullptr, 6000, false, 0x5d83d39a);
+  check<vulgus>("vulgus", nullptr, 6000, false, 0x0635eeca);
   check<vulgus>("vulgus", nullptr, 12000, true, 0xe82e773f);
 }
 

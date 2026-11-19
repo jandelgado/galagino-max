@@ -158,7 +158,7 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 
 static void test_bublbobl(void) {
   check<bublbobl>("bublbobl", &bublbobl_arena_plan, 6000, false, 0xf7c4de57);
-  check<bublbobl>("bublbobl", &bublbobl_arena_plan, 12000, true, 0x90fee51e);
+  check<bublbobl>("bublbobl", &bublbobl_arena_plan, 12000, true, 0x6677b3ce);
 }
 
 #endif

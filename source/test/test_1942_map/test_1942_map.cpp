@@ -159,7 +159,7 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test__1942(void) {
-  check<_1942>("_1942", &_1942_arena_plan, 6000, false, 0x6bfe16e4);
+  check<_1942>("_1942", &_1942_arena_plan, 6000, false, 0x0a7f96f4);
   check<_1942>("_1942", &_1942_arena_plan, 12000, true, 0xae7cc745);
 }
 

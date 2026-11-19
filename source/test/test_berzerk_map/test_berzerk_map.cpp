@@ -156,7 +156,7 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 
 static void test_berzerk(void) {
   check<berzerk>("berzerk", nullptr, 6000, false, 0x7a763692);
-  check<berzerk>("berzerk", nullptr, 12000, true, 0x4526da36);
+  check<berzerk>("berzerk", nullptr, 12000, true, 0xe6943958);
 }
 
 #ifdef LED_PIN

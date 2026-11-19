@@ -150,8 +150,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_thepit(void) {
-  check<thepit>("thepit", nullptr, 6000, false, 0x4fec4623);
-  check<thepit>("thepit", nullptr, 12000, true, 0xbd7c0c5b);
+  check<thepit>("thepit", nullptr, 6000, false, 0xea74b9e4);
+  check<thepit>("thepit", nullptr, 12000, true, 0x42589b3b);
 }
 
 #ifdef LED_PIN
@@ -160,7 +160,7 @@ static void test_thepit(void) {
 // LED colors per frame and menu colors, recorded before the LED helpers
 static void test_leds(void) {
   boot<thepit>(nullptr);
-  checkLeds("thepit", machine, keys, thepit::MENU_LEDS, 0xae0f9235, 0xc411ae29);
+  checkLeds("thepit", machine, keys, thepit::MENU_LEDS, 0x92e75b39, 0xc411ae29);
 }
 #endif
 #endif

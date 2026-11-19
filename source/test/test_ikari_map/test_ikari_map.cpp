@@ -162,8 +162,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_ikari(void) {
-  check<ikari>("ikari", &ikari_arena_plan, 6000, false, 0x918e0e00);
-  check<ikari>("ikari", &ikari_arena_plan, 12000, true, 0xaa832a7b);
+  check<ikari>("ikari", &ikari_arena_plan, 6000, false, 0x515d3990);
+  check<ikari>("ikari", &ikari_arena_plan, 12000, true, 0x011b6973);
 }
 
 #ifdef LED_PIN

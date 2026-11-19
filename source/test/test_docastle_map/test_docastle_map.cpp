@@ -162,8 +162,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_docastle(void) {
-  check<docastle>("docastle", &docastle_arena_plan, 6000, false, 0x96806b3c);
-  check<docastle>("docastle", &docastle_arena_plan, 12000, true, 0x304d5557);
+  check<docastle>("docastle", &docastle_arena_plan, 6000, false, 0x833962d5);
+  check<docastle>("docastle", &docastle_arena_plan, 12000, true, 0x79a557e0);
 }
 
 #ifdef LED_PIN

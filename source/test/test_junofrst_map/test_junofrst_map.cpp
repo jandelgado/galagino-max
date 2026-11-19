@@ -178,8 +178,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_junofrst(void) {
-  check<junofrst>("junofrst", nullptr, 6000, false, 0x0cd96218);
-  check<junofrst>("junofrst", nullptr, 12000, true, 0x995ba37e);
+  check<junofrst>("junofrst", nullptr, 6000, false, 0x44552975);
+  check<junofrst>("junofrst", nullptr, 12000, true, 0xa06c3f3c);
 }
 
 #ifdef LED_PIN

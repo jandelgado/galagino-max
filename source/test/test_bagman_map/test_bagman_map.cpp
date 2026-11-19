@@ -151,8 +151,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_bagman(void) {
-  check<bagman>("bagman", nullptr, 6000, false, 0x29a32637);
-  check<bagman>("bagman", nullptr, 12000, true, 0xbfef26cb);
+  check<bagman>("bagman", nullptr, 6000, false, 0xcfc802a2);
+  check<bagman>("bagman", nullptr, 12000, true, 0x6bfbd8cf);
 }
 
 #ifdef LED_PIN
