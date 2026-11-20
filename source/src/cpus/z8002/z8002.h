@@ -25,6 +25,7 @@ struct Z8002Space {};
 class Z8002 {
 public:
   typedef void (*WriteIo)(void *ctx, uint16_t addr, uint16_t data, uint16_t mask);
+  typedef uint16_t (*ReadIo)(void *ctx, uint16_t addr);
 
   // 64 KB as 256 pages of 128 words, each word native endian as the CPU reads
   // it (even address = high byte).
@@ -33,9 +34,10 @@ public:
 
   struct Bus {
     void *ctx;
-    const uint16_t *const *rpage;  // all 256 pages mapped
+    const uint16_t *const *rpage;  // nullptr: data reads go to readIo (never code)
     uint16_t *const *wpage;        // plain RAM pages, nullptr: writeIo
     WriteIo writeIo;               // mask 0xff00 even byte, 0x00ff odd byte, 0xffff word
+    ReadIo readIo;                 // word at the even address; a byte read takes its half
   };
 
   // Opcode -> table row in two levels: 4096 blocks of 16 opcodes, each an
@@ -136,6 +138,7 @@ private:
   static uint32_t addr_add(uint32_t addr, uint32_t addend);
   static uint32_t addr_sub(uint32_t addr, uint32_t subtrahend);
   inline uint16_t readWord(uint16_t addr) const;
+  inline uint16_t readData(uint16_t addr) const;
   inline uint8_t readByte(uint16_t addr) const;
   inline void writeWord(uint16_t addr, uint16_t value, uint16_t mask);
 

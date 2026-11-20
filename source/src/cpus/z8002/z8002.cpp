@@ -116,8 +116,22 @@ uint16_t Z8002::readWord(uint16_t addr) const {
   return m_bus.rpage[addr >> PAGE_SHIFT][(addr & 0xff) >> 1];
 }
 
+// data reads: an unmapped page is a device with read side effects
+uint16_t Z8002::readData(uint16_t addr) const {
+  const uint16_t *page = m_bus.rpage[addr >> PAGE_SHIFT];
+  if (!page) {
+    return m_bus.readIo(m_bus.ctx, addr);
+  }
+  return page[(addr & 0xff) >> 1];
+}
+
 uint8_t Z8002::readByte(uint16_t addr) const {
-  return ((const uint8_t *)m_bus.rpage[addr >> PAGE_SHIFT])[(addr & 0xff) ^ 1];
+  const uint16_t *page = m_bus.rpage[addr >> PAGE_SHIFT];
+  if (!page) {
+    const uint16_t value = m_bus.readIo(m_bus.ctx, (uint16_t)(addr & ~1));
+    return (addr & 1) ? (uint8_t)value : (uint8_t)(value >> 8);
+  }
+  return ((const uint8_t *)page)[(addr & 0xff) ^ 1];
 }
 
 void Z8002::writeWord(uint16_t addr, uint16_t value, uint16_t mask) {
@@ -160,12 +174,12 @@ uint32_t Z8002::get_raw_addr_operand(int opnum) { return get_operand(opnum); }
 
 uint8_t Z8002::RDMEM_B(Space, uint32_t addr) { return readByte((uint16_t)addr); }
 
-uint16_t Z8002::RDMEM_W(Space, uint32_t addr) { return readWord((uint16_t)(addr & ~1)); }
+uint16_t Z8002::RDMEM_W(Space, uint32_t addr) { return readData((uint16_t)(addr & ~1)); }
 
 uint32_t Z8002::RDMEM_L(Space, uint32_t addr) {
   addr &= ~1;
-  const uint32_t result = (uint32_t)readWord((uint16_t)addr) << 16;
-  return result + readWord((uint16_t)addr_add(addr, 2));
+  const uint32_t result = (uint32_t)readData((uint16_t)addr) << 16;
+  return result + readData((uint16_t)addr_add(addr, 2));
 }
 
 void Z8002::WRMEM_B(Space, uint32_t addr, uint8_t value) {

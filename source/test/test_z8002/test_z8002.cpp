@@ -20,6 +20,9 @@ struct Machine {
   // last writeIo call
   uint16_t ioAddr, ioData, ioMask;
   int ioWrites;
+  // last readIo call
+  uint16_t readAddr;
+  int ioReads;
 };
 
 static Machine m1, m2;
@@ -34,17 +37,29 @@ static void writeIo(void *ctx, uint16_t addr, uint16_t data, uint16_t mask) {
   m.ioWrites++;
 }
 
+static const uint16_t READ_IO_XOR = 0x5a5a;
+static const int READ_IO_PAGE = 0x40;
+
+// a read I/O device answering address ^ READ_IO_XOR
+static uint16_t readIo(void *ctx, uint16_t addr) {
+  Machine &m = *(Machine *)ctx;
+  m.readAddr = addr;
+  m.ioReads++;
+  return addr ^ READ_IO_XOR;
+}
+
 // memory as RAM below 0xc000, writes above reach writeIo; reset vector: FCW system mode
 static void setupMachine(Machine &m, uint16_t fcw) {
   memset(m.mem, 0, sizeof(m.mem));
   m.ioWrites = 0;
+  m.ioReads = 0;
   for (int p = 0; p < PAGES; p++) {
     m.rpage[p] = m.mem + p * PAGE_WORDS;
     m.wpage[p] = p < RAM_PAGES ? m.mem + p * PAGE_WORDS : nullptr;
   }
   m.mem[1] = fcw;
   m.mem[2] = RESET_PC;
-  const Z8002::Bus bus = {&m, m.rpage, m.wpage, writeIo};
+  const Z8002::Bus bus = {&m, m.rpage, m.wpage, writeIo, readIo};
   m.cpu.attach(bus, tables);
   m.cpu.reset();
 }
@@ -123,6 +138,22 @@ static void test_byte_read(void) {
   TEST_ASSERT_EQUAL_HEX16(0x1234, m1.cpu.RW(1));
 }
 
+// a nullptr read page sends data reads to readIo: word, odd and even byte
+static void test_read_io(void) {
+  m1.rpage[READ_IO_PAGE] = nullptr;
+  const uint16_t code[] = {
+      0x6101, 0x4000,  // LD R1,4000
+      0x600a, 0x4003,  // LDB RL2,4003: odd byte = low
+      0x6002, 0x40fe,  // LDB RH2,40fe: even byte = high
+      HALT};
+  load(m1, RESET_PC, code, 7);
+  m1.cpu.run(300);
+  TEST_ASSERT_EQUAL_HEX16(0x4000 ^ READ_IO_XOR, m1.cpu.RW(1));
+  TEST_ASSERT_EQUAL_HEX16(0x1a58, m1.cpu.RW(2));   // 40fe ^ 5a5a high, 4002 ^ 5a5a low
+  TEST_ASSERT_EQUAL_INT(3, m1.ioReads);
+  TEST_ASSERT_EQUAL_HEX16(0x40fe, m1.readAddr);
+}
+
 static void nviProgram(Machine &m, uint16_t fcw) {
   setupMachine(m, fcw);
   const uint16_t code[] = {0x210f, STACK, JR_SELF};
@@ -179,6 +210,7 @@ int main(int, char **) {
   RUN_TEST(test_byte_regs);
   RUN_TEST(test_ram_write);
   RUN_TEST(test_byte_read);
+  RUN_TEST(test_read_io);
   RUN_TEST(test_nvi);
   RUN_TEST(test_invalid);
   RUN_TEST(test_run_cycles);
