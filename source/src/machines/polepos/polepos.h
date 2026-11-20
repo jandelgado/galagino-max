@@ -3,9 +3,12 @@
 
 #include "../mappedZ80.h"
 #include "../../cpus/z8002/z8002.h"
+#include "../../emulation/namco54.h"
 #include "../../emulation/seqlock.h"
+#include "../namco54/namco54_program.h"
 #include "polepos_customs.h"
 #include "polepos_logo.h"
+#include "polepos_sound.h"
 #include "polepos_video.h"
 
 // Pole Position (Namco 1982), MAME namco/polepos.cpp. Machine model after
@@ -40,6 +43,8 @@ private:
   Asset<unsigned short, COMPRESSED> polepos_road_colors;
   Asset<unsigned short, COMPRESSED> polepos_opaque;
   Asset<unsigned short, COMPRESSED> polepos_vpos;
+  Asset<unsigned char, PLAIN> polepos_engine;
+  Asset<unsigned char, PLAIN> polepos_voice;
 
 public:
   // memory[] layout. The shared RAM holds native-endian words in the
@@ -63,6 +68,7 @@ public:
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
+  void renderAudio(int16_t *out, int n) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
   static const Logo &logo(void) { return polepos_logo; }
@@ -110,6 +116,8 @@ private:
   Pages *pages = nullptr;
   Render *render = nullptr;
   PoleposCustoms customs;
+  PoleposSound sound;
+  Namco54 n54{namco54Program(), NAMCO54_POLEPOS};   // explosion / skid noise, audio core
   PoleposControls controls;   // wheel and gear lever
 
   uint8_t latch = 0;          // LS259 at a000-a007

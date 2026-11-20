@@ -47,8 +47,6 @@ PoleposInput poleposMapInput(uint32_t buttons, PoleposControls &state) {
 void PoleposCustoms::reset() {
   ctrl = 0;
   nmiCountdown = -1;
-  n52 = n54 = 0;
-  n52Pending = n54Pending = false;
   sb0 = false;
   resetIo();
 }
@@ -113,14 +111,6 @@ void PoleposCustoms::dataWrite(uint8_t v) {
   }
   if (ctrl & CS_51) {
     n51Write(v);
-  }
-  if (ctrl & CS_52) {
-    n52 = v;
-    n52Pending = true;
-  }
-  if (ctrl & CS_54) {
-    n54 = v;
-    n54Pending = true;
   }
 }
 

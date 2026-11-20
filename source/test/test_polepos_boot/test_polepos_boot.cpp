@@ -15,6 +15,10 @@
 #include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/z80_step.cpp"
+#include "../../src/cpus/mb88xx/mb88xx.cpp"
+#include "../../src/emulation/namco54.cpp"
+#include "../../src/machines/namco54/namco54_program.cpp"
+#include "../../src/machines/polepos/polepos_sound.cpp"
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"

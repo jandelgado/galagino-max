@@ -18,11 +18,24 @@ static const float MIX_RF = 3.3e3f;
 static const float MIX_C_AMP = 0.1e-6f;
 static const float MIX_GAIN = 40800.0f;
 
+// MAME DISCRETE_OUTPUT gain of polepos_discrete, per volt
+static const float SUM_GAIN = 16383.0f;
+
+// galaga_a.cpp galaga_discrete (Xevious shares it)
+const Namco54Network NAMCO54_GALAGA = {
+    {{100e3f, 22e3f, 220e3f, 0.001e-6f}, {47e3f, 10e3f, 150e3f, 0.01e-6f}, {150e3f, 22e3f, 470e3f, 0.01e-6f}},
+    Namco54Network::MIXER_GALAGA};
+
+// polepos_a.cpp polepos_discrete: same DAC ladder and vRef (2 V)
+const Namco54Network NAMCO54_POLEPOS = {
+    {{22e3f, 12e3f, 120e3f, 0.0022e-6f}, {15e3f, 15e3f, 120e3f, 0.022e-6f}, {22e3f, 22e3f, 180e3f, 0.047e-6f}},
+    Namco54Network::SUM_VREF};
+
 // MAME's 16-bit output scale -> galagino's +-512. Galaga explosion peak
 // ~384, like the former sample (x3 on the 8-bit scale), WSG headroom.
 static const float OUT_SCALE = 1.0f / 72.0f;
 
-Namco54::Namco54(const uint8_t *rom) : Mb88(rom) {
+Namco54::Namco54(const uint8_t *rom, const Namco54Network &net) : Mb88(rom), output(net.output) {
   float g = 0;
   for (int bit = 0; bit < 4; bit++) {
     g += 1.0f / LADDER[bit];
@@ -39,9 +52,10 @@ Namco54::Namco54(const uint8_t *rom) : Mb88(rom) {
     dac[i] = cur * r_dac;
   }
 
-  chanl[0].set(r_dac + 100e3f, 22e3f, 220e3f, 0.001e-6f);
-  chanl[1].set(r_dac + 47e3f, 10e3f, 150e3f, 0.01e-6f);
-  chanl[2].set(r_dac + 150e3f, 22e3f, 470e3f, 0.01e-6f);
+  for (int i = 0; i < 3; i++) {
+    const Namco54Network::Chan &ch = net.chan[i];
+    chanl[i].set(r_dac + ch.r_in, ch.r_bias, ch.r_f, ch.c);
+  }
   hp_k = 1.0f - expf(-1.0f / (SAMPLE_HZ * 100e3f * MIX_C_AMP));
   Mb88::reset();
 }
@@ -120,9 +134,10 @@ int16_t HAL_HOT_CODE Namco54::render() {
   }
 
   // CHANL1 <- R1, CHANL2 <- O7-O4, CHANL3 <- O3-O0
-  const float v = mix(chanl[0].step(dac[out[2]]),
-                      chanl[1].step(dac[out[1]]),
-                      chanl[2].step(dac[out[0]]));
+  const float c1 = chanl[0].step(dac[out[2]]);
+  const float c2 = chanl[1].step(dac[out[1]]);
+  const float c3 = chanl[2].step(dac[out[0]]);
+  const float v = output == Namco54Network::MIXER_GALAGA ? mix(c1, c2, c3) : sum(c1, c2, c3);
   return (int16_t)(v * OUT_SCALE);
 }
 
@@ -167,4 +182,9 @@ float HAL_HOT_CODE Namco54::mix(float c1, float c2, float c3) {
   float v = ((V_REF - c1) / MIX_R[0] + (V_REF - c2) / MIX_R[1] + (V_REF - c3) / MIX_R[2]) * MIX_RF;
   hp += (v - hp) * hp_k;
   return (v - hp) * MIX_GAIN;
+}
+
+// polepos_discrete: each channel shifted so vRef is 0, outputs summed
+float HAL_HOT_CODE Namco54::sum(float c1, float c2, float c3) const {
+  return (c1 + c2 + c3 - 3.0f * V_REF) * SUM_GAIN;
 }

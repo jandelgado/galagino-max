@@ -73,8 +73,9 @@ static void write_wav(const char *name) {
   fclose(f);
 }
 
-static Stats play(const uint8_t *bytes, int count, uint8_t ctrl, const char *name) {
-  Namco54 *p = new Namco54(namco54_rom_data()); // fresh chip per packet
+static Stats play(const uint8_t *bytes, int count, uint8_t ctrl, const char *name,
+                  const Namco54Network &net = NAMCO54_GALAGA) {
+  Namco54 *p = new Namco54(namco54_rom_data(), net); // fresh chip per packet
   Namco54 &chip = *p;
   chip.hold(true);
   chip.render();
@@ -135,6 +136,54 @@ static void test_xevious_explosions(void) {
   TEST_ASSERT_GREATER_THAN(50, ground.peak);
 }
 
+// Pole Position packets (06xx control 0x88), logged from the attract: set B
+// and play it (race start); C (skid) parameters as the game sends them, at
+// full volume (the attract sends volume 0)
+static const uint8_t POLEPOS_B[] = { 0x40, 0x60, 0x30, 0x03, 0x66, 0x20 };
+static const uint8_t POLEPOS_C[] = { 0x60, 0x06, 0x00, 0x00, 0x00, 0x00, 0x7f };
+
+// Pole Position network: summed band passes, no mixer; idle is silent, a
+// packet stays within the WSG headroom
+static void test_polepos_network(void) {
+  Namco54 chip(namco54_rom_data(), NAMCO54_POLEPOS);
+  int idle = 0;
+  for (int i = 0; i < RATE; i++) {
+    const int v = abs(chip.render());
+    if (i > RATE / 2 && v > idle) {
+      idle = v;
+    }
+  }
+  TEST_ASSERT_LESS_OR_EQUAL(2, idle);
+  const Stats b = play(POLEPOS_B, sizeof(POLEPOS_B), 0x88, "polepos_b", NAMCO54_POLEPOS);
+  const Stats c = play(POLEPOS_C, sizeof(POLEPOS_C), 0x88, "polepos_c", NAMCO54_POLEPOS);
+  TEST_ASSERT_GREATER_THAN(50, b.peak);
+  TEST_ASSERT_GREATER_THAN(50, c.peak);
+}
+
+// FNV-1a over every packet's samples: the galaga network's output, recorded
+// before Namco54 took a network parameter, must stay bit identical
+static uint32_t hash_samples(uint32_t h) {
+  for (int i = 0; i < N; i++) {
+    const uint16_t v = (uint16_t)buf[i];
+    h = (h ^ (v & 0xff)) * 16777619u;
+    h = (h ^ (v >> 8)) * 16777619u;
+  }
+  return h;
+}
+
+static void test_galaga_output_unchanged(void) {
+  uint32_t h = 2166136261u;
+  play(GALAGA, sizeof(GALAGA), 0xa8, "galaga");
+  h = hash_samples(h);
+  play(XEVIOUS_SHIP, sizeof(XEVIOUS_SHIP), 0x68, "xevious_ship");
+  h = hash_samples(h);
+  play(XEVIOUS_BIG, sizeof(XEVIOUS_BIG), 0x68, "xevious_big");
+  h = hash_samples(h);
+  play(XEVIOUS_GROUND, sizeof(XEVIOUS_GROUND), 0x68, "xevious_ground");
+  h = hash_samples(h);
+  TEST_ASSERT_EQUAL_HEX32(0x3bee9c17, h);
+}
+
 // bytes written while the 06xx holds the chip in reset are dropped
 static void test_held_chip_drops_bytes(void) {
   Namco54 chip(namco54_rom_data());
@@ -163,5 +212,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_galaga_explosion);
   RUN_TEST(test_xevious_explosions);
   RUN_TEST(test_held_chip_drops_bytes);
+  RUN_TEST(test_galaga_output_unchanged);
+  RUN_TEST(test_polepos_network);
   return UNITY_END();
 }

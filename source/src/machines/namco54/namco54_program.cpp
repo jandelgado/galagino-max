@@ -1,5 +1,5 @@
 #include "../../catalog.h"
-#if defined(GAME_GALAGA) || defined(GAME_SXEVIOUS) || defined(GAME_XEVIOUS)
+#if defined(GAME_GALAGA) || defined(GAME_SXEVIOUS) || defined(GAME_XEVIOUS) || defined(GAME_POLEPOS)
 
 #include "namco54_program.h"
 #include "namco54_rom.h"

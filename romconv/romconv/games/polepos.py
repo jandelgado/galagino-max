@@ -12,10 +12,12 @@
 # folded into RGB565 lookups per layer and 128V half (polepos_palette).
 from romconv.core.context import Context
 from romconv.core.job import Job
-from romconv.emit.asset import emit_compressed
+from romconv.emit.asset import emit_compressed, emit_plain
+from romconv.emit.text import hex_block
 from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, step
+from romconv.gfx.wavetable import wavetable
 from romconv.plan.budget import log_sizes
 
 _SPRITE_PENS = 16
@@ -149,8 +151,20 @@ def _convert(ctx: Context) -> None:
             emit_compressed(f, symbol, "unsigned short", "", len(values), values, plan=False)
             sizes[symbol] = 2 * len(values)
 
+    # sound: WSG waves; engine samples (8 volume slots of 0x800) and 52xx voice samples, read
+    # as bytes at most every 24 kHz sample: PLAIN
+    wavetable(ctx, "polepos_wavetable", ["pp1-5.3b"], "polepos_wavetable.h")
+    engine = (ctx.rom("pp1_15.6a", "c07e77a050200d6fe9952031f971ca35f4d15ff8") +
+              ctx.rom("pp1_16.5a", "3818dc94c60cd78c4212ab7a4367cf3d98166ee6"))
+    voice = (ctx.rom("pp2_11.2e", "52342572940489175607bbf5b6cfd05ee9b0f004") +
+             ctx.rom("pp2_12.2f", "101d9da28333ca290b0235eefb5ec9b094e1736e") +
+             ctx.rom("pp2_13.1e", "7e94f5b6ee32f6af37df54cfb72d96f9b543f9e2"))
+    with ctx.header("polepos_sound_roms.h") as f:
+        emit_plain(f, "polepos_engine", "unsigned char", "", len(engine), "  " + hex_block(engine), plan=False)
+        emit_plain(f, "polepos_voice", "unsigned char", "", len(voice), "  " + hex_block(voice), plan=False)
+
     log_sizes(ctx, sizes)
 
 
-# namco54_rom.h comes from the namco54 job (sound, Task 7)
+# namco54_rom.h comes from the namco54 job
 JOB = Job(name="polepos", convert=_convert, machine="polepos", zips=("polepos.zip",), deps=("namco54",))

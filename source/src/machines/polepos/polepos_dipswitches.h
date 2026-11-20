@@ -16,7 +16,8 @@
 //   b2-4 extended rank (101 = C; 111 = A, 011 = B, 001 = D, 110 = E,
 //        010 = F, 100 = G, 000 = H)
 //   b1   speed unit (0 = mph, 1 = km/h)
-//   b0   demo sounds (0 = on)
+//   b0   demo sounds (0 = on), set at runtime from input->demoSoundsOff()
 #define POLEPOS_DSWB  0x74
+#define POLEPOS_DSWB_DEMO_OFF  0x01
 
 #endif

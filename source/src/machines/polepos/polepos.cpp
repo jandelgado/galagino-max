@@ -9,6 +9,9 @@
 #include "polepos_gfx.h"
 #include "polepos_road.h"
 #include "polepos_colors.h"
+#include "polepos_sound_roms.h"
+#include "polepos_wavetable.h"
+#include "../../emulation/audio_mix.h"
 #include "../../emulation/z80_step.h"
 
 // frame (MAME screen 264 lines, QUALIFIER pp_run_frame)
@@ -31,6 +34,7 @@ static const uint16_t IO_FIRST = 0xa000, IO_END = 0xb000;
 static const uint8_t IO_READY = 0, IO_WATCHDOG = 1, IO_ENGINE_LSB = 2, IO_ENGINE_MSB = 3;
 static const uint8_t READY_128V = 0x02, READY_ADC = 0x08;
 static const uint8_t ADC_PORT = 0x00;
+static const uint16_t WSG_OFS = 0x3c0;   // in sound RAM: Z80 83c0-83ff
 
 // Z80 waits (ROM disassembly), left only through an interrupt or another
 // CPU's write:
@@ -63,14 +67,14 @@ polepos::polepos()
     polepos_scale(polepos_scale_blob), polepos_alpha_colors(polepos_alpha_colors_blob),
     polepos_bg_colors(polepos_bg_colors_blob), polepos_sprite_colors(polepos_sprite_colors_blob),
     polepos_road_colors(polepos_road_colors_blob), polepos_opaque(polepos_opaque_blob),
-    polepos_vpos(polepos_vpos_blob) {
+    polepos_vpos(polepos_vpos_blob), polepos_engine(polepos_engine_blob), polepos_voice(polepos_voice_blob),
+    sound(polepos_wavetable, polepos_engine.data(), polepos_voice.data()) {
   z80Rom = polepos_rom_z80.data();
   subRom[0] = polepos_rom_sub1.data();
   subRom[1] = polepos_rom_sub2.data();
   subRomWords[0] = (uint16_t)polepos_rom_sub1.size();
   subRomWords[1] = (uint16_t)polepos_rom_sub2.size();
   customs.dswa = POLEPOS_DSWA;
-  customs.dswb = POLEPOS_DSWB;
 
   render = Arena::create<Render>();
   render->renderer.attach(polepos_video::Roms{
@@ -96,7 +100,10 @@ void polepos::reset() {
     subDebt[i] = 0;
   }
   customs.reset();
+  customs.dswb = POLEPOS_DSWB | (input->demoSoundsOff() ? POLEPOS_DSWB_DEMO_OFF : 0);
   controls = PoleposControls();
+  sound.enable(false);
+  n54.hold(true);   // the latch resets to 0: IOSEL low holds the 54xx
 }
 
 // Z8002 reads: ROM, zeros up to 7fff, shared RAM, zeros; writes: shared RAM,
@@ -183,7 +190,9 @@ void polepos::latchWrite(uint8_t bit, bool on) {
       if (!on) {
         customs.resetIo();
       }
+      n54.hold(!on);
       break;
+    case LATCH_CLSON: sound.enable(on); break;
     case LATCH_RESB:
     case LATCH_RESA: {
       // a released CPU starts from its reset vector
@@ -196,7 +205,7 @@ void polepos::latchWrite(uint8_t bit, bool on) {
       break;
     }
     case LATCH_SB0: customs.sb0 = on; break;
-    default: break;   // CLSON, GASEL, CHACL: read from latch
+    default: break;   // GASEL, CHACL: read from latch
   }
 }
 
@@ -232,8 +241,14 @@ void polepos::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr >= N06_DATA && Addr < N06_END) {
     if (Addr & N06_CTRL) {
       customs.ctrlWrite(Value);
-    } else {
-      customs.dataWrite(Value);
+      return;
+    }
+    customs.dataWrite(Value);
+    if (customs.writes52()) {
+      sound.voiceWrite(Value);
+    }
+    if (customs.writes54()) {
+      n54.write(Value, customs.ctrlRead());
     }
     return;
   }
@@ -244,8 +259,8 @@ void polepos::ioWrite(unsigned short Addr, unsigned char Value) {
   switch ((Addr >> 8) & 3) {
     case IO_READY: latchWrite(Addr & 7, Value & 1); break;
     case IO_WATCHDOG: break;
-    case IO_ENGINE_LSB: break;   // sound (Task 7)
-    case IO_ENGINE_MSB: break;
+    case IO_ENGINE_LSB: sound.engineLsb(Value); break;
+    case IO_ENGINE_MSB: sound.engineMsb(Value); break;
   }
 }
 
@@ -376,6 +391,14 @@ void polepos::publishVideo() {
     v.gear = !game_started ? polepos_video::GEAR_NONE
              : controls.high ? polepos_video::GEAR_HIGH : polepos_video::GEAR_LOW;
   });
+}
+
+// board sound plus the 54xx, per 24 kHz sample (audio core)
+void polepos::renderAudio(int16_t *out, int n) {
+  sound.render(memory + SNDRAM_OFS + WSG_OFS, out, n);
+  for (int i = 0; i < n; i++) {
+    out[i] = audioClamp(out[i] + n54.render(), AUDIO_MAX);
+  }
 }
 
 void polepos::prepare_frame(void) {

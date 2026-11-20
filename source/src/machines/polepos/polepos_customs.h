@@ -11,8 +11,8 @@
 //        |
 //      06xx --cs0--> 51xx  coins, credits, IN0 + DSWB
 //           --cs1--> 53xx  steering position, DSWA
-//           --cs2--> 52xx  sample number (n52, played by the sound board)
-//           --cs3--> 54xx  noise (n54, played by the sound board)
+//           --cs2--> 52xx  sample number   } bytes go to the sound board
+//           --cs3--> 54xx  noise           } (machine: writes52 / writes54)
 //
 // The 06xx raises the Z80 NMI every 2^n of its clocks (ctrl b7-5, 0 stops
 // it, MAME namco06.cpp); the game moves one byte per NMI.
@@ -77,11 +77,9 @@ public:
   uint8_t dswa = 0, dswb = 0;
   bool sb0 = false;
 
-  // bytes for the sound board, consumed by it (Task 7)
-  uint8_t n52 = 0;
-  bool n52Pending = false;
-  uint8_t n54 = 0;
-  bool n54Pending = false;
+  // a data write also goes to the 52xx / 54xx
+  bool writes52() const { return !(ctrl & CTRL_READ) && (ctrl & CS_52); }
+  bool writes54() const { return !(ctrl & CTRL_READ) && (ctrl & CS_54); }
 
 private:
   static const uint8_t CTRL_READ = 0x10;
