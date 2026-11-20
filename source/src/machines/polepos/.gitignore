@@ -1,0 +1,6 @@
+# romconv output (./convert.sh polepos); hand-written headers excepted
+polepos_*.h
+!polepos_customs.h
+!polepos_dipswitches.h
+!polepos_sound.h
+!polepos_video.h

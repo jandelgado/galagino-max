@@ -4,14 +4,14 @@ from romconv import registry
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
 from romconv.games import (hero, ladybug, llander, mario, megazone, mhavoc, mikie, millipede, missile, motorace,
-                           mpatrol, mspacman, nibbler, pbaction, phoenix, pleiads, pooyan)
+                           mpatrol, mspacman, nibbler, pbaction, phoenix, pleiads, polepos, pooyan)
 from romconv.games.mario.palette import rgb_palette
 from romconv.gfx.color import rgb565_swapped
 from romconv.hw import snk6502
 
 JOBS = (hero.JOB, ladybug.JOB, llander.JOB, mario.JOB, megazone.JOB, mhavoc.JOB, mikie.JOB, millipede.JOB,
         missile.JOB, motorace.JOB, mpatrol.JOB, mspacman.JOB, nibbler.JOB, pbaction.JOB, phoenix.JOB,
-        pleiads.JOB, pooyan.JOB)
+        pleiads.JOB, polepos.JOB, pooyan.JOB)
 
 
 def _ctx(job, paths, log):
@@ -20,13 +20,14 @@ def _ctx(job, paths, log):
 
 def test_job_shapes():
     jobs = {j.name: j for j in JOBS}
-    assert len(jobs) == 17
+    assert len(jobs) == 18
     assert {n for n, j in jobs.items() if j.plan} == {"pbaction"}
     assert jobs["mspacman"].deps == ("pacman",)
     # program from the plain or the encrypted bootleg; parent's graphics
     assert jobs["mspacman"].zips == ("mspacmab.zip", "mspacmbe.zip", "mspacman.zip")
     assert jobs["millipede"].zips == ("milliped.zip",) and jobs["nibbler"].zips == ("nibblerp.zip",)
     assert jobs["hero"].zips == ("H.E.R.O..zip",)
+    assert jobs["polepos"].zips == ("polepos.zip",) and jobs["polepos"].deps == ("namco54",)
     assert all(j.machine == j.name for j in jobs.values())
 
 
@@ -64,6 +65,10 @@ def test_hero_palettes():
                                            (hero._STELLA_PAL[(2 << 3) | 5] >> 8) & 255,
                                            hero._STELLA_PAL[(2 << 3) | 5] & 255]
     assert hero._palette("p", hero._ntsc_rgb).startswith("static const uint16_t p[128] = {\n")
+
+
+def test_polepos_words_even_file_is_high_byte():
+    assert polepos._words(b"\x12\xab", b"\x34\xcd") == [0x1234, 0xabcd]
 
 
 def test_ladybug_gfx_decoders():
