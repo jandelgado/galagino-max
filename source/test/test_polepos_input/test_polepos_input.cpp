@@ -192,6 +192,41 @@ static void test_steer(void) {
   TEST_ASSERT_TRUE(sideOf(left, neutral) * sideOf(right, neutral) < 0);
 }
 
+static polepos_video::Gear hudGear(void) {
+  machine->publishVideo();
+  machine->prepare_frame();
+  return machine->render->video.gear;
+}
+
+// the gear box shows the game's gear: the lever's in a race
+static void test_gear_race(void) {
+  create();
+  runRace(1000, true, 0, ~0u);
+  TEST_ASSERT_EQUAL_UINT8(polepos_video::GEAR_LOW, hudGear());
+  keys = BUTTON_UP | BUTTON_FIRE;
+  machine->controls.high = false;
+  machine->controls.upHeld = false;
+  for (int i = 0; i < 3; i++, frame++) {
+    machine->run_frame();
+    keys = BUTTON_FIRE;
+  }
+  TEST_ASSERT_TRUE(machine->controls.high);
+  TEST_ASSERT_EQUAL_UINT8(polepos_video::GEAR_HIGH, hudGear());
+}
+
+// and the demo car's in the attract, which shifts on its own
+static void test_gear_attract(void) {
+  create();
+  bool seen[3] = {};
+  for (; frame < 3000; frame++) {
+    machine->run_frame();
+    seen[hudGear()] = true;
+  }
+  TEST_ASSERT_FALSE(machine->controls.high);
+  TEST_ASSERT_TRUE(seen[polepos_video::GEAR_LOW]);
+  TEST_ASSERT_TRUE(seen[polepos_video::GEAR_HIGH]);
+}
+
 #ifdef LED_PIN
 // LED state changes in 60 frames of gameLeds with the gas held
 static int ledSteps(bool high) {
@@ -227,6 +262,8 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_race_starts);
   RUN_TEST(test_steer);
+  RUN_TEST(test_gear_race);
+  RUN_TEST(test_gear_attract);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

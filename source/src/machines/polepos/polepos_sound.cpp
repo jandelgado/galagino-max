@@ -15,13 +15,19 @@ static const int SIG_Q = 20;                  // filter signal: volts << SIG_Q
 static const double VOLT = 1 << SIG_Q;
 static const double SCALE = 512;
 
+// Mix on top of MAME's balance (user, by ear on the device): MAME's mix
+// sits ~3x below galagino's other games and leaves the music near the DAC
+// floor next to the brake squeal. The 54xx (brake, crash) is halved in
+// polepos::renderAudio(). No clipping in a race with braking.
+static const double MIX_WSG = 4, MIX_ENGINE = 2.5, MIX_VOICE = 1.7;
+
 // WSG (MAME namco.cpp, 8 voices, 96 kHz clock doubled to 192 kHz, 16
 // fraction bits): 8 counts per output sample, so the wave step is
 // count >> 13 as on the 3 voice WSG. A voice: wave (-7..8) x (left + right)
 // volume (0..30); MAME level (n - 8) * volume * 32 / 32768 per side.
 static const int WSG_VOICES = 8;
 static const int WSG_STEP_SHIFT = 13;
-static const int32_t WSG_GAIN_Q10 = (int32_t)(0.80 * SCALE / 1024 / 2 * 1024 + 0.5);
+static const int32_t WSG_GAIN_Q10 = (int32_t)(MIX_WSG * 0.80 * SCALE / 1024 / 2 * 1024 + 0.5);
 static const uint8_t WSG_SILENT = 0x08;        // reg 0x23 + 4n: 52xx / 54xx selected
 
 // engine (polepos_a.cpp): a 2 KB sample per volume slot, pitch from the
@@ -30,7 +36,7 @@ static const uint32_t ENGINE_CLOCK = 3072000 / 16;
 static const int ENGINE_POS_SHIFT = 12;
 static const uint32_t ENGINE_SLOT_MASK = 0x7ff;
 static const uint8_t ENGINE_ON = 0x01, ENGINE_LSB_MASK = 0x3e, ENGINE_MSB_MASK = 0x3f;
-static const double ENGINE_GAIN = 0.90 * 0.77 * SCALE;
+static const double ENGINE_GAIN = MIX_ENGINE * 0.90 * 0.77 * SCALE;
 // MAME computes the engine filters for its 48 kHz output rate but runs them
 // on the 24 kHz engine stream: every corner sits an octave lower (150 Hz
 // band pass at 75 Hz). Kept as MAME: the engine's fundamental, and its
@@ -45,7 +51,7 @@ static const double R166 = 1000, R167 = 2200, R168 = 4700, R_SHUNT = 1.0 / (1.0 
 // first; sample n spans table[n - 1] .. table[n], bytes at 0x00 / 0x10
 static const int VOICE_SAMPLES_PER_NIBBLE = 6;
 static const uint8_t VOICE_TABLE_HI = 0x10;
-static const double VOICE_GAIN = 16383.0 / 32768 * 0.90 * SCALE;
+static const double VOICE_GAIN = MIX_VOICE * 16383.0 / 32768 * 0.90 * SCALE;
 static const double DAC_ON = 4.0, VREF = 2.0;
 static const double VOICE_LADDER[4] = {100e3, 47e3, 22e3, 10e3};
 

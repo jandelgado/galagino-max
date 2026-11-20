@@ -349,7 +349,7 @@ static uint32_t frameHash() {
 // rendered attract frames, recorded from this code after the MAME check
 static void test_frame_hashes(void) {
   static const struct { uint32_t frame, hash; } EXPECTED[] = {
-      {600, 0xdd8fe8c8}, {1500, 0xa9f0fad4}, {2400, 0x83dea4d5}};
+      {600, 0xcd0d232c}, {1500, 0xa9f0fad4}, {2400, 0x1439eb9a}};
   create();
   for (const auto &e : EXPECTED) {
     runTo(e.frame);

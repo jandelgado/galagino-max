@@ -31,7 +31,7 @@ public:
   void enable(bool on);        // latch CLSON: WSG on; off clears both engine latches
   void voiceWrite(uint8_t v);  // 52xx command: sample 1-15, 0 none
 
-  // out = WSG + engine + 52xx, not clipped (at most about +-1100)
+  // out = WSG + engine + 52xx, not clipped (at most about +-4000)
   void render(const uint8_t *wsgRegs, int16_t *out, int n);
 
 private:

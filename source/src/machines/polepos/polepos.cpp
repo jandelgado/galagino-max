@@ -58,6 +58,9 @@ static const uint16_t ZERO_PAGE[128] = {};   // unmapped reads give 0 (MAME)
 // video RAM, words of memory[] (MAME sprite16 / road16 offsets)
 static const uint16_t SPRITE_POS = 0x380, SPRITE_SIZE = 0x780;
 static const uint16_t ROAD_X = 0x380, ROAD_X_MASK = 0x3ff, ROAD_PAL_MASK = 0x0f;
+// the gear the game drives with (Z8002 8226, found by RAM diff of a low and
+// a high gear race): the lever's in a race, the demo car's in the attract
+static const uint16_t GEAR_WORD = 0x226 / 2, GEAR_WORD_LOW = 10, GEAR_WORD_HIGH = 5;
 
 polepos::polepos()
   : polepos_rom_z80(polepos_rom_z80_blob), polepos_rom_sub1(polepos_rom_sub1_blob),
@@ -388,16 +391,21 @@ void polepos::publishVideo() {
     v.hscroll = hscroll;
     v.roadVscroll = roadVscroll;
     v.chacl = latch & (1 << LATCH_CHACL);
-    v.gear = !game_started ? polepos_video::GEAR_NONE
-             : controls.high ? polepos_video::GEAR_HIGH : polepos_video::GEAR_LOW;
+    const uint16_t gear = sprite16[GEAR_WORD];   // garbage until the first race
+    v.gear = gear == GEAR_WORD_LOW    ? polepos_video::GEAR_LOW
+             : gear == GEAR_WORD_HIGH ? polepos_video::GEAR_HIGH
+                                      : polepos_video::GEAR_NONE;
   });
 }
 
-// board sound plus the 54xx, per 24 kHz sample (audio core)
+// board sound plus the 54xx, per 24 kHz sample (audio core). The 54xx
+// (brake, crash) 6 dB under MAME's balance (see MIX_WSG in polepos_sound.cpp)
+static const int N54_DIVISOR = 2;
+
 void polepos::renderAudio(int16_t *out, int n) {
   sound.render(memory + SNDRAM_OFS + WSG_OFS, out, n);
   for (int i = 0; i < n; i++) {
-    out[i] = audioClamp(out[i] + n54.render(), AUDIO_MAX);
+    out[i] = audioClamp(out[i] + n54.render() / N54_DIVISOR, AUDIO_MAX);
   }
 }
 
