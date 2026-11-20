@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "../../input/buttons.h"
+
 // IN0, active low (MAME INPUT_PORTS( polepos ))
 static const uint8_t IN0_GEAR = 0x02, IN0_START = 0x04, IN0_COIN1 = 0x10;
 
@@ -20,6 +22,29 @@ static const uint8_t JOY_MAP[16] = {0xf, 0xe, 0xd, 0x5, 0xc, 0x9, 0x7, 0x6,
 // three zeros, DSWA, DSWA, DSWA low nibble << 4, DSWA
 static const uint8_t N53_READS = 8, N53_STEER = 0, N53_DSWA_SHIFTED = 6, N53_FIRST_DSWA = 4;
 
+PoleposInput poleposMapInput(uint32_t buttons, PoleposControls &state) {
+  if (buttons & BUTTON_LEFT) {
+    state.wheel -= STEER_STEP;
+  }
+  if (buttons & BUTTON_RIGHT) {
+    state.wheel += STEER_STEP;
+  }
+  if (buttons & BUTTON_UP) {
+    state.high = true;
+  }
+  if (buttons & BUTTON_DOWN) {
+    state.high = false;
+  }
+
+  PoleposInput in;
+  in.steer = state.wheel;
+  in.accel = (buttons & BUTTON_FIRE) ? ACCEL_FULL : 0;
+  in.brake = (buttons & BUTTON_B) ? ACCEL_FULL : 0;
+  in.gear = state.high;
+  in.coin = buttons & BUTTON_EXTRA;
+  return in;
+}
+
 void PoleposCustoms::reset() {
   ctrl = 0;
   nmiCountdown = -1;
@@ -27,7 +52,6 @@ void PoleposCustoms::reset() {
   n52Pending = n54Pending = false;
   sb0 = false;
   resetIo();
-  steerOut = in.steer;   // no phantom wheel turn at boot
 }
 
 void PoleposCustoms::resetIo() {
@@ -207,8 +231,9 @@ uint8_t PoleposCustoms::n51Read() {
   return joy;
 }
 
-// The wheel is a quadrature encoder the 53xx counts; each read sees the
-// count move by one step at most, walking toward the requested position.
+// The wheel is a quadrature encoder the 53xx counts. Its program polls the
+// encoder far faster than the wheel turns (MAME steering_changed_r, one
+// edge per poll): the count it reports is the wheel position.
 uint8_t PoleposCustoms::n53Read() {
   const uint8_t phase = n53Count++ % N53_READS;
   if (phase == N53_DSWA_SHIFTED) {
@@ -217,15 +242,5 @@ uint8_t PoleposCustoms::n53Read() {
   if (phase >= N53_FIRST_DSWA) {
     return dswa;
   }
-  if (phase != N53_STEER) {
-    return 0;
-  }
-
-  const int8_t d = (int8_t)(in.steer - steerOut);
-  if (d > 0) {
-    steerOut++;
-  } else if (d < 0) {
-    steerOut--;
-  }
-  return steerOut;
+  return phase == N53_STEER ? in.steer : 0;
 }

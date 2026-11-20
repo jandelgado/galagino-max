@@ -110,6 +110,7 @@ private:
   Pages *pages = nullptr;
   Render *render = nullptr;
   PoleposCustoms customs;
+  PoleposControls controls;   // wheel and gear lever
 
   uint8_t latch = 0;          // LS259 at a000-a007
   uint16_t hscroll = 0;       // c000: background

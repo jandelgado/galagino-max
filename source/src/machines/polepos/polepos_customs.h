@@ -18,12 +18,25 @@
 // it, MAME namco06.cpp); the game moves one byte per NMI.
 
 struct PoleposInput {
-  uint8_t steer = 0;   // wheel position, free running; the game reads deltas
+  uint8_t steer = 0;   // wheel position, free running, wraps; the game reads deltas
   uint8_t accel = 0;   // 0..0x90
   uint8_t brake = 0;   // 0..0x90
   bool gear = false;   // high gear
   bool coin = false;
 };
+
+// Galagino buttons to the cabinet: left / right turn the wheel, FIRE is
+// the gas pedal, B (galagino controller) the brake, up / down shift to
+// high / low gear (a lever: it stays), EXTRA the coin. The game has no
+// start button: a coin starts the race.
+struct PoleposControls {
+  uint8_t wheel = 0;
+  bool high = false;
+};
+static const uint8_t ACCEL_FULL = 0x90;   // MAME pedal maximum
+static const uint8_t STEER_STEP = 1;      // wheel counts per frame while held (MAME keydelta 4 x sensitivity 30 %)
+
+PoleposInput poleposMapInput(uint32_t buttons, PoleposControls &state);
 
 class PoleposCustoms {
 public:
@@ -96,7 +109,6 @@ private:
   } n51;
 
   uint8_t n53Count = 0;
-  uint8_t steerOut = 0;
 };
 
 #endif

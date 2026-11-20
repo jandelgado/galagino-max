@@ -96,6 +96,7 @@ void polepos::reset() {
     subDebt[i] = 0;
   }
   customs.reset();
+  controls = PoleposControls();
 }
 
 // Z8002 reads: ROM, zeros up to 7fff, shared RAM, zeros; writes: shared RAM,
@@ -334,6 +335,7 @@ void polepos::runSub(uint8_t i, int32_t cycles) {
 }
 
 void polepos::run_frame(void) {
+  customs.in = poleposMapInput(input->buttons_get(), controls);
   for (scanline = 0; scanline < LINES; scanline++) {
     if ((scanline == IRQ_LINE_A || scanline == IRQ_LINE_B) && (latch & (1 << LATCH_IRQON))) {
       z80Irq = true;
