@@ -9,7 +9,7 @@ from romconv.games import (alibaba, anteater, arkanoid, asteroids, atetris, bagm
                            frogger, galaga, galaxian, game_1942, game_1943, gberet, gng, gorf, gravitar,
                            gyruss, hal21, hero, ikari, invaders, jailbrek, junofrst, krull, ladybug, lizwiz, llander, marble, mario, mcr,
                            megazone, mhavoc, mikie, millipede, missile, motorace, mpatrol, mrdo, mrgoemon, mrtnt, mspacman,
-                           nibbler, pacman, pbaction, pengo, phoenix, pleiads, polepos, pooyan, qbert, roadfighter, rocnrope,
+                           nibbler, pacman, pbaction, pengo, phoenix, pleiads, polepos, polepos2, pooyan, qbert, roadfighter, rocnrope,
                            scotrsht, scregg, solomon, spacduel, starforce, starwars, tempest, theglob, thepit, timeplt,
                            tnk3, tp84, trackfld, tutankhm, tylz, vanguard, vanvan, vulgus, williams, yiear, zaxxon)
 from romconv.games.namco import digdug2, gaplus, mappy, phozon, todruaga, xevious
@@ -105,6 +105,7 @@ ALL: tuple[Job, ...] = (
     phoenix.JOB,
     pleiads.JOB,
     polepos.JOB,
+    polepos2.JOB,
     pooyan.JOB,
     qbert.JOB,
     krull.JOB,

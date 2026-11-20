@@ -4,14 +4,15 @@ from romconv import registry
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
 from romconv.games import (hero, ladybug, llander, mario, megazone, mhavoc, mikie, millipede, missile, motorace,
-                           mpatrol, mspacman, nibbler, pbaction, phoenix, pleiads, polepos, pooyan)
+                           mpatrol, mspacman, nibbler, pbaction, phoenix, pleiads, polepos, polepos2,
+                           pooyan)
 from romconv.games.mario.palette import rgb_palette
 from romconv.gfx.color import rgb565_swapped
 from romconv.hw import snk6502
 
 JOBS = (hero.JOB, ladybug.JOB, llander.JOB, mario.JOB, megazone.JOB, mhavoc.JOB, mikie.JOB, millipede.JOB,
         missile.JOB, motorace.JOB, mpatrol.JOB, mspacman.JOB, nibbler.JOB, pbaction.JOB, phoenix.JOB,
-        pleiads.JOB, polepos.JOB, pooyan.JOB)
+        pleiads.JOB, polepos.JOB, polepos2.JOB, pooyan.JOB)
 
 
 def _ctx(job, paths, log):
@@ -20,14 +21,15 @@ def _ctx(job, paths, log):
 
 def test_job_shapes():
     jobs = {j.name: j for j in JOBS}
-    assert len(jobs) == 18
-    assert {n for n, j in jobs.items() if j.plan} == {"pbaction", "polepos"}
+    assert len(jobs) == 19
+    assert {n for n, j in jobs.items() if j.plan} == {"pbaction", "polepos", "polepos2"}
     assert jobs["mspacman"].deps == ("pacman",)
     # program from the plain or the encrypted bootleg; parent's graphics
     assert jobs["mspacman"].zips == ("mspacmab.zip", "mspacmbe.zip", "mspacman.zip")
     assert jobs["millipede"].zips == ("milliped.zip",) and jobs["nibbler"].zips == ("nibblerp.zip",)
     assert jobs["hero"].zips == ("H.E.R.O..zip",)
     assert jobs["polepos"].zips == ("polepos.zip",) and jobs["polepos"].deps == ("namco54",)
+    assert jobs["polepos2"].zips == ("polepos2.zip",) and jobs["polepos2"].deps == ("namco54",)
     assert all(j.machine == j.name for j in jobs.values())
 
 
@@ -69,6 +71,15 @@ def test_hero_palettes():
 
 def test_polepos_words_even_file_is_high_byte():
     assert polepos._words(b"\x12\xab", b"\x34\xcd") == [0x1234, 0xabcd]
+
+
+def test_polepos2_rom_set():
+    roms = polepos2._ROMS
+    # sub2: 0000-3fff and 4000-5fff; gfx4 complete (no zero holes); 52xx in MAME region order
+    assert [hi[0] for hi, _ in roms.sub2] == ["pp4_6.4l", "pp4_8.3l"]
+    assert len(roms.big) == 8 and all(r is not None for r in roms.big)
+    assert [r[0] for r in roms.voice] == ["pp1_11.2e", "pp1_13.1e", "pp1_12.2f", "pp1_14.1f"]
+    assert [o for o, _ in roms.proms] == [o for o, _ in polepos._POLEPOS.proms]
 
 
 def test_polepos_resistor_weights():
