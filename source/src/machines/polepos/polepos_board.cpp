@@ -45,6 +45,8 @@ static const uint8_t SHARED_PAGE = 0x80, SHARED_PAGE_END = 0xb0;
 static const uint16_t NVI_ENABLE = 0x6000, NVI_ENABLE_END = 0x8000;
 static const uint16_t SCROLL_DECODE = 0xc700, HSCROLL = 0xc000, VSCROLL = 0xc100;
 static const uint16_t ZERO_PAGE[128] = {};   // unmapped reads give 0 (MAME)
+static const uint8_t IC25_PAGE = 0x40, IC25_PAGE_END = 0x60;   // sub1 4000-5fff
+static const uint16_t IC25_OFFSET_MASK = 0x1ff, IC25_UNSIGNED = 0x100;
 
 // video RAM, words of memory[] (MAME sprite16 / road16 offsets)
 static const uint16_t SPRITE_POS = 0x380, SPRITE_SIZE = 0x780;
@@ -89,14 +91,17 @@ void poleposBoard::reset() {
   n54.hold(true);   // the latch resets to 0: IOSEL low holds the 54xx
 }
 
-// Z8002 reads: ROM, zeros up to 7fff, shared RAM, zeros; writes: shared RAM,
+// Z8002 reads: ROM, zeros up to 7fff (sub1 4000-5fff: IC25 if the game has
+// it), shared RAM, zeros; writes: shared RAM,
 // the rest through subWrite
 void poleposBoard::mapSubs() {
   for (uint8_t i = 0; i < SUBS; i++) {
     for (int p = 0; p < Z8002::PAGES; p++) {
       const int words = p * 128;
       const uint16_t *page = ZERO_PAGE;
-      if (p < SUB_ROM_PAGES && words < subRomWords[i]) {
+      if (i == 0 && game.ic25 && p >= IC25_PAGE && p < IC25_PAGE_END) {
+        page = nullptr;   // subRead
+      } else if (p < SUB_ROM_PAGES && words < subRomWords[i]) {
         page = subRom[i] + words;
       } else if (p >= SHARED_PAGE && p < SHARED_PAGE_END) {
         page = (const uint16_t *)(memory + SPRITE_OFS) + (p - SHARED_PAGE) * 128;
@@ -122,7 +127,7 @@ void poleposBoard::start() {
   }
   mapSubs();
   for (uint8_t i = 0; i < SUBS; i++) {
-    sub[i].attach(Z8002::Bus{this, pages->read[i], pages->write, subWrite}, tables);
+    sub[i].attach(Z8002::Bus{this, pages->read[i], pages->write, subWrite, subRead}, tables);
   }
 
   map.mapRead(0x0000, Z80_ROM_END - 1, z80Rom);
@@ -157,6 +162,24 @@ void poleposBoard::subWrite(void *ctx, uint16_t addr, uint16_t data, uint16_t ma
   if (reg) {
     *reg = (uint16_t)((*reg & ~mask) | (data & mask));
   }
+}
+
+// IC25 (MAME polepos2_ic25_r), by word offset: < 0x100 latches the signed
+// factor and gives the last product's low byte; >= 0x100 latches the
+// unsigned factor, gives the high byte, then multiplies. Both bytes alike.
+uint16_t poleposBoard::subRead(void *ctx, uint16_t addr) {
+  poleposBoard &m = *(poleposBoard *)ctx;
+  const uint16_t offset = (addr >> 1) & IC25_OFFSET_MASK;
+  uint8_t result;
+  if (offset < IC25_UNSIGNED) {
+    m.ic25Signed = (int8_t)offset;
+    result = (uint8_t)m.ic25Result;
+  } else {
+    m.ic25Unsigned = (uint8_t)offset;
+    result = (uint8_t)(m.ic25Result >> 8);
+    m.ic25Result = (int16_t)(m.ic25Signed * m.ic25Unsigned);
+  }
+  return (uint16_t)(result | result << 8);
 }
 
 void poleposBoard::latchWrite(uint8_t bit, bool on) {

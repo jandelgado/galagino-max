@@ -25,6 +25,7 @@
 //     line 240 when enabled (6000), reset lines latch b4 / b5.
 //     0000-7fff ROM (reads 0 past its end), 8000-8fff sprites, 9000-97ff
 //     road, 9800-9fff alpha, a000-afff view, c000 / c100 scroll registers.
+//     Pole Position II: IC25 multiplier at sub1 4000-5fff.
 //   264 lines of 192 cycles, CPUs interleaved every 4 lines.
 // ROT0: native 256x224 (visible lines 16..239).
 
@@ -102,6 +103,7 @@ protected:
 
 private:
   static void subWrite(void *ctx, uint16_t addr, uint16_t data, uint16_t mask);
+  static uint16_t subRead(void *ctx, uint16_t addr);
   void latchWrite(uint8_t bit, bool on);
   uint8_t ready() const;
   bool z80Idle(const Z80 &z) const;
@@ -136,6 +138,11 @@ private:
   uint8_t adcValue = 0;
   int32_t z80Debt = 0;
   int32_t subDebt[SUBS] = {};
+
+  // IC25 multiplier (Pole Position II), power-on state as MAME
+  int8_t ic25Signed = 0;
+  uint8_t ic25Unsigned = 0;
+  int16_t ic25Result = 0;
 };
 
 #endif

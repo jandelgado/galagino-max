@@ -324,6 +324,12 @@
     #include "machines/polepos/polepos_bundle.h"
   #endif
 #endif
+#ifdef GAME_POLEPOS2
+  #include "machines/polepos2/polepos2.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/polepos2/polepos2_bundle.h"
+  #endif
+#endif
 #ifdef GAME_MOTOS
   #include "machines/motos/motos.h"
   #ifdef ASSETS_REMOTE
@@ -1784,6 +1790,13 @@ constexpr machineInfo machines[] = {
     polepos::MENU_LEDS,
 #endif
     MCH_POLEPOS, &polepos_arena_plan BUNDLE_REF(polepos_bundle_ref) },
+#endif
+#ifdef GAME_POLEPOS2
+  { createMachine<polepos2>, polepos2::logo,
+#ifdef LED_PIN
+    polepos2::MENU_LEDS,
+#endif
+    MCH_POLEPOS2, &polepos2_arena_plan BUNDLE_REF(polepos2_bundle_ref) },
 #endif
 #ifdef GAME_MOTOS
   { createMachine<motos>, motos::logo,

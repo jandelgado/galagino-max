@@ -1,0 +1,3 @@
+# romconv output (./convert.sh polepos2); hand-written headers excepted
+polepos2_*.h
+!polepos2_dipswitches.h
