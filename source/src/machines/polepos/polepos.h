@@ -76,6 +76,7 @@ private:
   static void subWrite(void *ctx, uint16_t addr, uint16_t data, uint16_t mask);
   void latchWrite(uint8_t bit, bool on);
   uint8_t ready() const;
+  bool z80Idle(const Z80 &z) const;
   void runZ80(int32_t cycles);
   void runSub(uint8_t i, int32_t cycles);
   void mapSubs();

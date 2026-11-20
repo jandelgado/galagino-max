@@ -10,6 +10,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../../hal/hal_attr.h"
+
+// Run loop and hot handlers in RAM. Z8002_NO_IRAM: in flash (RP2350, where
+// their 8.8 KB of RAM code would take the Arena's heap)
+#ifdef Z8002_NO_IRAM
+#  define Z8002_FAST
+#else
+#  define Z8002_FAST HAL_FAST_CODE
+#endif
+
 struct Z8002Space {};
 
 class Z8002 {
@@ -48,8 +58,11 @@ public:
   void reset();
   void setNvi(bool asserted);
 
-  // runs at least `cycles` (one instruction may overshoot), returns cycles used
-  int run(int cycles);
+  // runs at least `cycles` (one instruction may overshoot), returns cycles
+  // used. In RAM with the hot handlers (romconv/dev/z8002/hot_ops.txt),
+  // GAME_NO_IRAM too: the game needs it for 60 Hz on the ESP32. noinline:
+  // LTO would inline it into the caller's section.
+  Z8002_FAST __attribute__((noinline)) int run(int cycles);
 
   bool halted() const { return m_halt; }
   uint16_t pc() const { return (uint16_t)m_pc; }
@@ -239,6 +252,6 @@ private:
   inline uint16_t SRLW(uint16_t dest, uint8_t count);
   inline uint32_t SRLL(uint32_t dest, uint8_t count);
 
-  // opcode handlers
+  // opcode handlers, the hot ones Z8002_FAST
 #include "z8000decl.h"
 };

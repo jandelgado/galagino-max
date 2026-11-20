@@ -7,7 +7,7 @@ and never edited by hand:
 | File | Source |
 |---|---|
 | `z8000ops.hxx`, `z8000tbl.hxx`, `z8000cpu.h` | MAME `src/devices/cpu/z8000/` at the pinned commit, plus `z8002.patch` |
-| `z8000decl.h` | handler declarations, listed from the opcode table |
+| `z8000decl.h` | handler declarations, listed from the opcode table; names in `hot_ops.txt` get `Z8002_FAST` |
 
 ## Regenerate
 

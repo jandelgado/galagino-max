@@ -29,6 +29,18 @@ static const uint8_t IO_READY = 0, IO_WATCHDOG = 1, IO_ENGINE_LSB = 2, IO_ENGINE
 static const uint8_t READY_128V = 0x02, READY_ADC = 0x08;
 static const uint8_t ADC_PORT = 0x00;
 
+// Z80 waits (ROM disassembly), left only through an interrupt or another
+// CPU's write:
+// 00b1 call $0278 / jr $00b1: mailbox poll; $0278 works only when (4010)
+//      = $73 and (4018) = 0, else it rewrites (4018) with the value it has
+// 0a5f ld a,($8215) / cp c / jr z,$0a5f: waits for the IRQ handler's tick,
+//      skipped while ($8215) still equals C (the pass that sees it change
+//      runs)
+static const uint16_t MAILBOX_CALL = 0x00b1, MAILBOX_JR = 0x00b4;
+static const uint16_t MAILBOX_STATE = 0x4010, MAILBOX_BUSY = 0x4018;
+static const uint8_t MAILBOX_READY = 0x73;
+static const uint16_t TICK_WAIT = 0x0a5f, TICK = 0x8215;
+
 // Z8002 map
 static const uint8_t SUB_ROM_PAGES = 0x80;   // 0000-7fff, ROM then zeros
 static const uint8_t SHARED_PAGE = 0x80, SHARED_PAGE_END = 0xb0;
@@ -232,8 +244,29 @@ unsigned char polepos::inZ80(unsigned short Port) {
   return adcValue;
 }
 
+bool polepos::z80Idle(const Z80 &z) const {
+  if (z80Irq) {
+    return false;
+  }
+  if (z.IFF & IFF_HALT) {
+    return true;
+  }
+  const uint16_t pc = z.PC.W;
+  if (pc == TICK_WAIT) {
+    return memory[SNDRAM_OFS + (TICK & 0x3ff)] == z.BC.B.l;
+  }
+  if (pc != MAILBOX_CALL && pc != MAILBOX_JR) {
+    return false;
+  }
+  const uint8_t state = memory[(MAILBOX_STATE - SHARED_Z80) * 2];
+  const uint8_t busy = memory[(MAILBOX_BUSY - SHARED_Z80) * 2];
+  return state != MAILBOX_READY ? busy == 0 : busy != 0;
+}
+
 // Runs the Z80 for a slice; the overshoot is carried to the next one. The
-// IRQ line stays asserted until the game clears latch b0.
+// IRQ line stays asserted until the game clears latch b0. A wait loop is
+// skipped up to the next NMI or the slice end: only interrupts (IRQ at a
+// slice start) and the other CPUs (between slices) end it.
 void polepos::runZ80(int32_t cycles) {
   int32_t left = cycles - z80Debt;
   selectCpu(0, map);
@@ -244,6 +277,16 @@ void polepos::runZ80(int32_t cycles) {
       IntZ80(&z, INT_RST38);
       left -= IRQ_ACK_CYCLES;
     }
+    if (z80Idle(z)) {
+      const int32_t skip = customs.cyclesToNmi(left);
+      left -= skip;
+      eiShadow = false;
+      if (customs.nmiDue(skip)) {
+        IntZ80(&z, INT_NMI);
+      }
+      continue;
+    }
+
     const uint8_t wasOn = z.IFF & IFF_1;
     const int used = z80StepCycles(z);
     left -= used;

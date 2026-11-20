@@ -51,6 +51,11 @@ public:
     return true;
   }
 
+  // cycles until the next NMI, at most limit
+  int32_t cyclesToNmi(int32_t limit) const {
+    return nmiCountdown < 0 || nmiCountdown >= limit ? limit : nmiCountdown + 1;
+  }
+
   // IN0 as the 51xx sees it; sb0: latch bit 6 (start lamp / auto start)
   uint8_t in0() const;
 

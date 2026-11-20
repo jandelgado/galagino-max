@@ -35,8 +35,15 @@ bool Input::demoSoundsOff(void) { return false; }
 
 static polepos *machine;
 
+// Z80 opcode fetches at the mailbox poll loop (call $0278 / jr $00b1)
+static const uint16_t Z80_IDLE_PC = 0x00b1;
+static uint32_t idleFetches;
+
 extern "C" {
-unsigned char OpZ80_INL(unsigned short a) { return machine->opZ80(a); }
+unsigned char OpZ80_INL(unsigned short a) {
+  idleFetches += a == Z80_IDLE_PC;
+  return machine->opZ80(a);
+}
 unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opZ80(a); }
 unsigned char RdZ80(unsigned short a) { return machine->rdZ80(a); }
 void WrZ80(unsigned short a, unsigned char v) { machine->wrZ80(a, v); }
@@ -140,6 +147,16 @@ static void test_two_lifetimes(void) {
   assertBooted();
 }
 
+// the mailbox poll is skipped: a few passes per frame instead of ~700
+static void test_z80_idle(void) {
+  create();
+  runTo(600);
+  idleFetches = 0;
+  runTo(660);
+  printf("z80 idle fetches per frame: %u\n", idleFetches / 60);
+  TEST_ASSERT_LESS_THAN_UINT32(10, idleFetches / 60);
+}
+
 static uint32_t fnv(const uint8_t *p, uint32_t n) {
   uint32_t h = 2166136261u;
   for (uint32_t i = 0; i < n; i++) {
@@ -151,7 +168,7 @@ static uint32_t fnv(const uint8_t *p, uint32_t n) {
 // machine RAM at fixed attract frames, recorded from this code
 static void test_frame_hashes(void) {
   static const struct { uint32_t frame, hash; } EXPECTED[] = {
-      {60, 0x1551d998}, {300, 0x7da51b19}, {600, 0x7380aa28}, {1200, 0xdbbdd729}};
+      {60, 0x1551d998}, {300, 0x2680d1eb}, {600, 0x2323e0c9}, {1200, 0xf1669e29}};
   create();
   for (const auto &e : EXPECTED) {
     runTo(e.frame);
@@ -170,6 +187,7 @@ int main(int, char **) {
   RUN_TEST(test_reset_in_race);
   RUN_TEST(test_two_lifetimes);
   RUN_TEST(test_frame_hashes);
+  RUN_TEST(test_z80_idle);
 #endif
   return UNITY_END();
 }

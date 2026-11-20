@@ -127,8 +127,8 @@ void Z8002::writeWord(uint16_t addr, uint16_t value, uint16_t mask) {
     return;
   }
 
-  uint16_t &word = page[(addr & 0xff) >> 1];
-  word = (uint16_t)((word & ~mask) | (value & mask));
+  uint16_t &cell = page[(addr & 0xff) >> 1];
+  cell = (uint16_t)((cell & ~mask) | (value & mask));
 }
 
 uint32_t Z8002::addr_add(uint32_t addr, uint32_t addend) {
