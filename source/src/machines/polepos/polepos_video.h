@@ -49,11 +49,12 @@ struct VideoState {
 
 // ROM-derived tables (romconv games/polepos.py)
 struct Roms {
-  const uint16_t (*alpha)[8];         // 256 chars, 2bpp cells
+  const uint16_t (*alpha)[8];         // 256 or 512 chars, 2bpp cells
   const uint16_t (*bg)[8];
   const uint32_t (*sprites16)[32];    // 16 rows of 2 words, 4bpp cells
   const uint32_t (*sprites32)[128];   // 32 rows of 4 words
   uint16_t sprites32Count;            // codes from here on are pen 0
+  uint16_t charMask;                  // alpha and bg chars - 1 (shares the word above)
   const uint8_t *road;                // control, bits 1 (0x2000 each), bits 2 (0x1000)
   const uint8_t *scale;               // [row 0..63][sizey 0..63]
   const uint16_t *alphaColors;        // [half][color * 4 + pen]
@@ -67,6 +68,9 @@ struct Roms {
 class Renderer {
 public:
   void attach(const Roms &r) { roms = r; }
+
+  // char of a tile RAM word (MAME tile info): b0-7 and b14 as b8
+  static uint16_t charCode(uint16_t tile) { return (tile & 0xff) | ((tile >> 6) & 0x100); }
 
   // per frame, before the strips: decodes the sprite list
   void prepare(const VideoState &v);

@@ -24,6 +24,7 @@
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/polepos/polepos_customs.cpp"
 #include "../../src/machines/polepos/polepos_video.cpp"
+#include "../../src/machines/polepos/polepos_board.cpp"
 #include "../../src/machines/polepos/polepos.cpp"
 // last: z8000cpu.h's macros (RB, RW, SP, ...) would hit the other sources
 #include "../../src/cpus/z8002/z8002.cpp"

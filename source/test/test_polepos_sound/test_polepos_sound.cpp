@@ -25,6 +25,7 @@
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/polepos/polepos_customs.cpp"
 #include "../../src/machines/polepos/polepos_video.cpp"
+#include "../../src/machines/polepos/polepos_board.cpp"
 #include "../../src/machines/polepos/polepos.cpp"
 // last: z8000cpu.h's macros (RB, RW, SP, ...) would hit the other sources
 #include "../../src/cpus/z8002/z8002.cpp"
@@ -70,7 +71,9 @@ static polepos_voice_asset voiceRom(polepos_voice_blob);
 
 static PoleposSound *fresh(void) {
   memset(regs, 0, sizeof(regs));
-  return new PoleposSound(polepos_wavetable, engineRom.data(), voiceRom.data());
+  PoleposSound *s = new PoleposSound();
+  s->attach(polepos_wavetable, engineRom.data(), voiceRom.data(), (uint16_t)voiceRom.size());
+  return s;
 }
 
 static void render(PoleposSound &s, int16_t *out, int n) {

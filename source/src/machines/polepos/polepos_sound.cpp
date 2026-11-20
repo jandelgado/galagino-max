@@ -1,5 +1,5 @@
 #include "../../catalog.h"
-#ifdef GAME_POLEPOS
+#if defined(GAME_POLEPOS) || defined(GAME_POLEPOS2)
 
 #include "polepos_sound.h"
 
@@ -64,8 +64,7 @@ static inline int32_t clip(int32_t y, int32_t lo) {
   return y > CLIP_HI ? CLIP_HI : (y < lo ? lo : y);
 }
 
-PoleposSound::PoleposSound(const NamcoWave *waves, const uint8_t *engine, const uint8_t *voice)
-  : waves(waves), engine(engine), voice(voice) {
+PoleposSound::PoleposSound() {
   engFilter[0].opampBandpass(220e3f, 33e3f, 390e3f, 0.01e-6f, 0.01e-6f, ENGINE_DESIGN_HZ);
   engFilter[1].opampBandpass(150e3f, 22e3f, 330e3f, 0.0047e-6f, 0.0047e-6f, ENGINE_DESIGN_HZ);
   engFilter[2].setup(Biquad::HIGHPASS, 950, 1 / 0.707f, 1, ENGINE_DESIGN_HZ);
@@ -96,6 +95,13 @@ PoleposSound::PoleposSound(const NamcoWave *waves, const uint8_t *engine, const 
   }
   voiceHp.setup(Biquad::HIGHPASS, 100, 1 / 0.3f, 1, OUTPUT_HZ);
   voiceLp.setup(Biquad::LOWPASS, 1200, 1 / 0.8f, 0.5f, OUTPUT_HZ);
+}
+
+void PoleposSound::attach(const NamcoWave *w, const uint8_t *e, const uint8_t *v, uint16_t bytes) {
+  waves = w;
+  engine = e;
+  voice = v;
+  voiceBytes = bytes;
 }
 
 void PoleposSound::engineLsb(uint8_t v) {
@@ -183,7 +189,7 @@ void HAL_HOT_CODE PoleposSound::addVoice(int16_t *out, int n) {
   if (cmd) {
     const uint16_t start = voice[cmd - 1] | voice[cmd - 1 + VOICE_TABLE_HI] << 8;
     uint16_t end = voice[cmd] | voice[cmd + VOICE_TABLE_HI] << 8;
-    end = end > VOICE_BYTES ? VOICE_BYTES : end;
+    end = end > voiceBytes ? voiceBytes : end;
     voiceStart = start;
     voiceNibbles = end > start ? (uint16_t)((end - start) * 2) : 0;
     voicePos = 0;
@@ -237,4 +243,4 @@ void PoleposSound::Biquad::opampBandpass(float r1, float r2, float r3, float c1,
   setup(BANDPASS, (float)fc, (float)d, (float)(gain * -r3 / r_in * c2 / (c1 + c2)), designHz);
 }
 
-#endif // GAME_POLEPOS
+#endif // GAME_POLEPOS || GAME_POLEPOS2

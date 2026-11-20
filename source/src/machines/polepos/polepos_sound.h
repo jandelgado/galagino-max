@@ -19,12 +19,13 @@
 // Writers run on the emulation core, render() on the audio core.
 class PoleposSound {
 public:
+  PoleposSound();
+
   // waves: the 8 WSG waves; engine: 8 volume slots of 0x800 samples;
-  // voice: the 52xx ROM, VOICE_BYTES
-  PoleposSound(const NamcoWave *waves, const uint8_t *engine, const uint8_t *voice);
+  // voice: the 52xx ROM, voiceBytes long
+  void attach(const NamcoWave *waves, const uint8_t *engine, const uint8_t *voice, uint16_t voiceBytes);
 
   static const int WSG_REGS = 0x40;
-  static const uint16_t VOICE_BYTES = 0x6000;
 
   void engineLsb(uint8_t v);   // a200: b0 enable, b1-5 pitch low
   void engineMsb(uint8_t v);   // a300: b0-5 pitch high, b3-5 volume slot
@@ -60,9 +61,10 @@ private:
   void addEngine(int16_t *out, int n);
   void addVoice(int16_t *out, int n);
 
-  const NamcoWave *waves;
-  const uint8_t *engine;
-  const uint8_t *voice;
+  const NamcoWave *waves = nullptr;
+  const uint8_t *engine = nullptr;
+  const uint8_t *voice = nullptr;
+  uint16_t voiceBytes = 0;
 
   // emulation core
   std::atomic<bool> wsgOn{false};

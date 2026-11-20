@@ -1,5 +1,5 @@
 #include "../../catalog.h"
-#ifdef GAME_POLEPOS
+#if defined(GAME_POLEPOS) || defined(GAME_POLEPOS2)
 
 #include "polepos_video.h"
 
@@ -75,7 +75,7 @@ void Renderer::background(uint16_t *dst, int line, uint16_t hscroll, const uint1
   for (int x = CROP_LEFT; x < CROP_LEFT + OUT_WIDTH;) {
     const int tx = (x + hscroll) & BG_WIDTH_MASK;
     const uint16_t tile = viewRam[(tx >> 3) * BG_ROWS + row];
-    const uint16_t cell = roms.bg[tile & 0xff][fy];
+    const uint16_t cell = roms.bg[charCode(tile) & roms.charMask][fy];
     const uint16_t *pal = roms.bgColors + ((tile >> 8) & 0x3f) * CHAR_PENS;
 
     for (int k = tx & 7; k < 8 && x < CROP_LEFT + OUT_WIDTH; k++, x++) {
@@ -169,7 +169,8 @@ void Renderer::alpha(uint16_t *strip, int row, bool chacl, const uint16_t *alpha
   for (int col = 0; col < ALPHA_COLS; col++) {
     const uint16_t tile = alphaRam[trow * ALPHA_COLS + col];
     const uint8_t color = chacl ? (tile >> 8) & 0x3f : 0;
-    const blit::Cells<uint16_t> e = {roms.alpha[tile & 0xff], 8, 8};
+    const uint16_t code = chacl ? charCode(tile) & roms.charMask : tile & 0xff;
+    const blit::Cells<uint16_t> e = {roms.alpha[code], 8, 8};
     blit::draw(s, e, col * 8 - CROP_LEFT, line, 0, colors + color * CHAR_PENS, roms.opaque[color]);
   }
 }
@@ -233,4 +234,4 @@ void Renderer::render(uint16_t *strip, int row, const VideoState &v, const uint1
 
 }  // namespace polepos_video
 
-#endif  // GAME_POLEPOS
+#endif  // GAME_POLEPOS || GAME_POLEPOS2
