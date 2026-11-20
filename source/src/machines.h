@@ -318,6 +318,12 @@
     #include "machines/alpine/alpine_bundle.h"
   #endif
 #endif
+#ifdef GAME_POLEPOS
+  #include "machines/polepos/polepos.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/polepos/polepos_bundle.h"
+  #endif
+#endif
 #ifdef GAME_MOTOS
   #include "machines/motos/motos.h"
   #ifdef ASSETS_REMOTE
@@ -1771,6 +1777,13 @@ constexpr machineInfo machines[] = {
     alpine::MENU_LEDS,
 #endif
     MCH_ALPINE, nullptr BUNDLE_REF(alpine_bundle_ref) },
+#endif
+#ifdef GAME_POLEPOS
+  { createMachine<polepos>, polepos::logo,
+#ifdef LED_PIN
+    polepos::MENU_LEDS,
+#endif
+    MCH_POLEPOS, nullptr BUNDLE_REF(polepos_bundle_ref) },
 #endif
 #ifdef GAME_MOTOS
   { createMachine<motos>, motos::logo,
