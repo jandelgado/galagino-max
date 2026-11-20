@@ -1,0 +1,119 @@
+--- a/z8000cpu.h
++++ b/z8000cpu.h
+@@ -8,8 +8,6 @@
+  *
+  *****************************************************************************/
+ 
+-#include "endianness.h"
+-
+ /**************************************************************************
+  * This is the register file layout:
+  *
+--- a/z8000ops.hxx
++++ b/z8000ops.hxx
+@@ -24,7 +24,6 @@
+ 		tmp = RW(15);
+ 		RW(15) = m_nspoff;
+ 		m_nspoff = tmp;
+-		m_ns_out((fcw & F_S_N) ? CLEAR_LINE : ASSERT_LINE);
+ 	}
+ 
+ 	fcw &= ~F_SEG;  /* never set segmented mode bit on Z8002 */
+@@ -40,52 +39,6 @@
+ 	m_fcw = fcw;  /* set new m_fcw */
+ }
+ 
+-void z8001_device::CHANGE_FCW(uint16_t fcw)
+-{
+-	uint16_t tmp;
+-	if ((fcw ^ m_fcw) & F_S_N)            /* system/user mode change? */
+-	{
+-		tmp = RW(15);
+-		RW(15) = m_nspoff;
+-		m_nspoff = tmp;
+-		m_ns_out((fcw & F_S_N) ? CLEAR_LINE : ASSERT_LINE);
+-	}
+-	/* User mode R14 is used in user mode and non-segmented system mode.
+-	   System mode R14 is only used in segmented system mode.
+-	   There is no transition from user mode to non-segmented system mode,
+-	   so this doesn't need to be handled here. */
+-	if (fcw & F_S_N)    /* new mode is system mode */
+-	{
+-		if (!(m_fcw & F_S_N)                /* old mode was user mode */
+-			|| ((fcw ^ m_fcw) & F_SEG))     /* or switch between segmented and non-segmented */
+-		{
+-			tmp = RW(14);
+-			RW(14) = m_nspseg;
+-			m_nspseg = tmp;
+-		}
+-	}
+-	else    /* new mode is user mode */
+-	{
+-		if (m_fcw & F_S_N          /* old mode was system mode */
+-			&& m_fcw & F_SEG)      /* and was segmented */
+-		{
+-			tmp = RW(14);
+-			RW(14) = m_nspseg;
+-			m_nspseg = tmp;
+-		}
+-	}
+-
+-	if (!(m_fcw & F_NVIE) && (fcw & F_NVIE) && (m_irq_state[0] != CLEAR_LINE))
+-	{
+-		m_irq_req |= Z8000_NVI;
+-	}
+-	if (!(m_fcw & F_VIE) && (fcw & F_VIE) && (m_irq_state[1] != CLEAR_LINE))
+-	{
+-		m_irq_req |= Z8000_VI;
+-	}
+-	m_fcw = fcw;  /* set new m_fcw */
+-}
+-
+ /* The PC segment register keeps bit 15 of the segment word it was loaded
+    from, and that bit comes back out wherever the PC is written as a
+    segmented long: LDAR, and the return address pushed by CALL, CALR and
+@@ -1434,7 +1387,7 @@
+  ******************************************/
+ void z8002_device::zinvalid()
+ {
+-	logerror("Z8000 invalid opcode %04x: %04x\n", m_pc, m_op[0]);
++	m_invalid_ops++;
+ }
+ 
+ /******************************************
+@@ -2720,7 +2673,6 @@
+ 		fcw = RDMEM_W(space, RW(src));
+ 		set_pc(RDMEM_W(space, (uint16_t)(RW(src) + 2)));
+ 	}
+-	if ((fcw ^ m_fcw) & F_SEG) printf("ldps 1 (0x%05x): changing from %ssegmented mode to %ssegmented mode\n", m_pc, (m_fcw & F_SEG) ? "non-" : "", (fcw & F_SEG) ? "" : "non-");
+ 	CHANGE_FCW(fcw); /* check for user/system mode change */
+ }
+ 
+@@ -4841,7 +4793,6 @@
+ 		fcw = RDMEM_W(m_data, addr);
+ 		m_pc = RDMEM_W(m_data, (uint16_t)(addr + 2));
+ 	}
+-	if ((fcw ^ m_fcw) & F_SEG) printf("ldps 3 (0x%05x): changing from %ssegmented mode to %ssegmented mode\n", m_pc, (fcw & F_SEG) ? "non-" : "", (fcw & F_SEG) ? "" : "non-");
+ 	CHANGE_FCW(fcw); /* check for user/system mode change */
+ }
+ 
+@@ -4916,11 +4867,9 @@
+ 	{
+ 		CLR_Z;
+ 		CLR_S;
+-		m_mo_out(CLEAR_LINE);
+ 		return;
+ 	}
+ 	SET_Z;
+-	m_mo_out(ASSERT_LINE);
+ 	if (m_mi)
+ 	{
+ 		SET_S;
+@@ -4928,7 +4877,6 @@
+ 	else
+ 	{
+ 		CLR_S;
+-		m_mo_out(CLEAR_LINE);
+ 	}
+ }
+ 

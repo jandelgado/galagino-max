@@ -3,3 +3,4 @@ __pycache__/
 *_preview.png
 .venv/
 /build/
+dev/z8002/.cache/
