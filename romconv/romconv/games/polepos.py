@@ -18,7 +18,6 @@ from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, step
 from romconv.gfx.wavetable import wavetable
-from romconv.plan.budget import log_sizes
 
 _SPRITE_PENS = 16
 _CLEAR = 15                      # lookup nibble of a transparent pen (alpha, sprites)
@@ -100,7 +99,6 @@ def _convert(ctx: Context) -> None:
     for name, words in (("polepos_rom_sub1", sub1), ("polepos_rom_sub2", sub2)):
         with ctx.header(f"{name}.h") as f:
             emit_compressed(f, name, "unsigned short", "", len(words), words)
-    sizes = {"z80": len(z80), "sub1": 2 * len(sub1), "sub2": 2 * len(sub2)}
 
     alpha = ctx.rom("pp3_28.1f", "869a7389a684ccedd14868fb03400b1f8088acca")
     background = ctx.rom("pp1_29.1e", "af1aa2199fcf73a3afbe760857ff117865350954")
@@ -114,10 +112,10 @@ def _convert(ctx: Context) -> None:
            ctx.rom("pp1_20.4m", "af7be549c5fa47551a8dca4c0a531552147fa50f") +
            ctx.rom("pp1_22.3m", "1d88a3069e9b15febd2835dd63e5511b3b2a6b45") + pad)
     with ctx.header("polepos_gfx.h") as f:
-        sizes["alpha"] = emit_cells(f, "polepos_alpha_tiles", _chars(alpha), 2, plan=False)
-        sizes["background"] = emit_cells(f, "polepos_bg_tiles", _chars(background), 2, plan=False)
-        sizes["sprites16"] = emit_cells(f, "polepos_sprites16", _sprites(small, 16), 4, plan=False)
-        sizes["sprites32"] = emit_cells(f, "polepos_sprites32", _trim(_sprites(big, 32)), 4, plan=False)
+        emit_cells(f, "polepos_alpha_tiles", _chars(alpha), 2)
+        emit_cells(f, "polepos_bg_tiles", _chars(background), 2)
+        emit_cells(f, "polepos_sprites16", _sprites(small, 16), 4)
+        emit_cells(f, "polepos_sprites32", _trim(_sprites(big, 32)), 4)
 
     # road control, road bits 1, road bits 2 (MAME gfx5); vertical sprite scaling (gfx6)
     road = (ctx.rom("pp1_30.3a", "9cc26c6d3604c0f60d716f86e67e9d9c0487f87d") +
@@ -125,9 +123,8 @@ def _convert(ctx: Context) -> None:
             ctx.rom("pp1_32.1a", "f377d053821c74aee93ebcd30a4d43e6156f3cfe"))
     scale = ctx.rom("pp1_27.1l", "f7a59970831cdaaa7bf59c2221a38e4746c54244")
     with ctx.header("polepos_road.h") as f:
-        emit_compressed(f, "polepos_road", "unsigned char", "", len(road), list(road), plan=False)
-        emit_compressed(f, "polepos_scale", "unsigned char", "", len(scale), list(scale), plan=False)
-    sizes["road"], sizes["scale"] = len(road), len(scale)
+        emit_compressed(f, "polepos_road", "unsigned char", "", len(road), list(road))
+        emit_compressed(f, "polepos_scale", "unsigned char", "", len(scale), list(scale))
 
     proms = bytearray(0x1000)
     for ofs, name, sha1 in ((0x000, "pp1-7.8l", "e1f3cb10a03d23f8c1d422acf271dba4e7b98cb1"),
@@ -148,11 +145,9 @@ def _convert(ctx: Context) -> None:
                              ("sprite", "polepos_sprite_colors"), ("road", "polepos_road_colors"),
                              ("opaque", "polepos_opaque"), ("vpos", "polepos_vpos")):
             values = tables[name]
-            emit_compressed(f, symbol, "unsigned short", "", len(values), values, plan=False)
-            sizes[symbol] = 2 * len(values)
+            emit_compressed(f, symbol, "unsigned short", "", len(values), values)
 
-    # sound: WSG waves; engine samples (8 volume slots of 0x800) and 52xx voice samples, read
-    # as bytes at most every 24 kHz sample: PLAIN
+    # sound: WSG waves; engine samples (8 volume slots of 0x800) and 52xx voice samples
     wavetable(ctx, "polepos_wavetable", ["pp1-5.3b"], "polepos_wavetable.h")
     engine = (ctx.rom("pp1_15.6a", "c07e77a050200d6fe9952031f971ca35f4d15ff8") +
               ctx.rom("pp1_16.5a", "3818dc94c60cd78c4212ab7a4367cf3d98166ee6"))
@@ -160,11 +155,10 @@ def _convert(ctx: Context) -> None:
              ctx.rom("pp2_12.2f", "101d9da28333ca290b0235eefb5ec9b094e1736e") +
              ctx.rom("pp2_13.1e", "7e94f5b6ee32f6af37df54cfb72d96f9b543f9e2"))
     with ctx.header("polepos_sound_roms.h") as f:
-        emit_plain(f, "polepos_engine", "unsigned char", "", len(engine), "  " + hex_block(engine), plan=False)
-        emit_plain(f, "polepos_voice", "unsigned char", "", len(voice), "  " + hex_block(voice), plan=False)
-
-    log_sizes(ctx, sizes)
+        emit_plain(f, "polepos_engine", "unsigned char", "", len(engine), "  " + hex_block(engine))
+        emit_plain(f, "polepos_voice", "unsigned char", "", len(voice), "  " + hex_block(voice))
 
 
 # namco54_rom.h comes from the namco54 job
-JOB = Job(name="polepos", convert=_convert, machine="polepos", zips=("polepos.zip",), deps=("namco54",))
+JOB = Job(name="polepos", convert=_convert, machine="polepos", zips=("polepos.zip",), deps=("namco54",),
+          plan=True)

@@ -72,7 +72,7 @@ static void create(void) {
     arenaUp = true;
   }
   delete machine;
-  Arena::reset();
+  Arena::reserve(&polepos_arena_plan);
   machine = new polepos();
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();

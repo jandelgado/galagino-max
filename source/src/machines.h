@@ -1783,7 +1783,7 @@ constexpr machineInfo machines[] = {
 #ifdef LED_PIN
     polepos::MENU_LEDS,
 #endif
-    MCH_POLEPOS, nullptr BUNDLE_REF(polepos_bundle_ref) },
+    MCH_POLEPOS, &polepos_arena_plan BUNDLE_REF(polepos_bundle_ref) },
 #endif
 #ifdef GAME_MOTOS
   { createMachine<motos>, motos::logo,

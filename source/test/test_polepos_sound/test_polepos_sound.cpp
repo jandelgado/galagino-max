@@ -62,8 +62,10 @@ static const int N = RATE / 10;
 static int16_t buf[N];
 static uint8_t regs[PoleposSound::WSG_REGS];
 
-static const Asset<unsigned char, PLAIN> engineRom(polepos_engine_blob);
-static const Asset<unsigned char, PLAIN> voiceRom(polepos_voice_blob);
+// planned assets (flash or Arena per layout); unpacked on first use, before
+// test_mix_range resets the Arena
+static polepos_engine_asset engineRom(polepos_engine_blob);
+static polepos_voice_asset voiceRom(polepos_voice_blob);
 
 static PoleposSound *fresh(void) {
   memset(regs, 0, sizeof(regs));
@@ -193,7 +195,7 @@ static void test_voice(void) {
 
 // all sources at full: the machine's mix stays within AUDIO_MAX
 static void test_mix_range(void) {
-  Arena::reset();
+  Arena::reserve(&polepos_arena_plan);
   machine = new polepos();
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();
@@ -242,6 +244,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   Arena::init();
+  Arena::reserve(&polepos_arena_plan);
   RUN_TEST(test_wsg_voice);
   RUN_TEST(test_engine);
   RUN_TEST(test_voice);

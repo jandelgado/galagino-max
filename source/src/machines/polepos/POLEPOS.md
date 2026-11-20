@@ -40,3 +40,24 @@ Assets (romconv `games/polepos.py`) are compressed and unpacked into the Arena.
 
 Check against MAME snapshots (every 60 frames up to 2400): 99.6-99.7 %
 equal pixels (97.5 % at frame 600: title timing).
+
+## Sound (2026-11-20)
+
+`polepos_sound.{h,cpp}` (board) plus the shared `Namco54` (54xx MCU), mixed in
+`polepos::renderAudio()` and clipped to `AUDIO_MAX`:
+
+```
+ Z80 83c0-83ff WSG registers ---> WSG, 8 voices (MAME polepos_sound_w layout)
+ a200 / a300 engine latches ----> engine: 2 KB sample per volume slot, 3 filters
+ 06xx cs2 sample number --------> 52xx: pre-MCU sample player, 4 kHz nibbles, HP + LP
+ 06xx cs3 bytes ----------------> Namco54 (MB8844 + NAMCO54_POLEPOS network)
+ latch CLSON: WSG on, off clears the engine latches; IOSEL low holds the 54xx
+```
+
+- Levels: MAME full scale 1.0 = 512 on galagino's scale, times MAME's speaker routes (WSG
+  0.80, discrete 0.90, engine 0.90 x 0.77). Integer per sample (Q20 volts, Q28 coefficients),
+  the 54xx keeps its float band passes.
+- `Namco54Network`: polepos_discrete sums the three band passes offset by vRef (no galaga
+  mixer, no coupling cap). Galaga and Xevious output bit identical (`test_namco54` hash).
+- 52xx output clamped to the op-amp rails shifted by vRef, [-2, 1.5] V. MAME clamps at [0,
+  1.5] V, which cuts the negative half against its own comment.

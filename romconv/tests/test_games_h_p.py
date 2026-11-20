@@ -21,7 +21,7 @@ def _ctx(job, paths, log):
 def test_job_shapes():
     jobs = {j.name: j for j in JOBS}
     assert len(jobs) == 18
-    assert {n for n, j in jobs.items() if j.plan} == {"pbaction"}
+    assert {n for n, j in jobs.items() if j.plan} == {"pbaction", "polepos"}
     assert jobs["mspacman"].deps == ("pacman",)
     # program from the plain or the encrypted bootleg; parent's graphics
     assert jobs["mspacman"].zips == ("mspacmab.zip", "mspacmbe.zip", "mspacman.zip")
