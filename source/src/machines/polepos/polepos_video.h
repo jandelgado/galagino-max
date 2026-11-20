@@ -29,6 +29,13 @@ constexpr int SPRITES = 64;
 constexpr int ROAD_LINES = 128;
 constexpr int ROAD_PALS = 512;
 
+// Gear box (not in the arcade, which has a lever): L / H in the game's
+// font, framed, at the lower left
+enum Gear : uint8_t { GEAR_NONE, GEAR_LOW, GEAR_HIGH };
+constexpr int GEAR_BOX = 12;
+constexpr int GEAR_BOX_X = CROP_LEFT;   // native x
+constexpr int GEAR_BOX_Y = VIS_TOP + VIS_LINES - GEAR_BOX;
+
 // Render input, latched at line 240 (before the NVI)
 struct VideoState {
   uint16_t spritePos[2 * SPRITES];   // sprite16[0x380..0x3ff]
@@ -37,6 +44,7 @@ struct VideoState {
   uint16_t roadX[ROAD_LINES];        // road16[0x380..0x3ff] & 0x3ff
   uint16_t hscroll, roadVscroll;
   bool chacl;
+  Gear gear;
 };
 
 // ROM-derived tables (romconv games/polepos.py)
@@ -83,6 +91,7 @@ private:
   void road(uint16_t *dst, int line, const VideoState &v) const;
   void sprites(uint16_t *dst, int line) const;
   void alpha(uint16_t *strip, int row, bool chacl, const uint16_t *alphaRam) const;
+  void gearBox(uint16_t *strip, int top, Gear gear) const;
 
   Roms roms = {};
   Sprite list[SPRITES] = {};

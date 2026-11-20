@@ -29,17 +29,16 @@ PoleposInput poleposMapInput(uint32_t buttons, PoleposControls &state) {
   if (buttons & BUTTON_RIGHT) {
     state.wheel += STEER_STEP;
   }
-  if (buttons & BUTTON_UP) {
-    state.high = true;
+  const bool up = buttons & BUTTON_UP;
+  if (up && !state.upHeld) {
+    state.high = !state.high;
   }
-  if (buttons & BUTTON_DOWN) {
-    state.high = false;
-  }
+  state.upHeld = up;
 
   PoleposInput in;
   in.steer = state.wheel;
   in.accel = (buttons & BUTTON_FIRE) ? ACCEL_FULL : 0;
-  in.brake = (buttons & BUTTON_B) ? ACCEL_FULL : 0;
+  in.brake = (buttons & (BUTTON_DOWN | BUTTON_B)) ? ACCEL_FULL : 0;
   in.gear = state.high;
   in.coin = buttons & BUTTON_EXTRA;
   return in;

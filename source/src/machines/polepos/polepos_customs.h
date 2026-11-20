@@ -26,12 +26,13 @@ struct PoleposInput {
 };
 
 // Galagino buttons to the cabinet: left / right turn the wheel, FIRE is
-// the gas pedal, B (galagino controller) the brake, up / down shift to
-// high / low gear (a lever: it stays), EXTRA the coin. The game has no
-// start button: a coin starts the race.
+// the gas pedal, down (or B on the galagino controller) the brake, each
+// press of up shifts between low and high gear (a lever: it stays), EXTRA
+// the coin. The game has no start button: a coin starts the race.
 struct PoleposControls {
   uint8_t wheel = 0;
   bool high = false;
+  bool upHeld = false;   // gear shifts on the press only
 };
 static const uint8_t ACCEL_FULL = 0x90;   // MAME pedal maximum
 static const uint8_t STEER_STEP = 1;      // wheel counts per frame while held (MAME keydelta 4 x sensitivity 30 %)

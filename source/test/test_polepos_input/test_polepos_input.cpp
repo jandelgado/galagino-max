@@ -38,11 +38,15 @@ static void test_map(void) {
   TEST_ASSERT_EQUAL_UINT8(0, poleposMapInput(0, st).brake);
   TEST_ASSERT_EQUAL_UINT8(ACCEL_FULL, poleposMapInput(BUTTON_B, st).brake);
 
+  // up toggles the gear on each press, down brakes while held
   TEST_ASSERT_FALSE(poleposMapInput(0, st).gear);
   TEST_ASSERT_TRUE(poleposMapInput(BUTTON_UP, st).gear);
+  TEST_ASSERT_TRUE(poleposMapInput(BUTTON_UP, st).gear);
   TEST_ASSERT_TRUE(poleposMapInput(0, st).gear);
-  TEST_ASSERT_FALSE(poleposMapInput(BUTTON_DOWN, st).gear);
+  TEST_ASSERT_FALSE(poleposMapInput(BUTTON_UP, st).gear);
   TEST_ASSERT_FALSE(poleposMapInput(0, st).gear);
+  TEST_ASSERT_EQUAL_UINT8(ACCEL_FULL, poleposMapInput(BUTTON_DOWN, st).brake);
+  TEST_ASSERT_FALSE(poleposMapInput(BUTTON_DOWN, st).gear);
 
   TEST_ASSERT_TRUE(poleposMapInput(BUTTON_EXTRA, st).coin);
   TEST_ASSERT_FALSE(poleposMapInput(0, st).coin);
@@ -183,6 +187,33 @@ static void test_steer(void) {
   printf("roadX[100] left %03x neutral %03x right %03x\n", left, neutral, right);
   TEST_ASSERT_TRUE(sideOf(left, neutral) * sideOf(right, neutral) < 0);
 }
+
+#ifdef LED_PIN
+// LED state changes in 60 frames of gameLeds with the gas held
+static int ledSteps(bool high) {
+  create();
+  keys = BUTTON_FIRE;
+  machine->controls.high = high;
+  CRGB leds[NUM_LEDS] = {}, last[NUM_LEDS] = {};
+  int steps = 0;
+  for (int f = 0; f < 60; f++) {
+    machine->gameLeds(leds);
+    steps += memcmp(leds, last, sizeof(leds)) != 0;
+    memcpy(last, leds, sizeof(leds));
+  }
+  return steps;
+}
+
+// gas: a dot runs over the LEDs, three times faster in high gear; else the menu colours
+static void test_leds(void) {
+  TEST_ASSERT_EQUAL_INT(10, ledSteps(false));
+  TEST_ASSERT_EQUAL_INT(30, ledSteps(true));
+  keys = 0;
+  CRGB leds[NUM_LEDS] = {};
+  machine->gameLeds(leds);
+  TEST_ASSERT_EQUAL_MEMORY(polepos::MENU_LEDS, leds, sizeof(leds));
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -192,6 +223,9 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_race_starts);
   RUN_TEST(test_steer);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

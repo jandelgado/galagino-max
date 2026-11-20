@@ -24,6 +24,12 @@ static const int SCREEN_X = 0x100, X_WRAP = 0x3ff, Y_WRAP = 0x1ff;
 static const int ZOOM_CARRY = 0x40, ZOOM_MASK = 0x3f;
 static const int SCALE_ROW = 64;
 
+// gear box: alpha chars and colours of the HUD's "LAP" (green) and "TOP" (pink)
+static const uint8_t GEAR_CHAR[] = {0, 0x15, 0x11};   // -, L, H (font: A = 0x0a)
+static const uint8_t GEAR_COLOR[] = {0, 0x04, 0x05};
+static const int GEAR_PAD = (GEAR_BOX - 8) / 2;
+static const uint16_t BLACK = 0;
+
 static inline uint8_t pen4(const uint32_t *row, int px) { return row[px >> 3] >> ((px & 7) * 4) & 15; }
 
 // output column of native x
@@ -168,6 +174,40 @@ void Renderer::alpha(uint16_t *strip, int row, bool chacl, const uint16_t *alpha
   }
 }
 
+// a frame in the char's colour around the char on black
+void Renderer::gearBox(uint16_t *strip, int top, Gear gear) const {
+  const uint16_t *cell = roms.alpha[GEAR_CHAR[gear]];
+  const uint16_t *colors = roms.alphaColors + ALPHA_HALF + GEAR_COLOR[gear] * CHAR_PENS;
+  const uint16_t opaque = roms.opaque[GEAR_COLOR[gear]];
+  uint8_t ink = 0;
+  for (int y = 0; y < 8; y++) {
+    for (int k = 0; k < 8; k++) {
+      ink = ink ? ink : (cell[y] >> (2 * k) & 3);
+    }
+  }
+
+  for (int l = 0; l < STRIP_LINES; l++) {
+    const int y = top + l - GEAR_BOX_Y;
+    if (y < 0 || y >= GEAR_BOX) {
+      continue;
+    }
+    uint16_t *dst = strip + l * OUT_WIDTH + GEAR_BOX_X - CROP_LEFT;
+    const bool edge = y == 0 || y == GEAR_BOX - 1;
+    const int cy = y - GEAR_PAD;
+    for (int x = 0; x < GEAR_BOX; x++) {
+      const int cx = x - GEAR_PAD;
+      uint16_t c = BLACK;
+      if (edge || x == 0 || x == GEAR_BOX - 1) {
+        c = colors[ink];
+      } else if (cy >= 0 && cy < 8 && cx >= 0 && cx < 8) {
+        const uint8_t pen = cell[cy] >> (2 * cx) & 3;
+        c = (opaque >> pen & 1) ? colors[pen] : BLACK;
+      }
+      dst[x] = c;
+    }
+  }
+}
+
 void Renderer::render(uint16_t *strip, int row, const VideoState &v, const uint16_t *alphaRam,
                       const uint16_t *viewRam) const {
   const int top = (row - FIRST_STRIP) * STRIP_LINES + VIS_TOP;
@@ -186,6 +226,9 @@ void Renderer::render(uint16_t *strip, int row, const VideoState &v, const uint1
     sprites(dst, line);
   }
   alpha(strip, row, v.chacl, alphaRam);
+  if (v.gear != GEAR_NONE) {
+    gearBox(strip, top, v.gear);
+  }
 }
 
 }  // namespace polepos_video

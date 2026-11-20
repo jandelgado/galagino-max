@@ -285,6 +285,38 @@ static void test_road_blank(void) {
   }
 }
 
+// the gear box, lower right: L or H, the rest of the screen untouched
+static void test_gear_box(void) {
+  create();
+  Renderer &r = machine->render->renderer;
+  VideoState v = {};
+  clearAlpha(v);
+  static uint16_t low[VIS_LINES * OUT_WIDTH], high[VIS_LINES * OUT_WIDTH];
+  renderScreen(r, v, base);
+  v.gear = GEAR_LOW;
+  renderScreen(r, v, low);
+  v.gear = GEAR_HIGH;
+  renderScreen(r, v, high);
+
+  const int top = GEAR_BOX_Y - VIS_TOP, left = GEAR_BOX_X - CROP_LEFT;
+  int differ = 0;
+  for (int l = 0; l < VIS_LINES; l++) {
+    for (int c = 0; c < OUT_WIDTH; c++) {
+      const int i = l * OUT_WIDTH + c;
+      const bool inBox = l >= top && l < top + GEAR_BOX && c >= left && c < left + GEAR_BOX;
+      if (!inBox) {
+        TEST_ASSERT_EQUAL_HEX16(base[i], low[i]);
+        TEST_ASSERT_EQUAL_HEX16(base[i], high[i]);
+        continue;
+      }
+      differ += low[i] != high[i];
+    }
+  }
+  TEST_ASSERT_NOT_EQUAL(0, low[top * OUT_WIDTH + left]);    // frame
+  TEST_ASSERT_NOT_EQUAL(0, high[top * OUT_WIDTH + left]);
+  TEST_ASSERT_GREATER_THAN(8, differ);                      // L vs H
+}
+
 // prepare_frame() renders what the last line 240 latched, not live RAM
 static void test_seqlock(void) {
   create();
@@ -313,7 +345,7 @@ static uint32_t frameHash() {
 // rendered attract frames, recorded from this code after the MAME check
 static void test_frame_hashes(void) {
   static const struct { uint32_t frame, hash; } EXPECTED[] = {
-      {600, 0xcd0d232c}, {1500, 0xba60b78d}, {2400, 0x98b71d01}};
+      {600, 0xdd8fe8c8}, {1500, 0xa9f0fad4}, {2400, 0x83dea4d5}};
   create();
   for (const auto &e : EXPECTED) {
     runTo(e.frame);
@@ -329,6 +361,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_sprite_edges);
   RUN_TEST(test_road_blank);
+  RUN_TEST(test_gear_box);
   RUN_TEST(test_seqlock);
   RUN_TEST(test_frame_hashes);
 #endif

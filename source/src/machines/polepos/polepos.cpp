@@ -373,6 +373,8 @@ void polepos::publishVideo() {
     v.hscroll = hscroll;
     v.roadVscroll = roadVscroll;
     v.chacl = latch & (1 << LATCH_CHACL);
+    v.gear = !game_started ? polepos_video::GEAR_NONE
+             : controls.high ? polepos_video::GEAR_HIGH : polepos_video::GEAR_LOW;
   });
 }
 
@@ -396,9 +398,21 @@ const CRGB polepos::MENU_LEDS[NUM_LEDS] = {
     POLEPOS_LED_BLUE, POLEPOS_LED_ORANGE, POLEPOS_LED_RED, POLEPOS_LED_RED,
     POLEPOS_LED_RED, POLEPOS_LED_ORANGE, POLEPOS_LED_BLUE};
 
-// gas (FIRE) shows orange, else the menu colors
+// gas (FIRE): an orange dot with a red trail runs over blue, a step every
+// 6 frames in low gear, every 2 in high; else the menu colors
+static constexpr LedDotFx GAS_LOW = {6, LedPath::WRAP_TRAIL, POLEPOS_LED_ORANGE, POLEPOS_LED_RED,
+                                     {POLEPOS_LED_BLUE, POLEPOS_LED_BLUE, POLEPOS_LED_BLUE, POLEPOS_LED_BLUE,
+                                      POLEPOS_LED_BLUE, POLEPOS_LED_BLUE, POLEPOS_LED_BLUE}};
+static constexpr LedDotFx GAS_HIGH = {2, LedPath::WRAP_TRAIL, POLEPOS_LED_ORANGE, POLEPOS_LED_RED,
+                                      {POLEPOS_LED_BLUE, POLEPOS_LED_BLUE, POLEPOS_LED_BLUE, POLEPOS_LED_BLUE,
+                                       POLEPOS_LED_BLUE, POLEPOS_LED_BLUE, POLEPOS_LED_BLUE}};
+
 void polepos::gameLeds(CRGB *leds) {
-  ledSolidIf(leds, input->buttons_get() & BUTTON_FIRE, POLEPOS_LED_ORANGE, MENU_LEDS);
+  if (!(input->buttons_get() & BUTTON_FIRE)) {
+    ledShow(leds, MENU_LEDS);
+    return;
+  }
+  ledDot(leds, led_state, controls.high ? GAS_HIGH : GAS_LOW);
 }
 #endif
 
