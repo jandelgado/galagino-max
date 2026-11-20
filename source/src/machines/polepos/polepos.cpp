@@ -6,6 +6,9 @@
 #include "polepos_rom_z80.h"
 #include "polepos_rom_sub1.h"
 #include "polepos_rom_sub2.h"
+#include "polepos_gfx.h"
+#include "polepos_road.h"
+#include "polepos_colors.h"
 #include "../../emulation/z80_step.h"
 
 // frame (MAME screen 264 lines, QUALIFIER pp_run_frame)
@@ -48,9 +51,19 @@ static const uint16_t NVI_ENABLE = 0x6000, NVI_ENABLE_END = 0x8000;
 static const uint16_t SCROLL_DECODE = 0xc700, HSCROLL = 0xc000, VSCROLL = 0xc100;
 static const uint16_t ZERO_PAGE[128] = {};   // unmapped reads give 0 (MAME)
 
+// video RAM, words of memory[] (MAME sprite16 / road16 offsets)
+static const uint16_t SPRITE_POS = 0x380, SPRITE_SIZE = 0x780;
+static const uint16_t ROAD_X = 0x380, ROAD_X_MASK = 0x3ff, ROAD_PAL_MASK = 0x0f;
+
 polepos::polepos()
   : polepos_rom_z80(polepos_rom_z80_blob), polepos_rom_sub1(polepos_rom_sub1_blob),
-    polepos_rom_sub2(polepos_rom_sub2_blob) {
+    polepos_rom_sub2(polepos_rom_sub2_blob), polepos_alpha_tiles(polepos_alpha_tiles_blob),
+    polepos_bg_tiles(polepos_bg_tiles_blob), polepos_sprites16(polepos_sprites16_blob),
+    polepos_sprites32(polepos_sprites32_blob), polepos_road(polepos_road_blob),
+    polepos_scale(polepos_scale_blob), polepos_alpha_colors(polepos_alpha_colors_blob),
+    polepos_bg_colors(polepos_bg_colors_blob), polepos_sprite_colors(polepos_sprite_colors_blob),
+    polepos_road_colors(polepos_road_colors_blob), polepos_opaque(polepos_opaque_blob),
+    polepos_vpos(polepos_vpos_blob) {
   z80Rom = polepos_rom_z80.data();
   subRom[0] = polepos_rom_sub1.data();
   subRom[1] = polepos_rom_sub2.data();
@@ -58,6 +71,14 @@ polepos::polepos()
   subRomWords[1] = (uint16_t)polepos_rom_sub2.size();
   customs.dswa = POLEPOS_DSWA;
   customs.dswb = POLEPOS_DSWB;
+
+  render = Arena::create<Render>();
+  render->renderer.attach(polepos_video::Roms{
+      polepos_alpha_tiles.data(), polepos_bg_tiles.data(), polepos_sprites16.data(),
+      polepos_sprites32.data(), (uint16_t)polepos_sprites32.size(), polepos_road.data(),
+      polepos_scale.data(), polepos_alpha_colors.data(), polepos_bg_colors.data(),
+      polepos_sprite_colors.data(), polepos_road_colors.data(), polepos_opaque.data(),
+      polepos_vpos.data()});
 }
 
 void polepos::reset() {
@@ -317,6 +338,9 @@ void polepos::run_frame(void) {
     if ((scanline == IRQ_LINE_A || scanline == IRQ_LINE_B) && (latch & (1 << LATCH_IRQON))) {
       z80Irq = true;
     }
+    if (scanline == NVI_LINE) {
+      publishVideo();
+    }
     if (scanline == NVI_LINE && subIrqMask) {
       sub[0].setNvi(true);
       sub[1].setNvi(true);
@@ -331,9 +355,33 @@ void polepos::run_frame(void) {
   }
 }
 
-// video in Task 5: black
-void polepos::render_row(short) {
-  memset(frame_buffer, 0, renderBuffer());
+// sprite and road registers at the vblank (the sub CPUs rewrite them in the NVI)
+void polepos::publishVideo() {
+  const uint16_t *sprite16 = (const uint16_t *)(memory + SPRITE_OFS);
+  const uint16_t *road16 = (const uint16_t *)(memory + ROAD_OFS);
+  render->published.publish([&](polepos_video::VideoState &v) {
+    memcpy(v.spritePos, sprite16 + SPRITE_POS, sizeof(v.spritePos));
+    memcpy(v.spriteSize, sprite16 + SPRITE_SIZE, sizeof(v.spriteSize));
+    for (int i = 0; i < polepos_video::ROAD_PALS; i++) {
+      v.roadPal[i] = road16[i] & ROAD_PAL_MASK;
+    }
+    for (int i = 0; i < polepos_video::ROAD_LINES; i++) {
+      v.roadX[i] = road16[ROAD_X + i] & ROAD_X_MASK;
+    }
+    v.hscroll = hscroll;
+    v.roadVscroll = roadVscroll;
+    v.chacl = latch & (1 << LATCH_CHACL);
+  });
+}
+
+void polepos::prepare_frame(void) {
+  render->published.read(render->video);
+  render->renderer.prepare(render->video);
+}
+
+void polepos::render_row(short row) {
+  render->renderer.render(frame_buffer, row, render->video, (const uint16_t *)(memory + ALPHA_OFS),
+                          (const uint16_t *)(memory + VIEW_OFS));
 }
 
 #ifdef LED_PIN

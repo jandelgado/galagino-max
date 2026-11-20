@@ -29,3 +29,14 @@ Found on the way (QUALIFIER behaves differently in each):
 - The 53xx wheel output starts at the wheel position (QUALIFIER: 128, which walks to the
   input one count per read for 60 frames).
 - Unmapped reads give 0 on both buses (MAME); QUALIFIER 0xff.
+
+## Video (2026-11-20)
+
+`polepos_video.{h,cpp}`: MAME `polepos_v.cpp` per line (background or road, 64 zoomed sprites,
+alpha), cropped to 240 columns (native x 8..247; 256 on DVI). Sprite, road and scroll registers
+latched at line 240 before the NVI (`Seqlock`, Arena); alpha and view tile RAM read live.
+
+Assets (romconv `games/polepos.py`) are compressed and unpacked into the Arena.
+
+Check against MAME snapshots (every 60 frames up to 2400): 99.6-99.7 %
+equal pixels (97.5 % at frame 600: title timing).

@@ -1,11 +1,12 @@
 #ifndef POLEPOS_H
 #define POLEPOS_H
 
-#include "../../hal/video_width.h"
 #include "../mappedZ80.h"
 #include "../../cpus/z8002/z8002.h"
+#include "../../emulation/seqlock.h"
 #include "polepos_customs.h"
 #include "polepos_logo.h"
+#include "polepos_video.h"
 
 // Pole Position (Namco 1982), MAME namco/polepos.cpp. Machine model after
 // QUALIFIER (aedile/PELLETINO games/QUALIFIER/core/polepos.c).
@@ -27,6 +28,18 @@ private:
   Asset<unsigned char, COMPRESSED> polepos_rom_z80;
   Asset<unsigned short, COMPRESSED> polepos_rom_sub1;
   Asset<unsigned short, COMPRESSED> polepos_rom_sub2;
+  Asset<unsigned short[8], COMPRESSED> polepos_alpha_tiles;
+  Asset<unsigned short[8], COMPRESSED> polepos_bg_tiles;
+  Asset<uint32_t[32], COMPRESSED> polepos_sprites16;
+  Asset<uint32_t[128], COMPRESSED> polepos_sprites32;
+  Asset<unsigned char, COMPRESSED> polepos_road;
+  Asset<unsigned char, COMPRESSED> polepos_scale;
+  Asset<unsigned short, COMPRESSED> polepos_alpha_colors;
+  Asset<unsigned short, COMPRESSED> polepos_bg_colors;
+  Asset<unsigned short, COMPRESSED> polepos_sprite_colors;
+  Asset<unsigned short, COMPRESSED> polepos_road_colors;
+  Asset<unsigned short, COMPRESSED> polepos_opaque;
+  Asset<unsigned short, COMPRESSED> polepos_vpos;
 
 public:
   // memory[] layout. The shared RAM holds native-endian words in the
@@ -41,16 +54,14 @@ public:
   static const uint16_t RAM_END = 0x3c00;
   static_assert(RAM_END <= RAMSIZE, "polepos RAM exceeds memory[]");
 
-  static const int NATIVE_WIDTH = 256;
-  static constexpr int WIDTH = hal::fitWidth(NATIVE_WIDTH, 240);
-
   polepos();
   uint8_t machineType() override { return MCH_POLEPOS; }
-  const int renderWidth() override { return WIDTH; }
-  const int renderBuffer() override { return WIDTH * 2 * 8; }
+  const int renderWidth() override { return polepos_video::OUT_WIDTH; }
+  const int renderBuffer() override { return polepos_video::OUT_WIDTH * 2 * 8; }
   void reset() override;
   void start() override;
   void run_frame(void) override;
+  void prepare_frame(void) override;
   void render_row(short row) override;
   unsigned char inZ80(unsigned short Port) override;
   void outZ80(unsigned short Port, unsigned char Value) override;
@@ -73,6 +84,13 @@ private:
     uint16_t *write[Z8002::PAGES];
   };
 
+  // Video state latched at line 240 and its render copy (video core), Arena
+  struct Render {
+    Seqlock<polepos_video::VideoState> published;
+    polepos_video::VideoState video;
+    polepos_video::Renderer renderer;
+  };
+
   static void subWrite(void *ctx, uint16_t addr, uint16_t data, uint16_t mask);
   void latchWrite(uint8_t bit, bool on);
   uint8_t ready() const;
@@ -80,6 +98,7 @@ private:
   void runZ80(int32_t cycles);
   void runSub(uint8_t i, int32_t cycles);
   void mapSubs();
+  void publishVideo();
 
   const uint8_t *z80Rom;
   const uint16_t *subRom[SUBS];
@@ -89,6 +108,7 @@ private:
   Z8002 sub[SUBS];
   const Z8002::Tables *tables = nullptr;
   Pages *pages = nullptr;
+  Render *render = nullptr;
   PoleposCustoms customs;
 
   uint8_t latch = 0;          // LS259 at a000-a007

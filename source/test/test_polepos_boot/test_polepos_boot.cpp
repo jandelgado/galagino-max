@@ -12,12 +12,14 @@
 #define Z80_TABLES_INCLUDED
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/z80_step.cpp"
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/polepos/polepos_customs.cpp"
+#include "../../src/machines/polepos/polepos_video.cpp"
 #include "../../src/machines/polepos/polepos.cpp"
 // last: z8000cpu.h's macros (RB, RW, SP, ...) would hit the other sources
 #include "../../src/cpus/z8002/z8002.cpp"

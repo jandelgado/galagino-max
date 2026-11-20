@@ -71,6 +71,42 @@ def test_polepos_words_even_file_is_high_byte():
     assert polepos._words(b"\x12\xab", b"\x34\xcd") == [0x1234, 0xabcd]
 
 
+def test_polepos_resistor_weights():
+    assert [polepos._level(1 << b) for b in range(4)] == [0x0e, 0x1f, 0x43, 0x8f]
+    assert polepos._level(15) == 0xff and polepos._level(0) == 0
+
+
+def test_polepos_sprite_planes():
+    # bigspritelayout / smallspritelayout planes { 0, 4, half + 0, half + 4 }, plane 0 the MSB
+    for size in (16, 32):
+        lo, hi = bytearray(0x2000), bytearray(0x2000)
+        lo[0], hi[0] = 0x80, 0x08   # pixel 0: planes 0 and 3
+        lo[1] = 0x40                # pixel 5 (x offsets 0-3, 8-11): bit 1 of byte 1, plane 0
+        tiles = polepos._sprites(bytes(lo) + bytes(hi), size)
+        assert len(tiles) == 0x2000 * 8 // (size * size * 2)
+        assert tiles[0][0][0] == 0b1001 and tiles[0][0][5] == 0b1000
+        assert all(tiles[0][y][x] == 0 for y in range(size) for x in range(size) if (x, y) not in ((0, 0), (5, 0)))
+
+
+def test_polepos_color_tables():
+    proms = bytearray(0x1000)
+    proms[0x000], proms[0x100], proms[0x200] = 15, 0, 1    # color 0: red 0xff, blue 0x0e
+    proms[0x020 + 2] = 15                                  # color 0x22 (alpha, lower half): red
+    proms[0x300 + 1], proms[0x300 + 2] = 15, 2             # alpha color 0: pen 1 clear, pen 2 -> 0x22 / 0x62
+    proms[0xc00 + 16 * 3 + 4] = 15                         # sprite color 3 pen 4 clear
+    proms[0x500], proms[0x600], proms[0x700] = 1, 2, 3     # vertical position 0
+    t = polepos._color_tables(bytes(proms))
+
+    assert t["palette"][0] == rgb565_swapped(0xff, 0, 0x0e) and len(t["palette"]) == 128
+    assert t["alpha"][2] == t["palette"][0x22] == rgb565_swapped(0xff, 0, 0)
+    assert t["alpha"][256 + 2] == t["palette"][0x62] and len(t["alpha"]) == 512
+    assert t["opaque"][0] == 0b1101 and t["opaque"][1] == 0b1111
+    assert t["opaque"][64 + 3] == 0xffef and t["opaque"][64] == 0xffff and len(t["opaque"]) == 128
+    assert len(t["background"]) == 256 and len(t["road"]) == 1024 and len(t["sprite"]) == 2048
+    assert t["road"][0] == t["palette"][0x40] and t["sprite"][1024] == t["palette"][0x50]
+    assert t["vpos"][0] == 0x321 and len(t["vpos"]) == 256
+
+
 def test_ladybug_gfx_decoders():
     data = bytearray(0x2000)
     data[0], data[0x1000] = 0x01, 0x01  # x 0 y 0 in both planes -> pen 3
