@@ -31,6 +31,11 @@ static const int ENGINE_POS_SHIFT = 12;
 static const uint32_t ENGINE_SLOT_MASK = 0x7ff;
 static const uint8_t ENGINE_ON = 0x01, ENGINE_LSB_MASK = 0x3e, ENGINE_MSB_MASK = 0x3f;
 static const double ENGINE_GAIN = 0.90 * 0.77 * SCALE;
+// MAME computes the engine filters for its 48 kHz output rate but runs them
+// on the 24 kHz engine stream: every corner sits an octave lower (150 Hz
+// band pass at 75 Hz). Kept as MAME: the engine's fundamental, and its
+// level dropping with the pitch in curves, sound as there.
+static const double ENGINE_DESIGN_HZ = 48000;
 static const double R_FILT_OUT[3] = {4.7e3, 7.5e3, 10e3};
 
 // R166-R168 shorted by the 4066: MAME uses R166 for all three shunts
@@ -44,18 +49,20 @@ static const double VOICE_GAIN = 16383.0 / 32768 * 0.90 * SCALE;
 static const double DAC_ON = 4.0, VREF = 2.0;
 static const double VOICE_LADDER[4] = {100e3, 47e3, 22e3, 10e3};
 
-// op-amp rails (0 V, 5 V - 1.5 V) shifted by vRef
+// op-amp rails (0 V, 5 V - 1.5 V) shifted by vRef; MAME clamps the 52xx
+// channel at vRef (0 V), no negative half
 static const int32_t CLIP_HI = (int32_t)(1.5 * VOLT), CLIP_LO = (int32_t)(-2.0 * VOLT);
+static const int32_t VOICE_CLIP_LO = 0;
 
-static inline int32_t clip(int32_t y) {
-  return y > CLIP_HI ? CLIP_HI : (y < CLIP_LO ? CLIP_LO : y);
+static inline int32_t clip(int32_t y, int32_t lo) {
+  return y > CLIP_HI ? CLIP_HI : (y < lo ? lo : y);
 }
 
 PoleposSound::PoleposSound(const NamcoWave *waves, const uint8_t *engine, const uint8_t *voice)
   : waves(waves), engine(engine), voice(voice) {
-  engFilter[0].opampBandpass(220e3f, 33e3f, 390e3f, 0.01e-6f, 0.01e-6f);
-  engFilter[1].opampBandpass(150e3f, 22e3f, 330e3f, 0.0047e-6f, 0.0047e-6f);
-  engFilter[2].setup(Biquad::HIGHPASS, 950, 1 / 0.707f, 1);
+  engFilter[0].opampBandpass(220e3f, 33e3f, 390e3f, 0.01e-6f, 0.01e-6f, ENGINE_DESIGN_HZ);
+  engFilter[1].opampBandpass(150e3f, 22e3f, 330e3f, 0.0047e-6f, 0.0047e-6f, ENGINE_DESIGN_HZ);
+  engFilter[2].setup(Biquad::HIGHPASS, 950, 1 / 0.707f, 1, ENGINE_DESIGN_HZ);
 
   const double r_total = 1.0 / (1.0 / R_FILT_OUT[0] + 1.0 / R_FILT_OUT[1] + 1.0 / R_FILT_OUT[2]);
   for (int k = 0; k < 3; k++) {
@@ -81,8 +88,8 @@ PoleposSound::PoleposSound(const NamcoWave *waves, const uint8_t *engine, const 
     }
     voiceDac[i] = (int32_t)((cur / g - VREF) * VOLT);
   }
-  voiceHp.setup(Biquad::HIGHPASS, 100, 1 / 0.3f, 1);
-  voiceLp.setup(Biquad::LOWPASS, 1200, 1 / 0.8f, 0.5f);
+  voiceHp.setup(Biquad::HIGHPASS, 100, 1 / 0.3f, 1, OUTPUT_HZ);
+  voiceLp.setup(Biquad::LOWPASS, 1200, 1 / 0.8f, 0.5f, OUTPUT_HZ);
 }
 
 void PoleposSound::engineLsb(uint8_t v) {
@@ -158,7 +165,7 @@ void HAL_HOT_CODE PoleposSound::addEngine(int16_t *out, int n) {
     const int32_t x = base[(engPos >> ENGINE_POS_SHIFT) & ENGINE_SLOT_MASK] * mul + add;
     int32_t v = 0;
     for (int k = 0; k < 3; k++) {
-      v += (clip(engFilter[k].step(x)) >> 8) * engWeight[k];
+      v += (clip(engFilter[k].step(x), CLIP_LO) >> 8) * engWeight[k];
     }
     out[i] += (int16_t)(v >> SIG_Q);
     engPos += step;
@@ -183,7 +190,7 @@ void HAL_HOT_CODE PoleposSound::addVoice(int16_t *out, int n) {
   for (int i = 0; i < n && voiceNibbles; i++) {
     const uint8_t b = voice[voiceStart + (voicePos >> 1)];
     const uint8_t nibble = (voicePos & 1) ? b >> 4 : b & 0x0f;
-    const int32_t y = clip(voiceLp.step(voiceHp.step(voiceDac[nibble])));
+    const int32_t y = clip(voiceLp.step(voiceHp.step(voiceDac[nibble])), VOICE_CLIP_LO);
     out[i] += (int16_t)((y * gain) >> SIG_Q);
 
     if (++voicePhase < VOICE_SAMPLES_PER_NIBBLE) {
@@ -196,9 +203,9 @@ void HAL_HOT_CODE PoleposSound::addVoice(int16_t *out, int n) {
   }
 }
 
-void PoleposSound::Biquad::setup(Type type, float fc, float d, float gain) {
-  const double two_over_t = 2.0 * OUTPUT_HZ;
-  const double w = OUTPUT_HZ * 2.0 * tan(M_PI * fc / OUTPUT_HZ);
+void PoleposSound::Biquad::setup(Type type, float fc, float d, float gain, double designHz) {
+  const double two_over_t = 2.0 * designHz;
+  const double w = designHz * 2.0 * tan(M_PI * fc / designHz);
   const double den = two_over_t * two_over_t + d * w * two_over_t + w * w;
   double c0 = 0, c1 = 0, c2 = 0;
   switch (type) {
@@ -216,12 +223,12 @@ void PoleposSound::Biquad::setup(Type type, float fc, float d, float gain) {
 }
 
 // op-amp multipole band pass (MAME opamp_m_bandpass_setup)
-void PoleposSound::Biquad::opampBandpass(float r1, float r2, float r3, float c1, float c2) {
+void PoleposSound::Biquad::opampBandpass(float r1, float r2, float r3, float c1, float c2, double designHz) {
   const double gain = r2 / (r1 + r2);
   const double r_in = 1.0 / (1.0 / r1 + 1.0 / r2);
   const double fc = 1.0 / (2 * M_PI * sqrt(r_in * r3 * c1 * c2));
   const double d = (c1 + c2) / sqrt(r3 / r_in * c1 * c2);
-  setup(BANDPASS, (float)fc, (float)d, (float)(gain * -r3 / r_in * c2 / (c1 + c2)));
+  setup(BANDPASS, (float)fc, (float)d, (float)(gain * -r3 / r_in * c2 / (c1 + c2)), designHz);
 }
 
 #endif // GAME_POLEPOS

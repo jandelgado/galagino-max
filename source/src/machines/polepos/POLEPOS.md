@@ -59,5 +59,12 @@ equal pixels (97.5 % at frame 600: title timing).
   the 54xx keeps its float band passes.
 - `Namco54Network`: polepos_discrete sums the three band passes offset by vRef (no galaga
   mixer, no coupling cap). Galaga and Xevious output bit identical (`test_namco54` hash).
-- 52xx output clamped to the op-amp rails shifted by vRef, [-2, 1.5] V. MAME clamps at [0,
-  1.5] V, which cuts the negative half against its own comment.
+- Mix as MAME 0.289 (default 48 kHz), two MAME quirks kept on purpose: the engine filters
+  are designed for 48 kHz but run at 24 kHz (corners an octave low), and the 52xx output is
+  clamped to [0, 1.5] V (no negative half, against MAME's own comment). With the schematic
+  corners the engine's fundamental was 2.6x too weak and the engine got louder in curves;
+  with [-2, 1.5] V the voice was 1.7x too loud.
+- Level check against MAME (2026-11-20): the same race script on both (coin at frame 400, gas
+  from 500, no steering), MAME `-wavwrite` with demo sounds on. RMS MAME / ours per segment, 30
+  Hz high pass: 54xx at boot 66, start voice 64, crash 64, steady engine 64, curve 66 (the scale
+  rule gives 32767 / 512 = 64). WSG beeps equal too.

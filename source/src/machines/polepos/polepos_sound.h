@@ -40,8 +40,9 @@ private:
     enum Type : uint8_t { LOWPASS, HIGHPASS, BANDPASS };
     int32_t a1, a2, b0, b1, b2;
     int32_t x1, x2, y1, y2;
-    void setup(Type type, float fc, float d, float gain);
-    void opampBandpass(float r1, float r2, float r3, float c1, float c2);
+    // designHz: the rate the coefficients are computed for (runs at 24 kHz)
+    void setup(Type type, float fc, float d, float gain, double designHz);
+    void opampBandpass(float r1, float r2, float r3, float c1, float c2, double designHz);
     void reset() { x1 = x2 = y1 = y2 = 0; }
     int32_t step(int32_t x) {
       const int64_t acc = -(int64_t)a1 * y1 - (int64_t)a2 * y2 + (int64_t)b0 * x + (int64_t)b1 * x1 +

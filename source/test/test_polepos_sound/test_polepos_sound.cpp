@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -162,6 +163,50 @@ static void test_engine(void) {
   delete s;
 }
 
+static double rms(const int16_t *b, int n) {
+  double sum = 0;
+  for (int i = 0; i < n; i++) {
+    sum += (double)b[i] * b[i];
+  }
+  return sqrt(sum / n);
+}
+
+static double engineRms(PoleposSound &s, uint8_t msb, uint8_t lsb) {
+  s.engineMsb(msb);
+  s.engineLsb(lsb);
+  render(s, buf, N);   // filters settle
+  render(s, buf, N);
+  return rms(buf, N);
+}
+
+// MAME (polepos_a.cpp) designs the engine filters for the machine's 48 kHz
+// but runs them at 24 kHz: all their frequencies sit an octave lower. Then
+// the engine gets quieter when the car slows in a curve (latches of a race:
+// full speed 32 / 37, curve 23 / 05), as MAME's does.
+static void test_engine_curve(void) {
+  PoleposSound *s = fresh();
+  s->enable(true);
+  const double full = engineRms(*s, 0x32, 0x37), curve = engineRms(*s, 0x23, 0x05);
+  printf("engine rms full speed %.1f, curve %.1f\n", full, curve);
+  TEST_ASSERT_GREATER_THAN(curve * 1.2, full);
+  delete s;
+}
+
+// MAME clamps the 52xx channel to 0 .. 1.5 V above vRef: no negative half
+static void test_voice_clamp(void) {
+  PoleposSound *s = fresh();
+  static int16_t speech[RATE * 4];
+  s->voiceWrite(1);
+  render(*s, speech, RATE * 2);
+  int low = 0;
+  for (int i = 0; i < RATE * 2; i++) {
+    low = speech[i] < low ? speech[i] : low;
+  }
+  TEST_ASSERT_EQUAL_INT(0, low);
+  TEST_ASSERT_GREATER_THAN(50, peak(speech, RATE * 2));
+  delete s;
+}
+
 // a 52xx command plays its sample (nibbles at 4 kHz, 6 output samples
 // each) and then stops
 static void test_voice(void) {
@@ -247,7 +292,9 @@ int main(int, char **) {
   Arena::reserve(&polepos_arena_plan);
   RUN_TEST(test_wsg_voice);
   RUN_TEST(test_engine);
+  RUN_TEST(test_engine_curve);
   RUN_TEST(test_voice);
+  RUN_TEST(test_voice_clamp);
   RUN_TEST(test_mix_range);
 #endif
   return UNITY_END();
