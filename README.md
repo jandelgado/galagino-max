@@ -21,7 +21,7 @@ of flash**. You can also **have all 125+ games in flash, with some ROMs download
   * **more highlights:** Contra, Zaxxon, Bubble Bobble, 1943, Ghosts'n Goblins, Commando, Mario Bros., Moon Patrol, Arkanoid, Green Beret, Track & Field, Yie Ar Kung-Fu, Pole Position, Pole Position II.
 * **Bonus: native ports** of Marble Madness (arcade) and H.E.R.O. (Atari 2600) run as C++ rewrites with
   graphics and levels from the original ROM.
-* **New CPUs:** Intel 8088 (Q*bert), Fujitsu MB88xx (Namco 54xx sound MCU), Zilog Z8002 (Pole Position).
+* **New CPUs:** Intel 8088 (Q*bert), Fujitsu MB88xx (Namco 54xx sound MCU), Zilog Z8002 (Pole Position, Pole Position II).
 * **New sound hardware:** POKEY, TMS5220, S14001A, Votrax SC-01, VLM5030, YM2203 FM, Astrocade,
   Exidy 6840, HC-55516 CVSD. C64 SID music for games whose arcade sound is not emulated.
 * **Smoother video:** smoother scrolling and less sprite wobble. Wide playfields pan with the
@@ -527,3 +527,4 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | HAL21 (hal21.zip)             | ![HAL21 marquee](/logos/hal21.png) | ![HAL21 screenshot](/images/hal21.png) | FIRE=shot, START=bomb |
 | Alpine Ski (alpine.zip)      | ![Alpine Ski marquee](/logos/alpine.png) | ![Alpine Ski screenshot](/images/alpine.png) | Set 1, Taito SJ board without MCU. Left/right=steer, FIRE=fast |
 | Pole Position (polepos.zip)  | ![Pole Position marquee](/logos/polepos.png) | ![Pole Position screenshot](/images/polepos.png) | World set. Also needs galaga.zip (54xx program). Left/right=steer, FIRE=gas, DOWN=brake (controller B too), UP=shift low/high (shown lower left), START=coin (starts the race) |
+| Pole Position II (polepos2.zip) | ![Pole Position II marquee](/logos/polepos2.png) | ![Pole Position II screenshot](/images/polepos2.png) | Japan set (km/h). Also needs galaga.zip (54xx program). Controls as Pole Position |

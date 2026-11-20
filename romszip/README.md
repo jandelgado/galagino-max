@@ -42,6 +42,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Burger Time: btime.zip (22c3416c76fb1e2cf38f88e655b3d5dbc8bda72f)
 * Xevious: xevious.zip (12735ab7ab5ac1b7a56874d1afe4fbbdf79a7ed5), galaga.zip (bf07d0b87e621ac4d89cf814566ee7d5bcb41978)
 * Pole Position: polepos.zip (1fe7145b883afcf5f1b7230ae7c1bf9768252a1c), galaga.zip (bf07d0b87e621ac4d89cf814566ee7d5bcb41978) - World set; galaga.zip is the 54xx program
+* Pole Position II: polepos2.zip (4a9fb6bc440b00d2e4553cdfce7b40eac87f6306), galaga.zip (bf07d0b87e621ac4d89cf814566ee7d5bcb41978) - Japan set; galaga.zip is the 54xx program
 * Bump 'n' Jump: bnj.zip (864965a00336ed3d18dd520b98170e1bddab7929), btime.zip (22c3416c76fb1e2cf38f88e655b3d5dbc8bda72f)
 * Mappy: mappy.zip (7a0f0c6ecabf996c427a7bcf98702ec746c90cdb)
 * Gaplus: gaplus.zip (f665cda19716eebf9429bd99e7451b8ef7b3d172), gaplus-samples.zip (9b79ea9a9e22e054ab6d04117588d0d3da1b2e10) - gaplus.zip may be galaga3.zip; gaplus-samples.zip: MAME samples `gaplus.zip`, renamed ([progetto-SNAPS](https://www.progettosnaps.net/samples/))

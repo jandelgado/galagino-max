@@ -68,3 +68,23 @@ equal pixels (97.5 % at frame 600: title timing).
   from 500, no steering), MAME `-wavwrite` with demo sounds on. RMS MAME / ours per segment, 30
   Hz high pass: 54xx at boot 66, start voice 64, crash 64, steady engine 64, curve 66 (the scale
   rule gives 32767 / 512 = 64). WSG beeps equal too.
+
+## Pole Position II (2026-11-20)
+
+Machine `polepos2` (MAME set `polepos2`, Japan) on the same board: `poleposBoard`
+(`polepos_board.{h,cpp}`) holds the emulation, the game classes `polepos` and `polepos2` own the
+ROM assets and a `PoleposGame` (mailbox idle PCs, gear word, DIPs, IC25). romconv: both sets go
+through `games/polepos.py` `convert()` with their `RomSet`.
+
+Differences to Pole Position:
+
+- IC25 (MAME `polepos2_ic25_r`): a multiplier read at sub1 4000-5fff, with side effects. The
+  Z8002 shell sends data reads of a nullptr page to `Bus::readIo` (`poleposBoard::subRead`).
+- sub2 ROM 24 KB, 512 alpha and background chars (code bit 8 from tile bit 14, MAME tile info;
+  CHACL low keeps 8 bits), 128 big sprites, 32 KB of 52xx voice (4 ROMs, MAME order 11, 13, 12, 14).
+- Z80 mailbox poll at 00b5 / 00b8 (Pole Position 00b1 / 00b4, same routine); tick wait 0a5f.
+- Gear word 8226 as Pole Position (MAME race: 10 low, 5 high).
+- Demo sounds: DSWA bit 1 (Pole Position: DSWB bit 0).
+
+Check against MAME 0.289 (every 60 frames): shared RAM 95-100 %
+(sprite work RAM lowest, timing), pixels 99.1-99.7 % over 2400 attract frames.
