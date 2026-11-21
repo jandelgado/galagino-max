@@ -25,7 +25,7 @@ static constexpr uint16_t ALPINE_SOUND_IDLE_PC = 0x0495, ALPINE_SOUND_IDLE_FLAG 
 alpine::alpine()
   : elevator(alpine_main_rom_blob, alpine_sound_rom_blob, alpine_gfx_rom_blob,
              alpine_draw_order_blob,
-             Variant{ALPINE_MAIN_IDLE_PC, IRQ_ONLY, ALPINE_SOUND_IDLE_PC, ALPINE_SOUND_IDLE_FLAG,
+             Variant{ALPINE_MAIN_IDLE_PC, IRQ_ONLY, 0, ALPINE_SOUND_IDLE_PC, ALPINE_SOUND_IDLE_FLAG,
                      0xff, ALPINE_DSW1, ALPINE_DSW2, ALPINE_DSW3, ROT270, JUMP_NONE,
                      COLLISION}) { }
 

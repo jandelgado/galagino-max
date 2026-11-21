@@ -27,7 +27,7 @@ class elevator : public mappedZ80 {
 protected:
   // Taito SJ games without MCU (MAME nomcu) differ in ROMs, DIPs, idle loops,
   // controls and orientation
-  enum Orientation : uint8_t { ROT0, ROT180, ROT270 };
+  enum Orientation : uint8_t { ROT0, ROT180, ROT270, ROT90 };
   enum JumpKey : uint8_t {
     JUMP_FIRE_UP,  // FIRE with UP held (or B) presses IN0 b5 instead of b4
     JUMP_NONE      // FIRE is IN0 b4 always (1 button game)
@@ -40,6 +40,7 @@ protected:
   struct Variant {
     uint16_t mainIdlePc;     // 0: no idle skip; loop polls RAM flag until 0
     uint16_t mainIdleFlag;   // RAM offset (8000-based) or IRQ_ONLY
+    uint8_t mainIdleMask;    // 0: loop polls the flag until 0, else until a mask bit is set
     uint16_t soundIdlePc;    // 0: no idle skip; loop polls flag until a bit is set
     uint16_t soundIdleFlag;  // sound RAM offset (4000-based)
     uint8_t soundIdleMask;   // bits that end the sound loop
@@ -63,11 +64,11 @@ public:
   static const int NATIVE_WIDTH = 256;
   // 240 columns: native x 8..247; 256 (DVI): all
   static constexpr int WIDTH = hal::fitWidth(NATIVE_WIDTH, 240);
-  static const int ROT_WIDTH = 224;   // ROT270: native visible lines 16..239
+  static const int ROT_WIDTH = 224;   // ROT270, ROT90: native visible lines 16..239
 
   elevator();
   uint8_t machineType() override { return MCH_ELEVATOR; }
-  const int renderWidth() override { return variant.orientation == ROT270 ? ROT_WIDTH : WIDTH; }
+  const int renderWidth() override { return rotated() ? ROT_WIDTH : WIDTH; }
   const int renderBuffer() override { return WIDTH * 2 * 8; }
   void renderAudio(int16_t *out, int n) override;
   void reset() override;
@@ -97,6 +98,7 @@ protected:
 
 private:
   static uint16_t pen(uint8_t lo, uint8_t hi);
+  bool rotated(void) const { return variant.orientation >= ROT270; }
 
   static constexpr uint8_t MAIN_CPU = 0;
   static constexpr uint8_t SOUND_CPU = 1;
@@ -148,7 +150,7 @@ private:
   Seqlock<VideoState> vblank;
   VideoState video = {};
   uint16_t palette[PENS];
-  bool turned = false;  // ROT180 game with flip x+y set: video core
+  bool turned = false;  // flip x+y set (jungleh, spacecr in play): video core
 
   void publishVideo(void);
   void prepareSprites(void);
@@ -162,11 +164,11 @@ private:
   uint8_t collision[4] = {};
   void checkCollision(void);
   void spriteMask(const uint8_t *s, uint16_t mask[16]);
-  uint16_t layerMask(uint8_t w, uint8_t x, uint8_t y);
+  uint16_t layerMask(uint8_t w, uint8_t x, uint8_t y, bool flip);
 
   const Variant variant;
   const uint8_t *main_rom = nullptr;
-  uint32_t main_rom_size = 0;   // 0x9000 with bank 1 ROM (7000-7fff), else 0x8000
+  uint32_t main_rom_size = 0;   // 0x8000 + bank 1 ROM: 0 (alpine), 7000-7fff, 6000-7fff (spacecr)
   const uint8_t *sound_rom = nullptr;
   uint16_t sound_rom_size = 0;
   const uint8_t *gfx_rom = nullptr;

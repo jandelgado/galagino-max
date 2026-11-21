@@ -1,6 +1,6 @@
 #include "../../catalog.h"
 #if defined(GAME_ELEVATOR) || defined(GAME_JUNGLEH) || defined(GAME_ALPINE) || \
-    defined(GAME_BIOATACK)
+    defined(GAME_BIOATACK) || defined(GAME_SPACECR)
 
 #include "elevator.h"
 #ifdef GAME_ELEVATOR
@@ -21,7 +21,6 @@ static constexpr int32_t NMI_ACK_CYCLES = 11;
 static constexpr uint16_t SOUND_IRQ_SLICES = SLICES * 60 * 10000 / 366211;
 
 static constexpr uint16_t BANK_ADDR = 0x6000;
-static constexpr uint16_t BANK1_ROM = 0x7000;   // bank 1: 6000-6fff empty, 7000-7fff ic52
 static constexpr uint16_t BANK1_OFS = 0x8000;   // ic52 in elevator_main_rom
 static constexpr uint16_t MAIN_ROM_END = 0x8000;
 static constexpr uint16_t SOUND_ROM_END = 0x4000;   // 4000+: RAM, AYs, latch
@@ -85,7 +84,7 @@ static constexpr uint16_t ELEVATOR_SOUND_IDLE_PC = 0x0164, ELEVATOR_SOUND_IDLE_F
 elevator::elevator()
   : elevator(elevator_main_rom_blob, elevator_sound_rom_blob, elevator_gfx_rom_blob,
              elevator_draw_order_blob,
-             Variant{ELEVATOR_MAIN_IDLE_PC, ELEVATOR_MAIN_IDLE_FLAG, ELEVATOR_SOUND_IDLE_PC,
+             Variant{ELEVATOR_MAIN_IDLE_PC, ELEVATOR_MAIN_IDLE_FLAG, 0, ELEVATOR_SOUND_IDLE_PC,
                      ELEVATOR_SOUND_IDLE_FLAG, 0x01, ELEVATOR_DSW1, ELEVATOR_DSW2, ELEVATOR_DSW3, ROT0,
                      JUMP_FIRE_UP, NO_COLLISION}) { }
 #endif
@@ -161,20 +160,21 @@ void elevator::start() {
   selectCpu(MAIN_CPU, maps[MAIN_CPU]);
 }
 
-// 6000-7fff: ROM in bank 0; bank 1 reads 0 (ioRead) up to 6fff, ic52 above
-// (0 as well on a board without ic52: alpine)
+// 6000-7fff: ROM in bank 0; bank 1 ROM ends at 7fff, reads 0 (ioRead) below
+// it: ic52 at 7000-7fff (elevator, jungleh), 6000-7fff (spacecr), none (alpine)
 void elevator::mapBank() {
   Z80Map &main = maps[MAIN_CPU];
   if (!(bank_ctrl & BANK_SEL)) {
     main.mapRead(BANK_ADDR, MAIN_ROM_END - 1, main_rom + BANK_ADDR);
     return;
   }
-  if (main_rom_size <= BANK1_OFS) {
-    main.unmap(BANK_ADDR, MAIN_ROM_END - 1);
-    return;
+  const uint16_t bank1_rom = MAIN_ROM_END - (main_rom_size - BANK1_OFS);
+  if (bank1_rom > BANK_ADDR) {
+    main.unmap(BANK_ADDR, bank1_rom - 1);
   }
-  main.unmap(BANK_ADDR, BANK1_ROM - 1);
-  main.mapRead(BANK1_ROM, MAIN_ROM_END - 1, main_rom + BANK1_OFS);
+  if (bank1_rom < MAIN_ROM_END) {
+    main.mapRead(bank1_rom, MAIN_ROM_END - 1, main_rom + BANK1_OFS);
+  }
 }
 
 // ---- CPUs ----
@@ -462,7 +462,11 @@ bool elevator::isIdle(uint8_t c) {
     if (!variant.mainIdlePc || z.PC.W != variant.mainIdlePc || (bank_ctrl & BANK_SEL) || main_irq) {
       return false;
     }
-    return variant.mainIdleFlag == IRQ_ONLY || memory[RAM_OFS + variant.mainIdleFlag];
+    if (variant.mainIdleFlag == IRQ_ONLY) {
+      return true;
+    }
+    const uint8_t flag = memory[RAM_OFS + variant.mainIdleFlag];
+    return variant.mainIdleMask ? !(flag & variant.mainIdleMask) : flag;
   }
   return variant.soundIdlePc && z.PC.W == variant.soundIdlePc && !sound_irq && !nmi_pending &&
          !(memory[SND_RAM_OFS + variant.soundIdleFlag] & variant.soundIdleMask);
@@ -558,7 +562,7 @@ void elevator::prepare_frame(void) {
   for (uint8_t i = 0; i < PENS; i++) {
     palette[i] = pen(video.pal[2 * i], video.pal[2 * i + 1]);
   }
-  turned = variant.orientation == ROT180 && (video.mode & MODE_FLIP_XY) == MODE_FLIP_XY;
+  turned = (video.mode & MODE_FLIP_XY) == MODE_FLIP_XY;
   prepareSprites();
 }
 
@@ -582,8 +586,8 @@ void elevator::prepareSprites(void) {
       continue;
     }
 
-    // turned: MAME draws at 238 - x, 242 - y, flipped, then the ROT180
-    // screen turns it back: x + 2, y - 2
+    // turned: MAME draws at 238 - x, 242 - y, flipped; turned back 180
+    // degrees that is x + 2, y - 2
     sprite_S &d = sprite[active_sprites++];
     d.x = (uint8_t)(s[0] - 1 + (turned ? 2 : 0));
     d.y = (uint8_t)(sy - (turned ? 2 : 0));
@@ -599,18 +603,21 @@ static inline uint32_t charRow(const uint8_t *c) {
   return spread[c[0]] | (spread[c[PLANE]] << 1) | (spread[c[2 * PLANE]] << 2);
 }
 
-// tilemap w on native lines y0..y0+7: source column c lands at native x
-// 8c + scrollx, its lines move by colscroll[c] + scrolly (MAME copy_layer).
-// turned: MAME's flipped scroll x, seen through the ROT180 screen, has the
-// fine scroll and fudge negated; y is the same.
-void GAME_IRAM elevator::drawLayer(uint8_t w, uint8_t y0) {
-  static const int8_t FUDGE1[LAYERS] = {3, 1, -1};
-  static const int8_t FUDGE2[LAYERS] = {8, 10, 12};
-
-  const uint8_t sx = video.scroll[2 * w];
-  const uint8_t sy = video.scroll[2 * w + 1];
+// native x of tilemap column 0 (MAME copy_layer). turned: MAME's flipped
+// scroll x, turned back 180 degrees, has the fine scroll and fudge negated.
+static inline uint8_t layerScrollX(uint8_t w, uint8_t sx, bool turned) {
+  static const int8_t FUDGE1[3] = {3, 1, -1};
+  static const int8_t FUDGE2[3] = {8, 10, 12};
   const int fine = ((sx + FUDGE1[w]) & 7) + FUDGE2[w];
-  const int scrollx = -(sx & 0xf8) + (turned ? -fine : fine);
+  return (uint8_t)(-(sx & 0xf8) + (turned ? -fine : fine));
+}
+
+// tilemap w on native lines y0..y0+7: source column c lands at native x
+// 8c + scrollx, its lines move by colscroll[c] + scrolly (MAME copy_layer;
+// turned: y is the same).
+void GAME_IRAM elevator::drawLayer(uint8_t w, uint8_t y0) {
+  const uint8_t scrollx = layerScrollX(w, video.scroll[2 * w], turned);
+  const uint8_t sy = video.scroll[2 * w + 1];
   const uint8_t cb = w == 2 ? video.colorbank[1] : video.colorbank[0] >> (4 * w);
   const uint8_t *chars = charram + ((cb & 0x08) ? CHAR_BANK : 0);
   const uint16_t *pal = &palette[8 * (cb & 7)];
@@ -690,31 +697,36 @@ void GAME_IRAM elevator::drawSprites(uint8_t y0) {
 }
 
 // strips 4..31 = native lines 16..239, back to front per the priority PROM.
-// ROT180 screen: the game sets flip x+y in play (turned), MAME draws the
-// flipped picture and the screen turns it upright again: drawn like ROT0
-// with turned offsets. Without flip, panel strip row shows native strip
-// FIRST_ROW + LAST_ROW - 1 - row turned 180 degrees; reversing the whole
-// strip buffer turns it (the crop is symmetric, native x 8..247 or none).
+// Flip x+y set (turned): MAME draws the picture turned 180 degrees, drawn
+// here unflipped with turned offsets and turned as a whole. ROT180 screen
+// (jungleh sets flip in play) turns it once more. Turned 180 degrees, panel
+// strip row shows native strip FIRST_ROW + LAST_ROW - 1 - row; reversing the
+// whole strip buffer turns it (the crop is symmetric, native x 8..247 or none).
+// turns a strip buffer of n pixels 180 degrees
+static inline void GAME_IRAM reverseStrip(uint16_t *a, int n) {
+  uint16_t *b = a + n - 1;
+  while (a < b) {
+    const uint16_t t = *a;
+    *a++ = *b;
+    *b-- = t;
+  }
+}
+
 void GAME_IRAM elevator::render_row(short row) {
-  if (variant.orientation == ROT270) {
+  if (rotated()) {
     renderRot270(row);
     return;
   }
   if (row < FIRST_ROW || row >= LAST_ROW) {
     return;
   }
-  if (variant.orientation == ROT0 || turned) {
+  if ((variant.orientation == ROT180) == turned) {
     renderStrip(row);
     return;
   }
 
   renderStrip(FIRST_ROW + LAST_ROW - 1 - row);
-  uint16_t *a = frame_buffer, *b = frame_buffer + 8 * WIDTH - 1;
-  while (a < b) {
-    const uint16_t t = *a;
-    *a++ = *b;
-    *b-- = t;
-  }
+  reverseStrip(frame_buffer, 8 * WIDTH);
 }
 
 void GAME_IRAM elevator::renderStrip(short row) {
@@ -737,7 +749,7 @@ void GAME_IRAM elevator::renderStrip(short row) {
   }
 }
 
-// ---- ROT270 (alpine) ----
+// ---- ROT270 (alpine), ROT90 ----
 //
 // The screen is turned: native x runs up the panel, native line y across.
 // Panel strip row shows native x 271 - 8 row - l on its line l (strips 2..33
@@ -747,6 +759,10 @@ void GAME_IRAM elevator::renderStrip(short row) {
 //   y 16 +---------> x 255        x 255 +-----------> y 239
 //        |                              |
 //   y 239 v                         x 0  v
+//
+// ROT90 screen or flip x+y set (turned, as ROT0/ROT180): the picture turned
+// 180 degrees, panel strip row shows strip ROT_FIRST_ROW + ROT_LAST_ROW - 1 -
+// row, reversed. ROT90 with flip (spacecr in play) is upright again.
 
 static constexpr uint8_t ROT_FIRST_ROW = 2, ROT_LAST_ROW = 34;
 static constexpr uint8_t VIS_BOTTOM = 239;
@@ -758,6 +774,10 @@ static inline uint8_t planePixel(const uint8_t *c, uint8_t bit) {
 void GAME_IRAM elevator::renderRot270(short row) {
   if (row < ROT_FIRST_ROW || row >= ROT_LAST_ROW) {
     return;
+  }
+  const bool upside_down = (variant.orientation == ROT90) != turned;
+  if (upside_down) {
+    row = ROT_FIRST_ROW + ROT_LAST_ROW - 1 - row;
   }
 
   const uint8_t x0 = (uint8_t)(264 - 8 * row);   // native x on line 7
@@ -777,18 +797,17 @@ void GAME_IRAM elevator::renderRot270(short row) {
       drawLayerRot(plane - 1, x0);
     }
   }
+  if (upside_down) {
+    reverseStrip(frame_buffer, 8 * ROT_WIDTH);
+  }
 }
 
 // tilemap w on native x0..x0+7 (MAME copy_layer, as drawLayer): native x
 // shows tile column c = (x - scrollx) >> 3, at most two columns per strip;
 // each column's lines move by colscroll[c] + scrolly
 void GAME_IRAM elevator::drawLayerRot(uint8_t w, uint8_t x0) {
-  static const int8_t FUDGE1[LAYERS] = {3, 1, -1};
-  static const int8_t FUDGE2[LAYERS] = {8, 10, 12};
-
-  const uint8_t sx = video.scroll[2 * w];
+  const uint8_t scrollx = layerScrollX(w, video.scroll[2 * w], turned);
   const uint8_t sy = video.scroll[2 * w + 1];
-  const uint8_t scrollx = (uint8_t)(-(sx & 0xf8) + ((sx + FUDGE1[w]) & 7) + FUDGE2[w]);
   const uint8_t cb = w == 2 ? video.colorbank[1] : video.colorbank[0] >> (4 * w);
   const uint8_t *chars = charram + ((cb & 0x08) ? CHAR_BANK : 0);
   const uint16_t *pal = &palette[8 * (cb & 7)];
@@ -859,7 +878,8 @@ void GAME_IRAM elevator::drawSpritesRot(uint8_t x0) {
 //
 // d400-d402: sprite/sprite, bit (n & 7) of register n >> 3 (sprites 0x18-0x1f
 // in d402) marks the higher sprite of a touching pair; d403 b0-2: a sprite
-// touches tilemap 1-3. Opaque = pen not 0. No flip support (alpine only).
+// touches tilemap 1-3. Opaque = pen not 0. Flip x+y: sprite/layer test in
+// MAME's flipped picture, here turned back 180 degrees (as drawn turned).
 
 static constexpr uint8_t COLL_SPRITE_LAYER = 3;
 static constexpr uint8_t LAST_SPRITE = SPRITES - 1;   // marks the lower sprite of its pair
@@ -885,13 +905,9 @@ void elevator::spriteMask(const uint8_t *s, uint16_t mask[16]) {
 }
 
 // opaque pixels of live tilemap w on native line y, x .. x + 15 (bit i =
-// x + i, wraps at 256), scrolled as drawn (MAME copy_layer)
-uint16_t elevator::layerMask(uint8_t w, uint8_t x, uint8_t y) {
-  static const int8_t FUDGE1[LAYERS] = {3, 1, -1};
-  static const int8_t FUDGE2[LAYERS] = {8, 10, 12};
-
-  const uint8_t sx = scroll[2 * w];
-  const uint8_t scrollx = (uint8_t)(-(sx & 0xf8) + ((sx + FUDGE1[w]) & 7) + FUDGE2[w]);
+// x + i, wraps at 256), scrolled as drawn (MAME copy_layer; flip: turned)
+uint16_t elevator::layerMask(uint8_t w, uint8_t x, uint8_t y, bool flip) {
+  const uint8_t scrollx = layerScrollX(w, scroll[2 * w], flip);
   const uint8_t cb = w == 2 ? colorbank[1] : colorbank[0] >> (4 * w);
   const uint8_t *chars = charram + ((cb & 0x08) ? CHAR_BANK : 0);
   const uint8_t *map = &memory[TILEMAP_OFS + w * TILEMAP_SIZE];
@@ -967,6 +983,8 @@ void elevator::checkCollision(void) {
   }
 
   // sprite/layer: any opaque sprite pixel over an opaque tile pixel
+  const bool flip = (video_mode & MODE_FLIP_XY) == MODE_FLIP_XY;
+  const uint8_t dx = flip ? 2 : 0, dy = flip ? -2 : 0;
   for (uint8_t n = 0; n < SPRITES; n++) {
     if (!on[n]) {
       continue;
@@ -977,7 +995,7 @@ void elevator::checkCollision(void) {
         continue;
       }
       for (uint8_t yy = 0; yy < 16; yy++) {
-        if (mask[n][yy] && (mask[n][yy] & layerMask(w, sx[n], sy[n] + yy))) {
+        if (mask[n][yy] && (mask[n][yy] & layerMask(w, sx[n] + dx, sy[n] + dy + yy, flip))) {
           collision[COLL_SPRITE_LAYER] |= bit;
           break;
         }

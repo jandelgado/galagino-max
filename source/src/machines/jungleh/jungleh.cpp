@@ -21,7 +21,7 @@ static constexpr uint16_t JUNGLEH_SOUND_IDLE_PC = 0x00cb, JUNGLEH_SOUND_IDLE_FLA
 jungleh::jungleh()
   : elevator(jungleh_main_rom_blob, jungleh_sound_rom_blob, jungleh_gfx_rom_blob,
              jungleh_draw_order_blob,
-             Variant{JUNGLEH_MAIN_IDLE_PC, IRQ_ONLY, JUNGLEH_SOUND_IDLE_PC,
+             Variant{JUNGLEH_MAIN_IDLE_PC, IRQ_ONLY, 0, JUNGLEH_SOUND_IDLE_PC,
                      JUNGLEH_SOUND_IDLE_FLAG, 0x80, JUNGLEH_DSW1, JUNGLEH_DSW2, JUNGLEH_DSW3,
                      ROT180, JUMP_NONE, NO_COLLISION}) { }
 

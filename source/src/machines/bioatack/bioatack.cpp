@@ -24,7 +24,7 @@ static constexpr uint16_t BIOATACK_SOUND_IDLE_PC = 0x057a, BIOATACK_SOUND_IDLE_F
 bioatack::bioatack()
   : elevator(bioatack_main_rom_blob, bioatack_sound_rom_blob, bioatack_gfx_rom_blob,
              bioatack_draw_order_blob,
-             Variant{BIOATACK_MAIN_IDLE_PC, IRQ_ONLY, BIOATACK_SOUND_IDLE_PC,
+             Variant{BIOATACK_MAIN_IDLE_PC, IRQ_ONLY, 0, BIOATACK_SOUND_IDLE_PC,
                      BIOATACK_SOUND_IDLE_FLAG, 0xff, BIOATACK_DSW1, BIOATACK_DSW2, BIOATACK_DSW3, ROT270,
                      JUMP_NONE, COLLISION}) { }
 
