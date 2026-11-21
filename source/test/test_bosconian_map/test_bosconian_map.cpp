@@ -14,6 +14,7 @@
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
 #include "../../src/cpus/z80/Z80.c"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/emulation/z80_step.cpp"
 #include "../../src/cpus/mb88xx/mb88xx.cpp"
 #include "../../src/emulation/namco51.cpp"

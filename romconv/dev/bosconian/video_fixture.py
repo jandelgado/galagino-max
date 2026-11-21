@@ -1,0 +1,153 @@
+"""Turn a video_fixture.lua capture into source/test/test_bosconian_video/mame_frames.h.
+
+Per frame: MAME's render input (video RAM 8000-8fff, video registers 9800-9877 as last
+written, the 05xx sets and the star phase the snapshot shows) and the CRC32 of every panel line the
+crop shows, as RGB565 (byte swapped, as the panel takes it). Snapshots are 288 x 224 (ROT0);
+the panel shows the playfield from native x PF_LEFT and the shifted radar (native 221-284).
+
+usage: python3 -m dev.bosconian.video_fixture <capture dir> <out.h>
+"""
+import sys
+import zlib
+from pathlib import Path
+
+from PIL import Image
+
+import zipfile
+
+from romconv.games.bosconian import lfsr_next, palette, star_colors, stars
+from romconv.gfx.color import rgb565_swapped
+
+_WIDTH, _HEIGHT = 288, 224
+_OUT_WIDTH = 240          # SPI panel (hal::fitWidth(288, 240))
+_RADAR_W = 64
+_PF_W = _OUT_WIDTH - _RADAR_W
+_SHIP_CENTER = 112        # native x of the player ship's center
+_PF_LEFT = _SHIP_CENTER - _PF_W // 2
+_RADAR_X = 221            # native x of the radar after MAME's 3 pixel shift
+_STAR_ITEMS = ("m_enable", "m_set_a", "m_set_b")
+_LFSR_SEED, _LFSR_PERIOD = 0x7FFF, 65535
+_STAR_LINE, _STAR_LINES, _STAR_X_LIMIT = 256, 224, 224
+# pre-visible LFSR steps of the 8 Y speeds (lines) and X speeds (starfield_05xx.cpp)
+_PRE_LINES = (22, 23, 22, 23, 19, 20, 20, 22)
+_PRE_X = (0, 1, 2, 3, -4, -3, -2, -1)
+_MIN_STAR_HITS = 0.8
+_ROMS = Path(__file__).resolve().parents[3] / "romszip" / "bosco.zip"
+_PROM = "bos1-6.6b"
+_BULLET_PENS = 4   # MAME's bullet pens sit between the sprites' and the stars'
+
+
+def _mame_star_fix(png: Path, phase: int, set_a: int, set_b: int) -> Image.Image:
+    """The snapshot with MAME's star pen offset undone.
+
+    starfield_05xx draws star color c with pen STARS_COLOR_BASE + c, but bosco's palette puts
+    4 bullet pens before the star pens: MAME shows star c in star color c - 4 (bullet color
+    31 - c for c < 4). The board drives the 05xx color outputs straight: star c, star color c.
+    A visible star pixel still in MAME's color gets the board's."""
+    im = Image.open(png).convert("RGB")
+    px = im.load()
+    pal = palette(zipfile.ZipFile(_ROMS).read(_PROM))
+    star = star_colors()
+    for k, s, c in stars():
+        d = (k - phase) % _LFSR_PERIOD
+        if s not in (set_a, set_b) or not c or d >= _STAR_LINES * _STAR_LINE or d % _STAR_LINE >= _STAR_X_LIMIT:
+            continue
+        x, y = d % _STAR_LINE, d // _STAR_LINE
+        mame = star[c - _BULLET_PENS] if c >= _BULLET_PENS else pal[31 - c]
+        if rgb565_swapped(*px[x, y]) == mame:
+            px[x, y] = _rgb888(star[c])
+    return im
+
+
+def _rgb888(swapped: int) -> tuple[int, int, int]:
+    v = ((swapped & 0xff) << 8) | (swapped >> 8)
+    return (v >> 11) << 3, ((v >> 5) & 63) << 2, (v & 31) << 3
+
+
+def _star_phase(png: Path, lfsr: int, set_a: int, set_b: int, index: dict[int, int]) -> int:
+    """LFSR steps from the seed at the first visible pixel, as the snapshot shows the stars.
+
+    The draw starts at m_lfsr (read before the snapshot) plus the pre-visible steps; the speed
+    MAME used for this draw is not always the one in m_pre_vis_cycle_count at the read, so
+    every speed is tried and the phase whose stars light the snapshot's pixels wins."""
+    im = Image.open(png).convert("RGB")
+    px = im.load()
+    lit = {(x, y) for y in range(_STAR_LINES) for x in range(_STAR_X_LIMIT) if px[x, y] != (0, 0, 0)}
+    shown_stars = [k for k, s, c in stars() if s in (set_a, set_b) and c]
+
+    def hits(p: int) -> tuple[int, int]:
+        n = shown = 0
+        for k in shown_stars:
+            d = (k - p) % _LFSR_PERIOD
+            if d >= _STAR_LINES * _STAR_LINE or d % _STAR_LINE >= _STAR_X_LIMIT:
+                continue
+            shown += 1
+            n += (d % _STAR_LINE, d // _STAR_LINE) in lit
+        return n, shown
+
+    base = index[lfsr]
+    candidates = {(base + line * _STAR_LINE + x + d) % _LFSR_PERIOD
+                  for line in _PRE_LINES for x in _PRE_X for d in range(-8, 9)}
+    best = max(candidates, key=lambda p: hits(p)[0])
+    n, shown = hits(best)
+    assert n >= _MIN_STAR_HITS * shown, (png, n, shown)
+    return best
+
+
+def _panel_x(x: int) -> int:
+    return _PF_LEFT + x if x < _PF_W else _RADAR_X + x - _PF_W
+
+
+def _line_crcs(im: Image.Image) -> list[int]:
+    assert im.size == (_WIDTH, _HEIGHT), im.size
+    px = im.load()
+    return [zlib.crc32(b"".join(rgb565_swapped(*px[_panel_x(x), y]).to_bytes(2, "little")
+                                for x in range(_OUT_WIDTH)))
+            for y in range(_HEIGHT)]
+
+
+def _hexbytes(s: str) -> str:
+    return ",".join(f"0x{s[i:i + 2]}" for i in range(0, len(s), 2))
+
+
+def _main(cap: Path, out: Path) -> None:
+    index = {}
+    v = _LFSR_SEED
+    for k in range(_LFSR_PERIOD):
+        index[v] = k
+        v = lfsr_next(v)
+    states = sorted(cap.glob("frame_*.txt"))
+    snaps = sorted((cap / "snap" / "bosco").glob("*.png"))
+    assert len(snaps) == len(states), (len(snaps), len(states))
+
+    lines = ["// Generated by romconv/dev/bosconian/video_fixture.py from MAME bosco",
+             "// (video_fixture.lua): render input and snapshot line CRCs per frame.",
+             f"// Panel crop: {_OUT_WIDTH} columns, playfield from native x {_PF_LEFT}, radar from {_RADAR_X}.",
+             "#include <stdint.h>", "",
+             "struct MameFrame {", "  int frame;",
+             "  uint8_t vram[0x1000];  // 8000-8fff",
+             "  uint8_t regs[0x78];    // 9800-9877, last writes",
+             "  uint8_t starsOn, setA, setB;",
+             "  uint16_t starVisible;  // LFSR steps from the seed at the first visible pixel",
+             f"  uint32_t line_crc[{_HEIGHT}];", "};", "",
+             "static const MameFrame MAME_FRAMES[] = {"]
+    for st, snap in zip(states, snaps):
+        d = {}
+        for line in st.read_text().splitlines():
+            k, v = line.split()
+            d[k] = v
+        frame = int(st.stem.split("_")[1])
+        on, sa, sb = (int(d[k]) for k in _STAR_ITEMS)
+        phase = _star_phase(snap, int(d["m_lfsr"]), sa, sb, index) if on else 0
+        im = _mame_star_fix(snap, phase, sa, sb) if on else Image.open(snap).convert("RGB")
+        crcs = ",".join(f"0x{c:08x}" for c in _line_crcs(im))
+        lines.append(f"  {{{frame},\n   {{{_hexbytes(d['vram'])}}},\n   {{{_hexbytes(d['regs'])}}},\n"
+                     f"   {on}, {sa}, {sb}, {phase},\n   {{{crcs}}}}},")
+    lines.append("};")
+    lines.append(f"static const int MAME_PF_LEFT = {_PF_LEFT};")
+    out.write_text("\n".join(lines) + "\n")
+    print(f"{out}: {len(states)} frames")
+
+
+if __name__ == "__main__":
+    _main(Path(sys.argv[1]), Path(sys.argv[2]))

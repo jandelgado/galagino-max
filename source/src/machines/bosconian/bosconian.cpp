@@ -4,6 +4,9 @@
 #include "bosconian.h"
 #include "../../emulation/z80_step.h"
 #include "bosconian_rom.h"
+#include "bosconian_gfx.h"
+#include "bosconian_cmap.h"
+#include "bosconian_stars.h"
 #include "bosconian_dipswitches.h"
 
 // frame: 264 lines of 192 CPU cycles (MASTER_CLOCK / 3 / 384 per line, CPU MASTER_CLOCK / 6)
@@ -12,6 +15,7 @@ static const int32_t LINE_CYCLES = 192;
 static const uint16_t SLICE_LINES = 4;
 static const int32_t SLICE_CYCLES = SLICE_LINES * LINE_CYCLES;
 static const uint16_t VBLANK_LINE = 240;
+static const uint16_t VBLANK_END_LINE = 16;   // first visible line
 static const uint16_t SUB2_NMI_LINE_A = 64, SUB2_NMI_LINE_B = 192;
 static const int32_t IRQ_ACK_CYCLES = 13;   // IM 1 / RST 38 acknowledge
 
@@ -38,6 +42,38 @@ static const uint8_t CS_51 = 0x01, CS_50_1 = 0x04;   // 06xx_0
 static const uint8_t CS_50_2 = 0x01;                 // 06xx_1
 static const uint8_t CS_50[2] = {CS_50_1, CS_50_2};
 
+// video registers (bosco_map)
+static const uint16_t RADAR_ATTR = 0x9800, RADAR_ATTR_END = 0x9810;
+static const uint16_t SCROLL_X = 0x9810, SCROLL_Y = 0x9820, STAR_CTRL = 0x9830, STAR_CLR = 0x9840;
+static const uint16_t VIDEO_LATCH = 0x9870, VIDEO_LATCH_END = 0x9878;
+static const uint8_t LATCH_STARS_A = 4, LATCH_STARS_B = 5;   // videolatch Q4, Q5
+
+// 05xx (starfield_05xx.cpp): LFSR steps per frame before / after the 224
+// visible lines of 256 steps, by the Y speed; the X speed shifts the pre count
+static const uint16_t LFSR_PERIOD = 65535;
+static const uint16_t STAR_LINE = 256, STAR_LINES = 224;
+static const uint8_t STAR_PRE_LINES[8] = {22, 23, 22, 23, 19, 20, 20, 22};
+static const uint8_t STAR_POST_LINES[8] = {10, 10, 12, 12, 9, 9, 10, 9};
+static const int8_t STAR_X_STEPS[8] = {0, 1, 2, 3, -4, -3, -2, -1};
+static const uint8_t STAR_X_LIMIT = 224;      // stars only left of the radar
+static const uint32_t STAR_POS = 0xffff, STAR_SET_SHIFT = 16, STAR_COLOR_SHIFT = 18;
+static const uint16_t STARS = 256;
+
+// video RAM (8000-8fff): radar 000-3ff / attr 800-bff, playfield 400-7ff /
+// attr c00-fff; sprites and radar dots in the unused radar bytes
+static const uint16_t VRAM_BG = 0x400, VRAM_ATTR = 0x800;
+static const uint16_t VRAM_SPRITES = 0x3d4, VRAM_DOTS = 0x3f0;
+static const uint8_t RADAR_PITCH = 32;
+static const uint8_t ATTR_COLOR = 0x3f, ATTR_FLIPX = 0x40, ATTR_FLIPY = 0x80;
+static const uint8_t FIRST_DOT = 4;
+
+// panel
+static const int16_t NATIVE_TOP = 16;         // first visible native line
+static const int16_t PANEL_SHIFT = 16;        // panel line = native line + 16
+static const short FIRST_STRIP = 4, STRIPS = 28;
+static const int NATIVE_RADAR = 224;          // radar tilemap's native x (before MAME's shift)
+static const uint8_t RADAR_FIRST_COL = 4;     // x 224 shows radar column 224 % 64 / 8
+
 // 51xx ports (MAME input_callback): IN0 = sticks, IN1 = buttons and coins
 static const uint8_t STICK_UP = 0x01, STICK_RIGHT = 0x02, STICK_DOWN = 0x04, STICK_LEFT = 0x08;
 static const uint8_t IN1_FIRE1 = 0x01, IN1_START1 = 0x04;   // port 2
@@ -49,10 +85,39 @@ bosconian::bosconian()
       bosconian_rom_cpu2(bosconian_rom_cpu2_blob),
       bosconian_rom_cpu3(bosconian_rom_cpu3_blob),
       bosconian_50xx(bosconian_50xx_blob),
+      bosconian_tiles(bosconian_tiles_blob),
+      bosconian_sprites(bosconian_sprites_blob),
+      bosconian_dots(bosconian_dots_blob),
+      bosconian_cmap_tiles(bosconian_cmap_tiles_blob),
+      bosconian_cmap_sprites(bosconian_cmap_sprites_blob),
+      bosconian_opaque_tiles(bosconian_opaque_tiles_blob),
+      bosconian_bullet_colors(bosconian_bullet_colors_blob),
+      bosconian_star_colors(bosconian_star_colors_blob),
+      bosconian_stars(bosconian_stars_blob),
       n50{Namco50(bosconian_50xx.data()), Namco50(bosconian_50xx.data())} {
   bosconian_rom_cpu1.data();
   bosconian_rom_cpu2.data();
   bosconian_rom_cpu3.data();
+  tiles = bosconian_tiles.data();
+  spriteGfx = bosconian_sprites.data();
+  dots = bosconian_dots.data();
+  cmapTiles = bosconian_cmap_tiles.data();
+  cmapSprites = bosconian_cmap_sprites.data();
+  opaque = bosconian_opaque_tiles.data();
+  bulletColors = bosconian_bullet_colors.data();
+  starColors = bosconian_star_colors.data();
+  stars = bosconian_stars.data();
+
+  // pens a char uses: a char whose used pens are all transparent is skipped
+  for (int c = 0; c < 256; c++) {
+    uint8_t pens = 0;
+    for (int l = 0; l < 8; l++) {
+      for (int p = 0; p < 8; p++) {
+        pens |= 1 << ((tiles[c][l] >> (2 * p)) & 3);
+      }
+    }
+    tilePens[c] = pens;
+  }
 }
 
 // Every CPU has its ROM at 0000 and the same RAM at 7800-7fff and
@@ -89,6 +154,12 @@ void bosconian::reset() {
   n50[SUB].hold(true);
   n50[SUB].hold(false);
   n51.reset();
+
+  memset(radarAttr, 0, sizeof(radarAttr));
+  scrollX = scrollY = starCtrl = videoLatch = 0;
+  starClr = true;
+  starsOn = false;
+  starPhase = starVisible = 0;
 }
 
 void bosconian::latchWrite(uint8_t bit, bool on) {
@@ -166,6 +237,21 @@ void bosconian::ioWrite(unsigned short Addr, unsigned char Value) {
   }
   if (Addr == N06_1_CTRL) {
     busCtrl(SUB, Value);
+    return;
+  }
+  if (Addr >= RADAR_ATTR && Addr < RADAR_ATTR_END) {
+    radarAttr[Addr - RADAR_ATTR] = Value;
+  } else if (Addr == SCROLL_X) {
+    scrollX = Value;
+  } else if (Addr == SCROLL_Y) {
+    scrollY = Value;
+  } else if (Addr == STAR_CTRL) {
+    starCtrl = Value;
+  } else if (Addr == STAR_CLR) {
+    starClr = false;   // any write turns the starfield on
+  } else if (Addr >= VIDEO_LATCH && Addr < VIDEO_LATCH_END) {
+    const uint8_t bit = 1 << (Addr - VIDEO_LATCH);
+    videoLatch = (Value & 1) ? (videoLatch | bit) : (videoLatch & ~bit);
   }
 }
 
@@ -284,7 +370,12 @@ void bosconian::runCpu(uint8_t c, int32_t cycles) {
 
 void bosconian::run_frame() {
   for (scanline = 0; scanline < LINES; scanline++) {
+    if (scanline == VBLANK_END_LINE) {
+      starsVblankEnd();
+    }
     if (scanline == VBLANK_LINE) {
+      starsDraw();
+      publishVideo();
       irqLine[MAIN] = irq_enable[LATCH_IRQ1];
       irqLine[SUB] = irq_enable[LATCH_IRQ2];
     }
@@ -308,11 +399,209 @@ void bosconian::run_frame() {
   }
 }
 
+// MAME screen_vblank_bosco: speeds, sets and _STARCLR take effect at the
+// end of the vblank; _STARCLR also reloads the seed
+void bosconian::starsVblankEnd() {
+  const uint8_t sx = starCtrl & 7, sy = (starCtrl >> 3) & 7;
+  starPre = (uint16_t)(STAR_PRE_LINES[sy] * STAR_LINE + STAR_X_STEPS[sx]);
+  starPost = (uint16_t)(STAR_POST_LINES[sy] * STAR_LINE);
+  starSet[0] = (videoLatch >> LATCH_STARS_A) & 1;
+  starSet[1] = ((videoLatch >> LATCH_STARS_B) & 1) | 2;
+  starsOn = !starClr;
+  if (!starsOn) {
+    starPhase = 0;
+  }
+}
+
+// MAME draw_starfield, once per frame: the LFSR runs through the frame
+void bosconian::starsDraw() {
+  if (!starsOn) {
+    return;
+  }
+  starVisible = (uint16_t)((starPhase + starPre) % LFSR_PERIOD);
+  starPhase = (uint16_t)((starVisible + (uint32_t)STAR_LINES * STAR_LINE + starPost) % LFSR_PERIOD);
+}
+
+// the render input at the vblank, as screen_update reads it
+void bosconian::publishVideo() {
+  const uint8_t *vram = memory + VRAM_OFS;
+  vblank.publish([&](VideoState &v) {
+    memcpy(v.bg, vram + VRAM_BG, sizeof(v.bg));
+    memcpy(v.bgAttr, vram + VRAM_ATTR + VRAM_BG, sizeof(v.bgAttr));
+    for (uint8_t r = 0; r < RADAR_ROWS; r++) {
+      memcpy(v.radar[r], vram + r * RADAR_PITCH, RADAR_COLS);
+      memcpy(v.radarAttr[r], vram + VRAM_ATTR + r * RADAR_PITCH, RADAR_COLS);
+    }
+    memcpy(v.spr, vram + VRAM_SPRITES, SPRITE_BYTES);
+    memcpy(v.spr2, vram + VRAM_ATTR + VRAM_SPRITES, SPRITE_BYTES);
+    memcpy(v.dotX, vram + VRAM_DOTS, DOTS);
+    memcpy(v.dotY, vram + VRAM_ATTR + VRAM_DOTS, DOTS);
+    memcpy(v.dotAttr, radarAttr, DOTS);
+    v.scrollX = scrollX;
+    v.scrollY = scrollY;
+    v.starsOn = starsOn;
+    v.starSet[0] = starSet[0];
+    v.starSet[1] = starSet[1];
+    v.starVisible = starVisible;
+  });
+}
+
 void bosconian::prepare_frame() {
+  vblank.read(video);
+  listStars();
+}
+
+// the stars of the active sets in the crop, by line: star k shows at step
+// k - starVisible of the 224 x 256 visible steps
+void bosconian::listStars() {
+  starCount = 0;
+  if (!video.starsOn) {
+    return;
+  }
+  for (int i = 0; i < STARS && starCount < MAX_STARS; i++) {
+    const uint32_t st = stars[i];
+    const uint8_t set = (st >> STAR_SET_SHIFT) & 3;
+    const uint8_t color = st >> STAR_COLOR_SHIFT;
+    if ((set != video.starSet[0] && set != video.starSet[1]) || !color) {
+      continue;
+    }
+    const uint32_t d = ((st & STAR_POS) + LFSR_PERIOD - video.starVisible) % LFSR_PERIOD;
+    if (d >= (uint32_t)STAR_LINES * STAR_LINE) {
+      continue;
+    }
+    const int nx = d % STAR_LINE;
+    const int px = nx - PF_LEFT;
+    if (nx >= STAR_X_LIMIT || px < 0 || px >= PF_W) {
+      continue;
+    }
+    starList[starCount++] = {(int16_t)px, (int16_t)(d / STAR_LINE + NATIVE_TOP + PANEL_SHIFT),
+                             starColors[color]};
+  }
+}
+
+void bosconian::drawStars(blit::Strip &s, int ny0) const {
+  for (uint8_t i = 0; i < starCount; i++) {
+    const int l = starList[i].y - s.top;
+    if (l >= 0 && l < blit::LINES) {
+      s.pixels[l * s.width + starList[i].x] = starList[i].color;
+    }
+  }
+}
+
+// 6 sprites, under the playfield tiles; pens with lookup 0x0f transparent
+void bosconian::drawSprites(blit::Strip &s) const {
+  for (uint8_t o = 0; o < SPRITE_BYTES; o += 2) {
+    const uint8_t code = video.spr[o] >> 2;
+    const uint8_t flip = ((video.spr[o] & 1) ? FLIP_PIXELS : 0) | ((video.spr[o] & 2) ? FLIP_ROWS : 0);
+    const int sx = video.spr[o + 1] - 2 - PF_LEFT;
+    const int sy = 240 - video.spr2[o] + PANEL_SHIFT;
+    if (sy + 16 <= s.top || sy >= s.top + blit::LINES) {
+      continue;
+    }
+    const uint8_t color = video.spr2[o + 1] & ATTR_COLOR;
+    const blit::Cells<uint16_t> cell = {spriteGfx[code], 16, 16};
+    blit::draw(s, cell, sx, sy, flip, cmapSprites[color], opaque[color]);
+  }
+}
+
+// tile flip: TILE_FLIPYX(attr >> 6) ^ TILE_FLIPX
+static uint8_t tileFlip(uint8_t attr) {
+  return ((attr & ATTR_FLIPX) ? 0 : FLIP_PIXELS) | ((attr & ATTR_FLIPY) ? FLIP_ROWS : 0);
+}
+
+// the scrolling 32 x 32 playfield: screen (x, y) shows tilemap (x + scroll x, y + scroll y)
+void bosconian::drawBg(blit::Strip &s, int ny0) const {
+  const int ty0 = ny0 + video.scrollY;
+  const int tx0 = PF_LEFT + video.scrollX;
+  for (int r = 0; r < 2; r++) {
+    const int row = ((ty0 >> 3) + r) & 31;
+    const int py = (ty0 & ~7) + 8 * r - video.scrollY + PANEL_SHIFT;
+    for (int c = 0; c <= PF_W / 8; c++) {
+      const int col = ((tx0 >> 3) + c) & 31;
+      const int idx = row * 32 + col;
+      const uint8_t code = video.bg[idx], attr = video.bgAttr[idx];
+      const uint8_t color = attr & ATTR_COLOR;
+      if (!(tilePens[code] & opaque[color])) {
+        continue;
+      }
+      const int px = (tx0 & ~7) + 8 * c - video.scrollX - PF_LEFT;
+      const blit::Cells<uint16_t> cell = {tiles[code], 8, 8};
+      blit::draw(s, cell, px, py, tileFlip(attr), cmapTiles[color], opaque[color]);
+    }
+  }
+}
+
+// the radar: 8 x 32 tiles at native x 224.., repeated every 64 pixels (column 4 first)
+void bosconian::drawRadar(blit::Strip &s, int ny0) const {
+  const int row = ny0 >> 3;
+  for (int j = 0; j < RADAR_COLS; j++) {
+    const int col = (RADAR_FIRST_COL + j) & (RADAR_COLS - 1);
+    const uint8_t code = video.radar[row][col], attr = video.radarAttr[row][col];
+    const uint8_t color = attr & ATTR_COLOR;
+    const blit::Cells<uint16_t> cell = {tiles[code], 8, 8};
+    blit::draw(s, cell, PF_W + 8 * j, ny0 + PANEL_SHIFT, tileFlip(attr), cmapTiles[color], opaque[color]);
+  }
+}
+
+// shots and radar dots: 4 x 4, drawn flipped both ways on the upright screen
+void bosconian::drawDots(blit::Strip &s) const {
+  for (uint8_t o = FIRST_DOT; o < DOTS; o++) {
+    const uint8_t attr = video.dotAttr[o];
+    const int nx = video.dotX[o] + ((~attr & 1) << 8) - 2;
+    const int py = 251 - video.dotY[o] + PANEL_SHIFT;
+    if (py + 4 <= s.top || py >= s.top + blit::LINES) {
+      continue;
+    }
+    const unsigned char *shape = dots[((attr & 0x0e) >> 1) ^ 7];
+    for (int y = 0; y < 4; y++) {
+      const int l = py + y - s.top;
+      if (l < 0 || l >= blit::LINES || py + y < NATIVE_TOP + PANEL_SHIFT) {
+        continue;
+      }
+      for (int x = 0; x < 4; x++) {
+        const uint8_t pen = shape[(3 - y) * 4 + (3 - x)];
+        if (pen >= 4) {
+          continue;
+        }
+        const int n = nx + x;
+        int px;
+        if (n < NATIVE_RADAR) {
+          px = n - PF_LEFT;
+          if (px < 0 || px >= PF_W) {
+            continue;
+          }
+        } else {
+          px = n - NATIVE_RADAR + PF_W;
+          if (px >= s.right) {
+            continue;
+          }
+        }
+        s.pixels[l * s.width + px] = bulletColors[pen];
+      }
+    }
+  }
 }
 
 void bosconian::render_row(short row) {
+  if (row < FIRST_STRIP || row >= FIRST_STRIP + STRIPS) {
+    memset(frame_buffer, 0, renderBuffer());
+    return;
+  }
   memset(frame_buffer, 0, renderBuffer());
+  const int ny0 = (row - FIRST_STRIP) * blit::LINES + NATIVE_TOP;
+  blit::Strip s(frame_buffer, OUT_WIDTH, blit::LINES * row);
+
+  s.right = PF_W;
+  drawStars(s, ny0);
+  drawSprites(s);
+  drawBg(s, ny0);
+
+  s.left = PF_W;
+  s.right = OUT_WIDTH;
+  drawRadar(s, ny0);
+
+  s.left = 0;
+  drawDots(s);
 }
 
 #ifdef LED_PIN

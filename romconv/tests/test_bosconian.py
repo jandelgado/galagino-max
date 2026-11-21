@@ -23,7 +23,7 @@ def test_sprite_layout():
 
 
 def test_stars_count():
-    stars = bosconian._stars()
+    stars = bosconian.stars()
     assert len(stars) == 256
     for s in range(4):
         assert sum(1 for _, st, _ in stars if st == s) == 64

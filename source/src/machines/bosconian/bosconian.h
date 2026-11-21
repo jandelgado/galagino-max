@@ -7,6 +7,8 @@
 #include "../../emulation/namco06.h"
 #include "../../emulation/namco50.h"
 #include "../../emulation/namco51.h"
+#include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 
 // Bosconian (Namco 1981), MAME namco/galaga.cpp (bosco_state), video
 // namco/bosco.cpp. Galaga board family:
@@ -28,6 +30,15 @@ private:
   bosconian_rom_cpu2_asset bosconian_rom_cpu2;
   bosconian_rom_cpu3_asset bosconian_rom_cpu3;
   bosconian_50xx_asset bosconian_50xx;
+  bosconian_tiles_asset bosconian_tiles;
+  bosconian_sprites_asset bosconian_sprites;
+  bosconian_dots_asset bosconian_dots;
+  bosconian_cmap_tiles_asset bosconian_cmap_tiles;
+  bosconian_cmap_sprites_asset bosconian_cmap_sprites;
+  bosconian_opaque_tiles_asset bosconian_opaque_tiles;
+  bosconian_bullet_colors_asset bosconian_bullet_colors;
+  bosconian_star_colors_asset bosconian_star_colors;
+  bosconian_stars_asset bosconian_stars;
 
 public:
   bosconian();
@@ -38,6 +49,19 @@ public:
   void prepare_frame() override;
   void render_row(short row) override;
   static const Logo &logo() { return bosconian_logo; }
+
+  // Panel: native lines 16..239 on strips 4..31. Columns: the playfield
+  // cropped around the player ship (native x 112), then the radar whole.
+  //
+  //   native  0 ........ PF_LEFT ...... PF_LEFT+PF_W ... 221 | radar 221..284
+  //   panel             0 ............. PF_W                  PF_W .. OUT_WIDTH
+  static const int OUT_WIDTH = hal::fitWidth(288, 240);
+  static const int RADAR_W = 64;
+  static const int PF_W = OUT_WIDTH - RADAR_W;
+  static const int SHIP_CENTER = 112;
+  static const int PF_LEFT = SHIP_CENTER - PF_W / 2;
+  const int renderWidth() override { return OUT_WIDTH; }
+  const int renderBuffer() override { return OUT_WIDTH * 2 * 8; }
 #ifdef LED_PIN
   static const CRGB MENU_LEDS[NUM_LEDS];
 #endif
@@ -76,6 +100,67 @@ private:
   void busCtrl(uint8_t b, uint8_t v);
   void latchWrite(uint8_t bit, bool on);
   void ports51(uint8_t port[4]) const;
+
+  // video registers 9800-9877 (write only)
+  static const uint8_t DOTS = 16;
+  uint8_t radarAttr[DOTS] = {};
+  uint8_t scrollX = 0, scrollY = 0;
+  uint8_t starCtrl = 0;
+  uint8_t videoLatch = 0;          // 9870-9877, a bit each
+  bool starClr = true;             // until the first 9840 write: no stars
+
+  // 05xx starfield: LFSR steps from the seed (romconv's star positions)
+  bool starsOn = false;
+  uint8_t starSet[2] = {};
+  uint16_t starPre = 0, starPost = 0;
+  uint16_t starPhase = 0;          // LFSR at the next frame's draw
+  uint16_t starVisible = 0;        // LFSR at this frame's first visible pixel
+  void starsVblankEnd();
+  void starsDraw();
+
+  // render input, latched at the vblank (bosco.cpp screen_update reads)
+  static const uint8_t SPRITE_BYTES = 12;
+  static const uint8_t RADAR_ROWS = 32, RADAR_COLS = 8;
+  struct VideoState {
+    uint8_t bg[0x400], bgAttr[0x400];                   // 32 x 32 tiles
+    uint8_t radar[RADAR_ROWS][RADAR_COLS], radarAttr[RADAR_ROWS][RADAR_COLS];
+    uint8_t spr[SPRITE_BYTES], spr2[SPRITE_BYTES];      // 6 sprites
+    uint8_t dotX[DOTS], dotY[DOTS], dotAttr[DOTS];
+    uint8_t scrollX, scrollY;
+    bool starsOn;
+    uint8_t starSet[2];
+    uint16_t starVisible;
+  };
+  Seqlock<VideoState> vblank;
+  VideoState video = {};
+  void publishVideo();
+
+  // render, from video (video core)
+  static const uint8_t MAX_STARS = 128;
+  struct Star {
+    int16_t x, y;      // panel
+    uint16_t color;
+  };
+  Star starList[MAX_STARS];
+  uint8_t starCount = 0;
+  uint8_t tilePens[256];           // per char: bit p set when pen p is used
+
+  const unsigned short (*tiles)[8] = nullptr;
+  const unsigned short (*spriteGfx)[32] = nullptr;
+  const unsigned char (*dots)[16] = nullptr;
+  const unsigned short (*cmapTiles)[4] = nullptr;
+  const unsigned short (*cmapSprites)[4] = nullptr;
+  const unsigned short *opaque = nullptr;
+  const unsigned short *bulletColors = nullptr;
+  const unsigned short *starColors = nullptr;
+  const uint32_t *stars = nullptr;
+
+  void listStars();
+  void drawStars(blit::Strip &s, int ny0) const;
+  void drawSprites(blit::Strip &s) const;
+  void drawBg(blit::Strip &s, int ny0) const;
+  void drawRadar(blit::Strip &s, int ny0) const;
+  void drawDots(blit::Strip &s) const;
 };
 
 #endif

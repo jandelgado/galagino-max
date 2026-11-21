@@ -14,8 +14,9 @@ from romconv.emit.asset import emit_compressed, emit_plain
 from romconv.emit.text import hex_block
 from romconv.emit.write import banner
 from romconv.gfx.cells import emit_cells
-from romconv.gfx.color import rgb565_swapped_scaled
+from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, step
+from romconv.gfx.resnet import combine, resistor_weights
 from romconv.gfx.rom import rom_bytes_all
 from romconv.gfx.wavetable import wavetable
 
@@ -49,7 +50,7 @@ DOT_CLEAR = 4  # pens 4-7 (plane 5 set) are transparent
 
 # bosco_palette: lookup nibble 0x0f is the transparent pen of chars (indirect 0x1f) and sprites
 _CLEAR_LUT = 0x0f
-_STAR_LEVELS = (0x00, 0x47, 0x97, 0xde)
+_RESISTORS = (1000, 470, 220)   # color output resistors, low bit first
 
 # 52xx sample table: end of sample n at (lo[n], hi[n]), lo bytes at 0x00, hi at 0x10
 _VOICE_TABLE_HI = 0x10
@@ -75,19 +76,22 @@ def _decode_dots(data: bytes) -> list[list[int]]:
     return [[min(p, DOT_CLEAR) for row in s for p in row] for s in shapes]
 
 
-def _palette(prom: Sequence[int]) -> list[int]:
-    """32 colors: red and green 3 bits (0x21, 0x47, 0x97), blue bits 6-7 (0x47, 0x97)."""
-    def level(bits: int, weights: Sequence[int]) -> int:
-        return sum(w for i, w in enumerate(weights) if bits >> i & 1)
+def palette(prom: Sequence[int]) -> list[int]:
+    """32 colors (bosco_palette): red and green 3 bits (1k, 470, 220), blue bits 6-7 (470, 220)."""
+    (rw, gw, bw), _ = resistor_weights(0, 255, -1.0, [(_RESISTORS, 0, 0), (_RESISTORS, 0, 0),
+                                                      (_RESISTORS[1:], 0, 0)])
+    return [rgb565_swapped(combine(rw, c & 1, c >> 1 & 1, c >> 2 & 1),
+                           combine(gw, c >> 3 & 1, c >> 4 & 1, c >> 5 & 1),
+                           combine(bw, c >> 6 & 1, c >> 7 & 1)) for c in prom[:32]]
 
-    rgb = (0x21, 0x47, 0x97)
-    return [rgb565_swapped_scaled(level(c, rgb), level(c >> 3, rgb), level(c >> 6, rgb[1:])) for c in prom[:32]]
 
-
-def _star_colors() -> list[int]:
-    """64 star colors: 2 bits per gun, red in bits 0-1."""
-    lv = _STAR_LEVELS
-    return [rgb565_swapped_scaled(lv[i & 3], lv[i >> 2 & 3], lv[i >> 4 & 3]) for i in range(64)]
+def star_colors() -> list[int]:
+    """64 star colors, 2 bits per gun (red in bits 0-1); the n/c red and green low bit pulls down."""
+    (rw, gw, bw), _ = resistor_weights(0, 255, -1.0, [(_RESISTORS[1:], _RESISTORS[0], 0),
+                                                      (_RESISTORS[1:], _RESISTORS[0], 0),
+                                                      (_RESISTORS[1:], 0, 0)])
+    return [rgb565_swapped(combine(rw, i & 1, i >> 1 & 1), combine(gw, i >> 2 & 1, i >> 3 & 1),
+                           combine(bw, i >> 4 & 1, i >> 5 & 1)) for i in range(64)]
 
 
 def _opaque_masks(lut: Sequence[int]) -> list[int]:
@@ -95,12 +99,12 @@ def _opaque_masks(lut: Sequence[int]) -> list[int]:
     return [sum(1 << p for p in range(4) if (lut[4 * c + p] & 0x0f) != _CLEAR_LUT) for c in range(64)]
 
 
-def _lfsr_next(v: int) -> int:
+def lfsr_next(v: int) -> int:
     bit = (v ^ (v >> 3) ^ (v >> 5) ^ (v >> 10)) & 1
     return (v >> 1) | (bit << 15)
 
 
-def _stars() -> list[tuple[int, int, int]]:
+def stars() -> list[tuple[int, int, int]]:
     """(LFSR step from the seed, star set, color) of every 05xx hit, by step."""
     stars = []
     v = _LFSR_SEED
@@ -109,7 +113,7 @@ def _stars() -> list[tuple[int, int, int]]:
             star_set = (v >> 10 & 1) << 1 | (v >> 8 & 1)
             color = (v >> 5 & 0x07) | (v << 3 & 0x18) | (v << 2 & 0x20)
             stars.append((k, star_set, ~color & 0x3f))
-        v = _lfsr_next(v)
+        v = lfsr_next(v)
     return stars
 
 
@@ -148,7 +152,7 @@ def _convert(ctx: Context) -> None:
         budget += len(dots)
 
     # colors: chars use palette 16-31, sprites 0-15, bullets 31-28, stars their own 64
-    pal = _palette(rom_bytes_all(ctx, _PALETTE))
+    pal = palette(rom_bytes_all(ctx, _PALETTE))
     lut = rom_bytes_all(ctx, _LOOKUP)
     with ctx.header("bosconian_cmap.h") as f:
         f.write(banner(__file__))
@@ -158,16 +162,16 @@ def _convert(ctx: Context) -> None:
                         [pal[lut[i] & 0x0f] for i in range(256)])
         emit_compressed(f, "bosconian_opaque_tiles", "unsigned short", "", 64, _opaque_masks(lut))
         emit_compressed(f, "bosconian_bullet_colors", "unsigned short", "", 4, [pal[31 - i] for i in range(4)])
-        emit_compressed(f, "bosconian_star_colors", "unsigned short", "", 64, _star_colors())
+        emit_compressed(f, "bosconian_star_colors", "unsigned short", "", 64, star_colors())
         budget += 2 * (256 + 256 + 64 + 4 + 64)
 
-    stars = _stars()
+    star_list = stars()
     with ctx.header("bosconian_stars.h") as f:
         f.write(banner(__file__))
         print("// 05xx stars: LFSR step from the seed (bits 0-15), set (16-17), color (18-23)", file=f)
-        emit_compressed(f, "bosconian_stars", "uint32_t", "", len(stars),
-                        [k | s << 16 | c << 18 for k, s, c in stars])
-        budget += 4 * len(stars)
+        emit_compressed(f, "bosconian_stars", "uint32_t", "", len(star_list),
+                        [k | s << 16 | c << 18 for k, s, c in star_list])
+        budget += 4 * len(star_list)
 
     wavetable(ctx, "bosconian_wavetable", [_WSG], "bosconian_wavetable.h")
 
