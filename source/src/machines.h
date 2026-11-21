@@ -324,6 +324,12 @@
     #include "machines/bioatack/bioatack_bundle.h"
   #endif
 #endif
+#ifdef GAME_SPACECR
+  #include "machines/spacecr/spacecr.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/spacecr/spacecr_bundle.h"
+  #endif
+#endif
 #ifdef GAME_POLEPOS
   #include "machines/polepos/polepos.h"
   #ifdef ASSETS_REMOTE
@@ -1867,6 +1873,13 @@ constexpr machineInfo machines[] = {
     bioatack::MENU_LEDS,
 #endif
     MCH_BIOATACK, nullptr BUNDLE_REF(bioatack_bundle_ref) },
+#endif
+#ifdef GAME_SPACECR
+  { createMachine<spacecr>, spacecr::logo,
+#ifdef LED_PIN
+    spacecr::MENU_LEDS,
+#endif
+    MCH_SPACECR, nullptr BUNDLE_REF(spacecr_bundle_ref) },
 #endif
 #ifdef GAME_POLEPOS
   { createMachine<polepos>, polepos::logo,

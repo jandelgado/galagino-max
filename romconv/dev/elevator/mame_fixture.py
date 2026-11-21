@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""MAME Taito SJ frames (env GAME: elevator, jungleh, alpine, bioatack) -> test fixture: video state, character
+"""MAME Taito SJ frames (env GAME: elevator, jungleh, alpine, bioatack,
+spacecr) -> test fixture: video state, character
 RAM and a CRC32 per line of the snapshot, cropped to the 240 panel columns (alpine: the upright
-224x256 snapshot, all columns, plus the collision registers; bioatack as alpine).
+224x256 snapshot, all columns, plus the collision registers; bioatack, spacecr as alpine).
 
 Usage: uv run python -m dev.elevator.mame_fixture <dump dir> <frame>:<snapshot png> ...
 The dump dir holds <frame>.txt from mame_fixture.lua. elevatorb updates
@@ -17,9 +18,10 @@ import sys
 from PIL import Image
 
 GAME = os.environ.get("GAME", "elevator")
-_UPRIGHT = GAME in ("alpine", "bioatack")
+_UPRIGHT = GAME in ("alpine", "bioatack", "spacecr")
 WIDTH, LINES, CROP = (224, 256, 0) if _UPRIGHT else (256, 224, 8)
-SETS = {"elevator": "elevatorb", "jungleh": "jungleh", "alpine": "alpine", "bioatack": "bioatack"}
+SETS = {"elevator": "elevatorb", "jungleh": "jungleh", "alpine": "alpine", "bioatack": "bioatack",
+        "spacecr": "spacecr"}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "source", "test",
                    f"test_{GAME}_video", "mame_frames.h")
 
