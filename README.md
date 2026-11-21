@@ -534,3 +534,4 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Vanguard II (vangrd2.zip)     | ![Vanguard II marquee](/logos/vangrd2.png) | ![Vanguard II screenshot](/images/vangrd2.png) | FIRE=button 1, START=button 2 |
 | ASO (aso.zip)                 | ![ASO marquee](/logos/aso.png) | ![ASO screenshot](/images/aso.png) | ASO - Armored Scrum Object. FIRE=shot + missile, START=armor |
 | Bosconian (bosco.zip)         | ![Bosconian marquee](/logos/bosconian.png) | ![Bosconian screenshot](/images/bosconian.png) | Version 5. Also needs namco50.zip (50xx MCU program) and galaga.zip (54xx program). 8-way stick, FIRE=fire, START=start. Playfield whole, radar and scores in a band below |
+| Bio Attack (bioatack.zip)    | ![Bio Attack marquee](/logos/bioatack.png) | ![Bio Attack screenshot](/images/bioatack.png) | Taito SJ board without MCU. 8-way stick, FIRE=fire |
