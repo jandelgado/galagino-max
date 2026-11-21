@@ -318,6 +318,12 @@
     #include "machines/alpine/alpine_bundle.h"
   #endif
 #endif
+#ifdef GAME_BIOATACK
+  #include "machines/bioatack/bioatack.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/bioatack/bioatack_bundle.h"
+  #endif
+#endif
 #ifdef GAME_POLEPOS
   #include "machines/polepos/polepos.h"
   #ifdef ASSETS_REMOTE
@@ -1841,6 +1847,13 @@ constexpr machineInfo machines[] = {
     alpine::MENU_LEDS,
 #endif
     MCH_ALPINE, nullptr BUNDLE_REF(alpine_bundle_ref) },
+#endif
+#ifdef GAME_BIOATACK
+  { createMachine<bioatack>, bioatack::logo,
+#ifdef LED_PIN
+    bioatack::MENU_LEDS,
+#endif
+    MCH_BIOATACK, nullptr BUNDLE_REF(bioatack_bundle_ref) },
 #endif
 #ifdef GAME_POLEPOS
   { createMachine<polepos>, polepos::logo,

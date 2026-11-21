@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""MAME Taito SJ frames (env GAME: elevator, jungleh, alpine) -> test fixture: video state, character
+"""MAME Taito SJ frames (env GAME: elevator, jungleh, alpine, bioatack) -> test fixture: video state, character
 RAM and a CRC32 per line of the snapshot, cropped to the 240 panel columns (alpine: the upright
-224x256 snapshot, all columns, plus the collision registers).
+224x256 snapshot, all columns, plus the collision registers; bioatack as alpine).
 
 Usage: uv run python -m dev.elevator.mame_fixture <dump dir> <frame>:<snapshot png> ...
 The dump dir holds <frame>.txt from mame_fixture.lua. elevatorb updates
@@ -17,8 +17,9 @@ import sys
 from PIL import Image
 
 GAME = os.environ.get("GAME", "elevator")
-WIDTH, LINES, CROP = (224, 256, 0) if GAME == "alpine" else (256, 224, 8)
-SETS = {"elevator": "elevatorb", "jungleh": "jungleh", "alpine": "alpine"}
+_UPRIGHT = GAME in ("alpine", "bioatack")
+WIDTH, LINES, CROP = (224, 256, 0) if _UPRIGHT else (256, 224, 8)
+SETS = {"elevator": "elevatorb", "jungleh": "jungleh", "alpine": "alpine", "bioatack": "bioatack"}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "source", "test",
                    f"test_{GAME}_video", "mame_frames.h")
 
@@ -43,7 +44,7 @@ def arr(data):
 def main():
     d, picks = sys.argv[1], sys.argv[2:]
     with open(OUT, "w", newline="\n") as f:
-        coll = GAME == "alpine"
+        coll = _UPRIGHT
         f.write(f"// MAME {SETS[GAME]} frames F: tilemaps 1-3, colscroll, sprites, palette,\n"
                 "// scroll, colorbank, video mode, priority (mame_fixture.lua order),\n"
                 f"// character RAM, CRC32 per line of the snapshot, columns {CROP}..{WIDTH - CROP - 1} (RGB565\n"

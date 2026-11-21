@@ -1,5 +1,6 @@
 #include "../../catalog.h"
-#if defined(GAME_ELEVATOR) || defined(GAME_JUNGLEH) || defined(GAME_ALPINE)
+#if defined(GAME_ELEVATOR) || defined(GAME_JUNGLEH) || defined(GAME_ALPINE) || \
+    defined(GAME_BIOATACK)
 
 #include "elevator.h"
 #ifdef GAME_ELEVATOR

@@ -1,4 +1,4 @@
--- MAME Taito SJ (elevatorb, jungleh, alpine) autoboot: at each frame of FRAMES dump the video
+-- MAME Taito SJ (elevatorb, jungleh, alpine, bioatack) autoboot: at each frame of FRAMES dump the video
 -- state of that frame and the one before (<frame>.txt, hex, one line each: tilemaps
 -- 1-3, colscroll, sprite RAM page shown (video mode b2), palette, scroll, colorbank, video mode,
 -- priority), character RAM of the frame (third line), collision registers d400-d403 (fourth
