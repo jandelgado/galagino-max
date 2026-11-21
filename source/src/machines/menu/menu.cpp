@@ -642,6 +642,7 @@ const char *mchName(uint8_t machineType) {
     case MCH_POLEPOS2:      return "Pole Position II";
     case MCH_GUNSMOKE:      return "Gun.Smoke";
     case MCH_VANGRD2:       return "VANGUARD II";
+    case MCH_BOSCONIAN:     return "Bosconian";
     case MCH_CBDASH:        return "Boulder Dash";
     case MCH_PHOZON:        return "Phozon";
     case MCH_GBERET:        return "Green Beret";

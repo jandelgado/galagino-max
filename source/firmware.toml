@@ -238,6 +238,7 @@ rest = [
   "alpine",
   "polepos",
   "polepos2",
+  "bosconian",
 ]
 # most games in 4 MB flash: the pick of romconv's dev/games_max.py (MILP over
 # the reference graph of an all-games build, shared code paid once; sorted by

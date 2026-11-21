@@ -330,6 +330,12 @@
     #include "machines/polepos2/polepos2_bundle.h"
   #endif
 #endif
+#ifdef GAME_BOSCONIAN
+  #include "machines/bosconian/bosconian.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/bosconian/bosconian_bundle.h"
+  #endif
+#endif
 #ifdef GAME_MOTOS
   #include "machines/motos/motos.h"
   #ifdef ASSETS_REMOTE
@@ -1849,6 +1855,13 @@ constexpr machineInfo machines[] = {
     polepos2::MENU_LEDS,
 #endif
     MCH_POLEPOS2, &polepos2_arena_plan BUNDLE_REF(polepos2_bundle_ref) },
+#endif
+#ifdef GAME_BOSCONIAN
+  { createMachine<bosconian>, bosconian::logo,
+#ifdef LED_PIN
+    bosconian::MENU_LEDS,
+#endif
+    MCH_BOSCONIAN, &bosconian_arena_plan BUNDLE_REF(bosconian_bundle_ref) },
 #endif
 #ifdef GAME_MOTOS
   { createMachine<motos>, motos::logo,

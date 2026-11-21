@@ -1,0 +1,25 @@
+#ifndef BOSCONIAN_DIPSWITCHES_H
+#define BOSCONIAN_DIPSWITCHES_H
+
+// Raw switch values (MAME namco/galaga.cpp INPUT_PORTS( bosco )); a set bit
+// is an open switch. 6800-6807 read bit n of DSWB as b0, of DSWA as b1.
+
+// DSWA (SWB)
+#define BOSCONIAN_DIP_MEDIUM          0b00000011 // difficulty
+#define BOSCONIAN_DIP_NO_CONTINUE     0b00000000
+#define BOSCONIAN_DIP_DEMO_SOUNDS_OFF 0b00001000 // 0 = demo sounds on
+#define BOSCONIAN_DIP_NO_FREEZE       0b00010000
+#define BOSCONIAN_DIP_UNUSED          0b01100000
+#define BOSCONIAN_DIP_UPRIGHT         0b10000000
+
+#define BOSCONIAN_DIP_A (BOSCONIAN_DIP_MEDIUM | BOSCONIAN_DIP_NO_CONTINUE | BOSCONIAN_DIP_NO_FREEZE | \
+                         BOSCONIAN_DIP_UNUSED | BOSCONIAN_DIP_UPRIGHT)
+
+// DSWB (SWA)
+#define BOSCONIAN_DIP_1C1C            0b00000111 // coinage
+#define BOSCONIAN_DIP_BONUS_20_70_70  0b00100000 // 20K, 70K, every 70K (with 1-3 lives)
+#define BOSCONIAN_DIP_3_LIVES         0b10000000
+
+#define BOSCONIAN_DIP_B (BOSCONIAN_DIP_1C1C | BOSCONIAN_DIP_BONUS_20_70_70 | BOSCONIAN_DIP_3_LIVES)
+
+#endif
