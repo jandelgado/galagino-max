@@ -341,7 +341,7 @@ LEGACY_NAMES = frozenset("""
 NEW_NAMES = frozenset({"namco54", "system1_palette", "williams_palette", "pokey_poly", "unpack_fixture",
                        "catalog", "bundles", "docastle", "contra", "mrgoemon", "jailbrek",
                        "scotrsht", "qbert", "krull", "tylz", "junofrst", "ikari", "tnk3", "hal21", "alpine",
-                       "polepos", "polepos2", "gunsmoke", "vangrd2", "aso", "sqbert", "bosconian"})
+                       "polepos", "polepos2", "gunsmoke", "vangrd2", "aso", "sqbert", "bosconian", "bioatack"})
 
 
 def test_cli_names_unchanged():

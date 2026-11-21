@@ -4,6 +4,8 @@
 #   jungleh:  Jungle Hunt (US), clone of junglek, files of romszip/junglek.zip
 #   alpine:   Alpine Ski (set 1), files of romszip/alpine.zip: main ROM 0000-7fff
 #             only (no bank 1 ROM), gfx 16 KB (the rest of the region reads 0)
+#   bioatack: Bio Attack, files of romszip/bioatack.zip: main ROM 0000-7fff only,
+#             gfx 32 KB
 # Main ROM: 0000-7fff, then bank 1 7000-7fff (ic52, MAME region 0x11000).
 # Gfx ROM: read by the CPU through d404 and copied into character RAM, so
 # tiles are decoded at render time, not here.
@@ -97,6 +99,32 @@ def _alpine_roms(ctx):
     return main, sound, gfx, prom
 
 
+# MAME ROM_START( bioatack ): files at the top of the zip
+def _bioatack_roms(ctx):
+    def aa8(names_sha1):
+        return b"".join(bytes(ctx.rom([n], h)) for n, h in names_sha1)
+
+    main = aa8([("aa8-01.69", "bdec8160a99a1869bd004e8177ac075bd52ee3c9"),
+                ("aa8-02.68", "403fa7133d7571b53c19f9175ee844349a43ae4e"),
+                ("aa8-03.67", "6b0de7dbfcc2a56b6c3fce4b94687174002a7217"),
+                ("aa8-04.66", "672de6978a187c2014401090c1d7fd79f7dd7c28"),
+                ("aa8-05.65", "5536c37e9b6ac290fc8a86ab194d15f63a1d40b5"),
+                ("aa8-06.64", "abc00554e27cfb9db5c60e7c9127e33d1f4d5a5f"),
+                ("aa8-07.55", "ed974fdd4e1d69f08eb8214cb91493086f7ae6ed"),
+                ("aa8-08.54", "27fc30e1c82ade6a7adda1891b78ca3e44643fd1")])
+    sound = aa8([("aa8-17.70", "ae31aff6cb34ffa8ce8a3574697b89f6d9dd273c")])
+    gfx = aa8([("aa8-09.1", "04de2d285f98275ca5809261d264504f9638d2b0"),
+               ("aa8-10.2", "50f3aee729dfda34b1025541f1ee59394e4c386d"),
+               ("aa8-11.3", "a6893a86c3f6e9e17eb31381eea36bd17edf1e62"),
+               ("aa8-12.4", "9d343bc2294a74df6fc2234e250bf4cdd4970d7c"),
+               ("aa8-13.5", "b7806e5a8f639795b43553689675861f043ec702"),
+               ("aa8-14.6", "b47095fe48572b9354dd80a9dda9dc45842f0369"),
+               ("aa8-15.7", "9ce15d3e5bfbab84913a6fa0830d438c63a86de7"),
+               ("aa8-16.8", "f059ed8482a06c5495c6b3a6e55dbda6b77a894c")])
+    prom = ctx.rom(["eb16.22"], "d233f1bf8a3e6cd876853ffd721b9b64c61c9047")
+    return main, sound, gfx, prom
+
+
 def _check_draw_order(order):
     # attract mode: back to front b m s f (tilemap 3, 2, sprites, tilemap 1)
     if order[4 * 0x06:4 * 0x06 + 4] != [3, 2, 0, 1]:
@@ -120,7 +148,8 @@ _CHARRAM = 0x3000   # Arena::alloc in the machine ctor
 
 
 def _convert(game: str, ctx: Context) -> None:
-    main, sound, gfx, prom = {"elevator": _elevator_roms, "jungleh": _jungleh_roms, "alpine": _alpine_roms}[game](ctx)
+    main, sound, gfx, prom = {"elevator": _elevator_roms, "jungleh": _jungleh_roms, "alpine": _alpine_roms,
+                              "bioatack": _bioatack_roms}[game](ctx)
 
     order = _draw_order(prom)
     _check_draw_order(order)
@@ -139,4 +168,5 @@ JOBS = (
     Job(name="elevator", convert=partial(_convert, "elevator"), machine="elevator", zips=("elevator.zip",)),
     Job(name="jungleh", convert=partial(_convert, "jungleh"), machine="jungleh", zips=("junglek.zip",)),
     Job(name="alpine", convert=partial(_convert, "alpine"), machine="alpine", zips=("alpine.zip",)),
+    Job(name="bioatack", convert=partial(_convert, "bioatack"), machine="bioatack", zips=("bioatack.zip",)),
 )
