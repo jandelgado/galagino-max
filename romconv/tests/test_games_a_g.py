@@ -26,13 +26,14 @@ def _ctx(job, paths, log):
 
 def test_job_shapes():
     jobs = {j.name: j for j in JOBS}
-    assert len(jobs) == 25
+    assert len(jobs) == 26
     assert {n for n, j in jobs.items() if j.plan} == {"1943", "bnj", "btime", "bublbobl"}
     assert jobs["btime"].machine == "burgertime" and jobs["bnj"].deps == ("btime",)
     assert jobs["alibaba"].deps == ("pacman",)
     assert jobs["jungleh"].zips == ("junglek.zip",) and jobs["elevator"].zips == ("elevator.zip",)
     assert jobs["alpine"].zips == ("alpine.zip",) and jobs["alpine"].machine == "alpine"
     assert jobs["bioatack"].zips == ("bioatack.zip",) and jobs["bioatack"].machine == "bioatack"
+    assert jobs["spacecr"].zips == ("spacecr.zip",) and jobs["spacecr"].machine == "spacecr"
     assert jobs["gorf"].zips == ("gorf.zip", "votrsc01.zip")
     assert jobs["ccastles"].zips == ("ccastlesj.zip", "ccastles.zip")
     assert jobs["bublbobl"].zips == ("boblbobl.zip", "bublbobl.zip")

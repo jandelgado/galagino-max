@@ -6,7 +6,10 @@
 #             only (no bank 1 ROM), gfx 16 KB (the rest of the region reads 0)
 #   bioatack: Bio Attack, files of romszip/bioatack.zip: main ROM 0000-7fff only,
 #             gfx 32 KB
-# Main ROM: 0000-7fff, then bank 1 7000-7fff (ic52, MAME region 0x11000).
+#   spacecr:  Space Cruiser, files of romszip/spacecr.zip: bank 1 is 8 KB
+#             (6000-7fff), gfx 24 KB
+# Main ROM: 0000-7fff, then bank 1 7000-7fff (ic52, MAME region 0x11000;
+# spacecr: 6000-7fff, region 0x10000).
 # Gfx ROM: read by the CPU through d404 and copied into character RAM, so
 # tiles are decoded at render time, not here.
 # Draw order: MAME taitosj_state::compute_draw_order() on the layer PROM,
@@ -125,6 +128,34 @@ def _bioatack_roms(ctx):
     return main, sound, gfx, prom
 
 
+# MAME ROM_START( spacecr ): files at the top of the zip
+def _spacecr_roms(ctx):
+    def cg(names_sha1):
+        return b"".join(bytes(ctx.rom([n], h)) for n, h in names_sha1)
+
+    main = cg([("cg01.69", "868b109c16fb5ebee576b90392c6ebfec37d4139"),
+               ("cg02.68", "f077c42e7ac865875355bcf76483fbab3d66eb38"),
+               ("cg03.67", "4a5147473a11cb8da56de9e835dacb5b3ce9b084"),
+               ("cg04.66", "646e2d819d2727395d13a38a3560e5a71db700fa"),
+               ("cg05.65", "f79aa1a778190ee6e30d0b78643286cbf64dca45"),
+               ("cg06.64", "e3f74fb480c265f75d0e49cd60d7cfc6e1e37eb4"),
+               ("cg07.55", "49d6f3d875a83584514bea8a0f6cff175f5030f5"),
+               ("cg08.54", "8dcbd394e241587401db4199ac58138b1142a07a"),
+               ("cg09.53", "0bd2bedb7ce2176943fdb0cd640549f09b8807fa"),
+               ("cg10.52", "e567754b2b55489ab63ebafc5ad0cc3853d9c8a1")])
+    sound = cg([("cg17.70", "36d373a5bfc5cf4fda84eb8011177737ee04acdd"),
+                ("cg18.71", "117a6ed2b5039bf072fb1ee59c5307ec9a2883b3"),
+                ("cg19.72", "c0fb2dcfcc62e694ed11bd116b992859e10de55a")])
+    gfx = cg([("cg11.1", "cac5a16a86c53e5e85a4ce323554bb0d6173622d"),
+              ("cg12.2", "a004df9631dd13f083886cc76652166ee8c6da2c"),
+              ("cg13.3", "6e87748733ee95c2ec360e7fb3c24059ddd72468"),
+              ("cg14.4", "76e866cf160bcbc353dec1d30d636c3f2f1b0ffe"),
+              ("cg15.5", "0f1bf28d9dfa50a3098820cfbd5271bc1cdc987b"),
+              ("cg16.6", "9ff848758b5b41b59eb4a48191c37d018810017e")])
+    prom = ctx.rom(["eb16.22"], "d233f1bf8a3e6cd876853ffd721b9b64c61c9047")
+    return main, sound, gfx, prom
+
+
 def _check_draw_order(order):
     # attract mode: back to front b m s f (tilemap 3, 2, sprites, tilemap 1)
     if order[4 * 0x06:4 * 0x06 + 4] != [3, 2, 0, 1]:
@@ -149,7 +180,7 @@ _CHARRAM = 0x3000   # Arena::alloc in the machine ctor
 
 def _convert(game: str, ctx: Context) -> None:
     main, sound, gfx, prom = {"elevator": _elevator_roms, "jungleh": _jungleh_roms, "alpine": _alpine_roms,
-                              "bioatack": _bioatack_roms}[game](ctx)
+                              "bioatack": _bioatack_roms, "spacecr": _spacecr_roms}[game](ctx)
 
     order = _draw_order(prom)
     _check_draw_order(order)
@@ -169,4 +200,5 @@ JOBS = (
     Job(name="jungleh", convert=partial(_convert, "jungleh"), machine="jungleh", zips=("junglek.zip",)),
     Job(name="alpine", convert=partial(_convert, "alpine"), machine="alpine", zips=("alpine.zip",)),
     Job(name="bioatack", convert=partial(_convert, "bioatack"), machine="bioatack", zips=("bioatack.zip",)),
+    Job(name="spacecr", convert=partial(_convert, "spacecr"), machine="spacecr", zips=("spacecr.zip",)),
 )

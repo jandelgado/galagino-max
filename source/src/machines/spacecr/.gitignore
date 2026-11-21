@@ -1,0 +1,4 @@
+spacecr_main_rom.h
+spacecr_sound_rom.h
+spacecr_gfx_rom.h
+spacecr_draw_order.h
