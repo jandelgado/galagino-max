@@ -1,16 +1,16 @@
 #include <unity.h>
 
-#include "../../src/machines/atetris/atetris_slapstic.h"
+#include "../../src/emulation/slapstic101.h"
 
 void setUp(void) {}
 void tearDown(void) {}
 
-static void run(Slapstic101 &s, const uint16_t *a, int n) {
+static void run(Slapstic101<0x6000> &s, const uint16_t *a, int n) {
   for (int i = 0; i < n; i++) s.access(a[i]);
 }
 
 static void test_direct_needs_reset(void) {
-  Slapstic101 s;
+  Slapstic101<0x6000> s;
   s.reset();
   TEST_ASSERT_EQUAL_UINT8(3, s.bank());
   s.access(0x6090);
@@ -23,7 +23,7 @@ static void test_direct_needs_reset(void) {
 }
 
 static void test_bitwise(void) {
-  Slapstic101 s;
+  Slapstic101<0x6000> s;
   s.reset();                     // bank 3 = 0b11
   const uint16_t seq[] = {
       0x6000,                    // reset

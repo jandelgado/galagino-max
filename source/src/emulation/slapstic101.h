@@ -1,14 +1,15 @@
-#ifndef ATETRIS_SLAPSTIC_H
-#define ATETRIS_SLAPSTIC_H
+#ifndef SLAPSTIC101_H
+#define SLAPSTIC101_H
 
 #include <stdint.h>
 
 // Atari slapstic 137412-101 (MAME atari/slapstic.cpp, slapstic101 table,
-// 8 bit bus, range 0x6000-0x7fff, 13 address lines). MAME taps every bus
-// access, read or write, anywhere in the address space: call access() for
-// each one, after the access itself. Tetris uses reset, direct and bitwise
-// switching; alt is kept so 0x7exx accesses break sequences as in MAME.
-class Slapstic101 {
+// 8 bit bus, 13 address lines) on the 8 KB window at BASE: Tetris 0x6000,
+// Empire Strikes Back 0x8000. MAME taps every bus access, read or write,
+// anywhere in the address space: call access() for each one, after the
+// access itself. Tetris uses reset, direct and bitwise switching; alt is
+// kept so BASE + 0x1exx accesses break sequences as in MAME.
+template <uint16_t BASE> class Slapstic101 {
 public:
   void reset() {
     state = IDLE;
@@ -31,7 +32,7 @@ public:
       case IDLE:
         return;
       case ACTIVE:
-        // direct: 0x6080, 0x6090, 0x60a0, 0x60b0 select bank 0..3
+        // direct: BASE + 0x80, 0x90, 0xa0, 0xb0 select bank 0..3
         if ((a & 0xffcf) == (RESET | 0x0080)) {
           cur = (a >> 4) & 3;
           state = IDLE;
@@ -75,8 +76,9 @@ public:
 
 private:
   enum State : uint8_t { IDLE, ACTIVE, ALT_VALID, ALT_SELECT, ALT_COMMIT, BIT_LOAD, BIT_ODD, BIT_EVEN };
-  static const uint16_t RESET = 0x6000;
-  static const uint16_t RANGE_MASK = 0xe000; // ~(0x7fff - 0x6000)
+  static const uint16_t RESET = BASE;
+  static const uint16_t RANGE_MASK = 0xe000; // ~(window size - 1)
+  static_assert((BASE & ~RANGE_MASK) == 0, "window on an 8 KB boundary");
 
   static bool inside(uint16_t a) { return (a & RANGE_MASK) == RESET; }
   static bool in(uint16_t a, uint16_t mask, uint16_t value) {

@@ -3,7 +3,7 @@
 
 #include "atetris_logo.h"
 #include "atetris_dipswitches.h"
-#include "atetris_slapstic.h"
+#include "../../emulation/slapstic101.h"
 #include "atetris_video.h"
 #include "../../cpus/m6502/m6502.h"
 #include "../../emulation/mem_map.h"
@@ -70,7 +70,7 @@ private:
   m6502_t m_cpu;
   MemMap map;              // RAM and ROM pages of m_cpu, off while the slapstic watches all
   uint8_t mapped_bank = 0; // ROM bank in the map at 0x4000-0x5fff
-  Slapstic101 slapstic;
+  Slapstic101<0x6000> slapstic;
   const unsigned char *rom = nullptr;
   const uint32_t (*tiles)[8] = nullptr;
   uint32_t frame_cycles = 0;     // cycles run in the current frame
