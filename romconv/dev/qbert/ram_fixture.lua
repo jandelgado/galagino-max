@@ -5,6 +5,7 @@
 -- watchdog; MAME reports PC 0xaf72 during that write.
 -- Inputs change at fixed NMI indices, so the host test replays them exactly.
 --   OUT=<file> SCEN=attract|game1|game2 NMIS=<n> mame qbert -autoboot_script ...
+-- sqbert: NMI_PC=0xb2c2 (handler at 0xb2c0).
 -- ram_fixture.py turns the dump into CRCs (source/test/test_qbert_boot).
 local out = io.open(os.getenv("OUT"), "wb")
 local scen = os.getenv("SCEN") or "attract"
