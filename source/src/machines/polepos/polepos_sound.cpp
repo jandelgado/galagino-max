@@ -3,13 +3,13 @@
 
 #include "polepos_sound.h"
 
+#include <algorithm>
 #include <math.h>
 
 #include "../../hal/hal_attr.h"
 
 // Levels on galagino's scale: MAME full scale (1.0) = 512, times MAME's
-// speaker routes (WSG 0.80, discrete 0.90, engine 0.90 * 0.77). Mono =
-// (left + right) / 2.
+// speaker routes (WSG 0.80, discrete 0.90, engine 0.90 * 0.77).
 static const double OUTPUT_HZ = 24000;
 static const int SIG_Q = 20;                  // filter signal: volts << SIG_Q
 static const double VOLT = 1 << SIG_Q;
@@ -143,10 +143,10 @@ void HAL_HOT_CODE PoleposSound::renderWsg(const uint8_t *regs, int16_t *out, int
     wave[ch] = waves[r[0x23] & 7];
     freq[ch] = r[0] | r[1] << 8;
 
-    // left: front + rear, right: front + rear, each halved (MAME)
-    const int left = ((r[3] >> 4) + (r[0x23] >> 4)) / 2;
-    const int right = ((r[3] & 0x0f) + (r[2] >> 4)) / 2;
-    volume[ch] = (on && !(r[0x23] & WSG_SILENT)) ? left + right : 0;
+    // four cabinet speakers folded to mono by the loudest: the music plays
+    // one voice per speaker, an average of the four left it 4x too quiet
+    const int speaker = std::max(std::max(r[3] >> 4, r[3] & 0x0f), std::max(r[2] >> 4, r[0x23] >> 4));
+    volume[ch] = (on && !(r[0x23] & WSG_SILENT)) ? speaker * 2 : 0;
   }
 
   for (int i = 0; i < n; i++) {

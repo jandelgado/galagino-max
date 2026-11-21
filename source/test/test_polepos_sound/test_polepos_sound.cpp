@@ -135,6 +135,29 @@ static void test_wsg_voice(void) {
   delete s;
 }
 
+// the music plays one voice per cabinet speaker (front left only, ...): as
+// loud as the same voice on all four speakers
+static void test_wsg_one_speaker(void) {
+  PoleposSound *s = fresh();
+  regs[0x00] = 0x00;
+  regs[0x01] = 0x10;
+  regs[0x02] = 0xf0;   // rear right 15
+  regs[0x03] = 0xff;   // front left / right 15
+  regs[0x23] = 0xf0;   // wave 0, rear left 15
+  s->enable(true);
+  render(*s, buf, N);
+  const int all = peak(buf, N);
+
+  delete s;
+  s = fresh();
+  regs[0x01] = 0x10;
+  regs[0x03] = 0xf0;   // front left only
+  s->enable(true);
+  render(*s, buf, N);
+  TEST_ASSERT_EQUAL_INT(all, peak(buf, N));
+  delete s;
+}
+
 // enable bit clear: silence; a higher pitch latch: more zero crossings
 static void test_engine(void) {
   PoleposSound *s = fresh();
@@ -294,6 +317,7 @@ int main(int, char **) {
   Arena::init();
   Arena::reserve(&polepos_arena_plan);
   RUN_TEST(test_wsg_voice);
+  RUN_TEST(test_wsg_one_speaker);
   RUN_TEST(test_engine);
   RUN_TEST(test_engine_curve);
   RUN_TEST(test_voice);

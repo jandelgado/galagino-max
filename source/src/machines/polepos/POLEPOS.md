@@ -59,6 +59,9 @@ equal pixels (97.5 % at frame 600: title timing).
   the 54xx keeps its float band passes.
 - `Namco54Network`: polepos_discrete sums the three band passes offset by vRef (no galaga
   mixer, no coupling cap). Galaga and Xevious output bit identical (`test_namco54` hash).
+- WSG mono fold: the loudest of the four cabinet speakers per voice. The start music plays one
+  voice per speaker (front left only, ...); MAME's (left + right) / 2 left it 4x below the
+  beeps. Music RMS 28 -> 109 in the test race, one sample clipped.
 - Mix as MAME 0.289 (default 48 kHz), two MAME quirks kept on purpose: the engine filters
   are designed for 48 kHz but run at 24 kHz (corners an octave low), and the 52xx output is
   clamped to [0, 1.5] V (no negative half, against MAME's own comment). With the schematic
