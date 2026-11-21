@@ -23,9 +23,10 @@ static const int32_t IRQ_ACK_CYCLES = 13;   // IM 1 / RST 38 acknowledge
 
 static const uint8_t MAIN = 0, SUB = 1, SUB2 = 2;
 
-// Wait loops, skipped in whole passes (cycles of a pass, branch taken) up
-// to the next 06xx clock edge or the slice end, so NMIs and IRQs come at
-// the cycle they would. MAME dasm of bos5_1..bos1_7:
+// Wait loops, skipped in whole passes (cycles of a pass, branch taken) that
+// end before the next 06xx clock edge and the slice end: the emulated
+// outcome is that of stepping them (test_bosconian_map). MAME dasm of
+// bos5_1..bos1_7:
 //   main 3041: cp (hl) / jr z,$3041              hl = 807c, frame counter
 //   main 3143: call 301d / ld a,(807c) / cp c / jr nz,$3143   until 807c = c
 //              (301d: ld a,(8bc0) / and a / ret z)
@@ -432,12 +433,13 @@ void bosconian::runCpu(uint8_t c, int32_t cycles) {
       left -= IRQ_ACK_CYCLES;
     }
 
-    // a wait loop: whole passes up to the slice end, or short of the next
-    // 06xx edge (the pass that crosses it runs, so its NMI comes in time)
+    // a wait loop: the whole passes that end before the slice end and the
+    // next 06xx edge; the pass that crosses either is stepped, so the CPU
+    // stops and takes its NMI at the cycle it would
     const int32_t pass = idlePass(c, z);
     if (pass) {
-      const int32_t edge = c != SUB2 ? n06[c].cyclesToEdge(left) : left;
-      const int32_t passes = edge < left ? (edge - 1) / pass : (left + pass - 1) / pass;
+      const int32_t edge = c != SUB2 ? n06[c].cyclesToEdge(left + 1) : left + 1;
+      const int32_t passes = (edge - 1) / pass;
       if (passes > 0) {
         left -= passes * pass;
         z80EndShadow(z);

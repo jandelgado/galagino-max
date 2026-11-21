@@ -168,18 +168,33 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_bosconian(void) {
-  check<bosconian>("bosconian", &bosconian_arena_plan, 6000, false, 0x7f3d15fe);
-  check<bosconian>("bosconian", &bosconian_arena_plan, 12000, true, 0x136f01a8);
+  check<bosconian>("bosconian", &bosconian_arena_plan, 6000, false, 0x275605fa);
+  check<bosconian>("bosconian", &bosconian_arena_plan, 12000, true, 0x67624eab);
 }
 
-// the wait loops run a pass or two per wait, not thousands
+// the wait loops run a pass per slice and 06xx edge, not thousands
 static void test_idle_skip(void) {
   static const int FRAMES = 3000;
   memset(idleFetches, 0, sizeof(idleFetches));
   run<bosconian>(&bosconian_arena_plan, FRAMES, false);
   for (int c = 0; c < 3; c++) {
     printf("cpu %d: %u fetches at %04x\n", c, idleFetches[c], IDLE_PC[c]);
-    TEST_ASSERT_LESS_THAN_UINT32(50 * FRAMES, idleFetches[c]);   // unskipped: ~2000 per frame
+    TEST_ASSERT_LESS_THAN_UINT32(100 * FRAMES, idleFetches[c]);   // unskipped: ~2000 per frame
+  }
+}
+
+// RAM and sound registers (not CPU registers: a skip leaves R behind) as
+// with every wait loop stepped: the skips change no emulated outcome.
+// Hashes recorded with idlePass() returning 0.
+static void test_idle_skip_same_ram(void) {
+  static const struct { int frames; bool play; uint32_t ram; } RUNS[] = {
+    {3000, false, 0x205d4672}, {6000, true, 0xc4caee62}};
+  for (const auto &r : RUNS) {
+    run<bosconian>(&bosconian_arena_plan, r.frames, r.play);
+    uint32_t h = hash(2166136261u, memory, sizeof(memory));
+    h = hash(h, machine->soundregs, sizeof(machine->soundregs));
+    printf("ram %d frames%s: 0x%08x\n", r.frames, r.play ? " play" : "", h);
+    TEST_ASSERT_EQUAL_HEX32(r.ram, h);
   }
 }
 #endif
@@ -189,6 +204,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_bosconian);
   RUN_TEST(test_idle_skip);
+  RUN_TEST(test_idle_skip_same_ram);
 #endif
   return UNITY_END();
 }
