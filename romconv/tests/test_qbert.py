@@ -14,6 +14,22 @@ def test_job_registered():
     assert {j.name: j for j in registry.ALL}["qbert"] is qbert.JOB
 
 
+def test_sqbert_job_registered():
+    assert qbert.SQBERT_JOB.machine == "sqbert"
+    assert qbert.SQBERT_JOB.zips == ("sqbert.zip", "votrax-qbert.zip")
+    assert {j.name: j for j in registry.ALL}["sqbert"] is qbert.SQBERT_JOB
+
+
+def test_sqbert_set_differs_in_main_bg_fg_only():
+    q, s = qbert._SETS["qbert"], qbert._SETS["sqbert"]
+    assert [sha for _, sha in s.main] == ["d4402c5d16c0aa55efbceb83f0b30082b8434df7",
+                                          "749a87b3c40ba0a2ecd2ca962786e066daf63e30",
+                                          "e2028a453aa34aaffa2c465f64a963504315df3c"]
+    assert [n for n, _ in s.main] == [n for n, _ in q.main]
+    assert [n for n, _ in s.bg] == [n for n, _ in q.bg] and [n for n, _ in s.fg] == [n for n, _ in q.fg]
+    assert not {sha for _, sha in s.main + s.bg + s.fg} & {sha for _, sha in q.main + q.bg + q.fg}
+
+
 def test_tile_word_per_native_x_nibble_per_native_y():
     bg = bytearray(0x2000)
     bg[2 * 4 + 2] = 0x07  # tile 0, row 2, x 5 (packed msb: odd x = low nibble)

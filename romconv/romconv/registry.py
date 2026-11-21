@@ -111,6 +111,7 @@ ALL: tuple[Job, ...] = (
     polepos2.JOB,
     pooyan.JOB,
     qbert.JOB,
+    qbert.SQBERT_JOB,
     krull.JOB,
     tylz.JOB,
     roadfighter.JOB,
