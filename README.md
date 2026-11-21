@@ -15,7 +15,7 @@ of flash**. You can also **have all 125+ games in flash, with some ROMs download
     Choplifter. 
   * Williams: Defender, Robotron, Joust, Sinistar
   * Midway MCR: Tron, Discs of Tron, Tapper, Satan's Hollow
-  * Gottlieb: Q*bert, Krull, Tylz
+  * Gottlieb: Q*bert, Faster, Harder, More Challenging Q*bert, Krull, Tylz
   * Data East DECO Cassette: Boulder Dash
   * Bally Astrocade: Gorf
   * SNK: Vanguard, Vanguard II, HAL21, Ikari Warriors, T.N.K III, ASO
@@ -520,6 +520,7 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Jail Break (jailbrek.zip)     | ![Jail Break marquee](/logos/jailbrek.png) | ![Jail Break screenshot](/images/jailbrek.png) | FIRE=shoot, START=weapon select (controller B/L1/R1=weapon select), 8 columns cropped left and right |
 | Scooter Shooter (scotrsht.zip) | ![Scooter Shooter marquee](/logos/scotrsht.png) | ![Scooter Shooter screenshot](/images/scotrsht.png) | FIRE=shoot |
 | Q\*bert (qbert.zip)           | ![Q*bert marquee](/logos/qbert.png) | ![Q*bert screenshot](/images/qbert.png) | US set 1. Also needs votrax-qbert.zip (speech). Stick turned 45 degrees: UP=up-right, RIGHT=down-right, DOWN=down-left, LEFT=up-left; diagonals map directly |
+| Faster, Harder, More Challenging Q\*bert (sqbert.zip) | ![Faster Q*bert marquee](/logos/sqbert.png) | ![Faster Q*bert screenshot](/images/sqbert.png) | Prototype. Also needs votrax-qbert.zip (speech). Stick as Q\*bert |
 | Krull (krull.zip)             | ![Krull marquee](/logos/krull.png) | ![Krull screenshot](/images/krull.png) | Twin sticks on one stick: stick=move, FIRE=throw the glaive where the stick points, held=direction locked (controller X/B/A/Y throw up/right/down/left) |
 | Juno First (junofrst.zip)     | ![Juno First marquee](/logos/junofrst.png) | ![Juno First screenshot](/images/junofrst.png) | FIRE=fire, START=warp |
 | Tylz (tylz.zip)               | ![Tylz marquee](/logos/tylz.png) | ![Tylz screenshot](/images/tylz.png) | Also needs votrax-qbert.zip (speech). FIRE=fire |

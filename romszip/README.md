@@ -136,6 +136,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Jail Break: jailbrek.zip (ab7a61e7b644f005e54f2c173dbb4ae59b2d8af9)
 * Scooter Shooter: scotrsht.zip (cb5aa7a961a60df8d124b8eeb8c6c79d06488b37)
 * Q*bert: qbert.zip (6fd762ba09b779e9708fec75a59bf899cbf95e49), votrax-qbert.zip (14a5ff2c8ca68d35a77ebfbc227ed9c8e19d7524) - US set 1; votrax-qbert.zip is the Votrax speech ROM
+* Faster, Harder, More Challenging Q*bert: sqbert.zip (38a13e1c80f834300e1d8cae76adc9eb4f9f617c), votrax-qbert.zip (14a5ff2c8ca68d35a77ebfbc227ed9c8e19d7524) - prototype; votrax-qbert.zip is the Votrax speech ROM
 * Krull: krull.zip (808e941967e80294edfe76d47e501e0e17526c91)
 * Juno First: junofrst.zip (d9aac3753859e21f711117e2906aa74eb1c0ce64)
 * Tylz: tylz.zip (f74ee0a7ce2f05dd54f4fbf754c233a2098ba6dc), votrax-qbert.zip (14a5ff2c8ca68d35a77ebfbc227ed9c8e19d7524) - prototype; votrax-qbert.zip is the Votrax speech ROM
