@@ -32,17 +32,28 @@ static const uint8_t MAIN = 0, SUB = 1, SUB2 = 2;
 //              (301d: ld a,(8bc0) / and a / ret z)
 //   main 06fd: ld a,(83ae) / and a / call nz,301d / ld a,(83e4) / and a /
 //              jp z,0a53 / ld a,(83ae) / and a / jr nz,$0711 /
-//              0711: ld a,(83e0) / cp 3 / jp nc,$06fd
+//              0711: ld a,(83e0) / cp 3 / jp nc,$06fd   (83ae set: 301d runs, 148)
+//   main 0669, 0769: ld a,(807c) / cp $50 / jr c,$     until 807c = $50
+//   main 067a, 05ba: bit n,(hl) / jr nz,$            hl = 8048, until bit n clear
+//   main 067e: ld a,(8a09) / and a / jr nz,$067e     until 8a09 = 0
 //   sub 1d2a:  ld a,(9100) / cp $10 / jr nz,$1d2a  06xx session done
+//   sub 035c:  ld a,(83e1) / inc a / jr z,$035c      until 83e1 != $ff
+//   sub 0363:  ld a,(7800) / and a / jr nz,$0363     until 7800 = 0
 //   sub2 00a6: jr $                                 until the next NMI
 static const uint16_t MAIN_WAIT_FRAME = 0x3041, MAIN_WAIT_FRAME_PASS = 19;
 static const uint16_t MAIN_WAIT_TICK = 0x3143, MAIN_WAIT_TICK_PASS = 74;
-static const uint16_t MAIN_WAIT_TASKS = 0x06fd, MAIN_WAIT_TASKS_PASS = 108;
+static const uint16_t MAIN_WAIT_TASKS = 0x06fd, MAIN_WAIT_TASKS_PASS = 108, MAIN_WAIT_TASKS_TICK_PASS = 148;
+static const uint16_t MAIN_WAIT_COUNT_A = 0x0669, MAIN_WAIT_COUNT_B = 0x0769, MAIN_WAIT_COUNT_PASS = 32;
+static const uint16_t MAIN_WAIT_BIT2 = 0x067a, MAIN_WAIT_BIT0 = 0x05ba, MAIN_WAIT_BIT_PASS = 24;
+static const uint16_t MAIN_WAIT_CLEAR = 0x067e, MAIN_WAIT_CLEAR_PASS = 29;
 static const uint16_t SUB_WAIT_06XX = 0x1d2a, SUB_WAIT_06XX_PASS = 32;
+static const uint16_t SUB_WAIT_START = 0x035c, SUB_WAIT_START_PASS = 29;
+static const uint16_t SUB_WAIT_SHARE = 0x0363, SUB_WAIT_SHARE_PASS = 29;
 static const uint16_t SUB2_IDLE = 0x00a6, SUB2_IDLE_PASS = 12;
 static const uint16_t RAM_FRAME = 0x807c, RAM_TICK_GATE = 0x8bc0;
 static const uint16_t RAM_TASKS_A = 0x83ae, RAM_TASKS_B = 0x83e4, RAM_TASKS_COUNT = 0x83e0;
-static const uint8_t TASKS_LIMIT = 3;
+static const uint16_t RAM_FLAGS = 0x8048, RAM_BUSY = 0x8a09, RAM_START = 0x83e1, SHARE_BUSY = 0x7800;
+static const uint8_t TASKS_LIMIT = 3, COUNT_LIMIT = 0x50, START_WAIT = 0xff;
 static const uint8_t N06_DONE = 0x10;
 static const uint16_t ROM_SIZE[3] = {0x4000, 0x2000, 0x1000};
 
@@ -422,13 +433,33 @@ uint8_t bosconian::idlePass(uint8_t c, const Z80 &z) const {
       if (pc == MAIN_WAIT_TICK && !ram(RAM_TICK_GATE) && ram(RAM_FRAME) != z.BC.B.l) {
         return MAIN_WAIT_TICK_PASS;
       }
-      if (pc == MAIN_WAIT_TASKS && !ram(RAM_TASKS_A) && ram(RAM_TASKS_B) &&
-          ram(RAM_TASKS_COUNT) >= TASKS_LIMIT) {
-        return MAIN_WAIT_TASKS_PASS;
+      if (pc == MAIN_WAIT_TASKS && ram(RAM_TASKS_B) && ram(RAM_TASKS_COUNT) >= TASKS_LIMIT) {
+        if (!ram(RAM_TASKS_A)) {
+          return MAIN_WAIT_TASKS_PASS;
+        }
+        return ram(RAM_TICK_GATE) ? 0 : MAIN_WAIT_TASKS_TICK_PASS;
+      }
+      if ((pc == MAIN_WAIT_COUNT_A || pc == MAIN_WAIT_COUNT_B) && ram(RAM_FRAME) < COUNT_LIMIT) {
+        return MAIN_WAIT_COUNT_PASS;
+      }
+      if (pc == MAIN_WAIT_BIT2 && z.HL.W == RAM_FLAGS && (ram(RAM_FLAGS) & 0x04)) {
+        return MAIN_WAIT_BIT_PASS;
+      }
+      if (pc == MAIN_WAIT_BIT0 && z.HL.W == RAM_FLAGS && (ram(RAM_FLAGS) & 0x01)) {
+        return MAIN_WAIT_BIT_PASS;
+      }
+      if (pc == MAIN_WAIT_CLEAR && ram(RAM_BUSY)) {
+        return MAIN_WAIT_CLEAR_PASS;
       }
       return 0;
     case SUB:
-      return (pc == SUB_WAIT_06XX && ctrl06[SUB] != N06_DONE) ? SUB_WAIT_06XX_PASS : 0;
+      if (pc == SUB_WAIT_06XX && ctrl06[SUB] != N06_DONE) {
+        return SUB_WAIT_06XX_PASS;
+      }
+      if (pc == SUB_WAIT_START && ram(RAM_START) == START_WAIT) {
+        return SUB_WAIT_START_PASS;
+      }
+      return (pc == SUB_WAIT_SHARE && memory[SHARE_OFS + SHARE_BUSY - SHARE_FIRST]) ? SUB_WAIT_SHARE_PASS : 0;
     default:
       return pc == SUB2_IDLE ? SUB2_IDLE_PASS : 0;
   }

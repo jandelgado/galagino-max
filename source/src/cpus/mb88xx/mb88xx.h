@@ -41,6 +41,14 @@ protected:
   virtual uint8_t read_r(uint8_t port) { return 0; }
   virtual void write_r(uint8_t port, uint8_t value) {}
 
+  // Wait loops: called after a taken backward jump with the new PA:PC.
+  // Returns the machine cycles of one pass when the loop at pc only
+  // repeats itself (no port access, RAM and registers unchanged), else 0.
+  // run() skips the whole passes that end before the budget does.
+  virtual uint8_t idlePass(uint16_t pc) const { return 0; }
+  uint8_t ramAt(uint8_t a) const { return rdmem(a); }
+  bool irqHigh() const { return irq_line; }
+
 private:
   static const uint8_t RAM_SIZE = MB8842_RAM_MASK + 1;
 
@@ -53,6 +61,7 @@ private:
   void increment_timer();
   void burn_cycles(int cycles);
   void step();
+  void skipIdle();
 
   const uint8_t *rom;
   const uint16_t romMask;
@@ -68,6 +77,7 @@ private:
   uint8_t TH = 0, TL = 0, TP = 0, SB = 0;
   uint8_t pending_irq = 0;
   bool in_irq = false;
+  bool jumpedBack = false;   // the last step was a taken backward jmp
   uint8_t o_output = 0;
   int icount = 0;
 };

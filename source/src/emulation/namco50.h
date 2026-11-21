@@ -72,6 +72,32 @@ public:
   }
 
 private:
+  // Wait loops of the 50xx program (MAME dasm of 50xx.bin):
+  //   01b: tsti / jmp $01e / jmp $01b      while the IRQ line is high
+  //   01e: tsti / jmp $01e                 while the IRQ line is low
+  //   04c: next command: read pointer M[7], queue M[10..1f], write pointer
+  //        M[4]; empty slot -> jpa to 080: jpl $053 -> pointer back,
+  //        c with M[4], jmp $04c while the queue is empty
+  static const uint16_t WAIT_HIGH = 0x01b, WAIT_HIGH_PASS = 3;
+  static const uint16_t WAIT_LOW = 0x01e, WAIT_LOW_PASS = 2;
+  static const uint16_t WAIT_QUEUE = 0x04c, WAIT_QUEUE_PASS = 17;
+  static const uint8_t QUEUE_READ = 0x07, QUEUE_WRITE = 0x04, QUEUE = 0x10;
+
+  uint8_t idlePass(uint16_t pc) const override {
+    switch (pc) {
+      case WAIT_HIGH:
+        return irqHigh() ? WAIT_HIGH_PASS : 0;
+      case WAIT_LOW:
+        return irqHigh() ? 0 : WAIT_LOW_PASS;
+      case WAIT_QUEUE: {
+        const uint8_t next = ramAt(QUEUE_READ);
+        return (!ramAt(QUEUE + next) && ramAt(QUEUE_WRITE) == next) ? WAIT_QUEUE_PASS : 0;
+      }
+      default:
+        return 0;
+    }
+  }
+
   uint8_t read_k() override { return cmd >> 4; }
   uint8_t read_r(uint8_t port) override {
     if (port == 0) {

@@ -60,13 +60,23 @@ static void tally(int k, unsigned short a) {
 #define PROBE(k)
 #endif
 extern "C" {
-// opcode fetches at the skipped wait loops (main 3143, sub 1d2a, sub2 00a6)
-static uint32_t idleFetches[3];
-static const unsigned short IDLE_PC[3] = {0x3143, 0x1d2a, 0x00a6};
+// opcode fetches at the skipped wait loops in test_idle_skip's run, at most
+// a quarter of those stepped (the old loops: ~2000 per frame stepped)
+static const uint32_t IDLE_FRAMES = 6000;
+static const struct { int cpu; unsigned short pc; uint32_t max; } IDLE[] = {
+    {0, 0x3143, 200 * IDLE_FRAMES}, {0, 0x0669, 666444 / 4}, {0, 0x0769, 445328 / 4},
+    {0, 0x067a, 49820 / 4},         {0, 0x067e, 998572 / 4}, {0, 0x05ba, 11284 / 4},
+    {0, 0x06fd, 0xffffffff},
+    {1, 0x1d2a, 200 * IDLE_FRAMES}, {1, 0x035c, 453316 / 4}, {1, 0x0363, 0xffffffff},
+    {2, 0x00a6, 200 * IDLE_FRAMES}};
+static const int IDLES = sizeof(IDLE) / sizeof(IDLE[0]);
+static uint32_t idleFetches[IDLES];
 unsigned char OpZ80_INL(unsigned short a) {
   PROBE(0);
-  if (a == IDLE_PC[machine->current_cpu % 3]) {
-    idleFetches[machine->current_cpu % 3]++;
+  for (int i = 0; i < IDLES; i++) {
+    if (a == IDLE[i].pc && machine->current_cpu % 3 == IDLE[i].cpu) {
+      idleFetches[i]++;
+    }
   }
   return machine->opZ80(a);
 }
@@ -174,12 +184,13 @@ static void test_bosconian(void) {
 
 // the wait loops run a pass per slice and 06xx edge, not thousands
 static void test_idle_skip(void) {
-  static const int FRAMES = 3000;
   memset(idleFetches, 0, sizeof(idleFetches));
-  run<bosconian>(&bosconian_arena_plan, FRAMES, false);
-  for (int c = 0; c < 3; c++) {
-    printf("cpu %d: %u fetches at %04x\n", c, idleFetches[c], IDLE_PC[c]);
-    TEST_ASSERT_LESS_THAN_UINT32(100 * FRAMES, idleFetches[c]);   // unskipped: ~2000 per frame
+  run<bosconian>(&bosconian_arena_plan, IDLE_FRAMES, true);
+  for (int i = 0; i < IDLES; i++) {
+    printf("cpu %d: %u fetches at %04x\n", IDLE[i].cpu, idleFetches[i], IDLE[i].pc);
+  }
+  for (int i = 0; i < IDLES; i++) {
+    TEST_ASSERT_LESS_THAN_UINT32(IDLE[i].max, idleFetches[i]);
   }
 }
 

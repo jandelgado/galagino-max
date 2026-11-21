@@ -9,6 +9,8 @@
 #define HAVE_ROM 1
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+static uint32_t steps;
+#define MB88_STEP_PROBE() steps++
 #include "../../src/cpus/mb88xx/mb88xx.cpp"
 #include "../../src/emulation/namco50.h"
 #include "../../src/emulation/namco06.h"
@@ -95,6 +97,17 @@ static void test_main_chip_matches_mame(void) {
   TEST_ASSERT_EQUAL(0, replay(MAME_50XX_MAIN, sizeof(MAME_50XX_MAIN) / sizeof(MAME_50XX_MAIN[0]), TICK_MAIN, 0x04));
 }
 
+// The chip waits most of the time (IRQ line, empty command queue): those
+// loops are skipped, the replays above show the outcome stays MAME's.
+static void test_wait_loops_skipped(void) {
+  const int n = sizeof(MAME_50XX_MAIN) / sizeof(MAME_50XX_MAIN[0]);
+  steps = 0;
+  replay(MAME_50XX_MAIN, n, TICK_MAIN, 0x04);
+  const uint32_t cycles = MAME_50XX_MAIN[n - 1].cycle / Namco50::CPU_PER_MCU;
+  printf("%u steps in %u MCU cycles\n", steps, cycles);
+  TEST_ASSERT_LESS_THAN_UINT32(cycles / 20, steps);   // stepped: 1696907
+}
+
 // Known: the last reads (frame ~3936, MAME 0x40, 0x20, 0x10) come out 0x00.
 // MAME's own debug run of the same input diverges there (no traffic at all),
 // so the window depends on MAME's scheduling, not on the 50xx program.
@@ -111,6 +124,7 @@ int main(int argc, char **argv) {
   Arena::init(); // LZMA decode scratch
   RUN_TEST(test_main_chip_matches_mame);
   RUN_TEST(test_sub_chip_matches_mame);
+  RUN_TEST(test_wait_loops_skipped);
 #endif
   return UNITY_END();
 }

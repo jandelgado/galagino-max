@@ -4,6 +4,11 @@
 // Port of MAME mb88xx.cpp, see mb88xx.h. Flag macros of the original:
 // st = status (branch taken when 1), set to 1 by most instructions.
 
+// tests count steps
+#ifndef MB88_STEP_PROBE
+#define MB88_STEP_PROBE()
+#endif
+
 static const uint8_t TIMER_PRESCALE = 32; // MAME: guess
 
 static const uint8_t INT_CAUSE_TIMER = 0x02;
@@ -44,7 +49,25 @@ void HAL_HOT_CODE Mb88::run(int cycles) {
   icount += cycles;
   while (icount > 0) {
     step();
+    if (jumpedBack) {
+      jumpedBack = false;
+      skipIdle();
+    }
   }
+}
+
+// Whole passes of a wait loop that end before the budget does; the last
+// pass is stepped, so the loop leaves the run at the cycle it would. Not
+// while the timer counts: its IRQ would come at a pass boundary.
+void HAL_HOT_CODE Mb88::skipIdle() {
+  if (pio & PIO_INTERNAL_CLOCK) {
+    return;
+  }
+  const int pass = idlePass((PA << 6) + PC);
+  if (!pass || icount <= pass) {
+    return;
+  }
+  icount -= (icount - 1) / pass * pass;
 }
 
 void HAL_HOT_CODE Mb88::inc_pc() {
@@ -102,6 +125,7 @@ void HAL_HOT_CODE Mb88::burn_cycles(int cycles) {
 }
 
 void HAL_HOT_CODE Mb88::step() {
+  MB88_STEP_PROBE();
   const uint8_t opcode = fetch();
   inc_pc();
   int oc = 1;
@@ -500,6 +524,7 @@ void HAL_HOT_CODE Mb88::step() {
       break;
     default: // jmp within the page
       if (st) {
+        jumpedBack = (opcode & 0x3f) < PC;
         PC = opcode & 0x3f;
       }
       st = 1;
