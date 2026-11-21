@@ -18,6 +18,11 @@
 #include "../../src/emulation/z80_step.cpp"
 #include "../../src/cpus/mb88xx/mb88xx.cpp"
 #include "../../src/emulation/namco51.cpp"
+#include "../../src/emulation/biquad.cpp"
+#include "../../src/emulation/namco52.cpp"
+#include "../../src/emulation/namco54.cpp"
+#include "../../src/emulation/namco_wsg.cpp"
+#include "../../src/machines/namco54/namco54_program.cpp"
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"

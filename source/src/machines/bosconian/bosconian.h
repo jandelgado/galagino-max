@@ -9,6 +9,10 @@
 #include "../../emulation/namco51.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/blit.h"
+#include "../../emulation/namco52.h"
+#include "../../emulation/namco54.h"
+#include "../../emulation/namco_wsg.h"
+#include "../namco54/namco54_program.h"
 
 // Bosconian (Namco 1981), MAME namco/galaga.cpp (bosco_state), video
 // namco/bosco.cpp. Galaga board family:
@@ -39,6 +43,7 @@ private:
   bosconian_bullet_colors_asset bosconian_bullet_colors;
   bosconian_star_colors_asset bosconian_star_colors;
   bosconian_stars_asset bosconian_stars;
+  Asset<unsigned char, PLAIN> bosconian_voice;
 
 public:
   bosconian();
@@ -48,6 +53,7 @@ public:
   void run_frame() override;
   void prepare_frame() override;
   void render_row(short row) override;
+  void renderAudio(int16_t *out, int n) override;
   static const Logo &logo() { return bosconian_logo; }
 
   // Panel: native lines 16..239 on strips 4..31. Columns: the playfield
@@ -64,6 +70,7 @@ public:
   const int renderBuffer() override { return OUT_WIDTH * 2 * 8; }
 #ifdef LED_PIN
   static const CRGB MENU_LEDS[NUM_LEDS];
+  void gameLeds(CRGB *leds) override;
 #endif
 
   // memory[] layout
@@ -92,6 +99,15 @@ private:
   uint32_t busCycle[BUSES] = {};    // CPU cycles since power on, 06xx clock phase
   Namco50 n50[BUSES];               // 50xx_1 on main, 50xx_2 on sub
   Namco51 n51;
+
+  // sound: 3 voice WSG (soundregs), 54xx noise (main 06xx cs3), 52xx
+  // speech (sub 06xx cs1); renderAudio() on the audio core
+  NamcoWsg wsg;
+  Namco54 n54{namco54Program()};
+  Namco52 n52;
+#ifdef LED_PIN
+  volatile uint8_t alarmFrames = 0;   // set by a 52xx command, LEDs flash
+#endif
 
   void runCpu(uint8_t c, int32_t cycles);
   void bus(uint8_t b, int32_t cycles, Z80 &z);
@@ -161,6 +177,12 @@ private:
   void drawBg(blit::Strip &s, int ny0) const;
   void drawRadar(blit::Strip &s, int ny0) const;
   void drawDots(blit::Strip &s) const;
+
+  // Arena allocations besides the assets (literals: romconv parses this
+  // line): the 54xx program (member init)
+  static constexpr uint32_t ARENA_EXTRA[] = { 1024 };
+  static_assert(arenaExtrasKey(ARENA_EXTRA, sizeof(ARENA_EXTRA) / sizeof(uint32_t), false) ==
+                bosconian_arena_extras_key, "ARENA_EXTRA changed: rerun romconv");
 };
 
 #endif

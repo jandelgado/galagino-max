@@ -1,6 +1,6 @@
 #include "../../catalog.h"
 #if defined(GAME_GALAGA) || defined(GAME_SXEVIOUS) || defined(GAME_XEVIOUS) || defined(GAME_POLEPOS) || \
-    defined(GAME_POLEPOS2)
+    defined(GAME_POLEPOS2) || defined(GAME_BOSCONIAN)
 
 #include "namco54_program.h"
 #include "namco54_rom.h"

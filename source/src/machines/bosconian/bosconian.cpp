@@ -7,6 +7,8 @@
 #include "bosconian_gfx.h"
 #include "bosconian_cmap.h"
 #include "bosconian_stars.h"
+#include "bosconian_voice.h"
+#include "bosconian_wavetable.h"
 #include "bosconian_dipswitches.h"
 
 // frame: 264 lines of 192 CPU cycles (MASTER_CLOCK / 3 / 384 per line, CPU MASTER_CLOCK / 6)
@@ -38,8 +40,8 @@ static const uint8_t LATCH_IRQ1 = 0, LATCH_IRQ2 = 1, LATCH_NMION = 2, LATCH_RESE
 
 // 06xx control: b0-3 chip selects, b4 read, b5-7 clock
 static const uint8_t N06_READ = 0x10;
-static const uint8_t CS_51 = 0x01, CS_50_1 = 0x04;   // 06xx_0
-static const uint8_t CS_50_2 = 0x01;                 // 06xx_1
+static const uint8_t CS_51 = 0x01, CS_50_1 = 0x04, CS_54 = 0x08;   // 06xx_0
+static const uint8_t CS_50_2 = 0x01, CS_52 = 0x02;                 // 06xx_1
 static const uint8_t CS_50[2] = {CS_50_1, CS_50_2};
 
 // video registers (bosco_map)
@@ -74,6 +76,16 @@ static const short FIRST_STRIP = 4, STRIPS = 28;
 static const int NATIVE_RADAR = 224;          // radar tilemap's native x (before MAME's shift)
 static const uint8_t RADAR_FIRST_COL = 4;     // x 224 shows radar column 224 % 64 / 8
 
+// bosco_discrete, 52xx channel (CHANL4): DAC 0-4 V, high pass 80 Hz, low
+// pass 2400 Hz, gain 0.25, no clipping; then the 10k / 10k final mixer
+// with the 54xx channels, on the 54xx's scale (Namco54 OUT_SCALE x MIX_GAIN)
+static const double VOICE_VOLT = 40800.0 / 72.0;
+static const double NO_CLIP = 100.0;
+static const Namco52::Board VOICE_BOARD = {0, 80, 1 / 0.3f, 2400, 1 / 0.9f, 0.25f, -NO_CLIP, NO_CLIP, VOICE_VOLT, 6};
+#ifdef LED_PIN
+static const uint8_t ALARM_FRAMES = 90;
+#endif
+
 // 51xx ports (MAME input_callback): IN0 = sticks, IN1 = buttons and coins
 static const uint8_t STICK_UP = 0x01, STICK_RIGHT = 0x02, STICK_DOWN = 0x04, STICK_LEFT = 0x08;
 static const uint8_t IN1_FIRE1 = 0x01, IN1_START1 = 0x04;   // port 2
@@ -94,7 +106,10 @@ bosconian::bosconian()
       bosconian_bullet_colors(bosconian_bullet_colors_blob),
       bosconian_star_colors(bosconian_star_colors_blob),
       bosconian_stars(bosconian_stars_blob),
-      n50{Namco50(bosconian_50xx.data()), Namco50(bosconian_50xx.data())} {
+      bosconian_voice(bosconian_voice_blob),
+      n50{Namco50(bosconian_50xx.data()), Namco50(bosconian_50xx.data())},
+      n52(VOICE_BOARD) {
+  n52.attach(bosconian_voice.data(), bosconian_voice.size());
   bosconian_rom_cpu1.data();
   bosconian_rom_cpu2.data();
   bosconian_rom_cpu3.data();
@@ -154,6 +169,7 @@ void bosconian::reset() {
   n50[SUB].hold(true);
   n50[SUB].hold(false);
   n51.reset();
+  n54.hold(true);
 
   memset(radarAttr, 0, sizeof(radarAttr));
   scrollX = scrollY = starCtrl = videoLatch = 0;
@@ -184,6 +200,7 @@ void bosconian::latchWrite(uint8_t bit, bool on) {
       }
       subsRunning = on;
       n50[MAIN].hold(!on);
+      n54.hold(!on);
       break;
     default:
       break;
@@ -315,6 +332,17 @@ void bosconian::busWrite(uint8_t b, uint8_t v) {
   }
   if (b == MAIN && (ctrl & CS_51)) {
     n51.write(v);
+  }
+  if (b == MAIN && (ctrl & CS_54)) {
+    n54.write(v, ctrl);
+  }
+  if (b == SUB && (ctrl & CS_52)) {
+    n52.write(v);
+#ifdef LED_PIN
+    if (v & 0x0f) {
+      alarmFrames = ALARM_FRAMES;
+    }
+#endif
   }
 }
 
@@ -604,8 +632,29 @@ void bosconian::render_row(short row) {
   drawDots(s);
 }
 
+// WSG, 54xx noise and 52xx speech, clipped
+void bosconian::renderAudio(int16_t *out, int n) {
+  wsg.render(soundregs, bosconian_wavetable, out, n);
+  for (int i = 0; i < n; i++) {
+    out[i] = audioClamp(out[i] + n54.render(), AUDIO_MAX);
+  }
+  n52.add(out, n);
+  audioClampAll(out, n, AUDIO_MAX);
+}
+
 #ifdef LED_PIN
-const CRGB bosconian::MENU_LEDS[NUM_LEDS] = {LED_RED, LED_BLUE, LED_YELLOW, LED_RED, LED_YELLOW, LED_BLUE, LED_RED};
+// logo colors: red letters, blue frame, yellow highlights
+static const CRGB LOGO_RED = CRGB(0xc50f29), LOGO_BLUE = CRGB(0x031b93), LOGO_YELLOW = CRGB(0xfdc887);
+const CRGB bosconian::MENU_LEDS[NUM_LEDS] = {LOGO_BLUE, LOGO_RED, LOGO_RED, LOGO_YELLOW, LOGO_RED, LOGO_RED, LOGO_BLUE};
+
+// red while the 52xx speaks ("Alert, alert!", "Condition red!", ...)
+void bosconian::gameLeds(CRGB *leds) {
+  const bool flash = alarmFrames != 0;
+  if (flash) {
+    alarmFrames--;
+  }
+  ledSolidIf(leds, flash, LOGO_RED, MENU_LEDS);
+}
 #endif
 
 #endif // GAME_BOSCONIAN
