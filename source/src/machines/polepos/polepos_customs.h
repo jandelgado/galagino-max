@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
+#include "../../emulation/namco06.h"
+#include "../../emulation/namco51.h"
+
 // Pole Position's Namco custom chips behind the 06xx, as protocol models
 // (no MCU programs), ported from QUALIFIER core/polepos.c (aedile, 0BSD)
 // after MAME's pre-MCU namco51 / namco53 drivers:
@@ -53,22 +56,10 @@ public:
   void ctrlWrite(uint8_t v);
 
   // advances the NMI timer by Z80 cycles; true when the Z80 NMI fires
-  bool nmiDue(int32_t cycles) {
-    if (nmiCountdown < 0) {
-      return false;
-    }
-    nmiCountdown -= cycles;
-    if (nmiCountdown >= 0) {
-      return false;
-    }
-    nmiCountdown += nmiPeriod;
-    return true;
-  }
+  bool nmiDue(int32_t cycles) { return timer.nmiDue(cycles); }
 
   // cycles until the next NMI, at most limit
-  int32_t cyclesToNmi(int32_t limit) const {
-    return nmiCountdown < 0 || nmiCountdown >= limit ? limit : nmiCountdown + 1;
-  }
+  int32_t cyclesToNmi(int32_t limit) const { return timer.cyclesToNmi(limit); }
 
   // IN0 as the 51xx sees it; sb0: latch bit 6 (start lamp / auto start)
   uint8_t in0() const;
@@ -85,27 +76,13 @@ private:
   static const uint8_t CTRL_READ = 0x10;
   static const uint8_t CS_51 = 0x01, CS_53 = 0x02, CS_52 = 0x04, CS_54 = 0x08;
 
-  uint8_t n51Read();
-  void n51Write(uint8_t v);
+  void ports51(uint8_t port[4]) const;
   uint8_t n53Read();
 
   uint8_t ctrl = 0;
-  int32_t nmiCountdown = -1;   // -1: timer stopped
-  int32_t nmiPeriod = N06_TICK;
+  Namco06Timer timer{N06_TICK};
 
-  struct N51 {
-    enum Mode : uint8_t { SWITCH, CREDIT, PLAYING };
-    Mode mode;
-    uint8_t inCount;
-    uint8_t credits;
-    uint8_t coins[2];
-    uint8_t coinsPerCredit[2];
-    uint8_t creditsPerCoin[2];
-    uint8_t coinCreditBytes;   // coinage bytes still to come after command 1
-    bool remapJoy;
-    uint8_t lastCoins;
-    uint8_t lastButtons;
-  } n51;
+  Namco51 n51;
 
   uint8_t n53Count = 0;
 };

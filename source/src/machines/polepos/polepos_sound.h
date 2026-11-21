@@ -4,6 +4,8 @@
 #include <atomic>
 #include <stdint.h>
 
+#include "../../emulation/biquad.h"
+#include "../../emulation/namco52.h"
 #include "../../emulation/namco_wsg.h"
 
 // Pole Position sound board without the 54xx (the machine owns a Namco54
@@ -36,41 +38,16 @@ public:
   void render(const uint8_t *wsgRegs, int16_t *out, int n);
 
 private:
-  // MAME filter2 (bilinear, pre-warped), coefficients Q28, signal Q20 volts
-  struct Biquad {
-    enum Type : uint8_t { LOWPASS, HIGHPASS, BANDPASS };
-    int32_t a1, a2, b0, b1, b2;
-    int32_t x1, x2, y1, y2;
-    // designHz: the rate the coefficients are computed for (runs at 24 kHz)
-    void setup(Type type, float fc, float d, float gain, double designHz);
-    void opampBandpass(float r1, float r2, float r3, float c1, float c2, double designHz);
-    void reset() { x1 = x2 = y1 = y2 = 0; }
-    int32_t step(int32_t x) {
-      const int64_t acc = -(int64_t)a1 * y1 - (int64_t)a2 * y2 + (int64_t)b0 * x + (int64_t)b1 * x1 +
-                          (int64_t)b2 * x2;
-      const int32_t y = (int32_t)(acc >> 28);
-      x2 = x1;
-      x1 = x;
-      y2 = y1;
-      y1 = y;
-      return y;
-    }
-  };
-
   void renderWsg(const uint8_t *regs, int16_t *out, int n);
   void addEngine(int16_t *out, int n);
-  void addVoice(int16_t *out, int n);
 
   const NamcoWave *waves = nullptr;
   const uint8_t *engine = nullptr;
-  const uint8_t *voice = nullptr;
-  uint16_t voiceBytes = 0;
 
   // emulation core
   std::atomic<bool> wsgOn{false};
   std::atomic<uint8_t> engLsb{0};   // b0 enable, b1-5 pitch
   std::atomic<uint8_t> engMsb{0};
-  std::atomic<uint8_t> voiceCmd{0};
 
   // audio core
   uint32_t wsgCount[8] = {};
@@ -80,12 +57,7 @@ private:
   int32_t engWeight[3];             // filter output into the mix, Q8
   int32_t engMul[ENGINE_SLOTS];     // sample byte -> input volts, per volume slot
   int32_t engAdd[ENGINE_SLOTS];
-  int32_t voiceDac[16];             // DAC output - vRef, Q20 volts
-  uint16_t voiceStart = 0;
-  uint16_t voiceNibbles = 0;        // 0: idle
-  uint16_t voicePos = 0;
-  uint8_t voicePhase = 0;           // output samples into the nibble
-  Biquad voiceHp, voiceLp;
+  Namco52 voice;
 };
 
 #endif

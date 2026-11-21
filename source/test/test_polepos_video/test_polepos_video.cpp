@@ -19,10 +19,13 @@
 #include "../../src/cpus/mb88xx/mb88xx.cpp"
 #include "../../src/emulation/namco54.cpp"
 #include "../../src/machines/namco54/namco54_program.cpp"
+#include "../../src/emulation/biquad.cpp"
+#include "../../src/emulation/namco52.cpp"
 #include "../../src/machines/polepos/polepos_sound.cpp"
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/emulation/namco51.cpp"
 #include "../../src/machines/polepos/polepos_customs.cpp"
 #include "../../src/machines/polepos/polepos_video.cpp"
 #include "../../src/machines/polepos/polepos_board.cpp"
