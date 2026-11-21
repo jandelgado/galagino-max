@@ -18,6 +18,7 @@
 #include "../../src/machines/starwars/starwars_math.cpp"
 #define private public
 #define protected public
+#include "../../src/machines/starwars/starwars_board.cpp"
 #include "../../src/machines/starwars/starwars.cpp"
 #undef private
 #undef protected
