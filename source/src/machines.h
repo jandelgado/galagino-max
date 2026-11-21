@@ -788,6 +788,12 @@
     #include "machines/krull/krull_bundle.h"
   #endif
 #endif
+#ifdef GAME_SQBERT
+  #include "machines/sqbert/sqbert.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/sqbert/sqbert_bundle.h"
+  #endif
+#endif
 #ifdef GAME_TYLZ
   #include "machines/tylz/tylz.h"
   #ifdef ASSETS_REMOTE
@@ -1514,6 +1520,13 @@ constexpr machineInfo machines[] = {
     krull::MENU_LEDS,
 #endif
     MCH_KRULL, nullptr BUNDLE_REF(krull_bundle_ref) },
+#endif
+#ifdef GAME_SQBERT
+  { createMachine<sqbert>, sqbert::logo,
+#ifdef LED_PIN
+    sqbert::MENU_LEDS,
+#endif
+    MCH_SQBERT, nullptr BUNDLE_REF(sqbert_bundle_ref) },
 #endif
 #ifdef GAME_TYLZ
   { createMachine<tylz>, tylz::logo,

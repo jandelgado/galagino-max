@@ -1,9 +1,7 @@
 #include "../../catalog.h"
-#ifdef GAME_QBERT
+#if defined(GAME_QBERT) || defined(GAME_SQBERT)
 
 #include "qbert.h"
-#include "qbert_rom.h"
-#include "qbert_gfx.h"
 
 // frame wait: "cmp ax,[0x80]; je $" until the NMI handler counts the frame
 // (service mode has a copy)
@@ -17,10 +15,19 @@ static constexpr uint8_t IN1_SERVICE_OFF = 0x40;
 static constexpr uint8_t STICK_DOWN_RIGHT = 0x01, STICK_UP_LEFT = 0x02;
 static constexpr uint8_t STICK_UP_RIGHT = 0x04, STICK_DOWN_LEFT = 0x08;
 
+// qbert's own ROMs: a subclass alone (sqbert) builds without qbert.zip
+#ifdef GAME_QBERT
+#include "qbert_rom.h"
+#include "qbert_gfx.h"
+
 qbert::qbert()
-  : gottliebMachine(BOARD), qbert_main_rom(qbert_main_rom_blob), qbert_tiles(qbert_tiles_blob),
-    qbert_sprites(qbert_sprites_blob), qbert_levels(qbert_levels_blob), qbert_sound_rom(qbert_sound_rom_blob),
-    qbert_sc01(qbert_sc01_blob) {
+  : qbert(BOARD, {qbert_main_rom_blob, qbert_sound_rom_blob, qbert_sc01_blob, qbert_levels_blob, qbert_tiles_blob,
+                  qbert_sprites_blob}) {}
+#endif
+
+qbert::qbert(const Board &b, const Blobs &blobs)
+  : gottliebMachine(b), qbert_main_rom(blobs.main), qbert_tiles(blobs.tiles), qbert_sprites(blobs.sprites),
+    qbert_levels(blobs.levels), qbert_sound_rom(blobs.sound), qbert_sc01(blobs.sc01) {
   rom = qbert_main_rom.data();
   tiles = qbert_tiles.data();
   sprites = qbert_sprites.data();
@@ -83,7 +90,6 @@ uint8_t qbert::readIn4(unsigned int keys) {
 #ifdef LED_PIN
 // logo colors: title yellow, Q*bert orange and red
 static constexpr CRGB QBERT_LED_YELLOW(0xdede00), QBERT_LED_ORANGE(0xc6712b), QBERT_LED_RED(0xef1021);
-static constexpr uint8_t OUT_KNOCKER = 0x20;
 
 const CRGB qbert::MENU_LEDS[NUM_LEDS] = {
     QBERT_LED_YELLOW, QBERT_LED_ORANGE, QBERT_LED_RED, QBERT_LED_RED,

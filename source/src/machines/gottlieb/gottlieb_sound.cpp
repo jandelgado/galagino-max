@@ -1,5 +1,5 @@
 #include "../../catalog.h"
-#if defined(GAME_QBERT) || defined(GAME_KRULL) || defined(GAME_TYLZ)
+#if defined(GAME_QBERT) || defined(GAME_SQBERT) || defined(GAME_KRULL) || defined(GAME_TYLZ)
 
 #include "gottlieb_sound.h"
 #include <string.h>
@@ -260,4 +260,4 @@ void GottliebSound::write(m6502_t *c, uint16_t addr, uint8_t val) {
   }
 }
 
-#endif // GAME_QBERT || GAME_KRULL
+#endif // gottlieb games

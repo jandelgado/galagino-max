@@ -206,6 +206,7 @@ rest = [
   "tapper",
   "contra",
   "qbert",
+  "sqbert",
   "krull",
   "junofrst",
   "tylz",

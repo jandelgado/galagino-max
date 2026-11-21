@@ -36,6 +36,17 @@ public:
   void gameLeds(CRGB *leds) override;
 #endif
 
+protected:
+  // a set on the Q*bert board (sqbert): own main and graphics ROMs
+  struct Blobs {
+    const FlashAsset<unsigned char, COMPRESSED> &main, &sound, &sc01, &levels;
+    const FlashAsset<uint32_t[8], COMPRESSED> &tiles;
+    const FlashAsset<uint32_t[32], COMPRESSED> &sprites;
+  };
+  qbert(const Board &b, const Blobs &blobs);
+
+  static const uint8_t OUT_KNOCKER = 0x20;   // outputLatch: knocker driven (Q*bert falls)
+
 private:
   static const Board BOARD;
 

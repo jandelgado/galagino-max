@@ -652,6 +652,7 @@ const char *mchName(uint8_t machineType) {
     case MCH_MARBLE:        return "Marble Madness";
     case MCH_KRULL:         return "Krull";
     case MCH_TYLZ:          return "Tylz";
+    case MCH_SQBERT:        return "Faster Q*bert";
   }
 
   return "";
