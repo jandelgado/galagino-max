@@ -176,6 +176,12 @@ private:
   vec2d::StripRasterizer raster;
   uint16_t palette[128]; // avg::SW_COLOR_SHIFT color index -> RGB565, byte swapped
 
+protected:
+  // Arena allocations of the board, for a planned game's ARENA_EXTRA
+  static constexpr uint32_t MAPS_BYTES = sizeof(CpuMaps);
+  static constexpr uint32_t GO_LIST_BYTES = sizeof(Seqlock<GoList>);
+  static constexpr uint32_t STRIP_HEADS_MAX = NATIVE_STRIPS;
+
 private:
   static const int POKEY_SHIFT = 1;
   static const int SPEECH_SHIFT = 6;  // int16 -> +-512, a POKEY here is +-240

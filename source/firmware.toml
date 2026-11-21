@@ -138,6 +138,7 @@ builtin = [
 # built in for local and full mode, downloaded in remote mode
 local = [
   "marble",
+  "esb",
   "zaxxon",
   "1942",
   "theglob",
@@ -361,8 +362,8 @@ max = [
 local = { games = ["builtin", "local"] }
 # 4 MB flash with the Bluetooth stack (Pico 2 W): local without bublbobl
 # (352 KB; with it the image is 259 KB too big), digdug2 and baluba (flash
-# for the smaller rp2350_dvi_bt Arena)
-local_bt = { games = ["builtin", "local"], exclude = ["bublbobl", "digdug2", "baluba"] }
+# for the smaller rp2350_dvi_bt Arena), esb (12 KB too big with it)
+local_bt = { games = ["builtin", "local"], exclude = ["bublbobl", "digdug2", "baluba", "esb"] }
 # 4 MB flash, most games: per-game IRAM code in flash (IRAM full)
 max = { games = ["max"], defines = ["GAME_NO_IRAM"] }
 # 16 MB flash, every game built in

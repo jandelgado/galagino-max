@@ -686,6 +686,12 @@
     #include "machines/starwars/starwars_bundle.h"
   #endif
 #endif
+#ifdef GAME_ESB
+  #include "machines/esb/esb.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/esb/esb_bundle.h"
+  #endif
+#endif
 #ifdef GAME_MISSILE
   #include "machines/missile/missile.h"
   #ifdef ASSETS_REMOTE
@@ -1399,6 +1405,13 @@ constexpr machineInfo machines[] = {
     starwars::MENU_LEDS,
 #endif
     MCH_STARWARS, nullptr BUNDLE_REF(starwars_bundle_ref) },
+#endif
+#ifdef GAME_ESB
+  { createMachine<esb>, esb::logo,
+#ifdef LED_PIN
+    esb::MENU_LEDS,
+#endif
+    MCH_ESB, &esb_arena_plan BUNDLE_REF(esb_bundle_ref) },
 #endif
 #ifdef GAME_MISSILE
   { createMachine<missile>, missile::logo,

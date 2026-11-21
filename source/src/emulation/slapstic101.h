@@ -19,11 +19,18 @@ public:
 
   uint8_t bank() const { return cur; }
 
-  // true while an access outside 0x6000-0x7fff changes the state (alt
+  // state and bank in one byte: changes whenever either changes
+  uint8_t key() const { return (uint8_t)(state << 2 | cur); }
+
+  // true while an access outside the window changes the state (alt
   // sequence): then every access must reach access()
   bool watchesAll() const { return state == ALT_VALID || state == ALT_SELECT; }
 
-  void access(uint16_t a) {
+  // idle: only an access to BASE itself changes the state
+  bool idle() const { return state == IDLE; }
+
+  // inlined into the machine's bus handlers (IRAM)
+  inline __attribute__((always_inline)) void access(uint16_t a) {
     if (a == RESET) { // every state, including active, goes (or stays) active
       state = ACTIVE;
       return;
