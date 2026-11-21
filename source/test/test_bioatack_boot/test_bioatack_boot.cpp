@@ -37,8 +37,15 @@ static bioatack *machine;
 static uint32_t frame;
 static const uint32_t COIN_FRAME = 599, START_FRAME = 799;   // MAME probe: 600-604, 800-804
 
+// opcode fetches at the idle loop entry per CPU
+static const uint16_t IDLE_PC[2] = {0x008a, 0x057a};
+static uint32_t idleFetches[2];
+
 extern "C" {
-unsigned char OpZ80_INL(unsigned short a) { return machine->opZ80(a); }
+unsigned char OpZ80_INL(unsigned short a) {
+  idleFetches[machine->current_cpu] += a == IDLE_PC[machine->current_cpu];
+  return machine->opZ80(a);
+}
 unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opZ80(a); }
 unsigned char RdZ80(unsigned short a) { return machine->rdZ80(a); }
 void WrZ80(unsigned short a, unsigned char v) { machine->wrZ80(a, v); }
@@ -53,6 +60,14 @@ static unsigned short frame_buffer[240 * 8];
 static sprite_S sprites[128];
 static unsigned char memory[RAMSIZE];
 
+static void create(void) {
+  machine = new bioatack();
+  machine->init(&input, frame_buffer, sprites, memory);
+  machine->reset();
+  machine->start();
+  machine->start();
+}
+
 static void boot(void) {
   static bool booted = false;
   if (booted) {
@@ -60,11 +75,27 @@ static void boot(void) {
   }
   booted = true;
   Arena::init();
-  machine = new bioatack();
-  machine->init(&input, frame_buffer, sprites, memory);
-  machine->reset();
-  machine->start();
-  machine->start();
+  create();
+}
+
+static uint32_t fnv(const uint8_t *p, uint32_t n, uint32_t h = 2166136261u) {
+  for (uint32_t i = 0; i < n; i++) {
+    h = (h ^ p[i]) * 16777619u;
+  }
+  return h;
+}
+
+// main + sound RAM, tilemaps, sprites, sound registers. Not the top 128
+// bytes of each stack (ld sp,$8600 / ld sp,$4400): an IRQ taken in a
+// stepped loop pushes a later PC of the loop than one taken in a skip.
+static const uint16_t MAIN_STACK = 0x0580, SOUND_STACK = elevator::SND_RAM_OFS + 0x380;
+static const uint16_t STACK_BYTES = 0x80;
+
+static uint32_t stateHash(void) {
+  uint32_t h = fnv(memory, MAIN_STACK);
+  h = fnv(memory + MAIN_STACK + STACK_BYTES, SOUND_STACK - MAIN_STACK - STACK_BYTES, h);
+  h = fnv(memory + SOUND_STACK + STACK_BYTES, elevator::RAM_END - SOUND_STACK - STACK_BYTES, h);
+  return fnv(machine->soundregs, sizeof(machine->soundregs), h);
 }
 
 // credit counter (MAME bioatack: $804d 0 -> 1 on a coin, 0 after start)
@@ -161,6 +192,40 @@ static void test_coin_and_start(void) {
   runTo(START_FRAME + 200);
   TEST_ASSERT_EQUAL_UINT8(0, memory[elevator::RAM_OFS + CREDITS]);
 }
+// idle loops (main: ei / jr $-1 until the vblank IRQ, sound: wait for a
+// command) are skipped: a few fetches per frame, not thousands
+static void test_idle_loops_skipped(void) {
+  boot();
+  idleFetches[0] = idleFetches[1] = 0;
+  const uint32_t frames = 300;
+  const uint32_t from = frame;
+  runTo(from + frames);
+  printf("idle fetches per frame: main %u, sound %u\n", idleFetches[0] / frames,
+         idleFetches[1] / frames);
+  TEST_ASSERT_LESS_THAN_UINT32(10 * frames, idleFetches[0]);
+  TEST_ASSERT_LESS_THAN_UINT32(10 * frames, idleFetches[1]);
+}
+
+// skipping changes nothing the game sees: same state as stepping every
+// loop, through attract, coin, start and 600 frames of play
+static void test_idle_skip_same_state(void) {
+  boot();
+  delete machine;
+  Arena::reset();
+  create();
+  frame = 0;
+  runTo(START_FRAME + 600);
+  const uint32_t skipped = stateHash();
+
+  delete machine;
+  Arena::reset();
+  create();
+  elevator::Variant &v = const_cast<elevator::Variant &>(machine->variant);
+  v.mainIdlePc = v.soundIdlePc = 0;
+  frame = 0;
+  runTo(START_FRAME + 600);
+  TEST_ASSERT_EQUAL_HEX32(stateHash(), skipped);
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -171,6 +236,8 @@ int main(int argc, char **argv) {
   RUN_TEST(test_in2);
   RUN_TEST(test_rom_bounds);
   RUN_TEST(test_coin_and_start);
+  RUN_TEST(test_idle_loops_skipped);
+  RUN_TEST(test_idle_skip_same_state);
 #endif
   return UNITY_END();
 }

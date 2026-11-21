@@ -13,10 +13,19 @@
 static constexpr uint8_t BIOATACK_IN2_IDLE = 0xcf;
 static constexpr uint8_t BIOATACK_IN2_COIN1 = 0x20, BIOATACK_IN2_START1 = 0x40;
 
+// Idle loops (ROM dump), 37 % main and 32 % sound of all host instructions:
+// main  0086 ei / call $135e / 008a ei / jr $008a: the game runs in its
+//       vblank IRQ
+// sound 057a ld a,($4109) / and a / jr z,$057a: waits for the NMI handler
+//       to store a command
+static constexpr uint16_t BIOATACK_MAIN_IDLE_PC = 0x008a;
+static constexpr uint16_t BIOATACK_SOUND_IDLE_PC = 0x057a, BIOATACK_SOUND_IDLE_FLAG = 0x0109;
+
 bioatack::bioatack()
   : elevator(bioatack_main_rom_blob, bioatack_sound_rom_blob, bioatack_gfx_rom_blob,
              bioatack_draw_order_blob,
-             Variant{0, 0, 0, 0, 0, BIOATACK_DSW1, BIOATACK_DSW2, BIOATACK_DSW3, ROT270,
+             Variant{BIOATACK_MAIN_IDLE_PC, IRQ_ONLY, BIOATACK_SOUND_IDLE_PC,
+                     BIOATACK_SOUND_IDLE_FLAG, 0xff, BIOATACK_DSW1, BIOATACK_DSW2, BIOATACK_DSW3, ROT270,
                      JUMP_NONE, COLLISION}) { }
 
 const Logo &bioatack::logo(void) {
