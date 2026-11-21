@@ -233,3 +233,15 @@ def test_fantasy_sample_must_be_pcm(tmp_path):
         with pytest.raises(ConversionError, match="missing b.wav"):
             snk6502.read_sample(z, "b.wav", 6000, "pack.zip")
 
+
+
+def test_esb_main_pages_follow_mame_regions():
+    from romconv.games import esb
+    names = [esb._BANK1[0], *(n for n, _ in esb._BANK2), *(n for n, _ in esb._SLAPSTIC)]
+    roms = {n: bytes([i]) * 0x2000 + bytes([0x80 | i]) * 0x2000 for i, n in enumerate(names)}
+    pages = esb._main_pages(roms)
+    assert len(pages) == 12 and all(len(p) == 0x2000 for p in pages.values())
+    assert pages["esb_bank1_0"][0] == 0 and pages["esb_bank1_1"][0] == 0x80        # 101: 0x6000, 0x10000
+    assert pages["esb_bank2_0_0"][0] == 1 and pages["esb_bank2_1_0"][0] == 0x81    # 102: 0xa000, 0x1c000
+    assert pages["esb_bank2_0_2"][0] == 3 and pages["esb_bank2_1_2"][0] == 0x83    # 104: 0xe000, 0x20000
+    assert [pages[f"esb_slap_{n}"][0] for n in range(4)] == [4, 0x84, 5, 0x85]     # 105, 106 halves

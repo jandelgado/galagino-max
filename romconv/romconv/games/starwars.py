@@ -1,4 +1,6 @@
 """Convert the MAME starwars (Star Wars set 1) ROM set into galagino headers."""
+from collections.abc import Sequence
+
 from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.write import write_bytes
@@ -39,6 +41,12 @@ _GO_LIST_BYTES = _MAX_LINES * 16 + _MAX_LINES * 8 + 8
 _MATH_RAM_BYTES = 0x1000
 
 
+def microcode(proms: Sequence[bytes]) -> list[int]:
+    """1024 matrix processor words from PROMs 0-3 (PROM 0: most significant nibble)."""
+    return [(proms[0][i] & 0xf) << 12 | (proms[1][i] & 0xf) << 8 | (proms[2][i] & 0xf) << 4 |
+            (proms[3][i] & 0xf) for i in range(0x400)]
+
+
 def _convert(ctx: Context) -> None:
     rom0 = bytes(ctx.rom(*_ROM0))
     program = rom0[:0x2000] + rom_bytes_all(ctx, _PROGRAM) + rom0[0x2000:]
@@ -49,9 +57,7 @@ def _convert(ctx: Context) -> None:
     total += write_bytes(ctx, "starwars_srom.h", "starwars_srom", rom_bytes_all(ctx, _SOUND),
                          "Sound M6809 ROM, 16 KiB mapped at 0x4000-0x7fff and 0xc000-0xffff.", __file__)
 
-    proms = [bytes(ctx.rom(name, sha1)) for name, sha1 in _MATH_PROMS]
-    micro = [(proms[0][i] & 0xf) << 12 | (proms[1][i] & 0xf) << 8 | (proms[2][i] & 0xf) << 4 |
-             (proms[3][i] & 0xf) for i in range(0x400)]
+    micro = microcode([bytes(ctx.rom(name, sha1)) for name, sha1 in _MATH_PROMS])
     total += write_bytes(ctx, "starwars_mproms.h", "starwars_mproms", micro,
                          "Matrix processor microcode, 1024 words: strobes 15-8, AM 7, address 6-0.", __file__,
                          ctype="unsigned short")
