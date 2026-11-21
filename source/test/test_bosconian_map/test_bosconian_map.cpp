@@ -60,7 +60,16 @@ static void tally(int k, unsigned short a) {
 #define PROBE(k)
 #endif
 extern "C" {
-unsigned char OpZ80_INL(unsigned short a) { PROBE(0); return machine->opZ80(a); }
+// opcode fetches at the skipped wait loops (main 3143, sub 1d2a, sub2 00a6)
+static uint32_t idleFetches[3];
+static const unsigned short IDLE_PC[3] = {0x3143, 0x1d2a, 0x00a6};
+unsigned char OpZ80_INL(unsigned short a) {
+  PROBE(0);
+  if (a == IDLE_PC[machine->current_cpu % 3]) {
+    idleFetches[machine->current_cpu % 3]++;
+  }
+  return machine->opZ80(a);
+}
 unsigned char OpPrefixZ80_INL(unsigned short a) { PROBE(1); return machine->opPrefixZ80(a); }
 unsigned char RdZ80(unsigned short a) { PROBE(1); return machine->rdZ80(a); }
 void WrZ80(unsigned short a, unsigned char v) { PROBE(2); machine->wrZ80(a, v); }
@@ -159,16 +168,27 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_bosconian(void) {
-  check<bosconian>("bosconian", &bosconian_arena_plan, 6000, false, 0x275605fa);
-  check<bosconian>("bosconian", &bosconian_arena_plan, 12000, true, 0x67624eab);
+  check<bosconian>("bosconian", &bosconian_arena_plan, 6000, false, 0x7f3d15fe);
+  check<bosconian>("bosconian", &bosconian_arena_plan, 12000, true, 0x136f01a8);
 }
 
+// the wait loops run a pass or two per wait, not thousands
+static void test_idle_skip(void) {
+  static const int FRAMES = 3000;
+  memset(idleFetches, 0, sizeof(idleFetches));
+  run<bosconian>(&bosconian_arena_plan, FRAMES, false);
+  for (int c = 0; c < 3; c++) {
+    printf("cpu %d: %u fetches at %04x\n", c, idleFetches[c], IDLE_PC[c]);
+    TEST_ASSERT_LESS_THAN_UINT32(50 * FRAMES, idleFetches[c]);   // unskipped: ~2000 per frame
+  }
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_bosconian);
+  RUN_TEST(test_idle_skip);
 #endif
   return UNITY_END();
 }

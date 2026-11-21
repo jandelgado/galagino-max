@@ -22,6 +22,27 @@ static const uint16_t SUB2_NMI_LINE_A = 64, SUB2_NMI_LINE_B = 192;
 static const int32_t IRQ_ACK_CYCLES = 13;   // IM 1 / RST 38 acknowledge
 
 static const uint8_t MAIN = 0, SUB = 1, SUB2 = 2;
+
+// Wait loops, skipped in whole passes (cycles of a pass, branch taken) up
+// to the next 06xx clock edge or the slice end, so NMIs and IRQs come at
+// the cycle they would. MAME dasm of bos5_1..bos1_7:
+//   main 3041: cp (hl) / jr z,$3041              hl = 807c, frame counter
+//   main 3143: call 301d / ld a,(807c) / cp c / jr nz,$3143   until 807c = c
+//              (301d: ld a,(8bc0) / and a / ret z)
+//   main 06fd: ld a,(83ae) / and a / call nz,301d / ld a,(83e4) / and a /
+//              jp z,0a53 / ld a,(83ae) / and a / jr nz,$0711 /
+//              0711: ld a,(83e0) / cp 3 / jp nc,$06fd
+//   sub 1d2a:  ld a,(9100) / cp $10 / jr nz,$1d2a  06xx session done
+//   sub2 00a6: jr $                                 until the next NMI
+static const uint16_t MAIN_WAIT_FRAME = 0x3041, MAIN_WAIT_FRAME_PASS = 19;
+static const uint16_t MAIN_WAIT_TICK = 0x3143, MAIN_WAIT_TICK_PASS = 74;
+static const uint16_t MAIN_WAIT_TASKS = 0x06fd, MAIN_WAIT_TASKS_PASS = 108;
+static const uint16_t SUB_WAIT_06XX = 0x1d2a, SUB_WAIT_06XX_PASS = 32;
+static const uint16_t SUB2_IDLE = 0x00a6, SUB2_IDLE_PASS = 12;
+static const uint16_t RAM_FRAME = 0x807c, RAM_TICK_GATE = 0x8bc0;
+static const uint16_t RAM_TASKS_A = 0x83ae, RAM_TASKS_B = 0x83e4, RAM_TASKS_COUNT = 0x83e0;
+static const uint8_t TASKS_LIMIT = 3;
+static const uint8_t N06_DONE = 0x10;
 static const uint16_t ROM_SIZE[3] = {0x4000, 0x2000, 0x1000};
 
 // address map
@@ -196,7 +217,6 @@ void bosconian::latchWrite(uint8_t bit, bool on) {
         ResetZ80(&cpu[SUB2]);
         debt[SUB] = debt[SUB2] = 0;
         n51.reset();
-        game_started = 1;   // the boot test is over, attract mode starts
       }
       subsRunning = on;
       n50[MAIN].hold(!on);
@@ -376,6 +396,30 @@ void bosconian::bus(uint8_t b, int32_t cycles, Z80 &z) {
   }
 }
 
+// cycles of the wait loop CPU c is in, 0 when it does work
+uint8_t bosconian::idlePass(uint8_t c, const Z80 &z) const {
+  const uint16_t pc = z.PC.W;
+  auto ram = [this](uint16_t a) { return memory[VRAM_OFS + a - VRAM_FIRST]; };   // 8000-8fff
+  switch (c) {
+    case MAIN:
+      if (pc == MAIN_WAIT_FRAME && z.HL.W == RAM_FRAME && ram(RAM_FRAME) == z.AF.B.h) {
+        return MAIN_WAIT_FRAME_PASS;
+      }
+      if (pc == MAIN_WAIT_TICK && !ram(RAM_TICK_GATE) && ram(RAM_FRAME) != z.BC.B.l) {
+        return MAIN_WAIT_TICK_PASS;
+      }
+      if (pc == MAIN_WAIT_TASKS && !ram(RAM_TASKS_A) && ram(RAM_TASKS_B) &&
+          ram(RAM_TASKS_COUNT) >= TASKS_LIMIT) {
+        return MAIN_WAIT_TASKS_PASS;
+      }
+      return 0;
+    case SUB:
+      return (pc == SUB_WAIT_06XX && ctrl06[SUB] != N06_DONE) ? SUB_WAIT_06XX_PASS : 0;
+    default:
+      return pc == SUB2_IDLE ? SUB2_IDLE_PASS : 0;
+  }
+}
+
 // Runs a CPU for a slice; the overshoot goes to the next one.
 void bosconian::runCpu(uint8_t c, int32_t cycles) {
   int32_t left = cycles - debt[c];
@@ -387,6 +431,23 @@ void bosconian::runCpu(uint8_t c, int32_t cycles) {
       IntZ80(&z, INT_RST38);
       left -= IRQ_ACK_CYCLES;
     }
+
+    // a wait loop: whole passes up to the slice end, or short of the next
+    // 06xx edge (the pass that crosses it runs, so its NMI comes in time)
+    const int32_t pass = idlePass(c, z);
+    if (pass) {
+      const int32_t edge = c != SUB2 ? n06[c].cyclesToEdge(left) : left;
+      const int32_t passes = edge < left ? (edge - 1) / pass : (left + pass - 1) / pass;
+      if (passes > 0) {
+        left -= passes * pass;
+        z80EndShadow(z);
+        if (c != SUB2) {
+          bus(c, passes * pass, z);
+        }
+        continue;
+      }
+    }
+
     const int used = z80StepCycles(z);
     left -= used;
     if (c != SUB2) {
@@ -397,6 +458,9 @@ void bosconian::runCpu(uint8_t c, int32_t cycles) {
 }
 
 void bosconian::run_frame() {
+  // paced from the first frame: the boot test takes 14 s (848 frames); run
+  // unpaced it starves the emulation core's idle task past the watchdog
+  game_started = 1;
   for (scanline = 0; scanline < LINES; scanline++) {
     if (scanline == VBLANK_END_LINE) {
       starsVblankEnd();
@@ -424,6 +488,8 @@ void bosconian::run_frame() {
       busCycle[SUB] += SLICE_CYCLES;
       n50[SUB].elapse(SLICE_CYCLES);
     }
+    n50[MAIN].sync();
+    n50[SUB].sync();
   }
 }
 

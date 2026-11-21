@@ -30,6 +30,16 @@ public:
 
   void elapse(int32_t cpuCycles) { debt += cpuCycles; }
 
+  // runs the MCU up to now; the owner calls it often (every few lines), so
+  // a long quiet spell on the bus does not end in one long burst
+  void sync() {
+    const int32_t n = debt / CPU_PER_MCU;
+    debt -= n * CPU_PER_MCU;
+    if (n && !held) {
+      run(n);
+    }
+  }
+
   void write(uint8_t data) {
     sync();
     cmd = data;
@@ -62,14 +72,6 @@ public:
   }
 
 private:
-  void sync() {
-    const int32_t n = debt / CPU_PER_MCU;
-    debt -= n * CPU_PER_MCU;
-    if (n && !held) {
-      run(n);
-    }
-  }
-
   uint8_t read_k() override { return cmd >> 4; }
   uint8_t read_r(uint8_t port) override {
     if (port == 0) {
