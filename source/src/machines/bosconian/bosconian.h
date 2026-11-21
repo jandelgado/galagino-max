@@ -27,7 +27,7 @@
 //   264 lines of 192 cycles; vblank IRQ (line 240) to main and sub, held
 //   until the CPU clears its latch bit. CPUs interleaved every 4 lines.
 //
-// ROT0, native 288 x 224: playfield cropped, radar kept (render).
+// ROT0, native 288 x 224: playfield whole, radar below it (render).
 class bosconian : public mappedZ80 {
 private:
   bosconian_rom_cpu1_asset bosconian_rom_cpu1;
@@ -56,18 +56,16 @@ public:
   void renderAudio(int16_t *out, int n) override;
   static const Logo &logo() { return bosconian_logo; }
 
-  // Panel: native lines 16..239 on strips 4..31. Columns: the playfield
-  // cropped around the player ship (native x 112), then the radar whole.
+  // Panel: the playfield whole (native 224 x 224, lines 16..239) on strips
+  // 0..27, the radar column rearranged into the band below (strips 28..35):
+  // its text blocks 1:1, its map scaled 1:2.
   //
-  //   native  0 ........ PF_LEFT ...... PF_LEFT+PF_W ... 221 | radar 221..284
-  //   panel             0 ............. PF_W                  PF_W .. OUT_WIDTH
-  static const int OUT_WIDTH = hal::fitWidth(288, 240);
-  static const int RADAR_W = 64;
-  static const int PF_W = OUT_WIDTH - RADAR_W;
-  static const int SHIP_CENTER = 112;
-  static const int PF_LEFT = SHIP_CENTER - PF_W / 2;
-  const int renderWidth() override { return OUT_WIDTH; }
-  const int renderBuffer() override { return OUT_WIDTH * 2 * 8; }
+  //   panel x  16       80      96      160     176   208
+  //   band     HI-SCORE  |      CONDITION |     map   |
+  //            20000     |      [GREEN]   |     32x56 |
+  //            1UP       |      lives     |           |
+  //            20        |      ROUND  1  |           |
+  static const int PF_W = 224;
 #ifdef LED_PIN
   static const CRGB MENU_LEDS[NUM_LEDS];
   void gameLeds(CRGB *leds) override;
@@ -176,8 +174,9 @@ private:
   void drawStars(blit::Strip &s, int ny0) const;
   void drawSprites(blit::Strip &s) const;
   void drawBg(blit::Strip &s, int ny0) const;
-  void drawRadar(blit::Strip &s, int ny0) const;
-  void drawDots(blit::Strip &s) const;
+  void drawHud(blit::Strip &s, int band) const;
+  void drawMap(blit::Strip &s) const;
+  void drawDots(blit::Strip &s, bool radar) const;
 
   // Arena allocations besides the assets (literals: romconv parses this
   // line): the 54xx program (member init)

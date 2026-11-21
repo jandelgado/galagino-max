@@ -93,10 +93,23 @@ static const uint8_t FIRST_DOT = 4;
 
 // panel
 static const int16_t NATIVE_TOP = 16;         // first visible native line
-static const int16_t PANEL_SHIFT = 16;        // panel line = native line + 16
-static const short FIRST_STRIP = 4, STRIPS = 28;
+static const int16_t PANEL_SHIFT = -16;       // panel line = native line - 16
+static const short PF_STRIPS = 28, HUD_STRIPS = 8;
 static const int NATIVE_RADAR = 224;          // radar tilemap's native x (before MAME's shift)
 static const uint8_t RADAR_FIRST_COL = 4;     // x 224 shows radar column 224 % 64 / 8
+
+// HUD band: radar tile rows [src, src + rows) to band tile rows from `band`, at panel x
+struct HudBlock {
+  uint8_t src, rows, band, x;
+};
+static const HudBlock HUD_BLOCKS[] = {
+    {2, 6, 0, 16},    // HI-SCORE, 1UP and 2UP scores
+    {8, 4, 0, 96},    // CONDITION, the colored box
+    {26, 4, 4, 96},   // lives, ROUND
+};
+// radar map: native lines 96..207, all 64 columns, at half size
+static const int16_t MAP_TOP = 96, MAP_LINES = 112, MAP_COLS = 64;
+static const int16_t MAP_X = 176, MAP_Y = 8 * PF_STRIPS + 4;
 
 // bosco_discrete, 52xx channel (CHANL4): DAC 0-4 V, high pass 80 Hz, low
 // pass 2400 Hz, gain 0.25, no clipping; then the 10k / 10k final mixer
@@ -566,11 +579,10 @@ void bosconian::listStars() {
       continue;
     }
     const int nx = d % STAR_LINE;
-    const int px = nx - PF_LEFT;
-    if (nx >= STAR_X_LIMIT || px < 0 || px >= PF_W) {
+    if (nx >= STAR_X_LIMIT) {
       continue;
     }
-    starList[starCount++] = {(int16_t)px, (int16_t)(d / STAR_LINE + NATIVE_TOP + PANEL_SHIFT),
+    starList[starCount++] = {(int16_t)nx, (int16_t)(d / STAR_LINE + NATIVE_TOP + PANEL_SHIFT),
                              starColors[color]};
   }
 }
@@ -589,7 +601,7 @@ void bosconian::drawSprites(blit::Strip &s) const {
   for (uint8_t o = 0; o < SPRITE_BYTES; o += 2) {
     const uint8_t code = video.spr[o] >> 2;
     const uint8_t flip = ((video.spr[o] & 1) ? FLIP_PIXELS : 0) | ((video.spr[o] & 2) ? FLIP_ROWS : 0);
-    const int sx = video.spr[o + 1] - 2 - PF_LEFT;
+    const int sx = video.spr[o + 1] - 2;
     const int sy = 240 - video.spr2[o] + PANEL_SHIFT;
     if (sy + 16 <= s.top || sy >= s.top + blit::LINES) {
       continue;
@@ -608,7 +620,7 @@ static uint8_t tileFlip(uint8_t attr) {
 // the scrolling 32 x 32 playfield: screen (x, y) shows tilemap (x + scroll x, y + scroll y)
 void bosconian::drawBg(blit::Strip &s, int ny0) const {
   const int ty0 = ny0 + video.scrollY;
-  const int tx0 = PF_LEFT + video.scrollX;
+  const int tx0 = video.scrollX;
   for (int r = 0; r < 2; r++) {
     const int row = ((ty0 >> 3) + r) & 31;
     const int py = (ty0 & ~7) + 8 * r - video.scrollY + PANEL_SHIFT;
@@ -620,84 +632,108 @@ void bosconian::drawBg(blit::Strip &s, int ny0) const {
       if (!(tilePens[code] & opaque[color])) {
         continue;
       }
-      const int px = (tx0 & ~7) + 8 * c - video.scrollX - PF_LEFT;
+      const int px = (tx0 & ~7) + 8 * c - video.scrollX;
       const blit::Cells<uint16_t> cell = {tiles[code], 8, 8};
       blit::draw(s, cell, px, py, tileFlip(attr), cmapTiles[color], opaque[color]);
     }
   }
 }
 
-// the radar: 8 x 32 tiles at native x 224.., repeated every 64 pixels (column 4 first)
-void bosconian::drawRadar(blit::Strip &s, int ny0) const {
-  const int row = ny0 >> 3;
-  for (int j = 0; j < RADAR_COLS; j++) {
-    const int col = (RADAR_FIRST_COL + j) & (RADAR_COLS - 1);
-    const uint8_t code = video.radar[row][col], attr = video.radarAttr[row][col];
-    const uint8_t color = attr & ATTR_COLOR;
-    const blit::Cells<uint16_t> cell = {tiles[code], 8, 8};
-    blit::draw(s, cell, PF_W + 8 * j, ny0 + PANEL_SHIFT, tileFlip(attr), cmapTiles[color], opaque[color]);
+// the radar's text: 8 x 32 tiles at native x 224.., repeated every 64
+// pixels (column 4 first); band tile row `band` of the HUD blocks
+void bosconian::drawHud(blit::Strip &s, int band) const {
+  for (const HudBlock &b : HUD_BLOCKS) {
+    if (band < b.band || band >= b.band + b.rows) {
+      continue;
+    }
+    const int row = b.src + band - b.band;
+    for (int j = 0; j < RADAR_COLS; j++) {
+      const int col = (RADAR_FIRST_COL + j) & (RADAR_COLS - 1);
+      const uint8_t code = video.radar[row][col], attr = video.radarAttr[row][col];
+      const uint8_t color = attr & ATTR_COLOR;
+      const blit::Cells<uint16_t> cell = {tiles[code], 8, 8};
+      blit::draw(s, cell, b.x + 8 * j, s.top, tileFlip(attr), cmapTiles[color], opaque[color]);
+    }
   }
 }
 
-// shots and radar dots: 4 x 4, drawn flipped both ways on the upright screen
-void bosconian::drawDots(blit::Strip &s) const {
+// the radar map at half size: every second pixel of every second line
+void bosconian::drawMap(blit::Strip &s) const {
+  for (int l = 0; l < blit::LINES; l++) {
+    const int my = s.top + l - MAP_Y;
+    if (my < 0 || my >= MAP_LINES / 2) {
+      continue;
+    }
+    const int ny = MAP_TOP + 2 * my;
+    uint16_t *dst = s.pixels + l * s.width + MAP_X;
+    for (int mx = 0; mx < MAP_COLS / 2; mx++) {
+      const int rx = 2 * mx;
+      const int col = (RADAR_FIRST_COL + (rx >> 3)) & (RADAR_COLS - 1);
+      const uint8_t code = video.radar[ny >> 3][col], attr = video.radarAttr[ny >> 3][col];
+      const uint8_t flip = tileFlip(attr), color = attr & ATTR_COLOR;
+      const int y = (flip & FLIP_ROWS) ? 7 - (ny & 7) : ny & 7;
+      const int x = (flip & FLIP_PIXELS) ? 7 - (rx & 7) : rx & 7;
+      const uint8_t pen = (tiles[code][y] >> (2 * x)) & 3;
+      if (opaque[color] & (1 << pen)) {
+        dst[mx] = cmapTiles[color][pen];
+      }
+    }
+  }
+}
+
+// shots (playfield strips) or radar dots (map: position halved, size
+// kept): 4 x 4, drawn flipped both ways on the upright screen
+void bosconian::drawDots(blit::Strip &s, bool radar) const {
   for (uint8_t o = FIRST_DOT; o < DOTS; o++) {
     const uint8_t attr = video.dotAttr[o];
     const int nx = video.dotX[o] + ((~attr & 1) << 8) - 2;
-    const int py = 251 - video.dotY[o] + PANEL_SHIFT;
-    if (py + 4 <= s.top || py >= s.top + blit::LINES) {
+    const int ny = 251 - video.dotY[o];
+    int x0 = 0, y0 = ny + PANEL_SHIFT;
+    if (radar) {
+      if (nx < NATIVE_RADAR || ny < MAP_TOP || ny >= MAP_TOP + MAP_LINES) {
+        continue;
+      }
+      x0 = MAP_X + ((nx - NATIVE_RADAR) >> 1);
+      y0 = MAP_Y + ((ny - MAP_TOP) >> 1);
+    }
+    if (y0 + 4 <= s.top || y0 >= s.top + blit::LINES) {
       continue;
     }
     const unsigned char *shape = dots[((attr & 0x0e) >> 1) ^ 7];
     for (int y = 0; y < 4; y++) {
-      const int l = py + y - s.top;
-      if (l < 0 || l >= blit::LINES || py + y < NATIVE_TOP + PANEL_SHIFT) {
+      const int l = y0 + y - s.top;
+      if (l < 0 || l >= blit::LINES || (radar && y0 + y >= MAP_Y + MAP_LINES / 2)) {
         continue;
       }
       for (int x = 0; x < 4; x++) {
         const uint8_t pen = shape[(3 - y) * 4 + (3 - x)];
-        if (pen >= 4) {
-          continue;
+        const int px = radar ? x0 + x : nx + x;
+        const int end = radar ? MAP_X + MAP_COLS / 2 : NATIVE_RADAR;
+        if (pen < 4 && px >= 0 && px < end) {
+          s.pixels[l * s.width + px] = bulletColors[pen];
         }
-        const int n = nx + x;
-        int px;
-        if (n < NATIVE_RADAR) {
-          px = n - PF_LEFT;
-          if (px < 0 || px >= PF_W) {
-            continue;
-          }
-        } else {
-          px = n - NATIVE_RADAR + PF_W;
-          if (px >= s.right) {
-            continue;
-          }
-        }
-        s.pixels[l * s.width + px] = bulletColors[pen];
       }
     }
   }
 }
 
 void bosconian::render_row(short row) {
-  if (row < FIRST_STRIP || row >= FIRST_STRIP + STRIPS) {
-    memset(frame_buffer, 0, renderBuffer());
+  memset(frame_buffer, 0, renderBuffer());
+  if (row < 0 || row >= PF_STRIPS + HUD_STRIPS) {
     return;
   }
-  memset(frame_buffer, 0, renderBuffer());
-  const int ny0 = (row - FIRST_STRIP) * blit::LINES + NATIVE_TOP;
-  blit::Strip s(frame_buffer, OUT_WIDTH, blit::LINES * row);
-
-  s.right = PF_W;
-  drawStars(s, ny0);
-  drawSprites(s);
-  drawBg(s, ny0);
-
-  s.left = PF_W;
-  s.right = OUT_WIDTH;
-  drawRadar(s, ny0);
-
-  s.left = 0;
-  drawDots(s);
+  blit::Strip s(frame_buffer, PF_W, blit::LINES * row);
+  if (row < PF_STRIPS) {
+    const int ny0 = row * blit::LINES + NATIVE_TOP;
+    drawStars(s, ny0);
+    drawSprites(s);
+    drawBg(s, ny0);
+    drawDots(s, false);
+    return;
+  }
+  drawHud(s, row - PF_STRIPS);
+  drawMap(s);
+  drawDots(s, true);
 }
 
 // WSG, 54xx noise and 52xx speech, clipped
