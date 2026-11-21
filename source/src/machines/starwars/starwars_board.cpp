@@ -327,7 +327,9 @@ void starwarsBoard::outlatch_write(uint8_t bit, bool v) {
 }
 
 // The AVG draws the list right away; the CPU builds the next one meanwhile.
-void starwarsBoard::go() {
+// In IRAM with map_lines(): up to 2048 lines per GO, a fifth of a busy
+// frame (Empire Strikes Back device profile).
+void GAME_IRAM __attribute__((noinline)) starwarsBoard::go() {
   const avg::Memory m = {memory + MAIN_RAM_OFS, VRAM_SIZE, board.vrom, VROM, VROM_SIZE, 0, 0,
                          avg::STARWARS
 #ifdef HAL_VIDEO_NATIVE
@@ -578,7 +580,7 @@ void starwarsBoard::run_frame() {
   tms.update(sound_cycles);
 }
 
-uint16_t starwarsBoard::map_lines(uint16_t count) {
+uint16_t GAME_IRAM __attribute__((noinline)) starwarsBoard::map_lines(uint16_t count) {
 #ifdef HAL_VIDEO_NATIVE
   if (native) {
     return map_native(work, count);
