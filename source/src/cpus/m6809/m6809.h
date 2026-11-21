@@ -55,6 +55,11 @@ typedef struct m6809_state_S {
        the reset; m6809_read_opcode decrypts the rest itself) */
     uint8_t  konami1;
 
+    /* MAME's dummy bus reads of the indexed modes (m6809.c index_dummies),
+       for a machine whose bus watcher counts them (ESB slapstic); 0 skips
+       them. m6809_reset() keeps it. */
+    uint8_t  dummy_reads;
+
     /* Memory map (MemMap::pages()): a mapped page is read and written
        here without a call, the rest goes to the callbacks. Opcodes come
        from the fetch page, operands from the read page. Set by

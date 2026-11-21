@@ -138,6 +138,22 @@ static uint16_t *get_index_reg(m6809_state *s, uint8_t postbyte) {
     return &s->X;
 }
 
+/* Dummy bus cycles of the indexed modes (MAME m6809.lst INDEXED): reads
+   of the following opcode bytes, then of $FFFF (VMA low). Only with
+   dummy_reads set: ESB's slapstic switches banks on them. */
+static void index_dummies(m6809_state *s, uint8_t pc_reads, uint8_t vma) {
+    for (uint8_t i = 0; i < pc_reads; i++) {
+        (void)rd8(s, (uint16_t)(s->PC + i));
+    }
+    for (uint8_t i = 0; i < vma; i++) {
+        (void)rd8(s, 0xffff);
+    }
+}
+
+/* MAME dummy cycles per indexed mode (postbyte bits 0-3): PC reads, VMA */
+static const uint8_t INDEX_PC_READS[16] = {1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 2, 0, 0, 0, 0};
+static const uint8_t INDEX_VMA[16] = {2, 3, 2, 3, 0, 1, 1, 0, 0, 3, 0, 3, 1, 4, 0, 1};
+
 static uint16_t indexed_addr(m6809_state *s) {
     uint8_t postbyte = FETCH8(s);
     uint16_t *reg = get_index_reg(s, postbyte);
@@ -148,6 +164,9 @@ static uint16_t indexed_addr(m6809_state *s) {
         /* 5-bit signed offset */
         offset = (int16_t)(int8_t)((postbyte & 0x1F) | ((postbyte & 0x10) ? 0xE0 : 0));
         s->cycles += 1;
+        if (s->dummy_reads) {
+            index_dummies(s, 1, 1);
+        }
         return *reg + offset;
     }
 
@@ -158,7 +177,13 @@ static uint16_t indexed_addr(m6809_state *s) {
     /* Special case: mode 0x0F + indirect = [n16] extended indirect */
     if (mode == 0x0F && indirect) {
         ea = FETCH16(s); s->cycles += 5;
+        if (s->dummy_reads) {
+            index_dummies(s, 0, 1);
+        }
         ea = READ16(s, ea);
+        if (s->dummy_reads) {
+            index_dummies(s, 0, 1);
+        }
         return ea;
     }
 
@@ -195,9 +220,16 @@ static uint16_t indexed_addr(m6809_state *s) {
             ea = 0; break;
     }
 
+    if (s->dummy_reads) {
+        index_dummies(s, INDEX_PC_READS[mode], INDEX_VMA[mode]);
+    }
+
     /* Indirect: dereference the computed effective address */
     if (indirect) {
         ea = READ16(s, ea);
+        if (s->dummy_reads) {
+            index_dummies(s, 0, 1);
+        }
         s->cycles += 3;
     }
 
