@@ -146,6 +146,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Gun.Smoke: gunsmoke.zip (147056e059ab9bc873fbbc56fb31d0cdf5a3b0d8)
 * Vanguard II: vangrd2.zip (1d02261ea75d21e535837af6d83d826770419110)
 * ASO - Armored Scrum Object: aso.zip (10ace633fe9064f3a318624ed113a7210e6ca8f8) - parent set aso
+* Bosconian: bosco.zip (be6ecf214c4053a1f88dcc0c00b8e6116bb1e135), namco50.zip (1507687c65843d996fb29b4eab1795105ed28846), galaga.zip (bf07d0b87e621ac4d89cf814566ee7d5bcb41978) - version 5; namco50.zip is the 50xx MCU program, galaga.zip the 54xx program
 
 ## CPU cores and tools
 

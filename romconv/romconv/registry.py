@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from romconv.core.errors import ConversionError
 from romconv.core.job import Job
 from romconv.cpu import z80
-from romconv.games import (alibaba, anteater, arkanoid, aso, asteroids, atetris, bagman, berzerk, bnj, bombjack,
+from romconv.games import (alibaba, anteater, arkanoid, aso, asteroids, atetris, bagman, berzerk, bnj, bombjack, bosconian,
                            btime, bublbobl, bwidow, bzone, cavenger, cbdash, ccastles, centipede, circusc,
                            commando, contra, crush, digdug, dkong, dkong3, dkongjr, docastle, elevator, eyes, fantasy,
                            frogger, galaga, galaxian, game_1942, game_1943, gberet, gng, gorf, gravitar,
@@ -109,6 +109,7 @@ ALL: tuple[Job, ...] = (
     pleiads.JOB,
     polepos.JOB,
     polepos2.JOB,
+    bosconian.JOB,
     pooyan.JOB,
     qbert.JOB,
     qbert.SQBERT_JOB,

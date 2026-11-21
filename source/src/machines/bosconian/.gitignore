@@ -1,0 +1,9 @@
+bosconian_rom.h
+bosconian_gfx.h
+bosconian_cmap.h
+bosconian_stars.h
+bosconian_wavetable.h
+bosconian_voice.h
+bosconian_logo.h
+bosconian_arena_plan.h
+bosconian_bundle.h
