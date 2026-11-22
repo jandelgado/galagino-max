@@ -7,7 +7,8 @@
 #include "ladybug_spritemap.h"
 #include "ladybug_cmap.h"
 #include "../../emulation/input.h"
-#include "../../emulation/spriteflip.h"
+
+static const int LADYBUG_STRIP_W = 224;
 
 ladybug::ladybug()
   : ladybug_rom_cpu1(ladybug_rom_cpu1_blob),
@@ -203,7 +204,7 @@ void ladybug::prepare_frame(void) {
 }
 
 // ============================================================================
-// Render a single 8x8 tile
+// Render one tile row
 //
 // Lady Bug tilemap: 32x32 (TILEMAP_SCAN_ROWS: addr = native_row*32 + native_col)
 // MAME screen: ROT270, visible area native [8..247] x [32..223]
@@ -216,83 +217,35 @@ void ladybug::prepare_frame(void) {
 //     native_row = display_col + 2   (display left->low native row)
 //     native_col = 33 - display_row  (display top->high native col)
 //     addr = native_row * 32 + native_col
-// ============================================================================
-void ladybug::blit_tile(short row, char col) {
-  // Centered 192x240 content within 224x288 frame
-  if (col < 2 || col > 25 || row < 3 || row > 32) return;
-
-  unsigned short addr = (unsigned short)(col + 2) * 32 + (row - 2);
-
-  unsigned char colorByte = memory[MEM_COLOR_OFF + addr];
-  unsigned short tileCode = memory[MEM_VIDEO_OFF + addr];
-
-  // Bit 3 of color RAM extends tile code by 256 (MAME: code + 32*(color & 0x08))
-  if (colorByte & 0x08) tileCode += 256;
-
-  unsigned char colorAttr = colorByte & 0x07;
-
-  const unsigned short *tile = ladybug_tilemap[tileCode & 0x1FF];
-  const unsigned short *colors = ladybug_colormap[colorAttr];
-
-  // Linear scan - tiles are pre-rotated for display orientation
-  unsigned short *ptr = frame_buffer + 8 * col;
-  for (char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    unsigned short pix = tile[r];
-    for (char c = 0; c < 8; c++, pix >>= 2) {
-      if (pix & 3) *ptr = colors[pix & 3];
-      ptr++;
-    }
-  }
-}
-
-// ============================================================================
-// Render a single 16x16 sprite - linear scan (sprites are pre-rotated)
-// ============================================================================
-void ladybug::blit_sprite(short row, unsigned char s) {
-  SpriteRows2bpp spr(ladybug_sprites[sprite[s].code], sprite[s].flags & 3);
-  const unsigned short *colors = ladybug_sprite_colormap[sprite[s].color & 7];
-
-  // Horizontal clip mask
-  unsigned long mask = 0xFFFFFFFF;
-  if (sprite[s].x < 0)       mask <<= -2 * sprite[s].x;
-  if (sprite[s].x > 224 - 16) mask >>= (2 * (sprite[s].x - (224 - 16)));
-
-  short y_offset = sprite[s].y - 8 * row;
-
-  unsigned char lines2draw = 8;
-  if (y_offset < -8) lines2draw = 16 + y_offset;
-
-  unsigned short startline = 0;
-  if (y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  if (y_offset < 0)
-    spr.skip(-y_offset);
-
-  unsigned short *ptr = frame_buffer + sprite[s].x + 224 * startline;
-  for (char r = 0; r < lines2draw; r++, ptr += (224 - 16)) {
-    unsigned long pix = spr.next() & mask;
-    for (char c = 0; c < 16; c++, pix >>= 2) {
-      if (pix & 3) *ptr = colors[pix & 3];
-      ptr++;
-    }
-  }
-}
-
-// ============================================================================
-// Render one tile row
+//
+// Tiles (pre-rotated cells) with pen 0 clear over the black strip, then
+// the 16x16 sprites (pre-rotated, flipped at draw time) on top.
 // ============================================================================
 void ladybug::render_row(short row) {
-  // Tiles first (background)
-  for (char col = 0; col < 28; col++)
-    blit_tile(row, col);
+  const blit::Strip strip(frame_buffer, LADYBUG_STRIP_W, 8 * row);
 
-  // Sprites on top
+  if (row >= 3 && row <= 32) {
+    for (int col = 2; col <= 25; col++) {
+      unsigned short addr = (unsigned short)(col + 2) * 32 + (row - 2);
+      unsigned char colorByte = memory[MEM_COLOR_OFF + addr];
+
+      // Bit 3 of color RAM extends tile code by 256 (MAME: code + 32*(color & 0x08))
+      unsigned short tileCode = memory[MEM_VIDEO_OFF + addr] | ((colorByte & 0x08) << 5);
+
+      const blit::Cells<uint16_t> tile = { ladybug_tilemap[tileCode], 8, 8 };
+      blit::rows(strip, tile, 8 * col, 0, 0, blit::LINES, FLIP_NONE,
+                 ladybug_colormap[colorByte & 0x07], blit::SKIP_PEN0);
+    }
+  }
+
   for (unsigned char s = 0; s < active_sprites; s++) {
-    if ((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
+    const sprite_S &spr = sprite[s];
+    if (spr.y >= strip.top + 8 || spr.y + 16 <= strip.top) {
+      continue;
+    }
+    const blit::Cells<uint16_t> e = { (const uint16_t *)ladybug_sprites[spr.code], 16, 16 };
+    blit::draw(strip, e, spr.x, spr.y, spr.flags & 3, ladybug_sprite_colormap[spr.color & 7],
+               blit::SKIP_PEN0);
   }
 }
 

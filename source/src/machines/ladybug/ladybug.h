@@ -5,6 +5,7 @@
 #include "ladybug_logo.h"
 #include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
+#include "../../emulation/blit.h"
 // NOTE: Lady Bug does NOT use shared tileaddr.h - has custom tilemap scan
 
 // ============================================================================
@@ -68,9 +69,6 @@ public:
 protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
-
-  void blit_tile(short row, char col);
-  void blit_sprite(short row, unsigned char s);
 
 private:
 
