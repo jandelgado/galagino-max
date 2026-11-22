@@ -155,6 +155,39 @@ static void test_bagman(void) {
   check<bagman>("bagman", nullptr, 12000, true, 0x6bfbd8cf);
 }
 
+#include "../frame_trace.h"
+
+// Sprite RAM (Moon Cresta layout): 8 sprites of 4 bytes at 0x40. The
+// recorded frames have sprites crossing the left, right and bottom edges
+// (y = byte 3 + 15 never crosses the top), but set only flip bit 7: after
+// boot this run cycles bits 6 and 7 of every active sprite and moves
+// sprite 0 over the four corners.
+static void forceBagman(machineBase *, int n) {
+  if (n < 20) {
+    return;
+  }
+  uint8_t *spr = memory + 0xc40;
+  for (int idx = 0; idx < 8; idx++) {
+    uint8_t *b = spr + 4 * idx;
+    if (b[3]) {
+      b[1] = (uint8_t)((b[1] & 0x3f) | (((idx + n) & 3) << 6));
+    }
+  }
+  static const uint8_t X[4] = {3, 236, 12, 228}, Y[4] = {250, 1, 244, 120};
+  spr[0] = X[n & 3];
+  spr[1] = (uint8_t)(((n >> 2) & 3) << 6 | (n & 0x3f));
+  spr[2] = (uint8_t)(n & 7);
+  spr[3] = Y[(n >> 1) & 3];
+}
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot<bagman>(nullptr);
+  checkFrames("bagman", machine, frame_buffer, keys, 0x42800160);
+  boot<bagman>(nullptr);
+  checkFrames("bagman forced", machine, frame_buffer, keys, 0x5c3e534c, forceBagman);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -170,6 +203,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_bagman);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
