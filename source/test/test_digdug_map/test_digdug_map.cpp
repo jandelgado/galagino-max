@@ -155,13 +155,13 @@ static void forceFlips(machineBase *m, int n) {
 }
 
 // rendered frames, recorded before the shared blit code, re-recorded with
-// the doubled sprite fix. Forced run before that fix: 0x6163db2d, the same
+// the doubled sprite fix and the MAME wrap. Forced run before those: 0x6163db2d, the same
 // on the old render code (d5faac56) and on blit (e24af632).
 static void test_frames(void) {
   boot<digdug>();
-  checkFrames("digdug", machine, frame_buffer, keys, 0xc42ba0de);
+  checkFrames("digdug", machine, frame_buffer, keys, 0x70577d11);
   boot<digdug>();
-  checkFrames("digdug forced", machine, frame_buffer, keys, 0xa5d4f79c, forceFlips);
+  checkFrames("digdug forced", machine, frame_buffer, keys, 0xc9430fe3, forceFlips);
 }
 
 // Sprite parts against expectations derived by hand from MAME's
@@ -234,10 +234,12 @@ static void checkDigdugSprite(uint8_t raw_code, uint8_t flp, uint8_t pos0, uint8
 }
 
 // 2x2 (code bit 7) and single sprites, every flip, flpram bits 2-7 set
-// (they must not double a sprite), one 2x2 sprite half off the left edge.
+// (they must not double a sprite), one 2x2 sprite half off the left edge,
+// MAME's wrap at 256 in both directions and its clip at MAME x 16 / 271.
 static void test_sprite_parts(void) {
   boot<digdug>();
-  static const uint8_t POS[][2] = {{100, 139}, {0, 139}};
+  static const uint8_t POS[][2] = {{100, 139}, {0, 139}, {1, 139}, {250, 139},
+                                   {100, 30}, {100, 45}, {100, 39}, {100, 255}};
   for (int flip = 0; flip < 4; flip++) {
     for (unsigned p = 0; p < sizeof(POS) / sizeof(POS[0]); p++) {
       checkDigdugSprite(0x81, 0xfc | flip, POS[p][0], POS[p][1]);

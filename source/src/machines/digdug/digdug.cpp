@@ -255,29 +255,30 @@ void digdug::prepare_frame(void) {
       spr.color = sprite_base_ptr[0x0b80 + 1] & 0x3f;
       spr.flags = sprite_base_ptr[0x1b80] & 3;  // bits 2-7 unused
       
-      // adjust sprite position on screen for upright screen
-      spr.x = sprite_base_ptr[0x1380] - 16;
-      spr.y = sprite_base_ptr[0x1380 + 1] - 40 + 1;
-      if(spr.y < 16) spr.y += 256;
-
       // size bit: 2x2 parts, code bits 0-5 count in steps of 4
       const unsigned char size = spr.code >> 7;
       if (size) spr.code = (spr.code & 0xc0) | ((spr.code & ~0xc0) << 2);
 
-      // px = 1 is the part right of x, py = 1 the one below y. Part code as
-      // MAME's digdug draw_sprites: code + gfx_offs[my ^ flipy][mx ^ flipx]
-      // with my = 1 - px, mx = py (upright screen), flags bit 1 = MAME
-      // flipy, bit 0 = MAME flipx. Flag bits 2-7 are unused.
+      // Parts as MAME's digdug draw_sprites: part (x, y) at MAME screen
+      // ((sx + 16 * x) & 0xff, sy + 16 * y) and again 256 further right,
+      // code + gfx_offs[y ^ flipy][x ^ flipx] (flags bit 0 = flipx, bit 1 =
+      // flipy), clipped to MAME x 16-271 (render_row). Upright: MAME x is
+      // our row, MAME y runs against our column.
+      const short sx = sprite_base_ptr[0x1380 + 1] - 40 + 1;
+      const short sy = ((256 - sprite_base_ptr[0x1380] + 1 - 16 * size) & 0xff) - 32;
       const unsigned char fx = spr.flags & 1, fy = (spr.flags >> 1) & 1;
-      for (unsigned char py = 0; py <= size; py++) {
-        for (unsigned char px = 0; px <= size; px++) {
-          const short x = spr.x + 16 * px, y = spr.y + 16 * py;
-          if ((y <= -16) || (y >= 288) || (x <= -16) || (x >= 224)) continue;
-          sprite[active_sprites] = spr;
-          if (size) sprite[active_sprites].code += 2 * ((1 - px) ^ fy) + (py ^ fx);
-          sprite[active_sprites].x = x;
-          sprite[active_sprites].y = y;
-          active_sprites++;
+      for (unsigned char y = 0; y <= size; y++) {
+        const short col = 209 - (sy + 16 * y);
+        if ((col <= -16) || (col >= 224)) continue;
+        for (unsigned char x = 0; x <= size; x++) {
+          for (short row = (sx + 16 * x) & 0xff; row < 272; row += 256) {
+            if ((row <= 0) || (active_sprites >= 128)) continue;
+            sprite[active_sprites] = spr;
+            sprite[active_sprites].code += size * (2 * (y ^ fy) + (x ^ fx));
+            sprite[active_sprites].x = col;
+            sprite[active_sprites].y = row;
+            active_sprites++;
+          }
         }
       }
     }
@@ -319,7 +320,9 @@ void digdug::render_row(short row) {
     blit::draw(strip, fg, 8 * col, 8 * row, FLIP_NONE, fgpal, blit::SKIP_PEN0);
   }
 
-  // 16x16 sprites, double sized ones are several of them
+  // 16x16 sprites, double sized ones are several of them; MAME masks
+  // the first and last two strips (MAME x < 16, > 271)
+  if (row < 2 || row >= 34) return;
   for (int s = 0; s < active_sprites; s++) {
     // check if sprite is visible on this row
     if ((sprite[s].y >= 8 * (row + 1)) || ((sprite[s].y + 16) <= 8 * row)) continue;
