@@ -5,7 +5,7 @@ from romconv.core.job import Job
 from romconv.cpu import z80
 from romconv.games import (alibaba, anteater, arkanoid, aso, asteroids, atetris, bagman, berzerk, bnj, bombjack, bosconian, esb,
                            btime, bublbobl, bwidow, bzone, cavenger, cbdash, ccastles, centipede, circusc,
-                           commando, contra, crush, digdug, dkong, dkong3, dkongjr, docastle, elevator, eyes, fantasy,
+                           commando, contra, crush, digdug, dkong, dkong3, dkongjr, docastle, dorunrun, elevator, eyes, fantasy,
                            frogger, galaga, galaxian, game_1942, game_1943, gberet, gng, gorf, gravitar,
                            gunsmoke, gyruss, hal21, hero, ikari, invaders, jailbrek, junofrst, krull, ladybug, lizwiz, llander, marble, mario, mcr,
                            megazone, mhavoc, mikie, millipede, missile, motorace, mpatrol, mrdo, mrgoemon, mrtnt, mspacman,
@@ -130,6 +130,7 @@ ALL: tuple[Job, ...] = (
     trackfld.JOB,
     tutankhm.JOB,
     docastle.JOB,
+    dorunrun.JOB,
     vanguard.JOB,
     vulgus.JOB,
     yiear.JOB,
