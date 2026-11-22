@@ -146,6 +146,13 @@ void vanvan::prepare_frame(void) {
         (spr.x > -16) && (spr.x < 224)) {
 
       sprite[active_sprites++] = spr;
+
+      // MAME draws every sprite a second time 256 lines up: one below
+      // line 256 shows again at the top edge
+      if (spr.y > 256) {
+        spr.y -= 256;
+        sprite[active_sprites++] = spr;
+      }
     }
   }
 }

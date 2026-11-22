@@ -162,9 +162,10 @@ static void test_vanvan(void) {
 // Sprite RAM (Pac-Man layout): code / flip at 0xff0, x / y at 0x1060,
 // 2 bytes per sprite, sprite 0 last. The recorded frames reach every flip
 // combination and the left edge, the right edge once, the bottom clip line
-// (panel line 272) never; y = 272 - byte never crosses the top clip line
-// (16). After boot this run cycles the flip bits of every sprite and moves
-// sprite 0 over the left, right and bottom edges.
+// (panel line 272) never; y = 272 - byte crosses the top clip line (16)
+// only as the wraparound copy of a sprite at byte 1-15. After boot this
+// run cycles the flip bits of every sprite and moves sprite 0 over the
+// left, right and bottom edges (and its copy over the top edge).
 static void forceVanvan(machineBase *, int n) {
   if (n < 20) {
     return;
@@ -184,9 +185,9 @@ static void forceVanvan(machineBase *, int n) {
 // commits of the MAME fixes for each fix's hash)
 static void test_frames(void) {
   boot<vanvan>(nullptr);
-  checkFrames("vanvan", machine, frame_buffer, keys, 0xc1abe997);
+  checkFrames("vanvan", machine, frame_buffer, keys, 0x39b183f4);
   boot<vanvan>(nullptr);
-  checkFrames("vanvan forced", machine, frame_buffer, keys, 0xfb6c729e, forceVanvan);
+  checkFrames("vanvan forced", machine, frame_buffer, keys, 0x324a8587, forceVanvan);
 }
 
 #ifdef LED_PIN
