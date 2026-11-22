@@ -24,6 +24,11 @@ void pengo::start(void) {
   map.mapRead(0x8000, 0x8fff, memory);
   map.mapWrite(0x8000, 0x8fff, memory);
   selectCpu(0, map);
+
+  // rule D7: no first unpack after the emulation task started
+  pengo_colormap.data();
+  pengo_tiles.data();
+  pengo_sprites.data();
 }
 
 // 0x9000: DIP switches and inputs (RAM and ROM: see the map in start())
