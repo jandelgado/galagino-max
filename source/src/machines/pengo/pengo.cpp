@@ -134,7 +134,7 @@ void pengo::prepare_frame(void) {
 
     struct sprite_S spr;
     spr.code = attr[0] >> 2;
-    spr.color = attr[1] & 0x3F;
+    spr.color = attr[1] & 0x1F;
     // Bit 0 flips the rows, bit 1 the pixels of a row. The sprite rows
     // hold the leftmost panel pixel in the low bits (as the cells blit
     // draws), so the flags go to blit unchanged.
@@ -162,9 +162,11 @@ void pengo::prepare_frame(void) {
 // render one of 36 tile rows (8 x 224 pixel lines)
 void pengo::render_row(short row) {
   const blit::Strip strip = {frame_buffer, PENGO_STRIP_W, (int16_t)(8 * row)};
-  // the gfx bank selects tiles 256-511, the color table bank color groups 64-127
+  // the gfx bank selects tiles 256-511; color group = 5 bits color RAM +
+  // color table bank << 5 (MAME pacman_get_tile_info), the palette bank
+  // its table
   const unsigned short (*tiles)[8] = pengo_tiles.data() + (gfx_bank << 8);
-  const unsigned short (*groups)[4] = pengo_colormap.data()[palette_bank] + (colortable_bank << 6);
+  const unsigned short (*groups)[4] = pengo_colormap.data()[palette_bank] + (colortable_bank << 5);
 
   // tiles fill the strip's 8 lines, all pens: rows() without draw()'s clip
   for (int col = 0; col < 28; col++) {
@@ -195,7 +197,8 @@ void pengo::render_row(short row) {
 void pengo::blit_sprite(const blit::Strip &strip, unsigned char s, int y) {
   // uint32_t[16] rows of 16 pixels = the same bytes as 2bpp cells
   const blit::Cells<uint16_t> spr = {(const uint16_t *)pengo_sprites[gfx_bank][sprite[s].code], 16, 16};
-  const uint16_t *colors = pengo_colormap[palette_bank][(colortable_bank << 6) | (sprite[s].color & 0x3F)];
+  // as the tiles: 5 bits of color (MAME draw_sprites)
+  const uint16_t *colors = pengo_colormap[palette_bank][(colortable_bank << 5) | sprite[s].color];
 
   // pen 0 is transparent
   blit::draw(strip, spr, sprite[s].x + 16, y, sprite[s].flags & 3, colors,
