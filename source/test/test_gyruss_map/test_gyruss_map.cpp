@@ -238,6 +238,25 @@ static void test_audio_side(void) {
     TEST_ASSERT_FALSE(machine->sound_irq);
   }
 }
+
+#include "../frame_trace.h"
+
+// The game flips sprites every way and moves them off the left, right and
+// bottom edge, but never flips a tile: this run forces every tile flip
+// combination in color RAM.
+static void forceTileFlips(machineBase *, int n) {
+  for (int a = 0; a < 0x400; a++) {
+    memory[gyruss::CRAM + a] = (memory[gyruss::CRAM + a] & 0x3f) | (n & 3) << 6;
+  }
+}
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot();
+  checkFrames("gyruss", machine, frame_buffer, keys, 0xf5add722);
+  boot();
+  checkFrames("gyruss forced", machine, frame_buffer, keys, 0xaa9ae36e, forceTileFlips);
+}
 #endif
 
 int main(int, char **) {
@@ -245,6 +264,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_main_side);
   RUN_TEST(test_audio_side);
+  RUN_TEST(test_frames);
 #endif
   return UNITY_END();
 }
