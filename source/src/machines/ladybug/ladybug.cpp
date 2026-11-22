@@ -36,6 +36,10 @@ void ladybug::start(void) {
     mapVideoWrites();
   }
   selectCpu(0, map);
+
+  // rule D7: no first unpack after the emulation task started
+  ladybug_tilemap.data();
+  ladybug_sprites.data();
 }
 
 void ladybug::mapVideoWrites(void) {
