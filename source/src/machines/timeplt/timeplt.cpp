@@ -6,7 +6,6 @@
 #include "timeplt_snd_rom.h"
 #include "timeplt_tilemap.h"
 #include "timeplt_spritemap.h"
-#include "../../emulation/spriteflip.h"
 
 // two AY at 0x4000-0x7fff, 1 KB RAM mirrored over 0x3000-0x3fff, RC filter
 // select at 0x8000-0xffff.
@@ -204,10 +203,8 @@ void timeplt::run_frame(void) {
   }
 }
 
-// Helper: extract sprites from a sprite RAM buffer pair into the sprite list
-// Sprites use LANDSCAPE orientation (no pre-rotation in romconv).
-// Transposed rendering in blit_sprite handles the ROT90 display rotation.
-// Coordinates derived from: MAME portrait → frame buffer with 180° MADCTL display flip.
+// Helper: extract sprites from a sprite RAM buffer pair into the sprite list.
+// Sprites are cells turned to the ROT90 panel by romconv.
 void timeplt::extract_sprites(const unsigned char *bank0, const unsigned char *bank1) {
   for(int offs = 0x3E; offs >= 0x10 && active_sprites < 128; offs -= 2) {
     struct sprite_S spr;
@@ -227,20 +224,16 @@ void timeplt::extract_sprites(const unsigned char *bank0, const unsigned char *b
     // Skip offscreen sprites
     if(sy <= -16 || sy >= 256) continue;
 
-    // Transposed coordinate mapping for landscape sprites + 180° MADCTL display flip:
-    // ROM row (landscape dy) → screen X (reversed via 15-r in blit)
-    // ROM col (landscape dx) → screen Y (forward)
+    // ROT90: native Y -> panel x, native X -> panel line
     spr.x = (int)sy_raw - 17;
     spr.y = (int)sx_raw + 16;
 
     spr.code = code;
     spr.color = color;
 
-    // Landscape sprite orientations: [0]=normal, [1]=flipY, [2]=flipX, [3]=flipXY
-    // landscape flipX → orientation bit 1 (col reversal → screen Y flip)
-    // landscape flipY → orientation bit 0 (row reversal → screen X flip)
-    // No XOR 3 needed — transposed rendering + display 180° handles the rotation
-    spr.flags = (flipy ? 1 : 0) | (flipx ? 2 : 0);
+    // cells turned to the panel: native flipY mirrors panel columns,
+    // native flipX panel rows
+    spr.flags = (flipy ? FLIP_PIXELS : 0) | (flipx ? FLIP_ROWS : 0);
 
     if((spr.y > -16) && (spr.y < 304) && (spr.x > -16) && (spr.x < 224)) {
       sprite[active_sprites++] = spr;
@@ -258,101 +251,24 @@ void timeplt::prepare_frame(void) {
   extract_sprites(video.bottom.bank0, video.bottom.bank1);
 }
 
-void timeplt::blit_tile(short row, char col) {
-  blit_tile_cat(row, col, -1);  // -1 = draw all (no category filter)
-}
+static const int TIMEPLT_STRIP_W = 224;
 
-void timeplt::blit_tile_cat(short row, char col, signed char cat_filter) {
-  unsigned short addr = tileaddr[row][col];
+// One tile of the given category (MAME: tileinfo.category = attr bit 4);
+// false if the tile has the other one.
+bool timeplt::drawTile(const blit::Strip &strip, char col, uint8_t category) {
+  const unsigned short addr = tileaddr[strip.top >> 3][col];
+  const unsigned char cram_val = memory[MEM_COLORRAM + addr];
+  if(((cram_val >> 4) & 1) != category)
+    return false;
 
-  if((row < 2) || (row >= 34))
-    return;
-
-  unsigned char vram_val = memory[MEM_VIDEORAM + addr];
-  unsigned char cram_val = memory[MEM_COLORRAM + addr];
-
-  // MAME: tileinfo.category = (attr & 0x10) >> 4
-  unsigned char category = (cram_val & 0x10) >> 4;
-
-  // If filtering by category, skip non-matching tiles
-  if(cat_filter >= 0 && category != (unsigned char)cat_filter)
-    return;
-
-  // Tile code: videoram + bit5 of colorram extends code by 256
-  // MAME: m_videoram[tile_index] + ((attr & 0x20) << 3)
-  unsigned short tile_code = vram_val + ((cram_val & 0x20) << 3);
-
-  // Color palette: 5 bits from colorram
-  unsigned char color = cram_val & 0x1F;
-
-  // Flip flags: ROT90 swaps axes — bit6 (landscape flipX) → portrait flip_y
-  //                                 bit7 (landscape flipY) → portrait flip_x
-  unsigned char flip_x = (cram_val >> 6) & 1;
-  unsigned char flip_y = (cram_val >> 7) & 1;
-
-  const unsigned short *tile = timeplt_tilemap[tile_code];
-  const unsigned short *colors = timeplt_char_colormap[color];
-
-  unsigned short *ptr = frame_buffer + 8 * col;
-
-  for(char r = 0; r < 8; r++, ptr += (224 - 8)) {
-    int src_r = flip_y ? (7 - r) : r;
-    unsigned short pix = tile[src_r];
-    if(flip_x) {
-      for(char c = 0; c < 8; c++) {
-        unsigned short p = (pix >> ((7 - c) * 2)) & 3;
-        ptr[c] = colors[p];
-      }
-      ptr += 8;
-    } else {
-      for(char c = 0; c < 8; c++, pix >>= 2) {
-        *ptr = colors[pix & 3];
-        ptr++;
-      }
-    }
-  }
-}
-
-// Transposed sprite rendering for landscape-oriented sprite data.
-// ROM row (landscape dy) → screen X offset, ROM col (landscape dx) → screen Y offset (reversed).
-// This preserves multi-sprite tiling: landscape column edges naturally become
-// adjacent portrait rows, so clouds and other multi-sprite objects tile correctly.
-void timeplt::blit_sprite(short row, unsigned char s) {
-  SpriteRows2bpp spr(timeplt_spritemap[sprite[s].code], sprite[s].flags & 3);
-  const unsigned short *colors = timeplt_sprite_colormap[sprite[s].color];
-
-  int spr_x = sprite[s].x;   // screen X start (ROM rows map here)
-  int spr_y = sprite[s].y;   // screen Y start (ROM cols map here, reversed)
-  int row_start = 8 * row;
-
-  // Sprite occupies screen Y: [spr_y, spr_y + 15]
-  // Current tile row: screen Y [row_start, row_start + 7]
-
-  int y_begin = (spr_y > row_start) ? spr_y : row_start;
-  int y_end   = ((spr_y + 15) < (row_start + 7)) ? (spr_y + 15) : (row_start + 7);
-  if(y_begin > y_end) return;
-
-//  int y_begin = (spr_y > row_start) ? spr_y : row_start;
-//  int y_end   = (spr_y + 15); 
-//  if (y_end > row_start + 7) y_end = row_start + 7;
-//  if(y_begin > y_end) return;
-
-  // ROM row r → screen_x = spr_x + (15 - r)  [reversed row for correct orientation]
-  // ROM col c = screen_y - spr_y              [forward column for correct tiling]
-  for(int r = 0; r < 16; r++) {
-    int screen_x = spr_x + 15 - r;
-    unsigned long row_data = spr.next();
-
-    if(screen_x < 0 || screen_x >= 224) continue;
-
-    for(int screen_y = y_begin; screen_y <= y_end; screen_y++) {
-      int c = screen_y - spr_y;   // forward column mapping
-      unsigned char px = (row_data >> (c * 2)) & 3;
-      if(px) {
-        frame_buffer[(screen_y - row_start) * 224 + screen_x] = colors[px];
-      }
-    }
-  }
+  // code: videoram + bit5 of colorram * 256, color: 5 bits.
+  // bit6 mirrors panel pixels, bit7 panel rows.
+  const uint8_t flip = ((cram_val & 0x40) ? FLIP_PIXELS : 0) | ((cram_val & 0x80) ? FLIP_ROWS : 0);
+  const blit::Cells<uint16_t> tile = {
+    timeplt_tilemap[memory[MEM_VIDEORAM + addr] + ((cram_val & 0x20) << 3)], 8, 8};
+  blit::draw(strip, tile, 8 * col, strip.top, flip, timeplt_char_colormap[cram_val & 0x1F],
+             blit::ALL);
+  return true;
 }
 
 void timeplt::render_row(short row) {
@@ -362,20 +278,28 @@ void timeplt::render_row(short row) {
 
   // MAME render order: tiles(category 0) → sprites → tiles(category 1)
   // Category 1 tiles are drawn ON TOP of sprites (e.g. "© KONAMI 1982" text)
+  const blit::Strip strip(frame_buffer, TIMEPLT_STRIP_W, 8 * row);
 
-  // Pass 1: tiles with category 0 (under sprites)
+  // Pass 1: tiles with category 0 (under sprites), category 1 columns noted
+  uint32_t cat1 = 0;
   for(char col = 0; col < 28; col++)
-    blit_tile_cat(row, col, 0);
+    if(!drawTile(strip, col, 0))
+      cat1 |= 1u << col;
 
   // Pass 2: sprites
   for(unsigned char s = 0; s < active_sprites; s++) {
-    if((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
+    const sprite_S &spr = sprite[s];
+    if((spr.y < 8 * (row + 1)) && ((spr.y + 16) > 8 * row)) {
+      const blit::Cells<uint16_t> cells = {timeplt_spritemap[spr.code], 16, 16};
+      blit::draw(strip, cells, spr.x, spr.y, spr.flags, timeplt_sprite_colormap[spr.color],
+                 blit::SKIP_PEN0);
+    }
   }
 
   // Pass 3: tiles with category 1 (over sprites)
-  for(char col = 0; col < 28; col++)
-    blit_tile_cat(row, col, 1);
+  for(char col = 0; cat1; col++, cat1 >>= 1)
+    if(cat1 & 1)
+      drawTile(strip, col, 1);
 }
 
 const Logo &timeplt::logo(void) {

@@ -13,6 +13,7 @@ from romconv.core.paths import default
 from romconv.games import (roadfighter, rocnrope, scregg, solomon, spacduel, starwars, tempest, thepit, timeplt,
                            tp84, trackfld, tutankhm, vanguard, vulgus, yiear, zaxxon)
 from romconv.emit.write import write_bytes
+from romconv.gfx.cells import cell_words
 from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped
 from romconv.hw import btime, segacrpt, snk6502
 
@@ -128,10 +129,13 @@ def test_thepit_palette_and_rows():
 def test_timeplt_palette_and_packing():
     pal = timeplt._convert_palette(bytes([0xff] * 32), bytes([0xff] * 32))
     assert pal[0] == rgb565_swapped(255, 255, 255)
-    tiles = timeplt._convert_tiles(bytes(16 * 4))
+    # native pixel (row 0, column 0) turns into panel line 0, last pixel
+    tiles = timeplt._convert_tiles(bytes([0x80]) + bytes(16 * 4 - 1))
     assert len(tiles) == 4 and len(tiles[0]) == 8
-    sprites = timeplt._convert_sprites(bytes(64 * 2))
+    assert cell_words(tiles[0], 2) == [1 << 14] + [0] * 7
+    sprites = timeplt._convert_sprites(bytes([0x08]) + bytes(64 * 2 - 1))
     assert len(sprites) == 2 and len(sprites[0]) == 16
+    assert cell_words(sprites[0], 2) == [0, 2 << 14] + [0] * 30
     chars, sprs = timeplt._build_colormap(list(range(32)), bytes(256), bytes(256))
     assert chars[0] == 16 and sprs[0] == 0
 

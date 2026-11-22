@@ -14,8 +14,9 @@ ROM set:
 from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import rgb565_swapped
-from romconv.gfx.gfxutil import hex16
+from romconv.gfx.gfxutil import hex16, rot_galagino
 
 
 # ---- Color PROM -> RGB565 palette ----
@@ -114,27 +115,15 @@ def _convert_tiles(gfx_data):
             landscape.append(row_pixels)
 
         # Step 2: rotate 90 CW for portrait (needed for tileaddr mapping)
-        # portrait[py][px] = landscape[7-px][py]
-        packed = []
-        for py in range(8):
-            row_val = 0
-            for px in range(8):
-                pixel = landscape[7 - px][py]
-                row_val |= (pixel << (px * 2))
-            packed.append(row_val)
-        tiles.append(packed)
+        tiles.append(rot_galagino(landscape))
     return tiles
 
 # ---- Sprite conversion (16x16, 2bpp) ----
-# Gyruss-style MSB-first decode, NO rotation (landscape orientation).
-# Transposed rendering at runtime handles the ROT90 display rotation.
-# This preserves correct tiling for multi-sprite objects (clouds).
-
+# Gyruss-style MSB-first decode, turned 90 CW to the panel like the tiles,
+# unflipped (flip at draw time).
 def _convert_sprites(gfx_data):
     num_sprites = len(gfx_data) // 64  # 256 sprites
-
-    # Decode all sprites in landscape orientation (NO rotation)
-    all_pixels = []
+    sprites = []
     for s in range(num_sprites):
         base = s * 64
         landscape = []
@@ -154,21 +143,7 @@ def _convert_sprites(gfx_data):
                 pixel = (p_msb << 1) | p_lsb
                 row_pixels.append(pixel)
             landscape.append(row_pixels)
-
-        # NO rotation — keep landscape pixels as-is
-        all_pixels.append(landscape)
-
-    # Unflipped: timeplt::blit_sprite flips at draw time.
-    sprites = []
-    for sprite_pixels in all_pixels:
-        packed = []
-        for y in range(16):
-            val = 0
-            for x in range(16):
-                val |= (sprite_pixels[y][x] << (x * 2))
-            packed.append(val)
-        sprites.append(packed)
-
+        sprites.append(rot_galagino(landscape))
     return sprites
 
 # ---- Write C header files ----
@@ -186,9 +161,8 @@ def _write_sound_rom(ctx, filename, name, data):
 
 def _write_tilemap(ctx, filename, tiles, char_colors):
     with ctx.header(filename) as f:
-        f.write("// Time Pilot tilemap: {} tiles, 8x8, 2bpp\n".format(len(tiles)))
-        flat = [v for rows in tiles for v in rows]
-        emit_compressed(f, "timeplt_tilemap", "unsigned short", "[8]", len(tiles), flat)
+        f.write("// Time Pilot tilemap: {} tiles, 8x8, 2bpp, turned 90 CW (portrait)\n".format(len(tiles)))
+        emit_cells(f, "timeplt_tilemap", tiles, 2)
         f.write("\n")
 
         # Char color palettes (32 palettes x 4 colors)
@@ -206,9 +180,8 @@ def _write_tilemap(ctx, filename, tiles, char_colors):
 def _write_spritemap(ctx, filename, sprites, sprite_colors):
     num_sprites = len(sprites)
     with ctx.header(filename) as f:
-        f.write("// Time Pilot spritemap: {} sprites, 16x16, 2bpp, unflipped\n".format(num_sprites))
-        flat = [v for rows in sprites for v in rows]
-        emit_compressed(f, "timeplt_spritemap", "uint32_t", "[16]", num_sprites, flat)
+        f.write("// Time Pilot spritemap: {} sprites, 16x16, 2bpp, turned 90 CW (portrait), unflipped\n".format(num_sprites))
+        emit_cells(f, "timeplt_spritemap", sprites, 2)
         f.write("\n")
 
         # Sprite color palettes (64 palettes x 4 colors)

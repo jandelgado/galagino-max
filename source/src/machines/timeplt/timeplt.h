@@ -7,6 +7,7 @@
 #include "../mappedZ80.h"
 #include "../konami/konami_sound.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 
 // Time Pilot (Konami 1982) memory map:
 //   Main CPU (Z80 @ 3.072 MHz):
@@ -46,7 +47,7 @@ protected:
   // ROM assets, unpacked into the Arena on first data()
   Asset<unsigned char, COMPRESSED> timeplt_rom;
   Asset<unsigned char, COMPRESSED> timeplt_snd_rom;
-  Asset<uint32_t[16], COMPRESSED> timeplt_spritemap;
+  Asset<unsigned short[32], COMPRESSED> timeplt_spritemap;
   Asset<unsigned short[8], COMPRESSED> timeplt_tilemap;
 public:
   timeplt();
@@ -70,9 +71,7 @@ protected:
   void ioWrite(unsigned short Addr, unsigned char Value) override;
   unsigned char ioFetch(unsigned short Addr) override { return 0xff; }  // no opcode outside the ROM
 
-  void blit_tile(short row, char col);
-  void blit_tile_cat(short row, char col, signed char cat_filter);
-  void blit_sprite(short row, unsigned char s);
+  bool drawTile(const blit::Strip &strip, char col, uint8_t category);
   void extract_sprites(const unsigned char *bank0, const unsigned char *bank1);
 
 private:

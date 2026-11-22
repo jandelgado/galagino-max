@@ -15,6 +15,7 @@
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/ay8910.cpp"
 #include "../../src/machines/tileaddr.cpp"
+#include "../../src/emulation/blit.cpp"
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
