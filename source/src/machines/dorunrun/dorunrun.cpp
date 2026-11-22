@@ -33,7 +33,7 @@ dorunrun::dorunrun()
                      DORUNRUN_MAIN_IDLE_PC, 0, 0, 0,  // no main poll loop
                      DORUNRUN_SLAVE_IDLE_PC, DORUNRUN_RAM_SLAVE_IRQS,
                      DORUNRUN_RAM_CREDITS,
-                     DORUNRUN_DSW1, DORUNRUN_DSW2}) {}
+                     DORUNRUN_DSW1, DORUNRUN_DSW2, false}) {}
 
 #ifdef LED_PIN
 // logo colors (quantized logos/dorunrun.png): red, light blue, yellow

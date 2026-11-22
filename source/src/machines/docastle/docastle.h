@@ -56,6 +56,7 @@ protected:
     uint16_t slaveIrqCountRam;  // offset in slave RAM
     uint16_t gameStateRam;      // main RAM offset: 0 attract, 1 credit (LEDs)
     uint8_t dsw1, dsw2;
+    bool startButton2;          // START also presses BUTTON2 (FIRE is BUTTON1)
   };
   docastle(const Roms &r, const Variant &v);
 

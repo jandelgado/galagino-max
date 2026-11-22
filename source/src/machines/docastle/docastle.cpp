@@ -7,7 +7,7 @@
 // through the latch, a byte every 21 cycles).
 // ============================================================================
 #include "../../catalog.h"
-#if defined(GAME_DOCASTLE) || defined(GAME_DORUNRUN)
+#if defined(GAME_DOCASTLE) || defined(GAME_DORUNRUN) || defined(GAME_DOWILD)
 
 #include "docastle.h"
 #include "../../emulation/input.h"
@@ -71,7 +71,7 @@ static const uint8_t OP_ED = 0xed, OP_LDI = 0xa0, OP_LDIR = 0xb0;
 // TMS1025 ports by select (read_port1..7 callbacks), active low
 static const uint8_t SEL_DSW2 = 1, SEL_DSW1 = 2, SEL_JOYS = 3, SEL_BUTTONS = 5, SEL_SYSTEM = 7;
 static const uint8_t JOY_RIGHT = 0x01, JOY_UP = 0x02, JOY_LEFT = 0x04, JOY_DOWN = 0x08;
-static const uint8_t BTN_FIRE = 0x01, BTN_START1 = 0x08;
+static const uint8_t BTN_FIRE = 0x01, BTN_BUTTON2 = 0x02, BTN_START1 = 0x08;
 static const uint8_t SYS_COIN1 = 0x20;
 
 // panel layout, see docastle.h
@@ -108,7 +108,7 @@ docastle::docastle()
              Variant{DOCASTLE_MAP, ROT270, TILE_PENS_HIGH_FRONT,
                      DOCASTLE_MAIN_IDLE_PC, DOCASTLE_MAIN_POLL_PC, DOCASTLE_RAM_MAIN_POLL,
                      DOCASTLE_MAIN_POLL_BIT, DOCASTLE_SLAVE_IDLE_PC, DOCASTLE_RAM_SLAVE_IRQS,
-                     DOCASTLE_RAM_GAME_STATE, DOCASTLE_DSW1, DOCASTLE_DSW2}) {}
+                     DOCASTLE_RAM_GAME_STATE, DOCASTLE_DSW1, DOCASTLE_DSW2, false}) {}
 #endif
 
 docastle::docastle(const Roms &r, const Variant &v)
@@ -245,7 +245,7 @@ uint8_t docastle::inputPort(uint8_t select) {
       v &= ~BTN_FIRE;
     }
     if (keys & BUTTON_START) {
-      v &= ~BTN_START1;
+      v &= variant.startButton2 ? ~(BTN_START1 | BTN_BUTTON2) : ~BTN_START1;
     }
     return v;
   case SEL_SYSTEM:
