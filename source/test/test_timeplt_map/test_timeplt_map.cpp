@@ -207,12 +207,13 @@ static void test_leds(void) {
 
 #include "../frame_trace.h"
 
-// rendered frames, recorded before the shared blit code. They show every
+// rendered frames, recorded before the shared blit code (0xe814f80c),
+// tile flips as MAME since (bullets). They show every
 // sprite flip, sprites across the left, right and bottom edge (the top is
 // never crossed: panel line >= 16), every tile flip and both tile categories.
 static void test_frames(void) {
   boot<timeplt>(nullptr);
-  checkFrames("timeplt", machine, frame_buffer, keys, 0xe814f80c);
+  checkFrames("timeplt", machine, frame_buffer, keys, 0x518e93c3);
 }
 #endif
 

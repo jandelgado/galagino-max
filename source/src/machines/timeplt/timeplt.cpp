@@ -262,8 +262,9 @@ bool timeplt::drawTile(const blit::Strip &strip, char col, uint8_t category) {
     return false;
 
   // code: videoram + bit5 of colorram * 256, color: 5 bits.
-  // bit6 mirrors panel pixels, bit7 panel rows.
-  const uint8_t flip = ((cram_val & 0x40) ? FLIP_PIXELS : 0) | ((cram_val & 0x80) ? FLIP_ROWS : 0);
+  // MAME TILE_FLIPYX(attr >> 6), ROT90 swaps the axes: native flipX (bit6)
+  // mirrors panel rows, flipY (bit7) panel pixels (as the sprites).
+  const uint8_t flip = ((cram_val & 0x40) ? FLIP_ROWS : 0) | ((cram_val & 0x80) ? FLIP_PIXELS : 0);
   const blit::Cells<uint16_t> tile = {
     timeplt_tilemap[memory[MEM_VIDEORAM + addr] + ((cram_val & 0x20) << 3)], 8, 8};
   blit::draw(strip, tile, 8 * col, strip.top, flip, timeplt_char_colormap[cram_val & 0x1F],
