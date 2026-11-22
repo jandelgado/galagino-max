@@ -176,12 +176,28 @@ static void test_dkongjr(void) {
 
 #include "../frame_trace.h"
 
+// Donkey Kong Jr.'s recorded frames hold every sprite flip and sprites off
+// both edges, but only tile bank 0, palette banks 0 and 1 and the screen
+// flip latch set: this run forces both tile banks, all four palette banks
+// and both flip latch values. From hashed frame 20 (frame 524, in play) on.
+static void forceDkongjr(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  dkongjr *jr = static_cast<dkongjr *>(m);
+  jr->gfx_bank = n & 1;
+  jr->palette_bank = (n >> 1) & 3;
+  jr->flip_screen = (n >> 3) & 1 ? 0 : 1;
+}
+
 // rendered frames, recorded before the shared blit code
 static void test_frames(void) {
   boot<dkong>(nullptr);
   checkFrames("dkong", machine, frame_buffer, keys, 0xdbeed8df);
   boot<dkongjr>(nullptr);
   checkFrames("dkongjr", machine, frame_buffer, keys, 0x356e4c6d);
+  boot<dkongjr>(nullptr);
+  checkFrames("dkongjr forced", machine, frame_buffer, keys, 0x8440e6a1, forceDkongjr);
 }
 
 #ifdef LED_PIN

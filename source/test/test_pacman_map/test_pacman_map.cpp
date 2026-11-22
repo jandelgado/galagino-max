@@ -268,6 +268,30 @@ static void test_mrtnt(void) {
 
 #include "../frame_trace.h"
 
+#ifdef HAVE_FAMILY
+// Pengo's attract and play show only flip x, no sprite off the left edge
+// and bank 0 of graphics, palette and color table: this run forces every
+// flip combination on all six sprites, sprite 0 partly off the left edge,
+// sprite 1 partly off the right edge, every bank combination and the flip
+// screen. From hashed frame 20 (frame 524, in play) on.
+static void forcePengo(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  pengo *p = static_cast<pengo *>(m);
+  for (int i = 0; i < 6; i++) {
+    uint8_t &attr = memory[0x0ff2 + 2 * i];
+    attr = (uint8_t)((attr & ~3) | ((i + n) & 3));
+  }
+  p->sprite_coords[2] = (uint8_t)(241 + n % 7);  // x -7..-1
+  p->sprite_coords[4] = (uint8_t)(17 + n % 15);  // x 209..223
+  p->gfx_bank = n & 1;
+  p->palette_bank = (n >> 1) & 1;
+  p->colortable_bank = (n >> 2) & 1;
+  p->flipscreen = (n >> 3) & 1;
+}
+#endif
+
 // rendered frames, recorded before the shared blit code
 static void test_frames(void) {
   boot<pacman>();
@@ -282,6 +306,8 @@ static void test_frames(void) {
   checkFrames("theglob", machine, frame_buffer, keys, 0x4ab10bfe);
   boot<pengo>();
   checkFrames("pengo", machine, frame_buffer, keys, 0x6f298206);
+  boot<pengo>();
+  checkFrames("pengo forced", machine, frame_buffer, keys, 0x9f73589f, forcePengo);
   boot<alibaba>();
   checkFrames("alibaba", machine, frame_buffer, keys, 0xd9774c15);
   boot<crush>();
