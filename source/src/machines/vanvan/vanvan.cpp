@@ -136,8 +136,9 @@ void vanvan::prepare_frame(void) {
     spr.color = sprite_base_ptr[0x0ff1] & 63;
     spr.flags = sprite_base_ptr[0x0ff0] & 3;
 
-    // adjust sprite position on screen for upright screen
-    spr.x = 255 - 16 - sprite_base_ptr[0x1060];
+    // adjust sprite position on screen for upright screen; sprites 0-2
+    // one pixel left (MAME m_xoffsethack)
+    spr.x = 255 - 16 - sprite_base_ptr[0x1060] - (7 - idx < 3);
     spr.y = 16 + 256 - sprite_base_ptr[0x1061];
 
     if ((spr.code < 64) &&

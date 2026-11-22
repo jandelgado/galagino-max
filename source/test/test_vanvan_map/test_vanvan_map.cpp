@@ -184,9 +184,9 @@ static void forceVanvan(machineBase *, int n) {
 // commits of the MAME fixes for each fix's hash)
 static void test_frames(void) {
   boot<vanvan>(nullptr);
-  checkFrames("vanvan", machine, frame_buffer, keys, 0x1b762d39);
+  checkFrames("vanvan", machine, frame_buffer, keys, 0xc1abe997);
   boot<vanvan>(nullptr);
-  checkFrames("vanvan forced", machine, frame_buffer, keys, 0x0793421f, forceVanvan);
+  checkFrames("vanvan forced", machine, frame_buffer, keys, 0xfb6c729e, forceVanvan);
 }
 
 #ifdef LED_PIN
