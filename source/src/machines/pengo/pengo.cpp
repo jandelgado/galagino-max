@@ -156,10 +156,10 @@ void pengo::prepare_frame(void) {
     // e la Y dell'hardware diventa la X dello schermo.
     // I tuoi test hanno dimostrato che entrambi gli assi risultano invertiti.
 
-    // 1. Trasformazione asse X dello schermo:
-    // La Y dell'hardware (sy_hw) mappa la X dello schermo.
-    // Dobbiamo invertire l'asse per correggere il movimento destra->sinistra.
-    spr.x = 224 - sy_hw;
+    // 1. Panel x: MAME draws the sprite at native y = sy_hw - 31; ROT90
+    // puts its left panel column at 223 - (y + 15) = 239 - sy_hw, as
+    // pacman (blit_sprite adds 16).
+    spr.x = 223 - sy_hw;
 
     // 2. Trasformazione asse Y dello schermo:
     // La X dell'hardware (sx_hw) mappa la Y dello schermo.

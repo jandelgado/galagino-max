@@ -304,10 +304,11 @@ static void test_frames(void) {
   }
   boot<theglob>();
   checkFrames("theglob", machine, frame_buffer, keys, 0x4ab10bfe);
+  // pengo: 0x6f298206 and forced 0x9f73589f before the MAME sprite fixes
   boot<pengo>();
-  checkFrames("pengo", machine, frame_buffer, keys, 0x6f298206);
+  checkFrames("pengo", machine, frame_buffer, keys, 0xd1a319b9);
   boot<pengo>();
-  checkFrames("pengo forced", machine, frame_buffer, keys, 0x9f73589f, forcePengo);
+  checkFrames("pengo forced", machine, frame_buffer, keys, 0x3e5777b7, forcePengo);
   boot<alibaba>();
   checkFrames("alibaba", machine, frame_buffer, keys, 0xd9774c15);
   boot<crush>();
