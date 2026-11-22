@@ -156,6 +156,36 @@ static void test_vanvan(void) {
   check<vanvan>("vanvan", nullptr, 12000, true, 0x23a94633);
 }
 
+#include "../frame_trace.h"
+
+// Sprite RAM (Pac-Man layout): code / flip at 0xff0, x / y at 0x1060,
+// 2 bytes per sprite, sprite 0 last. The recorded frames reach every flip
+// combination and the left edge, the right edge once, the bottom clip line
+// (panel line 272) never; y = 272 - byte never crosses the top clip line
+// (16). After boot this run cycles the flip bits of every sprite and moves
+// sprite 0 over the left, right and bottom edges.
+static void forceVanvan(machineBase *, int n) {
+  if (n < 20) {
+    return;
+  }
+  for (int i = 0; i < 16; i += 2) {
+    memory[0xff0 + i] = (uint8_t)((memory[0xff0 + i] & 0xfc) | ((i / 2 + n) & 3));
+  }
+  static const uint8_t X[4] = {242, 27, 254, 16}, Y[4] = {10, 14, 120, 2};
+  memory[0xff0 + 14] = (uint8_t)((n & 0x3f) << 2 | ((n >> 2) & 3));
+  memory[0xff1 + 14] = (uint8_t)(n & 0x3f);
+  memory[0x1060 + 14] = X[n & 3];
+  memory[0x1061 + 14] = Y[(n >> 1) & 3];
+}
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot<vanvan>(nullptr);
+  checkFrames("vanvan", machine, frame_buffer, keys, 0x468a27a9);
+  boot<vanvan>(nullptr);
+  checkFrames("vanvan forced", machine, frame_buffer, keys, 0x6073c509, forceVanvan);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -171,6 +201,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_vanvan);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
