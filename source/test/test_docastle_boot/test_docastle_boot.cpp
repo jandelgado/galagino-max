@@ -67,6 +67,9 @@ static const uint32_t ATTRACT_FRAMES = 900;
 static const uint32_t COIN_FRAME = 950;
 static const uint32_t START_FRAME = 1010;
 static const uint32_t PRESS_FRAMES = 5;
+// a coin button held as on the device: the game rejects a coin input longer
+// than ~10 frames (coin jam), the board pulses the rising edge
+static const uint32_t COIN_HOLD_FRAMES = 30;
 static const uint32_t GAME_FRAME = 1100;
 
 // main RAM, found by diffing MAME dumps around a coin and a start
@@ -192,7 +195,7 @@ static void test_coin_and_start(void) {
   boot();
   runTo(COIN_FRAME);
   keys = BUTTON_COIN;
-  runTo(COIN_FRAME + PRESS_FRAMES);
+  runTo(COIN_FRAME + COIN_HOLD_FRAMES);
   keys = 0;
   runTo(START_FRAME);
   TEST_ASSERT_EQUAL_UINT8(1, memory[RAM_CREDITS]);
@@ -225,8 +228,9 @@ static void test_input_mux(void) {
   TEST_ASSERT_EQUAL_HEX8(0xff & ~0x02 & ~0x04, machine->readInputs(5));  // JOYS
   keys = BUTTON_FIRE;
   TEST_ASSERT_EQUAL_HEX8(0xfe, machine->readInputs(7));  // BUTTONS
-  keys = BUTTON_COIN;
+  machine->coin_frames = 1;  // coin pulse, run_frame() starts it on the COIN edge
   TEST_ASSERT_EQUAL_HEX8(0xdf, machine->readInputs(0x80 | 7));  // SYSTEM, c08x mirror
+  machine->coin_frames = 0;
   keys = BUTTON_START;
   TEST_ASSERT_EQUAL_HEX8(0xff, machine->readInputs(0));  // SYSTEM again: START is BUTTONS
   TEST_ASSERT_EQUAL_HEX8(0xff, machine->readInputs(0));  // select 0 keeps the last data

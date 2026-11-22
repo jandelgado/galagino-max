@@ -138,6 +138,11 @@ private:
   int main_carry = 0;      // cycles run past the end of the last frame
   int slave_carry = 0;
 
+  // COIN as a pulse from the button's rising edge: the games reject a coin
+  // input held longer than ~10 frames (coin jam)
+  bool coin_last = false;
+  uint8_t coin_frames = 0;
+
   // TMS1025 pair: select latched after each read, data from the previous one
   uint8_t mux_select = 0;
   uint8_t mux_data = 0;

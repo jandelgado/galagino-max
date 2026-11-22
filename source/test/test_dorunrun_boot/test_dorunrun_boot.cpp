@@ -78,6 +78,9 @@ static const uint32_t ATTRACT_FRAMES = 900;
 static const uint32_t COIN_FRAME = 950;
 static const uint32_t START_FRAME = 1010;
 static const uint32_t PRESS_FRAMES = 5;
+// a coin button held as on the device: the game rejects a coin input longer
+// than ~10 frames (coin jam), the board pulses the rising edge
+static const uint32_t COIN_HOLD_FRAMES = 30;
 static const uint32_t GAME_FRAME = 1200;
 
 // main RAM 200f: credits, from MAME RAM dumps around a coin and a start
@@ -212,7 +215,7 @@ static void test_coin_and_start(void) {
   boot();
   runTo(COIN_FRAME);
   keys = BUTTON_COIN;
-  runTo(COIN_FRAME + PRESS_FRAMES);
+  runTo(COIN_FRAME + COIN_HOLD_FRAMES);
   keys = 0;
   runTo(START_FRAME);
   TEST_ASSERT_EQUAL_UINT8(1, memory[RAM_CREDITS]);

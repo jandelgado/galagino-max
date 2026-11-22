@@ -169,19 +169,20 @@ static void test_docastle(void) {
   check<docastle>("docastle", &docastle_arena_plan, 12000, true, 0x79a557e0);
 }
 
-// recorded without the idle loop skip
+// recorded without the idle loop skip; play hash since the COIN pulse
 static void test_dorunrun(void) {
   check<dorunrun>("dorunrun", &dorunrun_arena_plan, 6000, false, 0x789ba7da);
-  check<dorunrun>("dorunrun", &dorunrun_arena_plan, 12000, true, 0x68666977);
+  check<dorunrun>("dorunrun", &dorunrun_arena_plan, 12000, true, 0x54ec013c);
 }
 
 #ifdef LED_PIN
 #include "../led_trace.h"
 
-// LED colors per frame and menu colors, recorded before the LED helpers
+// LED colors per frame and menu colors, recorded before the LED helpers;
+// frame trace since the COIN pulse
 static void test_leds(void) {
   boot<docastle>(&docastle_arena_plan);
-  checkLeds("docastle", machine, keys, docastle::MENU_LEDS, 0x924c0131, 0x45ec0f77);
+  checkLeds("docastle", machine, keys, docastle::MENU_LEDS, 0x25d61729, 0x45ec0f77);
 }
 #endif
 #endif
