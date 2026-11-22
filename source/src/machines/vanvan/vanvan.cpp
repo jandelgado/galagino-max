@@ -32,6 +32,10 @@ void vanvan::start(void) {
   map.mapRead(0x8000, 0x8fff, rom2_ptr);
   mapRam();
   selectCpu(0, map);
+
+  // rule D7: no first unpack after the emulation task started
+  vanvan_tilemap.data();
+  vanvan_sprites.data();
 }
 
 // RAM at 0x4000, read mirror at 0xc000 (writes there are dropped). Writes
