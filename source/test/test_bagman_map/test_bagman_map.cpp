@@ -181,12 +181,14 @@ static void forceBagman(machineBase *, int n) {
   spr[3] = Y[(n >> 1) & 3];
 }
 
-// rendered frames, recorded before the shared blit code
+// rendered frames, recorded before the shared blit code: 0x42800160, forced
+// 0x5c3e534c on the old render code and after the blit conversion (see the
+// commits of the MAME fixes for each fix's hash)
 static void test_frames(void) {
   boot<bagman>(nullptr);
-  checkFrames("bagman", machine, frame_buffer, keys, 0x42800160);
+  checkFrames("bagman", machine, frame_buffer, keys, 0xa337f514);
   boot<bagman>(nullptr);
-  checkFrames("bagman forced", machine, frame_buffer, keys, 0x5c3e534c, forceBagman);
+  checkFrames("bagman forced", machine, frame_buffer, keys, 0x866ec34d, forceBagman);
 }
 
 #ifdef LED_PIN

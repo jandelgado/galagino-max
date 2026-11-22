@@ -140,8 +140,11 @@ void bagman::prepare_frame(void) {
     struct sprite_S spr;     
 
     if(sprite_base_ptr[3]) {
-      spr.x = sprite_base_ptr[0] - 17;
-      spr.y = sprite_base_ptr[3] + 15;
+      // MAME galaxian sprites_draw, ROT90: x = 224 - sy with sy = 240 -
+      // byte 0, the first three sprites one line earlier; y = 16 + sx with
+      // sx = byte 3 + 1
+      spr.x = sprite_base_ptr[0] - 16 - (idx < 3);
+      spr.y = sprite_base_ptr[3] + 17;
       spr.color = sprite_base_ptr[2] & 7;
       spr.code = sprite_base_ptr[1] & 0x3f;
       spr.code |= ((gfxbank << 7) | 0x40);
