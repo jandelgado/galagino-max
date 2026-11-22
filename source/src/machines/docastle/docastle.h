@@ -2,6 +2,7 @@
 #define DOCASTLE_H
 
 #include "../mappedZ80.h"
+#include "../../emulation/any_asset.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/sn76489.h"
 #include "docastle_dipswitches.h"
@@ -27,10 +28,31 @@ static_assert(DOCASTLE_MEM_END <= RAMSIZE, "docastle RAM does not fit");
 
 class docastle : public mappedZ80 {
 protected:
-  docastle_main_rom_asset docastle_main_rom;
-  docastle_slave_rom_asset docastle_slave_rom;
-  docastle_tiles_asset docastle_tiles;
-  docastle_sprites_asset docastle_sprites;
+  // Universal games on this board differ in ROMs, DIPs, idle loops and game
+  // state address (Do! Run Run, Mr. Do's Wild Ride: subclasses)
+  struct Roms {
+    AssetRef<unsigned char> main, slave;
+    AssetRef<uint32_t[8]> tiles;
+    AssetRef<uint32_t[16][2]> sprites;
+    const uint16_t *palette;
+  };
+  struct Variant {
+    uint16_t mainIdlePc;        // ei / jr $: left by the IRQ only; 0: none
+    uint16_t mainPollPc;        // loop while main RAM byte mainPollRam has a mainPollBit set
+    uint16_t mainPollRam;       // offset in main RAM
+    uint8_t mainPollBit;
+    uint16_t slaveIdlePc;       // loop until slave RAM byte slaveIrqCountRam reaches 8
+    uint16_t slaveIrqCountRam;  // offset in slave RAM
+    uint16_t gameStateRam;      // main RAM offset: 0 attract, 1 credit (LEDs)
+    uint8_t dsw1, dsw2;
+  };
+  docastle(const Roms &r, const Variant &v);
+
+private:
+  AnyAsset<unsigned char> main_rom_asset;
+  AnyAsset<unsigned char> slave_rom_asset;
+  AnyAsset<uint32_t[8]> tiles_asset;
+  AnyAsset<uint32_t[16][2]> sprites_asset;
 
 public:
   docastle();
@@ -98,6 +120,8 @@ private:
   uint8_t covered[8][192];  // MAME priority bitmap: pixel taken by a sprite
 
   // Cached: hot path reads these per access.
+  const Variant variant;
+  const uint16_t *palette;
   const unsigned char *main_rom = nullptr;
   const unsigned char *slave_rom = nullptr;
   Z80Map maps[2];  // main, slave Z80

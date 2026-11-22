@@ -43,7 +43,7 @@ static uint32_t idleFetches[2];
 extern "C" {
 unsigned char OpZ80_INL(unsigned short a) {
   const bool slave = machine->current_cpu == SLAVE_CPU;
-  if (slave ? a == SLAVE_IDLE_PC : a == MAIN_IDLE_PC || a == MAIN_POLL_PC) {
+  if (slave ? a == machine->variant.slaveIdlePc : a == machine->variant.mainIdlePc || a == machine->variant.mainPollPc) {
     idleFetches[slave]++;
   }
   return machine->opZ80(a);
@@ -70,7 +70,7 @@ static const uint32_t PRESS_FRAMES = 5;
 static const uint32_t GAME_FRAME = 1100;
 
 // main RAM, found by diffing MAME dumps around a coin and a start
-// (RAM_GAME_STATE, STATE_CREDIT: docastle.cpp)
+// (Variant::gameStateRam, STATE_CREDIT: docastle.cpp)
 static const uint16_t RAM_CREDITS = 0x8012 - 0x8000;
 static const uint8_t STATE_ATTRACT = 0, STATE_PLAYING = 4;
 static const int AUDIO_CHUNKS = 6;  // Audio::transmit() per screen
@@ -181,7 +181,7 @@ static void test_attract_runs(void) {
   TEST_ASSERT_TRUE(machine->game_started);
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(1, maxWaitFrames);
   TEST_ASSERT_GREATER_THAN_UINT32(100, spriteChanges);
-  TEST_ASSERT_EQUAL_UINT8(STATE_ATTRACT, memory[RAM_GAME_STATE]);
+  TEST_ASSERT_EQUAL_UINT8(STATE_ATTRACT, memory[machine->variant.gameStateRam]);
   TEST_ASSERT_EQUAL_UINT32(0, litPixels(0, 24));
   TEST_ASSERT_EQUAL_UINT32(0, litPixels(264, 288));
   TEST_ASSERT_GREATER_THAN_UINT32(5000, litPixels(24, 264));
@@ -196,7 +196,7 @@ static void test_coin_and_start(void) {
   keys = 0;
   runTo(START_FRAME);
   TEST_ASSERT_EQUAL_UINT8(1, memory[RAM_CREDITS]);
-  TEST_ASSERT_EQUAL_UINT8(STATE_CREDIT, memory[RAM_GAME_STATE]);
+  TEST_ASSERT_EQUAL_UINT8(STATE_CREDIT, memory[machine->variant.gameStateRam]);
 
   keys = BUTTON_START;
   runTo(START_FRAME + PRESS_FRAMES);
@@ -209,7 +209,7 @@ static void test_coin_and_start(void) {
   printf("game: audio peak %d\n", peak);
   renderScreen("docastle_game");
   TEST_ASSERT_EQUAL_UINT8(0, memory[RAM_CREDITS]);
-  TEST_ASSERT_EQUAL_UINT8(STATE_PLAYING, memory[RAM_GAME_STATE]);
+  TEST_ASSERT_EQUAL_UINT8(STATE_PLAYING, memory[machine->variant.gameStateRam]);
   TEST_ASSERT_GREATER_THAN_INT32(0, peak);
   TEST_ASSERT_LESS_OR_EQUAL_INT32(AUDIO_MAX, peak);
 }

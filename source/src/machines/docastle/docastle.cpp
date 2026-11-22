@@ -7,16 +7,18 @@
 // through the latch, a byte every 21 cycles).
 // ============================================================================
 #include "../../catalog.h"
-#ifdef GAME_DOCASTLE
+#if defined(GAME_DOCASTLE) || defined(GAME_DORUNRUN)
 
 #include "docastle.h"
 #include "../../emulation/input.h"
 #include "../../emulation/audio_mix.h"
+#ifdef GAME_DOCASTLE
 #include "docastle_main_rom.h"
 #include "docastle_slave_rom.h"
 #include "docastle_tiles.h"
 #include "docastle_sprites.h"
 #include "docastle_palette.h"
+#endif
 #include "../../emulation/z80_step.h"
 
 static const uint8_t MAIN_CPU = 0, SLAVE_CPU = 1;
@@ -54,14 +56,7 @@ static const int SLAVE_IRQ_PERIOD = 32;
 // SN76489A READY is low for 32 chip clocks after a write: slave WAIT
 static const int SN_WAIT_CYCLES = 32;
 
-// idle loops (ROM disassembly), left only by an IRQ
-static const uint16_t MAIN_IDLE_PC = 0x08d0;   // ei / jr $08d0
-static const uint16_t MAIN_POLL_PC = 0x09b6;   // ei / ld a,($95f2) / and $04 / jr nz,$09b6
-static const uint16_t SLAVE_IDLE_PC = 0x0213;  // ei / ld hl,$8050 / ld a,(hl) / cp $08 / jr c,$0213
-static const uint16_t RAM_MAIN_POLL = 0x95f2 - 0x8000;
-static const uint8_t MAIN_POLL_BIT = 0x04;
-static const uint16_t RAM_SLAVE_IRQS = 0x8050 - SLAVE_RAM;  // slave IRQ count, 8 a frame
-static const uint8_t SLAVE_IRQS_FRAME = 8;
+static const uint8_t SLAVE_IRQS_FRAME = 8;  // Variant::slaveIrqCountRam
 
 static const uint8_t OP_ED = 0xed, OP_LDI = 0xa0, OP_LDIR = 0xb0;
 
@@ -83,17 +78,31 @@ static const uint8_t SPRITE_FLIPX = 0x40, SPRITE_FLIPY = 0x80, SPRITE_COLOR = 0x
 static const uint8_t TILE_CODE_HI = 0x20, TILE_COLOR = 0x1f;
 static const uint8_t PEN_FG = 8, PEN_MASK = 15;
 
-// game state in main RAM (0 attract, 1 credit, 4 playing), from MAME RAM diffs
-static const uint16_t RAM_GAME_STATE = 0x9249 - 0x8000;
-static const uint8_t STATE_CREDIT = 1;
+static const uint8_t STATE_CREDIT = 1;  // Variant::gameStateRam
+
+#ifdef GAME_DOCASTLE
+// idle loops (ROM disassembly), left only by an IRQ:
+// main 0x08d0 ei / jr $08d0
+// main 0x09b6 ei / ld a,($95f2) / and $04 / jr nz,$09b6
+// slave 0x0213 ei / ld hl,$8050 / ld a,(hl) / cp $08 / jr c,$0213 (IRQ count, 8 a frame)
+// game state 0x9249 (0 attract, 1 credit, 4 playing), from MAME RAM diffs
+static const docastle::Variant DOCASTLE = {
+    0x08d0, 0x09b6, 0x95f2 - 0x8000, 0x04, 0x0213, 0x8050 - SLAVE_RAM, 0x9249 - 0x8000,
+    DOCASTLE_DSW1, DOCASTLE_DSW2};
 
 docastle::docastle()
-  : docastle_main_rom(docastle_main_rom_blob), docastle_slave_rom(docastle_slave_rom_blob),
-    docastle_tiles(docastle_tiles_blob), docastle_sprites(docastle_sprites_blob) {
-  main_rom = docastle_main_rom.data();
-  slave_rom = docastle_slave_rom.data();
-  tiles = docastle_tiles.data();
-  sprite_gfx = docastle_sprites.data();
+  : docastle({docastle_main_rom_blob, docastle_slave_rom_blob, docastle_tiles_blob,
+              docastle_sprites_blob, docastle_palette},
+             DOCASTLE) {}
+#endif
+
+docastle::docastle(const Roms &r, const Variant &v)
+  : main_rom_asset(r.main), slave_rom_asset(r.slave), tiles_asset(r.tiles),
+    sprites_asset(r.sprites), variant(v), palette(r.palette) {
+  main_rom = main_rom_asset.data();
+  slave_rom = slave_rom_asset.data();
+  tiles = tiles_asset.data();
+  sprite_gfx = sprites_asset.data();
 }
 
 void docastle::reset() {
@@ -186,9 +195,9 @@ uint8_t docastle::inputPort(uint8_t select) {
   uint8_t v = 0xff;
   switch (select) {
   case SEL_DSW2:
-    return DOCASTLE_DSW2;
+    return variant.dsw2;
   case SEL_DSW1:
-    return DOCASTLE_DSW1;
+    return variant.dsw1;
   case SEL_JOYS:
     if (keys & BUTTON_RIGHT) {
       v &= ~JOY_RIGHT;
@@ -257,18 +266,19 @@ bool GAME_IRAM docastle::mainIdle() {
   if (main_irq || !z80IrqReady(z)) {
     return false;
   }
-  if (z.PC.W == MAIN_IDLE_PC) {
+  if (z.PC.W == variant.mainIdlePc) {
     return true;
   }
-  return z.PC.W == MAIN_POLL_PC && (memory[DOCASTLE_MEM_MAIN_RAM + RAM_MAIN_POLL] & MAIN_POLL_BIT);
+  return z.PC.W == variant.mainPollPc &&
+         (memory[DOCASTLE_MEM_MAIN_RAM + variant.mainPollRam] & variant.mainPollBit);
 }
 
 bool GAME_IRAM docastle::slaveIdle() {
   const Z80 &z = cpu[SLAVE_CPU];
-  if (slave_nmi || slave_irq || !z80IrqReady(z) || z.PC.W != SLAVE_IDLE_PC) {
+  if (slave_nmi || slave_irq || !z80IrqReady(z) || z.PC.W != variant.slaveIdlePc) {
     return false;
   }
-  return memory[DOCASTLE_MEM_SLAVE_RAM + RAM_SLAVE_IRQS] < SLAVE_IRQS_FRAME;
+  return memory[DOCASTLE_MEM_SLAVE_RAM + variant.slaveIrqCountRam] < SLAVE_IRQS_FRAME;
 }
 
 int GAME_IRAM docastle::stepMain() {
@@ -380,7 +390,7 @@ void docastle::renderTiles(int strip) {
     const int t = tr * TILE_COLS + tc;
     const uint8_t color = video.color[t];
     const uint32_t *gfx = tiles[video.video[t] + ((color & TILE_CODE_HI) ? 256 : 0)];
-    const uint16_t *pal = docastle_palette + (color & TILE_COLOR) * 8;
+    const uint16_t *pal = palette + (color & TILE_COLOR) * 8;
     const int y0 = (tr - TILE_ROW0) * 8;
 
     for (int r = 0; r < 8; r++) {
@@ -410,7 +420,7 @@ void docastle::renderSprites(int strip) {
       continue;
     }
     const uint32_t (*gfx)[2] = sprite_gfx[s.code];
-    const uint16_t *pal = docastle_palette + s.color * 8;
+    const uint16_t *pal = palette + s.color * 8;
 
     for (int r = 0; r < 8; r++) {
       const int xi = x_last - r - s.x;
@@ -483,7 +493,7 @@ const CRGB docastle::MENU_LEDS[NUM_LEDS] = {
 void docastle::gameLeds(CRGB *leds) {
   static uint8_t blink = 0;
   blink++;
-  if (memory[DOCASTLE_MEM_MAIN_RAM + RAM_GAME_STATE] == STATE_CREDIT && (blink & BLINK_FRAMES)) {
+  if (memory[DOCASTLE_MEM_MAIN_RAM + variant.gameStateRam] == STATE_CREDIT && (blink & BLINK_FRAMES)) {
     fill_solid(leds, NUM_LEDS, DOCASTLE_LED_YELLOW);
     return;
   }
