@@ -336,6 +336,12 @@
     #include "machines/dorunrun/dorunrun_bundle.h"
   #endif
 #endif
+#ifdef GAME_DOWILD
+  #include "machines/dowild/dowild.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/dowild/dowild_bundle.h"
+  #endif
+#endif
 #ifdef GAME_POLEPOS
   #include "machines/polepos/polepos.h"
   #ifdef ASSETS_REMOTE
@@ -1893,6 +1899,13 @@ constexpr machineInfo machines[] = {
     dorunrun::MENU_LEDS,
 #endif
     MCH_DORUNRUN, &dorunrun_arena_plan BUNDLE_REF(dorunrun_bundle_ref) },
+#endif
+#ifdef GAME_DOWILD
+  { createMachine<dowild>, dowild::logo,
+#ifdef LED_PIN
+    dowild::MENU_LEDS,
+#endif
+    MCH_DOWILD, &dowild_arena_plan BUNDLE_REF(dowild_bundle_ref) },
 #endif
 #ifdef GAME_POLEPOS
   { createMachine<polepos>, polepos::logo,

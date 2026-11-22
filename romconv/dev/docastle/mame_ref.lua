@@ -1,4 +1,4 @@
--- MAME docastle board reference capture (docastle, dorunrun) for dev.docastle.mame_fixture.
+-- MAME docastle board reference capture (docastle, dorunrun, dowild) for dev.docastle.mame_fixture.
 -- Writes ram_trace.txt: "<frame> <sprites 200> <video+color b000-b7ff>" (hex)
 -- for every frame FIRST..LAST and a snapshot every STEP frames.
 -- Never read a000-a7ff: in MAME 0.289 a read asserts the main CPU's WAIT.
