@@ -10,7 +10,6 @@
 #define VIDEORAM_BASE   (0x8000 - 0x8000)
 #define COLORRAM_BASE   (0x8400 - 0x8000)
 #define SPRITERAM_BASE  (0x8FF0 - 0x8000)
-#define SPRITEPOS_BASE  (0x9022 - 0x8000) // Coordinate X,Y di 6 sprites
 
 class pengo : public pacman
 {
@@ -33,7 +32,7 @@ public:
 	static const Logo &logo(void);	
 
 private:
-	unsigned char sprite_coords[16]; // NUOVO: Array separato per le coordinate
+	unsigned char sprite_coords[16]; // 0x9020-0x902f: y, x of the 8 sprite slots
 	int gfx_bank = 0; // PENGO: Banco per tile e sprite (0 o 1)
 	int palette_bank = 0;
 	int colortable_bank = 0; 
