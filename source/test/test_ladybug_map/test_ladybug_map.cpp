@@ -182,12 +182,14 @@ static void forceLadybug(machineBase *, int n) {
   e[3] = (uint8_t)(n * 37);
 }
 
-// rendered frames, recorded before the shared blit code
+// rendered frames, recorded before the shared blit code: 0x08eb8786, forced
+// 0x6dba8952 on the old render code and after the blit conversion (see the
+// commits of the MAME fixes for each fix's hash)
 static void test_frames(void) {
   boot<ladybug>(nullptr);
-  checkFrames("ladybug", machine, frame_buffer, keys, 0x08eb8786);
+  checkFrames("ladybug", machine, frame_buffer, keys, 0x2448a8a6);
   boot<ladybug>(nullptr);
-  checkFrames("ladybug forced", machine, frame_buffer, keys, 0x6dba8952, forceLadybug);
+  checkFrames("ladybug forced", machine, frame_buffer, keys, 0x2c8aa745, forceLadybug);
 }
 
 #ifdef LED_PIN

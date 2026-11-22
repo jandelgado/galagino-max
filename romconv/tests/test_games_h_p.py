@@ -130,8 +130,12 @@ def test_ladybug_colormaps():
     # inverted PROM outputs: 0xff is black, 0x00 white
     assert ladybug._rgb_palette(bytes([0xFF, 0x00])) == [0x0000, 0xFFFF]
     chars, sprites = ladybug._colormaps(bytes(32), bytes(32))
-    assert len(chars) == len(sprites) == 8
+    assert len(chars) == 8 and len(sprites) == 16
     assert all(pens == [0, 0xFFFF, 0xFFFF, 0xFFFF] for pens in chars + sprites)
+    # sprite colors 8-15 from the lookup PROM's high nibble, bits reversed
+    palette = bytes([0xFF] * 8 + [0x00] + [0xFF] * 23)  # only color 8 white
+    _, sprites = ladybug._colormaps(palette, bytes([0x10] * 32))
+    assert sprites[0] == [0, 0, 0, 0] and sprites[8] == [0, 0xFFFF, 0xFFFF, 0xFFFF]
 
 
 def test_mario_data_files():

@@ -195,7 +195,7 @@ void ladybug::prepare_frame(void) {
       spr.y = 16 + (int)xpos;
 
       spr.code = (code >> 2) & 0x7F;
-      spr.color = color & 0x07;
+      spr.color = color;
 
       // Variant index: bit0=nativeFlipX (flip_h), bit1=nativeFlipY (flip_v)
       spr.flags = nativeFlipX | (nativeFlipY << 1);
@@ -248,7 +248,7 @@ void ladybug::render_row(short row) {
       continue;
     }
     const blit::Cells<uint16_t> e = { (const uint16_t *)ladybug_sprites[spr.code], 16, 16 };
-    blit::draw(strip, e, spr.x, spr.y, spr.flags & 3, ladybug_sprite_colormap[spr.color & 7],
+    blit::draw(strip, e, spr.x, spr.y, spr.flags & 3, ladybug_sprite_colormap[spr.color],
                blit::SKIP_PEN0);
   }
 }

@@ -85,13 +85,16 @@ def _rgb_palette(prom):
 
 
 def _colormaps(palette_prom, sprite_prom):
-    """Char and sprite colormaps, 8 groups x 4 pens; pen 0 is transparent (0)."""
+    """Char colormaps (8 groups) and sprite colormaps (16 groups), 4 pens each;
+    pen 0 is transparent (0)."""
     rgb = _rgb_palette(palette_prom)
     # chars: pen i maps to color ((i << 3) & 0x18) | ((i >> 2) & 7)
     chars = [[rgb[((i << 3) & 0x18) | ((i >> 2) & 7)] for i in range(g * 4, g * 4 + 4)] for g in range(8)]
-    # sprites: lookup PROM low nibble, bit order reversed (MAME bitswap<4>(..., 0, 1, 2, 3))
+    # sprites: lookup PROM low nibble for colors 0-7, high nibble for 8-15, bit
+    # order reversed (MAME bitswap<4>(..., 0, 1, 2, 3))
     rev4 = [int(f"{n:04b}"[::-1], 2) for n in range(16)]
-    sprites = [[rgb[rev4[sprite_prom[i] & 0x0F]] for i in range(g * 4, g * 4 + 4)] for g in range(8)]
+    sprites = [[rgb[rev4[(sprite_prom[i] >> shift) & 0x0F]] for i in range(g * 4, g * 4 + 4)]
+               for shift in (0, 4) for g in range(8)]
     for pens in chars + sprites:
         pens[0] = 0
     return chars, sprites
@@ -110,8 +113,8 @@ def _write_colormap_header(ctx):
             f.write("{" + ",".join(f"0x{col:04x}" for col in pal) + "},\n")
         f.write("};\n\n")
 
-        f.write("// Sprite color palette: 8 groups x 4 colors\n")
-        f.write("const unsigned short ladybug_sprite_colormap[8][4] = {\n")
+        f.write("// Sprite color palette: 16 groups x 4 colors\n")
+        f.write("const unsigned short ladybug_sprite_colormap[16][4] = {\n")
         for pal in sprite_palette:
             f.write("{" + ",".join(f"0x{col:04x}" for col in pal) + "},\n")
         f.write("};\n")
