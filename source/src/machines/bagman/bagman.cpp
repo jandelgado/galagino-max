@@ -8,6 +8,8 @@
 #include "bagman_cmap.h"
 #include "../../emulation/spriteflip.h"
 
+static const int BAGMAN_STRIP_W = 224;
+
 bagman::bagman()
   : bagman_rom_cpu(bagman_rom_cpu_blob),
     bagman_sprites(bagman_sprites_blob),
@@ -140,108 +142,37 @@ void bagman::prepare_frame(void) {
       spr.code = sprite_base_ptr[1] & 0x3f;
       spr.code |= ((gfxbank << 7) | 0x40);
       spr.code &= 0x7F; //0...127
-      spr.flags = (sprite_base_ptr[1] & 0x80) ? 1 : 0; //flipX = 1
+      spr.flags = (sprite_base_ptr[1] & 0x80) ? FLIP_PIXELS : FLIP_NONE;
       if((spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224))
       	sprite[active_sprites++] = spr;
     }    
   }
 }
 
-// draw a single 8x8 tile
-void bagman::blit_tile(short row, char col) {
-  unsigned short addr = tileaddr[row][col];
-
-  if((row < 2) || (row >= 34))
-    return;
-
-  unsigned short chr = memory[0x0800 + addr];
-  
-  chr |= (gfxbank << 9);
-  const unsigned short *tile = tileRom(chr);
-
-  // bagman has a very reduced color handling
-  int c = memory[0xc00 + 2 * (addr & 31) + 1] & 7;
-  const unsigned short *colors = colorRom(c);
-
-  unsigned short *ptr = frame_buffer + 8*col;
-
-  // 8 pixel rows per tile
-  for(char r=0;r<8;r++,ptr+=(224-8)) {
-    unsigned short pix = *tile++;
-    // 8 pixel columns per tile
-    for(char c=0;c<8;c++,pix>>=2) {
-      if(pix & 3) *ptr = colors[pix&3];
-      ptr++;
-    }
-  }
-}
-
-void bagman::blit_sprite(short row, unsigned char s) {
-  SpriteRows2bpp spr(spriteRom(sprite[s].code), sprite[s].flags ? FLIP_PIXELS : FLIP_NONE);
-  const unsigned short *colors = colorRom(sprite[s].color);
-  
-  // create mask for sprites that clip left or right
-  unsigned long mask = 0xffffffff;
-  if(sprite[s].x < 0)      mask <<= -2*sprite[s].x;
-  if(sprite[s].x > 224-16) mask >>= 2*(sprite[s].x-224-16);		
-
-  short y_offset = sprite[s].y - 8*row;
-
-  // check if there are less than 8 lines to be drawn in this row
-  unsigned char lines2draw = 8;
-  if(y_offset < -8) lines2draw = 16+y_offset;
-
-  // check which sprite line to begin with
-  unsigned short startline = 0;
-  if(y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  // if we are not starting to draw with the first line, then
-  // skip into the sprite image
-  if(y_offset < 0) spr.skip(-y_offset);  
-
-  // calculate pixel lines to paint  
-  unsigned short *ptr = frame_buffer + sprite[s].x + 224*startline;
-  
-  // 16 pixel rows per sprite
-  for(char r=0;r<lines2draw;r++,ptr+=(224-16)) {
-    unsigned long pix = spr.next() & mask;
-    // 16 pixel columns per tile
-    for(char c=0;c<16;c++,pix>>=2) {
-      unsigned short col = colors[pix&3];
-      if(pix & 3) *ptr = col;
-      ptr++;
-    }
-  }
-}
-
+// Tiles with pen 0 clear over the black strip, then the 16x16 sprites
+// (flipped at draw time) on top. Rows 0, 1, 34 and 35 stay black.
 void bagman::render_row(short row) {
-  // don't render lines 0, 1, 34 and 35
   if(row <= 1 || row >= 34) return;
 
-  for(char col=0;col<28;col++)
-    blit_tile(row, col);
-  
-  // render sprites
-  for(unsigned char s=0;s<active_sprites;s++) {
-    // check if sprite is visible on this row
-    if((sprite[s].y < 8*(row+1)) && ((sprite[s].y+16) > 8*row))
-      blit_sprite(row, s);
+  const blit::Strip strip(frame_buffer, BAGMAN_STRIP_W, 8 * row);
+
+  for(int col = 0; col < 28; col++) {
+    unsigned short addr = tileaddr[row][col];
+    unsigned short chr = memory[0x0800 + addr] | (gfxbank << 9);
+
+    // bagman has a very reduced color handling
+    const unsigned short *colors = bagman_colormap[memory[0xc00 + 2 * (addr & 31) + 1] & 7];
+    const blit::Cells<uint16_t> tile = { bagman_tilemap[chr], 8, 8 };
+    blit::rows(strip, tile, 8 * col, 0, 0, blit::LINES, FLIP_NONE, colors, blit::SKIP_PEN0);
   }
-}
 
-const unsigned short *bagman::tileRom(unsigned short addr) {
-  return bagman_tilemap[addr];
-}
+  for(unsigned char s = 0; s < active_sprites; s++) {
+    const sprite_S &spr = sprite[s];
+    if(spr.y >= strip.top + blit::LINES || spr.y + 16 <= strip.top) continue;
 
-const unsigned short *bagman::colorRom(unsigned short addr) {
-  return bagman_colormap[addr];
-}
-
-const uint32_t *bagman::spriteRom(unsigned char code) {
-  return bagman_sprites[code];
+    const blit::Cells<uint16_t> e = { (const uint16_t *)bagman_sprites[spr.code], 16, 16 };
+    blit::draw(strip, e, spr.x, spr.y, spr.flags, bagman_colormap[spr.color], blit::SKIP_PEN0);
+  }
 }
 
 const Logo &bagman::logo(void) {
