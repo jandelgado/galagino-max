@@ -188,7 +188,7 @@ static void test_frames(void) {
   boot<bagman>(nullptr);
   checkFrames("bagman", machine, frame_buffer, keys, 0xa337f514);
   boot<bagman>(nullptr);
-  checkFrames("bagman forced", machine, frame_buffer, keys, 0x866ec34d, forceBagman);
+  checkFrames("bagman forced", machine, frame_buffer, keys, 0xc8f31dce, forceBagman);
 }
 
 #ifdef LED_PIN

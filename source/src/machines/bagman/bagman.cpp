@@ -149,7 +149,9 @@ void bagman::prepare_frame(void) {
       spr.code = sprite_base_ptr[1] & 0x3f;
       spr.code |= ((gfxbank << 7) | 0x40);
       spr.code &= 0x7F; //0...127
-      spr.flags = (sprite_base_ptr[1] & 0x80) ? FLIP_PIXELS : FLIP_NONE;
+      // MAME flipy (bit 7) mirrors the panel row, flipx (bit 6) the rows
+      spr.flags = ((sprite_base_ptr[1] & 0x80) ? FLIP_PIXELS : FLIP_NONE) |
+                  ((sprite_base_ptr[1] & 0x40) ? FLIP_ROWS : FLIP_NONE);
       if((spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224))
       	sprite[active_sprites++] = spr;
     }    
