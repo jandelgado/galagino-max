@@ -14,6 +14,7 @@
 #include "../../src/emulation/arena.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/sn76489.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/machines/tileaddr.cpp"
 #define private public
 #define protected public
