@@ -160,9 +160,10 @@ static void test_bagman(void) {
 
 // Sprite RAM (Moon Cresta layout): 8 sprites of 4 bytes at 0x40. The
 // recorded frames have sprites crossing the left, right and bottom edges
-// (y = byte 3 + 15 never crosses the top), but set only flip bit 7: after
-// boot this run cycles bits 6 and 7 of every active sprite and moves
-// sprite 0 over the four corners.
+// (y = byte 3 + 17 never crosses panel line 16), but set only flip bit 7
+// and reach no sprite clip line (33): after boot this run cycles bits 6
+// and 7 of every active sprite and moves sprite 0 over the four corners
+// (y 18 crosses the clip line).
 static void forceBagman(machineBase *, int n) {
   if (n < 20) {
     return;
@@ -188,7 +189,7 @@ static void test_frames(void) {
   boot<bagman>(nullptr);
   checkFrames("bagman", machine, frame_buffer, keys, 0xa337f514);
   boot<bagman>(nullptr);
-  checkFrames("bagman forced", machine, frame_buffer, keys, 0xc8f31dce, forceBagman);
+  checkFrames("bagman forced", machine, frame_buffer, keys, 0x5203214d, forceBagman);
 }
 
 #ifdef LED_PIN

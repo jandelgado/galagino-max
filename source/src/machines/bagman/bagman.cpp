@@ -9,6 +9,8 @@
 #include "../../emulation/spriteflip.h"
 
 static const int BAGMAN_STRIP_W = 224;
+// MAME sprites_clip: the line buffer drops native x < 17, panel lines < 33
+static const int BAGMAN_SPRITE_TOP = 33;
 
 bagman::bagman()
   : bagman_rom_cpu(bagman_rom_cpu_blob),
@@ -175,12 +177,17 @@ void bagman::render_row(short row) {
     blit::rows(strip, tile, 8 * col, 0, 0, blit::LINES, FLIP_NONE, colors, blit::SKIP_PEN0);
   }
 
+  const int top = strip.top > BAGMAN_SPRITE_TOP ? strip.top : BAGMAN_SPRITE_TOP;
+  const int bottom = strip.top + blit::LINES;
   for(unsigned char s = 0; s < active_sprites; s++) {
     const sprite_S &spr = sprite[s];
-    if(spr.y >= strip.top + blit::LINES || spr.y + 16 <= strip.top) continue;
+    const int first = spr.y > top ? spr.y : top;
+    const int last = spr.y + 16 < bottom ? spr.y + 16 : bottom;
+    if(first >= last) continue;
 
     const blit::Cells<uint16_t> e = { (const uint16_t *)bagman_sprites[spr.code], 16, 16 };
-    blit::draw(strip, e, spr.x, spr.y, spr.flags, bagman_colormap[spr.color], blit::SKIP_PEN0);
+    blit::rows(strip, e, spr.x, first - strip.top, first - spr.y, last - first, spr.flags,
+               bagman_colormap[spr.color], blit::SKIP_PEN0);
   }
 }
 
