@@ -163,12 +163,52 @@ static void test_leds(void) {
   checkLeds("thepit", machine, keys, thepit::MENU_LEDS, 0x92e75b39, 0xc411ae29);
 }
 #endif
+
+#include "../frame_trace.h"
+
+// The game never flips a sprite in x (rows), never draws a high priority
+// sprite or a sprite off the left or bottom edge, and never scrolls by a
+// part of a tile: this run forces them in the latched video state (game
+// RAM untouched) from hashed frame 20 (frame 524, in play) on. Every flip
+// and priority combination on every sprite; sprites 4-7 placed across the
+// left, right, top (clip band) and bottom edge; column scroll + n + column.
+static void forceVideo(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  static const uint8_t Y[4] = {4, 226, 120, 60};    // sprite RAM byte 0: left, right edge
+  static const uint8_t X[4] = {100, 60, 250, 10};   // byte 3: bottom edge, clip band
+  thepit::VideoState &v = ((thepit *)m)->vblank.data;
+  for (int idx = 0; idx < 8; idx++) {
+    uint8_t *s = v.sprite + 4 * idx;
+    if (idx >= 4) {
+      s[0] = Y[idx - 4] + (n & 7);
+      s[1] = (n * 7 + idx) & 0x3f;
+      s[2] = (n + idx) & 7;
+      s[3] = X[idx - 4] - (n & 7);
+    }
+    s[1] = (s[1] & 0x3f) | ((n + idx) & 3) << 6;
+    s[2] = (s[2] & ~8) | (((n + idx) >> 2) & 1) << 3;
+  }
+  for (int c = 0; c < 32; c++) {
+    v.attr[2 * c] += n + c;
+  }
+}
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot<thepit>(nullptr);
+  checkFrames("thepit", machine, frame_buffer, keys, 0x76c906d3);
+  boot<thepit>(nullptr);
+  checkFrames("thepit forced", machine, frame_buffer, keys, 0x2f85e24d, forceVideo);
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_thepit);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
