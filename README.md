@@ -538,3 +538,4 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | The Empire Strikes Back (esb.zip) | ![The Empire Strikes Back marquee](/logos/esb.png) | ![The Empire Strikes Back screenshot](/images/esb.png) | Star Wars board with banked ROM. Stick moves the yoke, position held on release. FIRE=trigger |
 | Space Cruiser (spacecr.zip) | ![Space Cruiser marquee](/logos/spacecr.png) | ![Space Cruiser screenshot](/images/spacecr.png) | Taito SJ board without MCU. Left/right=move, FIRE=fire, START=continue |
 | Do! Run Run (dorunrun.zip)   | ![Do! Run Run marquee](/logos/dorunrun.png) | ![Do! Run Run screenshot](/images/dorunrun.png) | Mr. Do's Castle board. FIRE=power ball |
+| Mr. Do's Wild Ride (dowild.zip) | ![Mr. Do's Wild Ride marquee](/logos/dowild.png) | ![Mr. Do's Wild Ride screenshot](/images/dowild.png) | Mr. Do's Castle board. FIRE or START=run faster |

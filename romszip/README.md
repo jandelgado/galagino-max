@@ -151,6 +151,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * The Empire Strikes Back: esb.zip (6874936a943961856add8219c08da05cad41ee35)
 * Space Cruiser: spacecr.zip (7245d82978d55b8d5c50aa7eb42531750b51f4d3)
 * Do! Run Run: dorunrun.zip (93a801a1e0a07f2c70000b19e17965c587fc1079)
+* Mr. Do's Wild Ride: dowild.zip (89db8f372920e5eb1404cdf5ce12347c5738affc)
 
 ## CPU cores and tools
 
