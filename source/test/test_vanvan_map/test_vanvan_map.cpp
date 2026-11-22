@@ -179,12 +179,14 @@ static void forceVanvan(machineBase *, int n) {
   memory[0x1061 + 14] = Y[(n >> 1) & 3];
 }
 
-// rendered frames, recorded before the shared blit code
+// rendered frames, recorded before the shared blit code: 0x468a27a9, forced
+// 0x6073c509 on the old render code and after the blit conversion (see the
+// commits of the MAME fixes for each fix's hash)
 static void test_frames(void) {
   boot<vanvan>(nullptr);
-  checkFrames("vanvan", machine, frame_buffer, keys, 0x468a27a9);
+  checkFrames("vanvan", machine, frame_buffer, keys, 0x1b762d39);
   boot<vanvan>(nullptr);
-  checkFrames("vanvan forced", machine, frame_buffer, keys, 0x6073c509, forceVanvan);
+  checkFrames("vanvan forced", machine, frame_buffer, keys, 0x0793421f, forceVanvan);
 }
 
 #ifdef LED_PIN

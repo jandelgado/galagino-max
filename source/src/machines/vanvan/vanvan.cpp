@@ -150,7 +150,7 @@ void vanvan::prepare_frame(void) {
 }
 
 // Tiles opaque, pen 0 light gray; then the 16x16 sprites (flipped at draw
-// time, pen 0 clear) on top. Rows 0, 1, 34 and 35 are outside the visible
+// time, black pens clear) on top. Rows 0, 1, 34 and 35 are outside the visible
 // area (MAME visarea: 32 of the 36 native tile rows) and stay black, tiles
 // and sprites (a sprite leaving the screen must not show in the margin).
 void vanvan::render_row(short row) {
@@ -158,9 +158,9 @@ void vanvan::render_row(short row) {
 
   const blit::Strip strip(frame_buffer, VANVAN_STRIP_W, 8 * row);
 
-  // Pen 0 is black in every color block of the PROM, yet the real
-  // cabinet's playfield background is a light gray: pen 0 of the tiles is
-  // that gray, not the PROM color.
+  // Pen 0 of the PROM is black (dark red in color blocks 10-15, MAME
+  // draws it), yet the real cabinet's playfield background is a light
+  // gray: pen 0 of the tiles is that gray, not the PROM color.
   uint16_t pal[4] = { VANVAN_BG_GRAY, 0, 0, 0 };
   int palColor = -1;
   for (int col = 0; col < 28; col++) {
@@ -181,11 +181,12 @@ void vanvan::render_row(short row) {
     const sprite_S &spr = sprite[s];
     if (spr.y >= strip.top + blit::LINES || spr.y + 16 <= strip.top) continue;
 
-    // uint32_t[16] rows of 16 pixels = the same bytes as 2bpp cells. Pen 0
-    // is clear, whatever the PROM stores for it.
+    // uint32_t[16] rows of 16 pixels = the same bytes as 2bpp cells. A pen
+    // is clear where its color is black (MAME transmask), pen 0 of color
+    // blocks 10-15 is dark red and drawn.
     const blit::Cells<uint16_t> e = { (const uint16_t *)vanvan_sprites[spr.code], 16, 16 };
-    blit::draw(strip, e, spr.x, spr.y, spr.flags, vanvan_colormap[spr.color & 63],
-               blit::SKIP_PEN0);
+    const unsigned short *colors = vanvan_colormap[spr.color & 63];
+    blit::draw(strip, e, spr.x, spr.y, spr.flags, colors, blit::opaqueByColor(colors, 4));
   }
 }
 
