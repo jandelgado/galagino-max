@@ -124,62 +124,38 @@ void pengo::run_frame(void) {
 
 void pengo::prepare_frame(void) {
   active_sprites = 0;
-  
-  for (int idx = 0; idx < 6; idx++) {
-    unsigned char *attrib_ptr = &memory[0x0FF2  + idx * 2];
-    //unsigned char *coord_ptr  = &sprite_coords[idx * 2];
-        
-    // Leggi le coordinate hardware originali
-    unsigned char sy_hw = sprite_coords[idx * 2 + 2];
-    unsigned char sx_hw = sprite_coords[idx * 2 + 3];
-    
-    // Il gioco nasconde gli sprite impostando la loro coordinata Y hardware >= 248.
-    // Ignoriamo questi sprite.
-    if (sy_hw >= 248) {
-      continue;
-    }
 
-    struct sprite_S spr;     
-    spr.code  = attrib_ptr[0] >> 2;
-    // L'attributo colore usa i 6 bit più bassi
-    spr.color = attrib_ptr[1] & 0x3F;
-    // Leggi i flag originali
-    unsigned char original_flags = attrib_ptr[0] & 3; // Bit 0: FlipY, Bit 1: FlipX
+  // all 8 sprites in MAME's draw order (pacman_state::draw_sprites):
+  // slot 7 first, slot 0 last, on top
+  for (int idx = 7; idx >= 0; idx--) {
+    const unsigned char *attr = &memory[SPRITERAM_BASE + 2 * idx];
+    const unsigned char sy_hw = sprite_coords[2 * idx];
+    const unsigned char sx_hw = sprite_coords[2 * idx + 1];
 
-    // Bit 1 flips the pixels of a row. The sprite rows hold the leftmost
-    // panel pixel in the low bits (as the cells blit draws), so the flags
-    // go to blit unchanged.
-    spr.flags = original_flags;
+    struct sprite_S spr;
+    spr.code = attr[0] >> 2;
+    spr.color = attr[1] & 0x3F;
+    // Bit 0 flips the rows, bit 1 the pixels of a row. The sprite rows
+    // hold the leftmost panel pixel in the low bits (as the cells blit
+    // draws), so the flags go to blit unchanged.
+    spr.flags = attr[0] & 3;
 
-    // --- FORMULA DI ROTAZIONE E TRASFORMAZIONE CORRETTA ---
-    // Dopo la rotazione di 90 gradi, la X dell'hardware diventa la Y dello schermo
-    // e la Y dell'hardware diventa la X dello schermo.
-    // I tuoi test hanno dimostrato che entrambi gli assi risultano invertiti.
-
-    // 1. Panel x: MAME draws the sprite at native y = sy_hw - 31; ROT90
-    // puts its left panel column at 223 - (y + 15) = 239 - sy_hw, as
-    // pacman (blit_sprite adds 16).
+    // Panel x: MAME draws the sprite at native y = sy_hw - 31; ROT90 puts
+    // its left panel column at 223 - (y + 15) = 239 - sy_hw, as pacman
+    // (blit_sprite adds 16).
     spr.x = 223 - sy_hw;
 
-    // 2. Trasformazione asse Y dello schermo:
-    // La X dell'hardware (sx_hw) mappa la Y dello schermo.
-    // Dobbiamo invertire anche questo asse per correggere il posizionamento sopra/sotto.
-    spr.y = 288  - sx_hw;
-    
-    // 3. Gestione del flipscreen (modalità cocktail)
-    // Se il flipscreen è attivo, invertiamo di nuovo le coordinate finali
-    // e invertiamo entrambi i flag di flip dello sprite.
+    // Panel y: native x = 272 - sx_hw (blit_sprite subtracts 16)
+    spr.y = 288 - sx_hw;
+
+    // flip screen (cocktail): turn the sprite back
     if (flipscreen) {
-        spr.x = 224 - 16 - spr.x;
-        spr.y = 288 - 16 - spr.y;
-        spr.flags ^= 3; // Inverte sia FlipX che FlipY
+      spr.x = 224 - 16 - spr.x;
+      spr.y = 288 - 16 - spr.y;
+      spr.flags ^= 3;
     }
-    
-    // Aggiungi lo sprite alla lista solo se il codice è valido e non superiamo il limite
-    if ((spr.code < 64) && (active_sprites < 6)) {      
-      sprite[active_sprites] = spr;
-      active_sprites++;
-    }
+
+    sprite[active_sprites++] = spr;
   }
 }
 
