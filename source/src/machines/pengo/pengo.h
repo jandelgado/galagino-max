@@ -45,7 +45,7 @@ protected:
 	unsigned char ioRead(unsigned short Addr) override;
 	void ioWrite(unsigned short Addr, unsigned char Value) override;
 
-	void blit_sprite(const blit::Strip &strip, unsigned char s);
+	void blit_sprite(const blit::Strip &strip, unsigned char s, int y);
 
 };
 

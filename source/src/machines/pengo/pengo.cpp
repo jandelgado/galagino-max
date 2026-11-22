@@ -174,21 +174,31 @@ void pengo::render_row(short row) {
                blit::ALL);
   }
 
+  // MAME clips the sprites to native x 16-271 = panel rows 2-33 and draws
+  // each one again 256 lines further (wraparound)
+  if (row < 2 || row >= 34) {
+    return;
+  }
+  const int wrap = flipscreen ? 256 : -256;
   for (unsigned char s = 0; s < active_sprites; s++) {
-    // sprite lines y - 16 .. y - 1 in this strip
-    if (sprite[s].y - 16 < 8 * (row + 1) && sprite[s].y > 8 * row) {
-      blit_sprite(strip, s);
+    const int y = sprite[s].y - 16;
+    // sprite lines y .. y + 15 in this strip
+    if (y < 8 * (row + 1) && y + 16 > 8 * row) {
+      blit_sprite(strip, s, y);
+    }
+    if (y + wrap < 8 * (row + 1) && y + wrap + 16 > 8 * row) {
+      blit_sprite(strip, s, y + wrap);
     }
   }
 }
 
-void pengo::blit_sprite(const blit::Strip &strip, unsigned char s) {
+void pengo::blit_sprite(const blit::Strip &strip, unsigned char s, int y) {
   // uint32_t[16] rows of 16 pixels = the same bytes as 2bpp cells
   const blit::Cells<uint16_t> spr = {(const uint16_t *)pengo_sprites[gfx_bank][sprite[s].code], 16, 16};
   const uint16_t *colors = pengo_colormap[palette_bank][(colortable_bank << 6) | (sprite[s].color & 0x3F)];
 
   // pen 0 is transparent
-  blit::draw(strip, spr, sprite[s].x + 16, sprite[s].y - 16, sprite[s].flags & 3, colors,
+  blit::draw(strip, spr, sprite[s].x + 16, y, sprite[s].flags & 3, colors,
              blit::SKIP_PEN0);
 }
 
