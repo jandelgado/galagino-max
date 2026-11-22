@@ -139,9 +139,14 @@ static void test_digdug(void) {
 
 // The game never flips a sprite in x and y at once, nor sets the latch's
 // fg color mode (bit 2) or hides the playfield (bit 3): this run forces
-// them, every flip combination on every sprite, including the ones off the
-// left and right edge.
+// them, every flip combination on every sprite (2x2 ones included),
+// including the ones off the left and right edge. Only from hashed frame
+// 20 (frame 524, in play) on: writes to the flip RAM during the boot RAM
+// test fail it, the game then stays on "RAM 4L".
 static void forceFlips(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
   for (int idx = 0; idx < 64; idx++) {
     memory[0x1b80 + 2 * idx] = (memory[0x1b80 + 2 * idx] & ~3) | (n & 3);
   }
@@ -149,51 +154,94 @@ static void forceFlips(machineBase *m, int n) {
   d->digdug_video_latch = (d->digdug_video_latch & ~0x0c) | (n & 0x0c);
 }
 
-// rendered frames, recorded before the shared blit code
+// rendered frames, recorded before the shared blit code, re-recorded with
+// the doubled sprite fix. Forced run before that fix: 0x6163db2d, the same
+// on the old render code (d5faac56) and on blit (e24af632).
 static void test_frames(void) {
   boot<digdug>();
   checkFrames("digdug", machine, frame_buffer, keys, 0xc42ba0de);
   boot<digdug>();
-  checkFrames("digdug forced", machine, frame_buffer, keys, 0xdeeac5b3, forceFlips);
+  checkFrames("digdug forced", machine, frame_buffer, keys, 0xa5d4f79c, forceFlips);
 }
 
-// Parts of a 2x2 sprite (code bit 7) for every flip, as MAME's
-// digdug_state::draw_sprites: MAME part (mx, my) gets code
-// gfx_offs[my ^ flipy][mx ^ flipx] (flpram bit 0 = flipx, bit 1 = flipy);
-// upright, MAME y runs against our x (my = 1 - px) and MAME x along our y
-// (mx = py). The second case has the part at x < -16 culled; flpram bits
-// 2-7 must not double a sprite. The frame hashes never reach these: the
-// game flips no 2x2 sprite, and the forced run stays on "RAM 4L".
-static void test_sprite_parts(void) {
+// Sprite parts against expectations derived by hand from MAME's
+// digdug_state::draw_sprites (not measured in MAME): size = code bit 7,
+// sx = posram[1] - 40 + 1, sy = ((256 - posram[0] + 1 - 16 * size) & 0xff)
+// - 32, part (x, y) at MAME screen ((sx + 16 * x) & 0xff, sy + 16 * y) and
+// again 256 further right, code + gfx_offs[y ^ flipy][x ^ flipx] (flpram
+// bit 0 = flipx, bit 1 = flipy, bits 2-7 unused), clipped to MAME x 16-271.
+// ROT90: MAME x is our row, MAME y runs against our column: column =
+// MAME_TO_COL - y. MAME_TO_COL (209) is the convention of a single sprite
+// (posram[0] - 16), the 2x2 part placement and codes follow from MAME alone.
+struct DigdugPart {
+  int x, y, code;
+};
+
+static int digdugMameParts(const uint8_t raw_code, uint8_t flp, uint8_t pos0, uint8_t pos1,
+                           DigdugPart *out) {
   static const int gfx_offs[2][2] = {{0, 1}, {2, 3}};
-  boot<digdug>();
-  for (int flip = 0; flip < 4; flip++) {
-    for (int left = 0; left < 2; left++) {
-      for (int idx = 0; idx < 64; idx++) memory[0x1b81 + 2 * idx] = 2;  // hidden
-      memory[0x0b80] = 0x81;                   // size, code 1: parts 0x84-0x87
-      memory[0x0b81] = 0;
-      memory[0x1b80] = 0xfc | flip;            // bits 2-7 ignored
-      memory[0x1b81] = 0;
-      memory[0x1380] = left ? 0 : 100;         // x = 84, or -16 (culled)
-      memory[0x1381] = 139;                    // y = 100
-      memory[0x0b82] = 0x01;                   // single, flpram bit 3 set
-      memory[0x1b82] = 0x08;
-      memory[0x1b83] = 0;
-      memory[0x1382] = 50;
-      memory[0x1383] = 139;
-      machine->prepare_frame();
-      const short x0 = left ? -16 : 84;
-      TEST_ASSERT_EQUAL(left ? 3 : 5, machine->active_sprites);
-      for (int s = 0; s < machine->active_sprites - 1; s++) {
-        const sprite_S &spr = machine->sprite[s];
-        const int px = (spr.x - x0) / 16, py = (spr.y - 100) / 16;
-        const int expect = 0x84 + gfx_offs[(1 - px) ^ (flip >> 1)][py ^ (flip & 1)];
-        TEST_ASSERT_EQUAL(expect, spr.code);
-        TEST_ASSERT_EQUAL(flip, spr.flags & 3);
+  static const int MAME_TO_COL = 209;
+  const int size = raw_code >> 7;
+  const int code = size ? (raw_code & 0xc0) | ((raw_code & ~0xc0) << 2 & 0xff) : raw_code;
+  const int flipx = flp & 1, flipy = (flp >> 1) & 1;
+  const int sx = pos1 - 40 + 1;
+  const int sy = ((256 - pos0 + 1 - 16 * size) & 0xff) - 32;
+  int n = 0;
+  for (int y = 0; y <= size; y++) {
+    for (int x = 0; x <= size; x++) {
+      for (int copy = 0; copy < 2; copy++) {
+        const int mx = ((sx + 16 * x) & 0xff) + 256 * copy, my = sy + 16 * y;
+        const int col = MAME_TO_COL - my;
+        if (mx + 16 <= 16 || mx > 271 || col <= -16 || col >= 224) continue;
+        out[n].x = col;
+        out[n].y = mx;
+        out[n].code = (code + gfx_offs[y ^ (size * flipy)][x ^ (size * flipx)]) & 0xff;
+        n++;
       }
-      const sprite_S &one = machine->sprite[machine->active_sprites - 1];
-      TEST_ASSERT_EQUAL(0x01, one.code);
-      TEST_ASSERT_EQUAL(34, one.x);
+    }
+  }
+  return n;
+}
+
+// one sprite at idx 0, every other one hidden: prepare_frame's entries
+// must be MAME's visible parts (any order)
+static void checkDigdugSprite(uint8_t raw_code, uint8_t flp, uint8_t pos0, uint8_t pos1) {
+  for (int idx = 0; idx < 64; idx++) memory[0x1b81 + 2 * idx] = 2;  // hidden
+  memory[0x0b80] = raw_code;
+  memory[0x0b81] = 0;
+  memory[0x1b80] = flp;
+  memory[0x1b81] = 0;
+  memory[0x1380] = pos0;
+  memory[0x1381] = pos1;
+  machine->prepare_frame();
+
+  DigdugPart expect[8];
+  const int n = digdugMameParts(raw_code, flp, pos0, pos1, expect);
+  char msg[80];
+  snprintf(msg, sizeof(msg), "code %02x flp %02x pos %d %d", raw_code, flp, pos0, pos1);
+  TEST_ASSERT_EQUAL_MESSAGE(n, machine->active_sprites, msg);
+  for (int i = 0; i < n; i++) {
+    int found = 0;
+    for (int s = 0; s < machine->active_sprites; s++) {
+      const sprite_S &spr = machine->sprite[s];
+      if (spr.x == expect[i].x && spr.y == expect[i].y && spr.code == expect[i].code &&
+          (spr.flags & 3) == (flp & 3)) {
+        found++;
+      }
+    }
+    TEST_ASSERT_EQUAL_MESSAGE(1, found, msg);
+  }
+}
+
+// 2x2 (code bit 7) and single sprites, every flip, flpram bits 2-7 set
+// (they must not double a sprite), one 2x2 sprite half off the left edge.
+static void test_sprite_parts(void) {
+  boot<digdug>();
+  static const uint8_t POS[][2] = {{100, 139}, {0, 139}};
+  for (int flip = 0; flip < 4; flip++) {
+    for (unsigned p = 0; p < sizeof(POS) / sizeof(POS[0]); p++) {
+      checkDigdugSprite(0x81, 0xfc | flip, POS[p][0], POS[p][1]);
+      checkDigdugSprite(0x01, 0xfc | flip, POS[p][0], POS[p][1]);
     }
   }
 }

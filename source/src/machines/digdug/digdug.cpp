@@ -253,7 +253,7 @@ void digdug::prepare_frame(void) {
       
       spr.code = sprite_base_ptr[0x0b80];
       spr.color = sprite_base_ptr[0x0b80 + 1] & 0x3f;
-      spr.flags = sprite_base_ptr[0x1b80];
+      spr.flags = sprite_base_ptr[0x1b80] & 3;  // bits 2-7 unused
       
       // adjust sprite position on screen for upright screen
       spr.x = sprite_base_ptr[0x1380] - 16;
