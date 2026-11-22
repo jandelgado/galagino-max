@@ -203,6 +203,16 @@ static void test_leds(void) {
   checkLeds("timeplt", machine, keys, timeplt::MENU_LEDS, 0x351d7691, 0xa5f6a6c2);
 }
 #endif
+
+#include "../frame_trace.h"
+
+// rendered frames, recorded before the shared blit code. They show every
+// sprite flip, sprites across the left, right and bottom edge (the top is
+// never crossed: panel line >= 16), every tile flip and both tile categories.
+static void test_frames(void) {
+  boot<timeplt>(nullptr);
+  checkFrames("timeplt", machine, frame_buffer, keys, 0xe814f80c);
+}
 #endif
 
 int main(int, char **) {
@@ -212,6 +222,7 @@ int main(int, char **) {
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
   RUN_TEST(test_audio_in_range);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
