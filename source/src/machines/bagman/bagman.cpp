@@ -28,6 +28,10 @@ void bagman::start(void) {
   map.mapRead(0x9800, 0x9bff, memory + SPRITE_RAM);
   map.mapWrite(0x9800, 0x9bff, memory + SPRITE_RAM);
   selectCpu(0, map);
+
+  // rule D7: no first unpack after the emulation task started
+  bagman_tilemap.data();
+  bagman_sprites.data();
 }
 
 unsigned char bagman::ioRead(unsigned short Addr) {
