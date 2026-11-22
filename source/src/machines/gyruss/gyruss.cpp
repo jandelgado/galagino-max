@@ -2,6 +2,7 @@
 #ifdef GAME_GYRUSS
 
 #include "gyruss.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/z80_step.h"
 #include "gyruss_rom_main.h"
 #include "gyruss_rom_sub.h"
@@ -67,6 +68,8 @@ gyruss::gyruss()
   main_rom_ptr = gyruss_rom_main.data();
   audio_rom_ptr = gyruss_rom_audio.data();
   sub_raw_ptr = gyruss_rom_sub_raw.data();
+  tile_cells = gyruss_tilemap.data();
+  sprite_cells = gyruss_sprites.data();
   sub_map = Arena::create<MemMap>();
 }
 
@@ -490,95 +493,34 @@ void gyruss::prepareSprites(const unsigned char *sr) {
 // Rendering
 // ============================================================
 
-static const int SCREEN_W = 224;
-static const int TILE_CODES = 512;
+static const int16_t GYRUSS_STRIP_W = 224;
 static const int TILE_BANK = 256;
 
-void gyruss::blit_tile(short row, char col) {
-  // column-major video RAM, CRT rotated by 90 degrees
-  const int vram_row = row - 2;
-  const int vram_col = 29 - col;
-  if (vram_row < 0 || vram_row >= 32 || vram_col < 0 || vram_col >= 32) {
-    return;
-  }
-
-  const uint16_t vram_addr = (31 - vram_col) * 32 + vram_row;
-  const uint8_t color_attr = memory[CRAM + vram_addr];
-  uint16_t tile_code = ((color_attr & 0x20) ? TILE_BANK : 0) + memory[VRAM + vram_addr];
-  if (tile_code >= TILE_CODES) {
-    tile_code = 0;
-  }
-
-  const uint8_t flip_x = (color_attr >> 6) & 1;
-  const uint8_t flip_y = (color_attr >> 7) & 1;
-  const unsigned short *tile_data = gyruss_tilemap[tile_code];
-  const unsigned short *colors = gyruss_char_colormap[color_attr & 0x0F];
-  unsigned short *ptr = frame_buffer + 8 * col;
-
-  for (int r = 0; r < 8; r++) {
-    const unsigned short pix = tile_data[flip_y ? 7 - r : r];
-    if (flip_x) {
-      for (int c = 0; c < 8; c++) {
-        ptr[c] = colors[(pix >> ((7 - c) * 2)) & 3];
-      }
-    } else {
-      for (int c = 0; c < 8; c++) {
-        ptr[c] = colors[(pix >> (c * 2)) & 3];
-      }
-    }
-    ptr += SCREEN_W;
-  }
-}
-
-void gyruss::blit_sprite(short row, unsigned char s_idx) {
-  const struct sprite_S *s = &sprite[s_idx];
-
-  // 16 wide (frame_x) x 8 high (frame_y) after ROT90
-  const int spr_start_y = s->y;
-  const int row_pixel_start = row * 8;
-  if (spr_start_y >= row_pixel_start + 8 || spr_start_y + 8 <= row_pixel_start) {
-    return;
-  }
-
-  int code = s->code + (s->color_block ? TILE_BANK : 0);
-  if (code >= TILE_CODES) {
-    code = 0;
-  }
-  const unsigned short *colors = gyruss_sprite_colormap[(unsigned char)s->color];
-
-  // visible frame_y range within this strip
-  const int c_start = row_pixel_start > spr_start_y ? row_pixel_start - spr_start_y : 0;
-  const int c_end = row_pixel_start + 8 < spr_start_y + 8 ? row_pixel_start + 8 - spr_start_y : 8;
-  const int y_base = spr_start_y - row_pixel_start;
-
-  // Sprites are stored unflipped (4x less memory) and flipped here
-  for (int r = 0; r < 16; r++) {
-    const int screen_x = s->x + r;
-    if (screen_x < 0 || screen_x >= SCREEN_W) {
-      continue;
-    }
-
-    const uint32_t row_data = gyruss_sprites[code][s->flip_y ? 15 - r : r];
-    for (int c = c_start; c < c_end; c++) {
-      const uint8_t px = (row_data >> ((s->flip_x ? 7 - c : c) * 4)) & 0x0F;
-      if (px) {
-        frame_buffer[(y_base + c) * SCREEN_W + screen_x] = colors[px];
-      }
-    }
-  }
-}
-
+// 28 columns of column-major video RAM (CRT rotated by 90 degrees), then
+// the sprites, 16 x 8 on the panel
 void gyruss::render_row(short row) {
   static const short FIRST_ROW = 2, END_ROW = 34, COLS = 28;
   if (row < FIRST_ROW || row >= END_ROW) {
     return;
   }
 
-  for (char col = 0; col < COLS; col++) {
-    blit_tile(row, col);
+  const blit::Strip strip(frame_buffer, GYRUSS_STRIP_W, 8 * row);
+  for (int col = 0; col < COLS; col++) {
+    const uint16_t vram_addr = (col + 2) * 32 + row - FIRST_ROW;
+    const uint8_t color_attr = memory[CRAM + vram_addr];
+    const int code = ((color_attr & 0x20) ? TILE_BANK : 0) + memory[VRAM + vram_addr];
+    // attr bit 7 reverses the rows, bit 6 the pixels
+    const uint8_t flip = (color_attr >> 7) | ((color_attr >> 5) & FLIP_PIXELS);
+    const blit::Cells<uint16_t> tile = {tile_cells[code], 8, 8};
+    blit::draw(strip, tile, 8 * col, 8 * row, flip, gyruss_char_colormap[color_attr & 0x0f], blit::ALL);
   }
+
   for (int s = 0; s < active_sprites; s++) {
-    blit_sprite(row, s);
+    const struct sprite_S &spr = sprite[s];
+    const blit::Cells<uint32_t> cells = {sprite_cells[spr.code + (spr.color_block ? TILE_BANK : 0)], 16, 8};
+    // ROT90: MAME flip x reverses the panel rows, flip y the pixels
+    const uint8_t flip = spr.flip_x | (spr.flip_y << 1);
+    blit::draw(strip, cells, spr.x, spr.y, flip, gyruss_sprite_colormap[(unsigned char)spr.color], blit::SKIP_PEN0);
   }
 }
 

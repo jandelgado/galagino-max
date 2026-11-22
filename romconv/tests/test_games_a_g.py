@@ -12,6 +12,7 @@ from romconv.games import (alibaba, arkanoid, asteroids, atetris, berzerk, bnj, 
                            gorf, gravitar, gyruss)
 from romconv.games.bublbobl import sound_map
 from romconv.gfx import gfxutil
+from romconv.gfx.cells import cell_words
 from romconv.gfx.color import prom_level_4bit, prom_rgb_332, rgb565_swapped
 from romconv.hw import atari, snk6502
 
@@ -80,14 +81,21 @@ def test_prom_rgb_332_weights():
 
 
 def test_gyruss_gfx_decoders():
+    # native x -> panel row, native y -> panel pixel; cells decode back to the pens
     data = bytearray(0x2000)
-    data[0] = 0x80  # bit offset 0: plane {0} of MAME's {4, 0} -> pen 2 at x 0, y 0
+    data[0] = 0x40  # bit offset 1: plane {0} of MAME's {4, 0} -> pen 2 at x 1, y 0
     tiles = gyruss._decode_tiles(data)
-    assert len(tiles) == 512 * 8 and tiles[0] == 2 and tiles[1] == 0
+    assert len(tiles) == 512 and len(tiles[0]) == 8 and len(tiles[0][0]) == 8
+    assert tiles[0][1][0] == 2 and tiles[0][0][1] == 0
+    assert cell_words(tiles[0], 2) == [0, 2, 0, 0, 0, 0, 0, 0]
     sprites = bytearray(0x8000)
-    sprites[0x10] = 0x80  # second element, x 0 y 0, plane {0}: pen 1
-    rows = gyruss._decode_sprites(sprites)
-    assert len(rows) == 512 * 16 and rows[256 * 16] == 1 and rows[0] == 0
+    sprites[0x10] = 0x40  # second element, x 1 y 0, plane {0}: pen 1
+    sprites[0x10 + 33] = 0x80  # x 0 y 9 (yoffs 256 + 8 bits)
+    sp = gyruss._decode_sprites(sprites)
+    assert len(sp) == 512 and len(sp[0]) == 8 and len(sp[0][0]) == 16
+    assert sp[256][1][0] == 1 and sp[256][0][9] == 1 and not any(map(any, sp[0]))
+    words = cell_words(sp[256], 4)
+    assert len(words) == 16 and words[1] == 1 << 4 and words[2] == 1
 
 
 def test_atari_line_buffer_sizes():

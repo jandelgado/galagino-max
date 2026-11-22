@@ -81,9 +81,6 @@ protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
 
-  void blit_tile(short row, char col);
-  void blit_sprite(short row, unsigned char s_idx);
-
 private:
   // memory[] layout
   static const uint16_t CRAM = 0x0000;       // main 8000-83FF: color RAM
@@ -164,6 +161,8 @@ private:
   const unsigned char *main_rom_ptr = nullptr;
   const unsigned char *audio_rom_ptr = nullptr;
   const unsigned char *sub_raw_ptr = nullptr;
+  const unsigned short (*tile_cells)[8] = nullptr;  // 8 x 8, 2bpp cells
+  const uint32_t (*sprite_cells)[16] = nullptr;     // 16 x 8, 4bpp cells
 
   // Sprite RAM as of the vblank IRQ, handed to the video core via Seqlock
   // (see seqlock.h). The sub CPU multiplexes sprites: first set captured at

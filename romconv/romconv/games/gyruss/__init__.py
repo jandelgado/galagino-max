@@ -5,15 +5,16 @@ Reads the ROM files of gyruss.zip and generates, in source/src/machines/gyruss/:
   - gyruss_rom_main.h    (main Z80 CPU ROM, 24KB)
   - gyruss_rom_sub.h     (M6809 sub-CPU ROM, 8KB, Konami-1 encrypted)
   - gyruss_rom_audio.h   (audio Z80 ROM, 16KB)
-  - gyruss_tilemap.h     (decoded 8x8 tiles from gyrussk.4)
-  - gyruss_spritemap.h   (decoded 8x16 sprites from gyrussk.5/6/7/8)
+  - gyruss_tilemap.h     (8x8 tile cells from gyrussk.4)
+  - gyruss_spritemap.h   (16x8 sprite cells from gyrussk.5/6/7/8)
   - gyruss_palette.h     (RGB565 palette + color lookup tables)
 """
 from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import prom_rgb_332, rgb565_swapped
-from romconv.gfx.gfxutil import column_words, mame_decode, pack_pens, step
+from romconv.gfx.gfxutil import mame_decode, step
 
 
 # ============================================================
@@ -54,27 +55,32 @@ def _write_i8039_rom_h(ctx, rom):
 # Tiles and sprites (MAME gyruss.cpp gfx layouts)
 # ============================================================
 
+def _transpose(tile):
+    """Native tile[y][x] in panel orientation: panel row = native x, panel
+    pixel = native y (ROT90 on galagino's panel)."""
+    return [list(col) for col in zip(*tile)]
+
+
 def _decode_tiles(gfx_data):
-    """512 tiles (8x8, 2bpp) from gyrussk.4, as uint16 words per native x
-    column (ROT90). MAME charlayout has planes {4, 0}: decoded here as {0, 4},
-    the char colormap swaps pens 1 and 2 back."""
+    """512 tiles (8x8, 2bpp) from gyrussk.4, tiles[t][y][x] on the panel.
+    MAME charlayout has planes {4, 0}: decoded here as {0, 4}, the char
+    colormap swaps pens 1 and 2 back."""
     tiles = mame_decode(gfx_data, 8, 8, [0, 4], [0, 1, 2, 3, 64, 65, 66, 67], step(0, 8, 8), 128,
                         len(gfx_data) // 16)
-    return column_words(tiles, 2)
+    return [_transpose(t) for t in tiles]
 
 
 def _decode_sprites(gfx_data):
-    """512 sprites (8x16, 4bpp, canonical orientation) as one uint32 per row,
-    first pen in the lowest nibble. Two MAME gfx elements interleave in the
-    region: codes 0-255 start at byte 0x00, codes 256-511 at 0x10. X/Y flip is
-    applied at render time (gyruss::blit_sprite)."""
+    """512 sprites (MAME 8x16, 4bpp), 16 wide x 8 high on the panel. Two
+    MAME gfx elements interleave in the region: codes 0-255 start at byte
+    0x00, codes 256-511 at 0x10. Flip is applied at render time."""
     half = len(gfx_data) * 4  # RGN_FRAC(1,2) in bits
     yoffs = step(0, 8, 8) + step(256, 8, 8)
     sprites = []
     for base in (0x00, 0x10):
         sprites += mame_decode(gfx_data, 8, 16, [half + 4, half, 4, 0], [0, 1, 2, 3, 64, 65, 66, 67], yoffs,
                                64 * 8, 256, base * 8)
-    return [pack_pens(row, 4) for s in sprites for row in s]
+    return [_transpose(s) for s in sprites]
 
 
 # ============================================================
@@ -156,21 +162,20 @@ def _write_audio_rom_h(ctx, rom):
         emit_compressed(f, "gyruss_rom_audio", "unsigned char", "", len(rom), list(rom))
 
 
-def _write_tilemap_h(ctx, flat):
-    """Write tilemap as C header, compressed."""
+def _write_tilemap_h(ctx, tiles):
+    """Write the tile cells, compressed."""
     with ctx.header("gyruss_tilemap.h") as f:
-        f.write("// Gyruss character tiles (512 tiles, 8x8, 2bpp)\n")
+        f.write("// Gyruss character tiles (512 tiles, 8x8, 2bpp cells)\n")
         f.write("// Generated from gyrussk.4\n\n")
-        emit_compressed(f, "gyruss_tilemap", "unsigned short", "[8]", len(flat) // 8, flat)
+        emit_cells(f, "gyruss_tilemap", tiles, 2)
 
 
-def _write_spritemap_h(ctx, flat):
-    """Write spritemap as C header, compressed."""
+def _write_spritemap_h(ctx, sprites):
+    """Write the sprite cells, compressed."""
     with ctx.header("gyruss_spritemap.h") as f:
-        f.write("// Gyruss sprites (512 sprites, 8x16, 4bpp, canonical orientation)\n")
-        f.write("// Generated from gyrussk.6 + gyrussk.5 + gyrussk.8 + gyrussk.7\n")
-        f.write("// X/Y flip applied at render time -- see gyruss::blit_sprite\n\n")
-        emit_compressed(f, "gyruss_sprites", "uint32_t", "[16]", 512, flat)
+        f.write("// Gyruss sprites (512 sprites, 16x8 on the panel, 4bpp cells)\n")
+        f.write("// Generated from gyrussk.6 + gyrussk.5 + gyrussk.8 + gyrussk.7\n\n")
+        emit_cells(f, "gyruss_sprites", sprites, 4)
 
 
 def _write_palette_h(ctx, palette_565, sprite_cmap, char_cmap):
@@ -245,7 +250,7 @@ def _convert(ctx: Context) -> None:
     ctx.log.info("=== GENERAZIONE TILEMAP ===")
     tiles = _decode_tiles(ctx.rom("gyrussk.4"))
     _write_tilemap_h(ctx, tiles)
-    ctx.log.info(f"  File finale: gyruss_tilemap.h ({len(tiles) // 8} tiles)")
+    ctx.log.info(f"  File finale: gyruss_tilemap.h ({len(tiles)} tiles)")
 
     # 5. Sprites from gyrussk.6+5 (region 0) + gyrussk.8+7 (region 1)
     ctx.log.info("=== GENERAZIONE SPRITEMAP ===")
@@ -271,7 +276,7 @@ def _convert(ctx: Context) -> None:
     ctx.log.info(f"  Main ROM:    {len(main_rom):6d} bytes")
     ctx.log.info(f"  Sub ROM:     {len(sub_raw):6d} bytes")
     ctx.log.info(f"  Audio ROM:   {len(audio_rom):6d} bytes")
-    ctx.log.info(f"  Tiles:       {len(tiles) // 8:6d} (8x8, 2bpp)")
+    ctx.log.info(f"  Tiles:       {len(tiles):6d} (8x8, 2bpp)")
     ctx.log.info("  Sprites:     512 (8x16, 4bpp)")
     ctx.log.info("  Palette:     32 base colors + lookup tables")
 
