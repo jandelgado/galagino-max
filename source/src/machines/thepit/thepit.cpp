@@ -10,9 +10,10 @@
 #include "thepit_tiles.h"
 #include "thepit_sprites.h"
 #include "thepit_cmap.h"
-#include "../../emulation/spriteflip.h"
 
 using namespace thepit_video;
+
+static const int THEPIT_STRIP_W = WIDTH;
 
 thepit::thepit()
   : thepit_main_rom(thepit_main_rom_blob),
@@ -249,37 +250,30 @@ void thepit::prepare_frame(void) {
 // tiles end up solid in MAME (the solid layer redraws over the chars), so
 // they skip the char decode; their spans are returned for the refill over
 // low priority sprites.
-uint8_t thepit::draw_tiles(short row, Span *prio) {
+uint8_t thepit::draw_tiles(const blit::Strip &strip, short row, Span *prio) {
   uint8_t scroll = video.attr[2 * (row - FIRST_ROW)];
   uint8_t sub = scroll & 7;
   uint8_t count = 0;
 
   for (int slot = sub ? -1 : 0; slot < TILE_SLOTS - 1; slot++) {
     int x0 = 8 * slot + sub;
-    int first = x0 < 0 ? -x0 : 0;
-    int last = x0 + 8 > WIDTH ? WIDTH - x0 : 8;
-
     uint16_t addr = tileAddr(row, slot, scroll);
     uint8_t c = video.cram[addr];
     uint16_t bg = colors[BG_COLOR_BASE + bgColor(c)];
 
     if (isPriority(c)) {
+      int first = x0 < 0 ? -x0 : 0;
+      int last = x0 + 8 > WIDTH ? WIDTH - x0 : 8;
       prio[count] = { (int16_t)(x0 + first), (int16_t)(x0 + last), bg };
       fill_span(prio[count++]);
       continue;
     }
 
-    const unsigned short *pal = colors + 4 * charColor(c);
-    const unsigned short *tile = tiles[video.vram[addr]];
-    unsigned short *ptr = frame_buffer + x0;
-
-    for (int r = 0; r < 8; r++, ptr += WIDTH) {
-      unsigned short pix = tile[r] >> (2 * first);
-      for (int px = first; px < last; px++, pix >>= 2) {
-        uint8_t pen = pix & 3;
-        ptr[px] = pen ? pal[pen] : bg;
-      }
-    }
+    // pen 0 shows the solid background
+    const unsigned short *cpal = colors + 4 * charColor(c);
+    const uint16_t pal[4] = { bg, cpal[1], cpal[2], cpal[3] };
+    const blit::Cells<uint16_t> tile = { tiles[video.vram[addr]], 8, 8 };
+    blit::rows(strip, tile, x0, 0, 0, blit::LINES, FLIP_NONE, pal, blit::ALL);
   }
   return count;
 }
@@ -294,50 +288,27 @@ void thepit::fill_span(const Span &span) {
 }
 
 // Draws sprite[from..to) overlapping the strip, returns how many.
-uint8_t thepit::draw_sprites(short row, int from, int to) {
+uint8_t thepit::draw_sprites(const blit::Strip &strip, int from, int to) {
+  const int top = strip.top;
   uint8_t drawn = 0;
   for (int s = from; s < to; s++) {
-    if (sprite[s].y >= 8 * (row + 1) || sprite[s].y + 16 <= 8 * row) {
+    const sprite_S &spr = sprite[s];
+    if (spr.y >= top + 8 || spr.y + 16 <= top) {
       continue;
     }
-    blit_sprite(row, s);
     drawn++;
+
+    // lines of this strip covered by the sprite, minus MAME's clip band
+    int y0 = std::max<int>(spr.y, std::max<int>(top, SPRITE_MIN_LINE));
+    int y1 = std::min<int>(spr.y + 16, top + 8);
+    if (y0 >= y1) {
+      continue;
+    }
+    const blit::Cells<uint16_t> e = { (const uint16_t *)sprites[spr.code], 16, 16 };
+    blit::rows(strip, e, spr.x, y0 - top, y0 - spr.y, y1 - y0, spr.flags, colors + 4 * spr.color,
+               blit::SKIP_PEN0);
   }
   return drawn;
-}
-
-void thepit::blit_sprite(short row, unsigned char s) {
-  const sprite_S &spr = sprite[s];
-  SpriteRows2bpp rows(sprites[spr.code], spr.flags);
-  const unsigned short *pal = colors + 4 * spr.color;
-
-  // columns outside the screen
-  uint32_t mask = 0xffffffff;
-  if (spr.x < 0) {
-    mask <<= -2 * spr.x;
-  }
-  if (spr.x > WIDTH - 16) {
-    mask >>= 2 * (spr.x - (WIDTH - 16));
-  }
-
-  // lines of this strip covered by the sprite, minus MAME's clip band
-  int top = 8 * row;
-  int y0 = std::max<int>(spr.y, std::max<int>(top, SPRITE_MIN_LINE));
-  int y1 = std::min<int>(spr.y + 16, top + 8);
-  if (y0 >= y1) {
-    return;
-  }
-  rows.skip(y0 - spr.y);
-
-  unsigned short *ptr = frame_buffer + WIDTH * (y0 - top) + spr.x;
-  for (int y = y0; y < y1; y++, ptr += WIDTH) {
-    uint32_t pix = rows.next() & mask;
-    for (int c = 0; c < 16; c++, pix >>= 2) {
-      if (pix & 3) {
-        ptr[c] = pal[pix & 3];
-      }
-    }
-  }
 }
 
 // MAME order: solid + chars, low sprites, priority tiles, high sprites
@@ -346,15 +317,16 @@ void thepit::render_row(short row) {
     return;
   }
 
+  const blit::Strip strip(frame_buffer, THEPIT_STRIP_W, 8 * row);
   Span prio[TILE_SLOTS];
-  uint8_t prio_count = draw_tiles(row, prio);
+  uint8_t prio_count = draw_tiles(strip, row, prio);
 
-  if (draw_sprites(row, 0, first_high)) {
+  if (draw_sprites(strip, 0, first_high)) {
     for (uint8_t i = 0; i < prio_count; i++) {
       fill_span(prio[i]);
     }
   }
-  draw_sprites(row, first_high, active_sprites);
+  draw_sprites(strip, first_high, active_sprites);
 }
 
 const Logo &thepit::logo(void) {

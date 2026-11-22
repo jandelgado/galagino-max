@@ -7,6 +7,7 @@
 #include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 
 // ============================================================
 // The Pit (Zilec 1982), MAME thepit.cpp
@@ -63,7 +64,6 @@ public:
 protected:
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
-  void blit_sprite(short row, unsigned char s);
 
 private:
   static constexpr uint8_t MAIN_CPU = 0;
@@ -172,9 +172,9 @@ private:
   uint8_t in0();
   uint8_t in1();
   void latch_w(uint8_t bit, uint8_t on);
-  uint8_t draw_tiles(short row, Span *prio);
+  uint8_t draw_tiles(const blit::Strip &strip, short row, Span *prio);
   void fill_span(const Span &span);
-  uint8_t draw_sprites(short row, int from, int to);
+  uint8_t draw_sprites(const blit::Strip &strip, int from, int to);
 
 private:
   static const uint8_t AY_INC = 8;
