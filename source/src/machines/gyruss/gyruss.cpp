@@ -505,14 +505,28 @@ void gyruss::render_row(short row) {
   }
 
   const blit::Strip strip(frame_buffer, GYRUSS_STRIP_W, 8 * row);
-  for (int col = 0; col < COLS; col++) {
-    const uint16_t vram_addr = (col + 2) * 32 + row - FIRST_ROW;
-    const uint8_t color_attr = memory[CRAM + vram_addr];
-    const int code = ((color_attr & 0x20) ? TILE_BANK : 0) + memory[VRAM + vram_addr];
+  // MAME: tiles with color RAM bit 0x10 (tilemap group 0) are drawn again
+  // after the sprites, all pens opaque. Remember them for that pass.
+  uint8_t prio_col[COLS], prio_attr[COLS], prio_chr[COLS];
+  int prio = 0;
+  const auto drawTile = [&](int col, uint8_t color_attr, uint8_t chr) {
+    const int code = ((color_attr & 0x20) ? TILE_BANK : 0) + chr;
     // attr bit 7 reverses the rows, bit 6 the pixels
     const uint8_t flip = (color_attr >> 7) | ((color_attr >> 5) & FLIP_PIXELS);
     const blit::Cells<uint16_t> tile = {tile_cells[code], 8, 8};
     blit::draw(strip, tile, 8 * col, 8 * row, flip, gyruss_char_colormap[color_attr & 0x0f], blit::ALL);
+  };
+  for (int col = 0; col < COLS; col++) {
+    const uint16_t vram_addr = (col + 2) * 32 + row - FIRST_ROW;
+    const uint8_t color_attr = memory[CRAM + vram_addr];
+    const uint8_t chr = memory[VRAM + vram_addr];
+    drawTile(col, color_attr, chr);
+    if (color_attr & 0x10) {
+      prio_col[prio] = col;
+      prio_attr[prio] = color_attr;
+      prio_chr[prio] = chr;
+      prio++;
+    }
   }
 
   for (int s = 0; s < active_sprites; s++) {
@@ -521,6 +535,12 @@ void gyruss::render_row(short row) {
     // ROT90: MAME flip x reverses the panel rows, flip y the pixels
     const uint8_t flip = spr.flip_x | (spr.flip_y << 1);
     blit::draw(strip, cells, spr.x, spr.y, flip, gyruss_sprite_colormap[(unsigned char)spr.color], blit::SKIP_PEN0);
+  }
+
+  if (active_sprites) {
+    for (int p = 0; p < prio; p++) {
+      drawTile(prio_col[p], prio_attr[p], prio_chr[p]);
+    }
   }
 }
 

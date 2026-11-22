@@ -199,7 +199,7 @@ static void check(int frames, bool play, uint32_t expect, uint32_t expectVideo) 
 
 static void test_main_side(void) {
   check(6000, false, 0xa73f3a63, 0x979f1433);
-  check(12000, true, 0x7b96183c, 0xe1ddd251);
+  check(12000, true, 0x7b96183c, 0x798b147a);
 }
 
 // The audio Z80 runs its program (never off the ROM), takes the main CPU's
@@ -251,12 +251,13 @@ static void forceTileFlips(machineBase *, int n) {
   }
 }
 
-// rendered frames, recorded before the shared blit code
+// rendered frames, recorded before the shared blit code; re-recorded when
+// the priority tiles (color RAM bit 0x10) moved over the sprites
 static void test_frames(void) {
   boot();
-  checkFrames("gyruss", machine, frame_buffer, keys, 0xf5add722);
+  checkFrames("gyruss", machine, frame_buffer, keys, 0x5032a66f);
   boot();
-  checkFrames("gyruss forced", machine, frame_buffer, keys, 0xaa9ae36e, forceTileFlips);
+  checkFrames("gyruss forced", machine, frame_buffer, keys, 0xa3ea9103, forceTileFlips);
 }
 #endif
 
