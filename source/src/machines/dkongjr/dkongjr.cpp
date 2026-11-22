@@ -7,7 +7,10 @@
 #include "dkongjr_tilemap.h"
 #include "dkongjr_spritemap.h"
 #include "dkongjr_cmap.h"
-#include "../../emulation/spriteflip.h"
+#include "../../emulation/blit.h"
+
+// render strip width (renderWidth())
+static const int16_t DKONGJR_STRIP_W = 224;
 
 dkongjr::dkongjr()
   : dkongjr_colormap(dkongjr_colormap_blob),
@@ -230,73 +233,34 @@ void dkongjr::prepare_frame(void) {
   }
 }
 
-// draw a single 8x8 tile
-void dkongjr::blit_tile(short row, char col) {
-  unsigned short addr = tileaddr[row][col];
+// render one of 36 tile rows (8 x 224 pixel lines)
+void dkongjr::render_row(short row) {
+  const blit::Strip strip = {frame_buffer, DKONGJR_STRIP_W, (int16_t)(8 * row)};
 
-  if((row < 2) || (row >= 34)) return;
-  // skip blank dkong tiles (0x10) in rendering
-  if(memory[0x1400 + addr] == 0x10) return;
-  unsigned char base_code = memory[0x1400 + addr];
-  // 2. Calcola il codice finale aggiungendo l'offset del banco grafico.
-  unsigned short final_code = base_code + (256 * gfx_bank);
-  const unsigned short *tile = dkongjr_tilemap[final_code];
-  // donkey kong has some sort of global color table
-  const unsigned short *colors = dkongjr_colormap[palette_bank][row-2 + 32*(col/4)];
-  unsigned short *ptr = frame_buffer + 8*col;
+  // 32 tile rows on the panel rows 2-33
+  if (row >= 2 && row < 34) {
+    // the gfx bank selects tiles 256-511
+    const unsigned short (*tiles)[8] = dkongjr_tilemap.data() + 256 * gfx_bank;
+    // donkey kong has some sort of global color table: one color per 4 x 1 tiles
+    const unsigned short (*groups)[4] = dkongjr_colormap.data()[palette_bank] + (row - 2);
 
-  // 8 pixel rows per tile
-  for(char r=0;r<8;r++,ptr+=(224-8)) {
-    unsigned short pix = *tile++;
-    // 8 pixel columns per tile
-    for(char c=0;c<8;c++,pix>>=2) {
-      if(pix & 3) *ptr = colors[pix&3];
-      ptr++;
+    for (int col = 0; col < 28; col++) {
+      const unsigned char code = memory[0x1400 + tileaddr[row][col]];
+      // skip blank tiles (0x10)
+      if (code == 0x10) continue;
+      // tiles fill the strip's 8 lines: rows() without draw()'s clip
+      const blit::Cells<uint16_t> tile = {tiles[code], 8, 8};
+      blit::rows(strip, tile, 8 * col, 0, 0, 8, FLIP_NONE, groups[32 * (col / 4)], blit::SKIP_PEN0);
     }
   }
-}
 
-// dkongjr has its own sprite drawing routine since unlike the other
-// games, in dkongjr black is not always transparent. Black pixels
-// are instead used for masking
-void dkongjr::blit_sprite(short row, unsigned char s) {
-  SpriteRows2bpp spr(dkongjr_sprites[sprite[s].code], sprite[s].flags & 3);
-  const unsigned short *colors = dkongjr_colormap_sprite[palette_bank][sprite[s].color];
-
-  // create mask for sprites that clip left or right
-  unsigned long mask = 0xffffffff;
-  if(sprite[s].x < 0)      mask <<= -2*sprite[s].x;
-  if(sprite[s].x > 224-16) mask >>= 2*(sprite[s].x-224-16);
-
-  short y_offset = sprite[s].y - 8*row;
-
-  // check if there are less than 8 lines to be drawn in this row
-  unsigned char lines2draw = 8;
-  if(y_offset < -8) lines2draw = 16+y_offset;
-
-  // check which sprite line to begin with
-  unsigned short startline = 0;
-  if(y_offset > 0) {
-    startline = y_offset;
-    lines2draw = 8 - y_offset;
-  }
-
-  // if we are not starting to draw with the first line, then
-  // skip into the sprite image
-  if(y_offset < 0)
-    spr.skip(-y_offset);
-
-  // calculate pixel lines to paint
-  unsigned short *ptr = frame_buffer + sprite[s].x + 224*startline;
-
-  // 16 pixel rows per sprite
-  for(char r=0;r<lines2draw;r++,ptr+=(224-16)) {
-    unsigned long pix = spr.next() & mask;
-    // 16 pixel columns per tile
-    for(char c=0;c<16;c++,pix>>=2) {
-      unsigned short col = colors[pix&3];
-      if(pix & 3) *ptr = col;
-      ptr++;
+  // sprites, pen 0 transparent
+  for (unsigned char s = 0; s < active_sprites; s++) {
+    if ((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row)) {
+      // uint32_t[16] rows of 16 pixels = the same bytes as 2bpp cells
+      const blit::Cells<uint16_t> spr = {(const uint16_t *)dkongjr_sprites[sprite[s].code], 16, 16};
+      blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3,
+                 dkongjr_colormap_sprite[palette_bank][sprite[s].color], blit::SKIP_PEN0);
     }
   }
 }

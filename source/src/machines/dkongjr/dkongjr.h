@@ -26,14 +26,13 @@ public:
 	unsigned char rdI8048_xdm(struct i8048_state_S *state, unsigned char addr) override;
 
 	void prepare_frame(void) override;
+	void render_row(short row) override;
 	static const Logo &logo(void);
 
 protected:
 	unsigned char ioRead(unsigned short Addr) override;
 	void ioWrite(unsigned short Addr, unsigned char Value) override;
 
- 	void blit_tile(short row, char col) override;
-	void blit_sprite(short row, unsigned char s) override;
 
 private:
 	unsigned char palette_bank = 0; // bank-switching   byte (8 bit) 256 valori massimi  Banco 0: Contiene i tile dall'indice 0 al 255. Banco 1: Contiene i tile dall'indice 256 al 511.
