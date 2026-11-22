@@ -189,7 +189,7 @@ static void test_frames(void) {
   boot<ladybug>(nullptr);
   checkFrames("ladybug", machine, frame_buffer, keys, 0x2448a8a6);
   boot<ladybug>(nullptr);
-  checkFrames("ladybug forced", machine, frame_buffer, keys, 0x2c8aa745, forceLadybug);
+  checkFrames("ladybug forced", machine, frame_buffer, keys, 0x720d85ff, forceLadybug);
 }
 
 #ifdef LED_PIN
