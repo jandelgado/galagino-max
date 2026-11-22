@@ -14,12 +14,13 @@
 // the inputs (TMS1025 mux) and drives 4 SN76489A. The third Z80 only
 // forwards sprite RAM to the sprite chip; like MAME it is not emulated.
 //
-// Screen 240x192 ROT270: native (x 8-247, y 0-191) -> panel row
-// 24 + 247 - x, column 16 + y (192 of 224 columns, 240 of 288 rows).
+// Screen 240x192. ROT270 (docastle): native (x 8-247, y 0-191) -> panel
+// row 24 + 247 - x, column 16 + y (192 of 224 columns, 240 of 288 rows).
+// ROT0 (dorunrun): panel row 48 + y, column x - 8 (240 columns, 192 rows).
 
 // memory[] offsets
-#define DOCASTLE_MEM_MAIN_RAM  0x0000  // 8000-97ff
-#define DOCASTLE_MEM_SPRITES   0x1800  // 9800-99ff
+#define DOCASTLE_MEM_MAIN_RAM  0x0000  // 8000-97ff (dorunrun 2000-37ff)
+#define DOCASTLE_MEM_SPRITES   0x1800  // 9800-99ff (dorunrun 3800-39ff)
 #define DOCASTLE_MEM_VIDEO     0x1a00  // b000-b3ff
 #define DOCASTLE_MEM_COLOR     0x1e00  // b400-b7ff
 #define DOCASTLE_MEM_SLAVE_RAM 0x2200  // slave 8000-87ff
@@ -28,8 +29,15 @@ static_assert(DOCASTLE_MEM_END <= RAMSIZE, "docastle RAM does not fit");
 
 class docastle : public mappedZ80 {
 protected:
-  // Universal games on this board differ in ROMs, DIPs, idle loops and game
-  // state address (Do! Run Run, Mr. Do's Wild Ride: subclasses)
+  // Universal games on this board differ in ROMs, address maps (MAME
+  // docastle_map / dorunrun_map), orientation, tile priority, DIPs, idle
+  // loops and game state address (Do! Run Run, Mr. Do's Wild Ride: subclasses)
+  enum MapLayout : uint8_t { DOCASTLE_MAP, DORUNRUN_MAP };
+  enum Orientation : uint8_t { ROT270, ROT0 };
+  enum TileFront : uint8_t {
+    TILE_PENS_HIGH_FRONT,  // tile pens 8-15 over sprites (transmask 0x00ff)
+    TILE_PENS_LOW_FRONT    // tile pens 0-7 over sprites (dorunrun, 0xff00)
+  };
   struct Roms {
     AssetRef<unsigned char> main, slave;
     AssetRef<uint32_t[8]> tiles;
@@ -37,6 +45,9 @@ protected:
     const uint16_t *palette;
   };
   struct Variant {
+    MapLayout map;
+    Orientation orientation;
+    TileFront tileFront;
     uint16_t mainIdlePc;        // ei / jr $: left by the IRQ only; 0: none
     uint16_t mainPollPc;        // loop while main RAM byte mainPollRam has a mainPollBit set
     uint16_t mainPollRam;       // offset in main RAM
@@ -64,6 +75,8 @@ public:
   void run_frame(void) override;
   void prepare_frame(void) override;
   void render_row(short row) override;
+  const int renderWidth() override { return variant.orientation == ROT0 ? ROT0_WIDTH : OUT_WIDTH; }
+  const int renderBuffer() override { return ROT0_WIDTH * 2 * 8; }
   void renderAudio(int16_t *out, int n) override;
   static const Logo &logo(void) { return docastle_logo; }
 #ifdef LED_PIN
@@ -72,11 +85,16 @@ public:
 #endif
 
 protected:
+  bool creditWaiting() const;
+#ifdef LED_PIN
+  void creditBlink(CRGB *leds, const CRGB *menu, const CRGB &color);
+#endif
   unsigned char ioRead(unsigned short Addr) override;
   void ioWrite(unsigned short Addr, unsigned char Value) override;
 
 private:
-  static const int OUT_WIDTH = 224;
+  static const int OUT_WIDTH = 224;   // ROT270
+  static const int ROT0_WIDTH = 240;
   static const int TILE_BYTES = 0x400;
   static const int SPRITE_BYTES = 0x200;
 
@@ -96,6 +114,10 @@ private:
   bool latchReadBlocks();
   uint8_t readInputs(uint8_t offset);
   uint8_t inputPort(uint8_t select);
+  uint8_t mainFetchByte(uint16_t addr) const;
+  void mapMain();
+  void renderTiles0(int strip);
+  void renderSprites0(int strip);
   void renderTiles(int strip);
   void renderSprites(int strip);
 
@@ -116,12 +138,14 @@ private:
   uint8_t mux_data = 0;
 
   // strip buffers, video core only
-  uint8_t fg[8][192];       // tile pixel with pen 8-15: drawn over sprites
-  uint8_t covered[8][192];  // MAME priority bitmap: pixel taken by a sprite
+  uint8_t fg[8][ROT0_WIDTH];       // tile pixel drawn over sprites (TileFront)
+  uint8_t covered[8][ROT0_WIDTH];  // MAME priority bitmap: pixel taken by a sprite
 
   // Cached: hot path reads these per access.
   const Variant variant;
   const uint16_t *palette;
+  bool fg_high;
+  uint8_t blink = 0;  // LED blink frame counter  // TileFront: tile pens 8-15 (true) or 0-7 drawn over sprites
   const unsigned char *main_rom = nullptr;
   const unsigned char *slave_rom = nullptr;
   Z80Map maps[2];  // main, slave Z80

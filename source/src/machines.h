@@ -330,6 +330,12 @@
     #include "machines/spacecr/spacecr_bundle.h"
   #endif
 #endif
+#ifdef GAME_DORUNRUN
+  #include "machines/dorunrun/dorunrun.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/dorunrun/dorunrun_bundle.h"
+  #endif
+#endif
 #ifdef GAME_POLEPOS
   #include "machines/polepos/polepos.h"
   #ifdef ASSETS_REMOTE
@@ -1880,6 +1886,13 @@ constexpr machineInfo machines[] = {
     spacecr::MENU_LEDS,
 #endif
     MCH_SPACECR, nullptr BUNDLE_REF(spacecr_bundle_ref) },
+#endif
+#ifdef GAME_DORUNRUN
+  { createMachine<dorunrun>, dorunrun::logo,
+#ifdef LED_PIN
+    dorunrun::MENU_LEDS,
+#endif
+    MCH_DORUNRUN, &dorunrun_arena_plan BUNDLE_REF(dorunrun_bundle_ref) },
 #endif
 #ifdef GAME_POLEPOS
   { createMachine<polepos>, polepos::logo,

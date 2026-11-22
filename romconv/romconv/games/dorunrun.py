@@ -30,4 +30,4 @@ def _convert(ctx: Context) -> None:
                  prom=ctx.rom(*_PROM), rotated=False)
 
 
-JOB = Job(name="dorunrun", convert=_convert, machine="dorunrun", zips=("dorunrun.zip",), plan=False)
+JOB = Job(name="dorunrun", convert=_convert, machine="dorunrun", zips=("dorunrun.zip",), plan=True)
