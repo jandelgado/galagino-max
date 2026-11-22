@@ -152,9 +152,50 @@ static void forceFlips(machineBase *m, int n) {
 // rendered frames, recorded before the shared blit code
 static void test_frames(void) {
   boot<digdug>();
-  checkFrames("digdug", machine, frame_buffer, keys, 0xfce29e03);
+  checkFrames("digdug", machine, frame_buffer, keys, 0xc42ba0de);
   boot<digdug>();
-  checkFrames("digdug forced", machine, frame_buffer, keys, 0x4289d0c7, forceFlips);
+  checkFrames("digdug forced", machine, frame_buffer, keys, 0xdeeac5b3, forceFlips);
+}
+
+// Parts of a 2x2 sprite (code bit 7) for every flip, as MAME's
+// digdug_state::draw_sprites: MAME part (mx, my) gets code
+// gfx_offs[my ^ flipy][mx ^ flipx] (flpram bit 0 = flipx, bit 1 = flipy);
+// upright, MAME y runs against our x (my = 1 - px) and MAME x along our y
+// (mx = py). The second case has the part at x < -16 culled; flpram bits
+// 2-7 must not double a sprite. The frame hashes never reach these: the
+// game flips no 2x2 sprite, and the forced run stays on "RAM 4L".
+static void test_sprite_parts(void) {
+  static const int gfx_offs[2][2] = {{0, 1}, {2, 3}};
+  boot<digdug>();
+  for (int flip = 0; flip < 4; flip++) {
+    for (int left = 0; left < 2; left++) {
+      for (int idx = 0; idx < 64; idx++) memory[0x1b81 + 2 * idx] = 2;  // hidden
+      memory[0x0b80] = 0x81;                   // size, code 1: parts 0x84-0x87
+      memory[0x0b81] = 0;
+      memory[0x1b80] = 0xfc | flip;            // bits 2-7 ignored
+      memory[0x1b81] = 0;
+      memory[0x1380] = left ? 0 : 100;         // x = 84, or -16 (culled)
+      memory[0x1381] = 139;                    // y = 100
+      memory[0x0b82] = 0x01;                   // single, flpram bit 3 set
+      memory[0x1b82] = 0x08;
+      memory[0x1b83] = 0;
+      memory[0x1382] = 50;
+      memory[0x1383] = 139;
+      machine->prepare_frame();
+      const short x0 = left ? -16 : 84;
+      TEST_ASSERT_EQUAL(left ? 3 : 5, machine->active_sprites);
+      for (int s = 0; s < machine->active_sprites - 1; s++) {
+        const sprite_S &spr = machine->sprite[s];
+        const int px = (spr.x - x0) / 16, py = (spr.y - 100) / 16;
+        const int expect = 0x84 + gfx_offs[(1 - px) ^ (flip >> 1)][py ^ (flip & 1)];
+        TEST_ASSERT_EQUAL(expect, spr.code);
+        TEST_ASSERT_EQUAL(flip, spr.flags & 3);
+      }
+      const sprite_S &one = machine->sprite[machine->active_sprites - 1];
+      TEST_ASSERT_EQUAL(0x01, one.code);
+      TEST_ASSERT_EQUAL(34, one.x);
+    }
+  }
 }
 
 #ifdef LED_PIN
@@ -173,6 +214,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_digdug);
   RUN_TEST(test_frames);
+  RUN_TEST(test_sprite_parts);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

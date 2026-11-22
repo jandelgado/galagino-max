@@ -260,67 +260,25 @@ void digdug::prepare_frame(void) {
       spr.y = sprite_base_ptr[0x1380 + 1] - 40 + 1;
       if(spr.y < 16) spr.y += 256;
 
-      if(sprite_base_ptr[0x0b80] & 0x80) {
-      	spr.flags |= 0x0c;
-      	spr.code = (spr.code & 0xc0) | ((spr.code & ~0xc0) << 2);
-      }
+      // size bit: 2x2 parts, code bits 0-5 count in steps of 4
+      const unsigned char size = spr.code >> 7;
+      if (size) spr.code = (spr.code & 0xc0) | ((spr.code & ~0xc0) << 2);
 
-      if((spr.y > -16) && (spr.y < 288) &&
-      	 (spr.x > -16) && (spr.x < 224)) {      
-
-      	// save sprite in list of active sprites
-      	sprite[active_sprites] = spr;
-	      // for horizontally doubled sprites, this one becomes the code + 2 part
-	      if(spr.flags & 0x08) sprite[active_sprites].code += 2;	
-	      active_sprites++;
-      }
-	
-      // handle horizontally doubled sprites
-      if((spr.flags & 0x08) &&
-      	 (spr.y > -16) && (spr.y < 288) &&
-	      ((spr.x+16) > -16) && ((spr.x+16) < 224)) {
-	      // place a copy right to the current one
-	      sprite[active_sprites] = spr;
-	      sprite[active_sprites].x += 16;
-	      active_sprites++;
-
-      	// on hflip swap both halfs
-	      if(spr.flags & 2) {
-	        int tmp = sprite[active_sprites-1].code;
-	        sprite[active_sprites-1].code = sprite[active_sprites-2].code;
-	        sprite[active_sprites-2].code = tmp;
-      	}
-      }
-
-      // handle vertically doubled sprites (these don't seem to happen
-      // in galaga)
-      if((spr.flags & 0x04) &&
-      	 ((spr.y+16) > -16) && ((spr.y+16) < 288) &&
-	        (spr.x > -16) && (spr.x < 224)) {      
-	      // place a copy below the current one
-	      sprite[active_sprites] = spr;
-	      sprite[active_sprites].code += 3;
-	      sprite[active_sprites].y += 16;
-	      active_sprites++;
-      }
-	
-      // handle in both directions doubled sprites
-      if(((spr.flags & 0x0c) == 0x0c) &&
-	      ((spr.y+16) > -16) && ((spr.y+16) < 288) &&
-	      ((spr.x+16) > -16) && ((spr.x+16) < 224)) {
-	      // place a copy right and below the current one
-	      sprite[active_sprites] = spr;
-	      sprite[active_sprites].code += 1;
-	      sprite[active_sprites].x += 16;
-	      sprite[active_sprites].y += 16;
-	      active_sprites++;
-	
-	      // on hflip swap both bottom halfs
-	      if(spr.flags & 2) {
-	        int tmp = sprite[active_sprites-1].code;
-	        sprite[active_sprites-1].code = sprite[active_sprites-2].code;
-	        sprite[active_sprites-2].code = tmp;
-      	}
+      // px = 1 is the part right of x, py = 1 the one below y. Part code as
+      // MAME's digdug draw_sprites: code + gfx_offs[my ^ flipy][mx ^ flipx]
+      // with my = 1 - px, mx = py (upright screen), flags bit 1 = MAME
+      // flipy, bit 0 = MAME flipx. Flag bits 2-7 are unused.
+      const unsigned char fx = spr.flags & 1, fy = (spr.flags >> 1) & 1;
+      for (unsigned char py = 0; py <= size; py++) {
+        for (unsigned char px = 0; px <= size; px++) {
+          const short x = spr.x + 16 * px, y = spr.y + 16 * py;
+          if ((y <= -16) || (y >= 288) || (x <= -16) || (x >= 224)) continue;
+          sprite[active_sprites] = spr;
+          if (size) sprite[active_sprites].code += 2 * ((1 - px) ^ fy) + (py ^ fx);
+          sprite[active_sprites].x = x;
+          sprite[active_sprites].y = y;
+          active_sprites++;
+        }
       }
     }
   }
