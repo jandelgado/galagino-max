@@ -2,7 +2,7 @@
 #include <string.h>
 #include <unity.h>
 
-// Mr. Do's Castle (main and slave Z80) with its plain ROM and RAM served by the shared memory map
+// Mr. Do's Castle and Do! Run Run (main and slave Z80) with its plain ROM and RAM served by the shared memory map
 // (mappedZ80): each game must do exactly what it did with its own address
 // compare chains. RAM, CPU and sound registers hash to the values recorded
 // with the old handlers, in attract and with coin, start, stick and fire
@@ -10,6 +10,7 @@
 #if __has_include("../../src/machines/docastle/docastle_main_rom.h")
 #define HAVE_ROM 1
 #define ENABLE_DOCASTLE
+#define ENABLE_DORUNRUN
 #define Z80_TABLES_INCLUDED
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
@@ -20,6 +21,7 @@
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/docastle/docastle.cpp"
+#include "../../src/machines/dorunrun/dorunrun.cpp"
 #undef private
 #undef protected
 #endif
@@ -166,6 +168,12 @@ static void test_docastle(void) {
   check<docastle>("docastle", &docastle_arena_plan, 12000, true, 0x79a557e0);
 }
 
+// recorded without the idle loop skip
+static void test_dorunrun(void) {
+  check<dorunrun>("dorunrun", &dorunrun_arena_plan, 6000, false, 0x789ba7da);
+  check<dorunrun>("dorunrun", &dorunrun_arena_plan, 12000, true, 0x68666977);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -181,6 +189,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_docastle);
+  RUN_TEST(test_dorunrun);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
