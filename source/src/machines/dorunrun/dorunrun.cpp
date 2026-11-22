@@ -19,17 +19,20 @@
 // slave 0x0224 ei / ld hl,$8050 / ld a,(hl) / cp $08 / jr c,$0224 (IRQ count, 8 a
 // frame), the docastle slave loop
 // main 0x0050 ldir (0x200 bytes to sprite RAM 3800) is real work, not idle
-static const uint16_t MAIN_IDLE_PC = 0x082d;
-static const uint16_t SLAVE_IDLE_PC = 0x0224;
-static const uint16_t RAM_SLAVE_IRQS = 0x8050 - 0x8000;
+static const uint16_t DORUNRUN_MAIN_IDLE_PC = 0x082d;
+static const uint16_t DORUNRUN_SLAVE_IDLE_PC = 0x0224;
+static const uint16_t DORUNRUN_RAM_SLAVE_IRQS = 0x8050 - 0x8000;  // slave RAM 8000-87ff
+// credits (MAME RAM diff around coin and start): 1 = a credit waits for
+// START. The attract demo plays the game: no separate game state byte.
+static const uint16_t DORUNRUN_RAM_CREDITS = 0x200f - 0x2000;  // main RAM 2000-37ff
 
 dorunrun::dorunrun()
   : docastle({dorunrun_main_rom_blob, dorunrun_slave_rom_blob, dorunrun_tiles_blob,
               dorunrun_sprites_blob, dorunrun_palette},
              Variant{DORUNRUN_MAP, ROT0, TILE_PENS_LOW_FRONT,
-                     MAIN_IDLE_PC, 0, 0, 0,  // no main poll loop
-                     SLAVE_IDLE_PC, RAM_SLAVE_IRQS,
-                     0x200f - 0x2000,  // credits: 1 = a credit waits for START
+                     DORUNRUN_MAIN_IDLE_PC, 0, 0, 0,  // no main poll loop
+                     DORUNRUN_SLAVE_IDLE_PC, DORUNRUN_RAM_SLAVE_IRQS,
+                     DORUNRUN_RAM_CREDITS,
                      DORUNRUN_DSW1, DORUNRUN_DSW2}) {}
 
 #ifdef LED_PIN

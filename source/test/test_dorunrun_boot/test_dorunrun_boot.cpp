@@ -83,6 +83,11 @@ static const uint32_t GAME_FRAME = 1200;
 // main RAM 200f: credits, from MAME RAM dumps around a coin and a start
 // (Variant::gameStateRam)
 static const uint16_t RAM_CREDITS = 0x200f - 0x2000;
+// lives from DSW1 bit 7 (3 or 5): 2004 setting, 2203 player 1, from a run
+// with DSW1 0x5f (both read 5 there)
+static const uint16_t RAM_LIVES_SETTING = 0x2004 - 0x2000;
+static const uint16_t RAM_LIVES = 0x2203 - 0x2000;
+static const uint8_t DSW_LIVES = 3;
 static const int AUDIO_CHUNKS = 6;  // Audio::transmit() per screen
 
 static void boot(void) {
@@ -225,6 +230,8 @@ static void test_coin_and_start(void) {
   renderScreen("dorunrun_game");
   TEST_ASSERT_EQUAL_UINT8(0, memory[RAM_CREDITS]);
   TEST_ASSERT_FALSE(machine->creditWaiting());
+  TEST_ASSERT_EQUAL_UINT8(DSW_LIVES, memory[RAM_LIVES_SETTING]);  // DSW1 read through the mux
+  TEST_ASSERT_EQUAL_UINT8(DSW_LIVES, memory[RAM_LIVES]);
   TEST_ASSERT_GREATER_THAN_INT32(0, peak);
   TEST_ASSERT_LESS_OR_EQUAL_INT32(AUDIO_MAX, peak);
 }

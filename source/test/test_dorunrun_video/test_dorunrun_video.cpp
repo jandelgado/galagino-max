@@ -89,7 +89,7 @@ static void renderFrame(const MameFrame &m) {
   }
 }
 
-// $TMPDIR/docastle_<frame>.ppm, mismatching lines marked red at the left
+// $TMPDIR/dorunrun_<frame>.ppm, mismatching lines marked red at the left
 static void dump(const MameFrame &m, const bool *bad) {
   const char *dir = getenv("TMPDIR");
   char path[512];

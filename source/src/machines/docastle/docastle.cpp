@@ -25,15 +25,9 @@ static const uint8_t MAIN_CPU = 0, SLAVE_CPU = 1;
 
 // Address maps that differ between docastle_map(2) and dorunrun_map(2).
 // Main RAM is 0x1800 bytes followed by 0x200 bytes sprite RAM.
-struct BusMap {
-  uint16_t mainRam;     // main RAM, sprites at + 0x1800
-  uint16_t mainNmi;     // write: slave NMI
-  uint16_t slaveLatch;  // 2 KB page, the latch (main: always a000)
-  uint16_t slaveSound;  // 4 KB: SN76489A 1-4 at + 0x000/0x400/0x800/0xc00
-};
-static const BusMap BUS[] = {
-    {0x8000, 0xe000, 0xa000, 0xe000},  // DOCASTLE_MAP: ROM 0000-7fff
-    {0x2000, 0xb800, 0xe000, 0xa000},  // DORUNRUN_MAP: ROM 0000-1fff, 4000-9fff
+const docastle::BusMap docastle::BUS[] = {
+    {0x8000, 0x9800, 0xe000, 0xa000, 0xe000},  // DOCASTLE_MAP: ROM 0000-7fff
+    {0x2000, 0x3800, 0xb800, 0xe000, 0xa000},  // DORUNRUN_MAP: ROM 0000-1fff, 4000-9fff
 };
 static const uint16_t RAM_BYTES = 0x1800;
 static const uint16_t SPRITE_BYTES_MAP = 0x200;
@@ -98,21 +92,28 @@ static const uint8_t PEN_FG = 8, PEN_MASK = 15;
 static const uint8_t STATE_CREDIT = 1;  // Variant::gameStateRam
 
 #ifdef GAME_DOCASTLE
-// idle loops (ROM disassembly), left only by an IRQ:
-// main 0x08d0 ei / jr $08d0
-// main 0x09b6 ei / ld a,($95f2) / and $04 / jr nz,$09b6
-// slave 0x0213 ei / ld hl,$8050 / ld a,(hl) / cp $08 / jr c,$0213 (IRQ count, 8 a frame)
-// game state 0x9249 (0 attract, 1 credit, 4 playing), from MAME RAM diffs
+// idle loops (ROM disassembly), left only by an IRQ
+static const uint16_t DOCASTLE_MAIN_IDLE_PC = 0x08d0;   // ei / jr $08d0
+static const uint16_t DOCASTLE_MAIN_POLL_PC = 0x09b6;   // ei / ld a,($95f2) / and $04 / jr nz,$09b6
+static const uint16_t DOCASTLE_RAM_MAIN_POLL = 0x95f2 - 0x8000;
+static const uint8_t DOCASTLE_MAIN_POLL_BIT = 0x04;
+static const uint16_t DOCASTLE_SLAVE_IDLE_PC = 0x0213;  // ei / ld hl,$8050 / ld a,(hl) / cp $08 / jr c,$0213
+static const uint16_t DOCASTLE_RAM_SLAVE_IRQS = 0x8050 - SLAVE_RAM;  // slave IRQ count, 8 a frame
+// game state (0 attract, 1 credit, 4 playing), from MAME RAM diffs
+static const uint16_t DOCASTLE_RAM_GAME_STATE = 0x9249 - 0x8000;
+
 docastle::docastle()
   : docastle({docastle_main_rom_blob, docastle_slave_rom_blob, docastle_tiles_blob,
               docastle_sprites_blob, docastle_palette},
-             Variant{DOCASTLE_MAP, ROT270, TILE_PENS_HIGH_FRONT, 0x08d0, 0x09b6, 0x95f2 - 0x8000, 0x04,
-                     0x0213, 0x8050 - SLAVE_RAM, 0x9249 - 0x8000, DOCASTLE_DSW1, DOCASTLE_DSW2}) {}
+             Variant{DOCASTLE_MAP, ROT270, TILE_PENS_HIGH_FRONT,
+                     DOCASTLE_MAIN_IDLE_PC, DOCASTLE_MAIN_POLL_PC, DOCASTLE_RAM_MAIN_POLL,
+                     DOCASTLE_MAIN_POLL_BIT, DOCASTLE_SLAVE_IDLE_PC, DOCASTLE_RAM_SLAVE_IRQS,
+                     DOCASTLE_RAM_GAME_STATE, DOCASTLE_DSW1, DOCASTLE_DSW2}) {}
 #endif
 
 docastle::docastle(const Roms &r, const Variant &v)
   : main_rom_asset(r.main), slave_rom_asset(r.slave), tiles_asset(r.tiles),
-    sprites_asset(r.sprites), variant(v), palette(r.palette) {
+    sprites_asset(r.sprites), variant(v), bus(BUS[v.map]), palette(r.palette) {
   main_rom = main_rom_asset.data();
   slave_rom = slave_rom_asset.data();
   tiles = tiles_asset.data();
@@ -134,7 +135,7 @@ void docastle::reset() {
 // unused) are left for ioRead / ioWrite.
 void docastle::mapMain() {
   Z80Map &main = maps[MAIN_CPU];
-  const uint16_t ram = BUS[variant.map].mainRam;
+  const uint16_t ram = bus.mainRam;
   if (variant.map == DOCASTLE_MAP) {
     main.mapRead(0x0000, DOCASTLE_ROM_END - 1, main_rom);
     main.mapRead(VIDEO_BASE + VIDEO_BYTES, VIDEO_BASE + 2 * VIDEO_BYTES - 1, memory + DOCASTLE_MEM_VIDEO);
@@ -147,12 +148,6 @@ void docastle::mapMain() {
   main.mapWrite(ram, ram + RAM_BYTES - 1, memory + DOCASTLE_MEM_MAIN_RAM);
   main.mapRead(VIDEO_BASE, VIDEO_BASE + VIDEO_BYTES - 1, memory + DOCASTLE_MEM_VIDEO);
   main.mapWrite(VIDEO_BASE, VIDEO_BASE + VIDEO_BYTES - 1, memory + DOCASTLE_MEM_VIDEO);
-}
-
-// Opcode byte at a main CPU address through the map, 0xff if unmapped
-uint8_t GAME_IRAM docastle::mainFetchByte(uint16_t addr) const {
-  const uint8_t *page = maps[MAIN_CPU].fetchPage(addr);
-  return page ? page[Z80Map::offset(addr)] : 0xff;
 }
 
 void docastle::start() {
@@ -169,7 +164,6 @@ void docastle::start() {
 // ── CPUs ──
 
 unsigned char GAME_IRAM docastle::ioRead(unsigned short Addr) {
-  const BusMap &bus = BUS[variant.map];
   if (current_cpu == SLAVE_CPU) {
     if ((Addr & LATCH_PAGE) == bus.slaveLatch) {
       main_wait = false;  // sub_from_main_r
@@ -181,7 +175,7 @@ unsigned char GAME_IRAM docastle::ioRead(unsigned short Addr) {
     return 0xff;
   }
 
-  const uint16_t sprites = bus.mainRam + RAM_BYTES;
+  const uint16_t sprites = bus.mainSprites;
   if (Addr >= sprites && Addr < sprites + SPRITE_BYTES_MAP) {
     return memory[DOCASTLE_MEM_SPRITES + (Addr - sprites)];
   }
@@ -193,7 +187,6 @@ unsigned char GAME_IRAM docastle::ioRead(unsigned short Addr) {
 }
 
 void GAME_IRAM docastle::ioWrite(unsigned short Addr, unsigned char Value) {
-  const BusMap &bus = BUS[variant.map];
   if (current_cpu == SLAVE_CPU) {
     if ((Addr & LATCH_PAGE) == bus.slaveLatch) {
       latch = Value;  // sub_to_main_w
@@ -208,7 +201,7 @@ void GAME_IRAM docastle::ioWrite(unsigned short Addr, unsigned char Value) {
     return;  // c000-c087 writes: flipscreen, upright cabinet only
   }
 
-  const uint16_t sprites = bus.mainRam + RAM_BYTES;
+  const uint16_t sprites = bus.mainSprites;
   if (Addr >= sprites && Addr < sprites + SPRITE_BYTES_MAP) {
     memory[DOCASTLE_MEM_SPRITES + (Addr - sprites)] = Value;
     return;
@@ -301,7 +294,7 @@ bool GAME_IRAM docastle::mainIdle() {
   if (main_irq || !z80IrqReady(z)) {
     return false;
   }
-  if (z.PC.W == variant.mainIdlePc) {
+  if (variant.mainIdlePc && z.PC.W == variant.mainIdlePc) {
     return true;
   }
   return z.PC.W == variant.mainPollPc &&
@@ -310,7 +303,8 @@ bool GAME_IRAM docastle::mainIdle() {
 
 bool GAME_IRAM docastle::slaveIdle() {
   const Z80 &z = cpu[SLAVE_CPU];
-  if (slave_nmi || slave_irq || !z80IrqReady(z) || z.PC.W != variant.slaveIdlePc) {
+  if (slave_nmi || slave_irq || !z80IrqReady(z) || !variant.slaveIdlePc ||
+      z.PC.W != variant.slaveIdlePc) {
     return false;
   }
   return memory[DOCASTLE_MEM_SLAVE_RAM + variant.slaveIrqCountRam] < SLAVE_IRQS_FRAME;
@@ -420,6 +414,7 @@ void docastle::prepare_frame(void) {
 // romconv stores tiles rotated, so gfx row r is that x, nibble c is y & 7.
 void docastle::renderTiles(int strip) {
   const int tc = 33 - strip;
+  const bool high = fg_high;  // a member load per pixel otherwise (fg stores may alias)
 
   for (int tr = TILE_ROW0; tr < TILE_ROW0 + SCREEN_H / 8; tr++) {
     const int t = tr * TILE_COLS + tc;
@@ -435,7 +430,7 @@ void docastle::renderTiles(int strip) {
       for (int c = 0; c < 8; c++) {
         const uint8_t pen = (bits >> (4 * c)) & 15;
         dst[c] = pal[pen & 7];
-        fgp[c] = (pen >= PEN_FG) == fg_high;
+        fgp[c] = (pen >= PEN_FG) == high;
       }
     }
   }
@@ -493,6 +488,7 @@ void docastle::renderSprites(int strip) {
 // column x - 8 shows native x 8..247 (tile columns 1..30).
 void docastle::renderTiles0(int strip) {
   const int tr = TILE_ROW0 + strip - ROT0_FIRST_STRIP;
+  const bool high = fg_high;  // a member load per pixel otherwise (fg stores may alias)
 
   for (int tc = 1; tc <= ROT0_WIDTH / 8; tc++) {
     const int t = tr * TILE_COLS + tc;
@@ -508,7 +504,7 @@ void docastle::renderTiles0(int strip) {
       for (int c = 0; c < 8; c++) {
         const uint8_t pen = (bits >> (4 * c)) & 15;
         dst[c] = pal[pen & 7];
-        fgp[c] = (pen >= PEN_FG) == fg_high;
+        fgp[c] = (pen >= PEN_FG) == high;
       }
     }
   }

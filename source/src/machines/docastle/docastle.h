@@ -76,7 +76,7 @@ public:
   void prepare_frame(void) override;
   void render_row(short row) override;
   const int renderWidth() override { return variant.orientation == ROT0 ? ROT0_WIDTH : OUT_WIDTH; }
-  const int renderBuffer() override { return ROT0_WIDTH * 2 * 8; }
+  const int renderBuffer() override { return renderWidth() * 2 * 8; }
   void renderAudio(int16_t *out, int n) override;
   static const Logo &logo(void) { return docastle_logo; }
 #ifdef LED_PIN
@@ -114,7 +114,11 @@ private:
   bool latchReadBlocks();
   uint8_t readInputs(uint8_t offset);
   uint8_t inputPort(uint8_t select);
-  uint8_t mainFetchByte(uint16_t addr) const;
+  // opcode byte at a main CPU address through the map, 0xff if unmapped
+  uint8_t mainFetchByte(uint16_t addr) const {
+    const uint8_t *page = maps[0].fetchPage(addr);  // main CPU
+    return page ? page[Z80Map::offset(addr)] : 0xff;
+  }
   void mapMain();
   void renderTiles0(int strip);
   void renderSprites0(int strip);
@@ -142,10 +146,20 @@ private:
   uint8_t covered[8][ROT0_WIDTH];  // MAME priority bitmap: pixel taken by a sprite
 
   // Cached: hot path reads these per access.
+  // addresses that differ between the map layouts (docastle.cpp BUS)
+  struct BusMap {
+    uint16_t mainRam;      // 0x1800 bytes main RAM
+    uint16_t mainSprites;  // 0x200 bytes sprite RAM, in a page left to ioRead / ioWrite
+    uint16_t mainNmi;      // write: slave NMI
+    uint16_t slaveLatch;   // 2 KB page, the latch (main: always a000)
+    uint16_t slaveSound;   // 4 KB: SN76489A 1-4 at + 0x000/0x400/0x800/0xc00
+  };
+  static const BusMap BUS[2];  // by MapLayout
   const Variant variant;
+  const BusMap bus;  // of variant.map, copied to RAM: read per I/O access
   const uint16_t *palette;
-  bool fg_high;
-  uint8_t blink = 0;  // LED blink frame counter  // TileFront: tile pens 8-15 (true) or 0-7 drawn over sprites
+  bool fg_high;       // TileFront: tile pens 8-15 (true) or 0-7 drawn over sprites
+  uint8_t blink = 0;  // LED blink frame counter
   const unsigned char *main_rom = nullptr;
   const unsigned char *slave_rom = nullptr;
   Z80Map maps[2];  // main, slave Z80

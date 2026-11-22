@@ -7,7 +7,8 @@
 // compare chains. RAM, CPU and sound registers hash to the values recorded
 // with the old handlers, in attract and with coin, start, stick and fire
 // input. ROM headers come from romconv; without them the tests are skipped.
-#if __has_include("../../src/machines/docastle/docastle_main_rom.h")
+#if __has_include("../../src/machines/docastle/docastle_main_rom.h") && \
+    __has_include("../../src/machines/dorunrun/dorunrun_main_rom.h")
 #define HAVE_ROM 1
 #define ENABLE_DOCASTLE
 #define ENABLE_DORUNRUN
