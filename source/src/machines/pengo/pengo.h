@@ -5,6 +5,7 @@
 #include "pengo_logo.h"
 #include "../tileaddr.h"
 #include "../pacman/pacman.h"
+#include "../../emulation/blit.h"
 
 #define VIDEORAM_BASE   (0x8000 - 0x8000)
 #define COLORRAM_BASE   (0x8400 - 0x8000)
@@ -44,8 +45,7 @@ protected:
 	unsigned char ioRead(unsigned short Addr) override;
 	void ioWrite(unsigned short Addr, unsigned char Value) override;
 
-	void blit_tile(short row, char col);
-	void blit_sprite(short row, unsigned char s);
+	void blit_sprite(const blit::Strip &strip, unsigned char s);
 
 };
 
