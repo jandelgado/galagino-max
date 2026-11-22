@@ -141,14 +141,15 @@ void pengo::prepare_frame(void) {
     spr.flags = attr[0] & 3;
 
     // Panel x: MAME draws the sprite at native y = sy_hw - 31; ROT90 puts
-    // its left panel column at 223 - (y + 15) = 239 - sy_hw, as pacman
-    // (blit_sprite adds 16).
-    spr.x = 223 - sy_hw;
+    // its left panel column at 223 - (y + 15) = 239 - sy_hw, as pacman.
+    spr.x = 239 - sy_hw;
 
-    // Panel y: native x = 272 - sx_hw (blit_sprite subtracts 16)
-    spr.y = 288 - sx_hw;
+    // Panel y: native x = 272 - sx_hw
+    spr.y = 272 - sx_hw;
 
-    // flip screen (cocktail): turn the sprite back
+    // Flip screen (cocktail): MAME flips only the tilemap, the game writes
+    // the sprites for the turned screen. We never turn the tiles, so turn
+    // the sprites back: mirror over the 224 x 288 panel, both flips.
     if (flipscreen) {
       spr.x = 224 - 16 - spr.x;
       spr.y = 288 - 16 - spr.y;
@@ -183,7 +184,7 @@ void pengo::render_row(short row) {
   }
   const int wrap = flipscreen ? 256 : -256;
   for (unsigned char s = 0; s < active_sprites; s++) {
-    const int y = sprite[s].y - 16;
+    const int y = sprite[s].y;
     // sprite lines y .. y + 15 in this strip
     if (y < 8 * (row + 1) && y + 16 > 8 * row) {
       blit_sprite(strip, s, y);
@@ -201,7 +202,7 @@ void pengo::blit_sprite(const blit::Strip &strip, unsigned char s, int y) {
   const uint16_t *colors = pengo_colormap[palette_bank][(colortable_bank << 5) | sprite[s].color];
 
   // pen 0 is transparent
-  blit::draw(strip, spr, sprite[s].x + 16, y, sprite[s].flags & 3, colors,
+  blit::draw(strip, spr, sprite[s].x, y, sprite[s].flags & 3, colors,
              blit::SKIP_PEN0);
 }
 
