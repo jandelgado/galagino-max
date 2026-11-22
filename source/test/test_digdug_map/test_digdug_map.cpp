@@ -134,6 +134,28 @@ static void test_digdug(void) {
   check<digdug>("digdug", 12000, true, 0x9c67cbb3);
 }
 
+#include "../frame_trace.h"
+
+// The game never flips a sprite in x and y at once, nor sets the latch's
+// fg color mode (bit 2) or hides the playfield (bit 3): this run forces
+// them, every flip combination on every sprite, including the ones off the
+// left and right edge.
+static void forceFlips(machineBase *m, int n) {
+  for (int idx = 0; idx < 64; idx++) {
+    memory[0x1b80 + 2 * idx] = (memory[0x1b80 + 2 * idx] & ~3) | (n & 3);
+  }
+  digdug *d = (digdug *)m;
+  d->digdug_video_latch = (d->digdug_video_latch & ~0x0c) | (n & 0x0c);
+}
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot<digdug>();
+  checkFrames("digdug", machine, frame_buffer, keys, 0xfce29e03);
+  boot<digdug>();
+  checkFrames("digdug forced", machine, frame_buffer, keys, 0x4289d0c7, forceFlips);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -149,6 +171,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_digdug);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
