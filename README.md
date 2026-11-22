@@ -537,3 +537,4 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Bio Attack (bioatack.zip)    | ![Bio Attack marquee](/logos/bioatack.png) | ![Bio Attack screenshot](/images/bioatack.png) | Taito SJ board without MCU. 8-way stick, FIRE=fire |
 | The Empire Strikes Back (esb.zip) | ![The Empire Strikes Back marquee](/logos/esb.png) | ![The Empire Strikes Back screenshot](/images/esb.png) | Star Wars board with banked ROM. Stick moves the yoke, position held on release. FIRE=trigger |
 | Space Cruiser (spacecr.zip) | ![Space Cruiser marquee](/logos/spacecr.png) | ![Space Cruiser screenshot](/images/spacecr.png) | Taito SJ board without MCU. Left/right=move, FIRE=fire, START=continue |
+| Do! Run Run (dorunrun.zip)   | ![Do! Run Run marquee](/logos/dorunrun.png) | ![Do! Run Run screenshot](/images/dorunrun.png) | Mr. Do's Castle board. FIRE=power ball |

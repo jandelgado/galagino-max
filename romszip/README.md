@@ -150,6 +150,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Bio Attack: bioatack.zip (4fca0561e8397f32ae2bdc9573ffe40ee33fec5d)
 * The Empire Strikes Back: esb.zip (6874936a943961856add8219c08da05cad41ee35)
 * Space Cruiser: spacecr.zip (7245d82978d55b8d5c50aa7eb42531750b51f4d3)
+* Do! Run Run: dorunrun.zip (93a801a1e0a07f2c70000b19e17965c587fc1079)
 
 ## CPU cores and tools
 
