@@ -165,7 +165,7 @@ static void test_mooncresta(void) {
 // rendered frames, recorded before the cells
 static void test_frames(void) {
   boot<mooncresta>(nullptr);
-  checkFrames("mooncresta", machine, frame_buffer, keys, 0x37e28aea);
+  checkFrames("mooncresta", machine, frame_buffer, keys, 0xc25a81cc);
 }
 
 #ifdef LED_PIN

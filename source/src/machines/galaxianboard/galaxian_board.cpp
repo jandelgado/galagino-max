@@ -33,9 +33,11 @@ void galaxianBoard::scanSprites(const uint8_t *ram) {
     spr.flags = (base[1] >> 6) & 3;
     spr.color = base[2] & 7;
 
-    // 90° rotation: MAME landscape sy = 240 - base[0], portrait x = base[0] - 16
-    spr.x = base[0] - 16;
-    spr.y = base[3] + 16;
+    // MAME sprites_draw, ROT90 over the visible lines 16-239: sy = 240 -
+    // base[0] (sprites 0-2 one line earlier) is column base[0] - 16, sx =
+    // base[3] + 1 is line base[3] + 17
+    spr.x = base[0] - 16 - (idx < 3);
+    spr.y = base[3] + 17;
 
     if (base[3] && (spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224)) {
       sprite[active_sprites++] = spr;

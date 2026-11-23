@@ -121,7 +121,7 @@ static void test_published_writes_rendered(void) {
   probe->prepare_frame();
 
   TEST_ASSERT_EQUAL(1, probe->activeSprites());
-  TEST_ASSERT_EQUAL(SPRITE_X_RAW - 16, probe->spriteX());
+  TEST_ASSERT_EQUAL(SPRITE_X_RAW - 16 - 1, probe->spriteX());  // sprites 0-2 one column left (MAME)
   TEST_ASSERT_NOT_EQUAL(0, probe->bullets());
   TEST_ASSERT_EQUAL(TILE_MARK, probe->tile());
 }

@@ -163,7 +163,30 @@ static void test_galaxian(void) {
 // rendered frames, recorded before the cells
 static void test_frames(void) {
   boot<galaxian>(nullptr);
-  checkFrames("galaxian", machine, frame_buffer, keys, 0x84522956);
+  checkFrames("galaxian", machine, frame_buffer, keys, 0x2846b7c9);
+}
+
+// MAME galaxian_state::sprites_draw: sy = 240 - (byte 0 - (sprite < 3)),
+// sx = byte 3 + 1, flipx = byte 1 bit 6, flipy = bit 7; ROT90 over the
+// visible lines 16-239: column = byte 0 - 16, sprites 0-2 one less, line =
+// byte 3 + 17. Measured against MAME snapshots (galaxian, scramble, frogger).
+static void test_sprite_pos(void) {
+  boot<galaxian>(nullptr);
+  galaxianBoard *board = static_cast<galaxian *>(machine);
+  for (int n = 0; n < 8; n++) {
+    for (int flip = 0; flip < 4; flip++) {
+      uint8_t ram[32] = {0};
+      ram[4 * n] = 100;
+      ram[4 * n + 1] = (flip << 6) | 5;
+      ram[4 * n + 2] = 3;
+      ram[4 * n + 3] = 100;
+      board->scanSprites(ram);
+      TEST_ASSERT_EQUAL_INT(1, machine->active_sprites);
+      TEST_ASSERT_EQUAL_INT(84 - (n < 3), machine->sprite[0].x);
+      TEST_ASSERT_EQUAL_INT(117, machine->sprite[0].y);
+      TEST_ASSERT_EQUAL_INT(flip, machine->sprite[0].flags);
+    }
+  }
 }
 
 #ifdef LED_PIN
@@ -182,6 +205,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_galaxian);
   RUN_TEST(test_frames);
+  RUN_TEST(test_sprite_pos);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
