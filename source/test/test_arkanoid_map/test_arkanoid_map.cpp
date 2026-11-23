@@ -157,6 +157,86 @@ static void test_arkanoid(void) {
   check<arkanoid>("arkanoid", nullptr, 12000, true, 0x81757ed1);
 }
 
+#include "../frame_trace.h"
+
+static const int WIDTH = arkanoid::WIDTH;
+
+#ifdef FRAME_RECORD
+// coverage of the sprite chars drawn (the latched state rendered next), printed while
+// recording: chars crossing the panel edges (columns 0 / 224), the bottom
+// line (native X 256), a strip edge, and the gfx / palette banks seen
+static int edges[4], banks[4];
+static void tally(const arkanoid::VideoState &v) {
+  for (int s = 0; s < SPRITES; s++) {
+    const uint8_t *sp = &v.sprites[4 * s];
+    for (int half = 0; half < 2; half++) {
+      const int col = sp[1] - 16 + 8 * (1 - half);   // panel column of pixel 0
+      edges[0] += col < 0 && col > -8;
+      edges[1] += col < WIDTH && col + 8 > WIDTH;
+    }
+    edges[2] += sp[0] + 8 > 256;
+    edges[3] += (sp[0] & 7) != 0;
+  }
+  banks[(v.ctrl >> 5) & 3]++;
+}
+static void printTally(const char *name) {
+  printf("%s: sprite chars edges left %d right %d, sprites bottom %d strip %d, frames per "
+         "gfx/pal bank %d %d %d %d\n", name, edges[0], edges[1], edges[2], edges[3], banks[0],
+         banks[1], banks[2], banks[3]);
+  memset(edges, 0, sizeof(edges));
+  memset(banks, 0, sizeof(banks));
+}
+#else
+static void tally(const arkanoid::VideoState &) {}
+static void printTally(const char *) {}
+#endif
+
+static void natural(machineBase *m, int n) {
+  if (n > 0) {
+    tally(((arkanoid *)m)->vblank.data);
+  }
+}
+
+// Sprites: 4 bytes, 0 native X, 1 248 - native Y (panel column + 16 of
+// the right char), 2 color (bits 3-7) + code msb (bits 0-1), 3 code. After
+// boot this run moves sprites 0-5 over the panel edges (columns 0 / 224,
+// byte 1 = 4 / 12 / 230 / 236), the bottom line (native X 250 / 253) and
+// strip edges, cycles their code and color, and the gfx / palette bank
+// bits of d008. Periods coprime. Arkanoid has no tile or sprite flip.
+static void forceVideo(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  arkanoid::VideoState &v = ((arkanoid *)m)->vblank.data;
+  static const uint8_t Y[7] = {4, 230, 12, 120, 236, 2, 200};
+  static const uint8_t X[5] = {250, 13, 100, 253, 0};
+  for (int i = 0; i < 6; i++) {
+    uint8_t *s = v.sprites + 4 * i;
+    const int k = n + 2 * i;
+    s[0] = X[k % 5];
+    s[1] = Y[k % 7];
+    s[2] = (uint8_t)(((n * 5 + i) & 0x1f) << 3 | ((n + i) & 3));
+    s[3] = (uint8_t)(n * 13 + i * 61);
+  }
+  v.ctrl = (uint8_t)((v.ctrl & ~0x60) | ((n / 3) & 3) << 5);
+  for (int i = 0; i < 64; i++) {   // color and code msb of tiles spread over the map
+    v.vram[(2 * (n * 7 + i * 9)) % 0x800] ^= (uint8_t)(i << 3 | (n & 7));
+  }
+  tally(v);
+}
+
+// rendered frames, recorded before the shared blit code
+static const uint32_t FRAMES_HASH = 0x61919942, FORCED_HASH = 0xbfdda7a1;
+
+static void test_frames(void) {
+  boot<arkanoid>(nullptr);
+  checkFrames("arkanoid", machine, frame_buffer, keys, FRAMES_HASH, natural);
+  printTally("arkanoid");
+  boot<arkanoid>(nullptr);
+  checkFrames("arkanoid forced", machine, frame_buffer, keys, FORCED_HASH, forceVideo);
+  printTally("arkanoid forced");
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -172,6 +252,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_arkanoid);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
