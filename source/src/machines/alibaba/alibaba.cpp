@@ -214,8 +214,9 @@ void alibaba::prepare_frame(void) {
     spr.color = memory[0x0ef1 + off] & 63;
     spr.flags = memory[0x0ef0 + off] & 3;
 
-    // adjust sprite position on screen for upright screen
-    spr.x = 255 - 16 - memory[0x1050 + off];
+    // adjust sprite position on screen for upright screen; sprites 0-2
+    // one pixel left (MAME m_xoffsethack)
+    spr.x = 255 - 16 - memory[0x1050 + off] - (7 - idx < 3);
     spr.y = 16 + 256 - memory[0x1051 + off];
 
     if((spr.code < 64) &&

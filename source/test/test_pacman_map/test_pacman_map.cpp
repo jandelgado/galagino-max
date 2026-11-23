@@ -302,18 +302,46 @@ static void forcePengo(machineBase *m, int n) {
 }
 #endif
 
-// rendered frames, recorded before the shared blit code
+// MAME pacman_state::draw_sprites: native y = posram[0] - 31, sprites 0-2
+// one more (m_xoffsethack, Pac-Man boards except Pengo). ROT90 over 224
+// lines puts a sprite's left column at 239 - posram[0], sprites 0-2 at 238.
+// Measured against MAME snapshots (pacman, mspacman: sprites 1-2 match only
+// 1 px left of the others). pos: posram's offset in memory.
+static void checkSpriteX(uint16_t pos) {
+  for (int n = 0; n < 8; n++) {
+    for (int k = 0; k < 8; k++) {
+      memory[pos + 2 * k] = 0;  // column 239: off screen
+    }
+    memory[pos + 2 * n] = 100;
+    memory[pos + 2 * n + 1] = 100;
+    machine->prepare_frame();
+    TEST_ASSERT_EQUAL_INT(1, machine->active_sprites);
+    TEST_ASSERT_EQUAL_INT(139 - (n < 3), machine->sprite[0].x);
+  }
+}
+
+static void test_sprite_x(void) {
+  boot<pacman>();
+  checkSpriteX(0x1060);
+#ifdef HAVE_FAMILY
+  boot<alibaba>();
+  checkSpriteX(0x1050);
+#endif
+}
+
+// rendered frames, recorded before the shared blit code, re-recorded
+// (except pengo) with the sprites 0-2 x fix
 static void test_frames(void) {
   boot<pacman>();
-  checkFrames("pacman", machine, frame_buffer, keys, 0xa0bf17c7);
+  checkFrames("pacman", machine, frame_buffer, keys, 0x1f749063);
 #ifdef HAVE_FAMILY
   boot<mspacman>();
   // the speed-up set mspacmbe plays differently: only mspacmab recorded
   if (activeMap()->readPage(SPEED_BYTE)[Z80Map::offset(SPEED_BYTE)] == NORMAL_SPEED) {
-    checkFrames("mspacman", machine, frame_buffer, keys, 0xd59a18df);
+    checkFrames("mspacman", machine, frame_buffer, keys, 0xd179ff14);
   }
   boot<theglob>();
-  checkFrames("theglob", machine, frame_buffer, keys, 0x4ab10bfe);
+  checkFrames("theglob", machine, frame_buffer, keys, 0xa0267b0e);
   // pengo: 0x6f298206 before the MAME sprite fixes; forced 0x96c12365 on
   // the old render code and after the blit conversion (see the commit of
   // this run's color bit 5 and wraparound forcing for each fix's hash)
@@ -322,15 +350,15 @@ static void test_frames(void) {
   boot<pengo>();
   checkFrames("pengo forced", machine, frame_buffer, keys, 0x5ea0626f, forcePengo);
   boot<alibaba>();
-  checkFrames("alibaba", machine, frame_buffer, keys, 0xd9774c15);
+  checkFrames("alibaba", machine, frame_buffer, keys, 0x362ed3b5);
   boot<crush>();
-  checkFrames("crush", machine, frame_buffer, keys, 0x3cfe5b55);
+  checkFrames("crush", machine, frame_buffer, keys, 0x793cdaf9);
   boot<eyes>();
-  checkFrames("eyes", machine, frame_buffer, keys, 0x0972f9af);
+  checkFrames("eyes", machine, frame_buffer, keys, 0xae57616f);
   boot<lizwiz>();
-  checkFrames("lizwiz", machine, frame_buffer, keys, 0x83d59daa);
+  checkFrames("lizwiz", machine, frame_buffer, keys, 0xe5ac1cdd);
   boot<mrtnt>();
-  checkFrames("mrtnt", machine, frame_buffer, keys, 0x0c40fa7b);
+  checkFrames("mrtnt", machine, frame_buffer, keys, 0x29dd120f);
 #endif
 }
 
@@ -375,6 +403,7 @@ int main(int, char **) {
   RUN_TEST(test_mrtnt);
 #endif
   RUN_TEST(test_frames);
+  RUN_TEST(test_sprite_x);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
