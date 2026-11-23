@@ -157,6 +157,94 @@ static void test_cavenger(void) {
   check<cavenger>("cavenger", nullptr, 12000, true, 0x73eade7b);
 }
 
+#include "../frame_trace.h"
+
+// Sprite blocks 0x80..0x380 (MAME draw order), entries up to the first zero
+// byte 0: byte 0 enable 0x80, big 0x40, flip x 0x20, flip y 0x10, y low
+// nibble; 1 code; 2 color, code bit 8 (0x10); 3 native x.
+#ifdef FRAME_RECORD
+static int edges[4], flips[4], sizes[2], bit8;
+static void tally(const cavenger::VideoState &v) {
+  for (int offs = 0x380; offs >= 0x80; offs -= 0x40) {
+    for (int i = 0; i < 0x40 && v.sprites[offs + i]; i += 4) {
+      const uint8_t *s = &v.sprites[offs + i];
+      if (!(s[0] & 0x80)) {
+        continue;
+      }
+      const bool big = s[0] & 0x40;
+      const int size = big ? 16 : 8, x = s[3], y = ((offs >> 2) | (s[0] & 0x0f)) - (big ? 8 : 0);
+      edges[0] += x < 8;
+      edges[1] += x + size > 248;
+      edges[2] += y < 32;
+      edges[3] += y + size > 224;
+      flips[(s[0] >> 4) & 3]++;
+      sizes[big]++;
+      bit8 += (s[2] & 0x10) != 0;
+    }
+  }
+}
+static void printTally(const char *name) {
+  printf("%s: sprites over left %d right %d top %d bottom %d, flips %d %d %d %d, small %d big %d, "
+         "code bit 8 %d\n", name, edges[0], edges[1], edges[2], edges[3], flips[0], flips[1],
+         flips[2], flips[3], sizes[0], sizes[1], bit8);
+  memset(edges, 0, sizeof(edges));
+  memset(flips, 0, sizeof(flips));
+  memset(sizes, 0, sizeof(sizes));
+  bit8 = 0;
+}
+#else
+static void tally(const cavenger::VideoState &) {}
+static void printTally(const char *) {}
+#endif
+
+static void natural(machineBase *m, int n) {
+  if (n > 0) {
+    tally(((cavenger *)m)->vblank.data);
+  }
+}
+
+// After boot: cycles the flip bits of every listed sprite, and puts three
+// entries at the start of blocks 0x80 (top edge) and 0x380 (bottom edge),
+// big and small, x over the left / right edge and inside, all flips, code
+// bit 8 and colors 0..15. Periods coprime.
+static void forceVideo(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  cavenger::VideoState &v = ((cavenger *)m)->vblank.data;
+  for (int offs = 0x80; offs <= 0x380; offs += 0x40) {
+    for (int i = 0; i < 0x40 && v.sprites[offs + i]; i += 4) {
+      uint8_t &b = v.sprites[offs + i];
+      b = (uint8_t)((b & ~0x30) | (((i / 4 + n) & 3) << 4));
+    }
+  }
+  static const uint8_t X[7] = {0, 250, 4, 236, 100, 244, 2};
+  static const int BLOCKS[2] = {0x80, 0x380};
+  for (int b = 0; b < 2; b++) {
+    for (int k = 0; k < 3; k++) {
+      uint8_t *e = v.sprites + BLOCKS[b] + 4 * k;
+      const int j = n + 3 * k + b;
+      e[0] = (uint8_t)(0x80 | ((j % 3) ? 0x40 : 0) | ((j & 3) << 4) | ((n * 5 + k) & 0x0f));
+      e[1] = (uint8_t)(n * 13 + k * 61);
+      e[2] = (uint8_t)((j * 7) & 0x1f);
+      e[3] = X[j % 7];
+    }
+  }
+  tally(v);
+}
+
+// rendered frames, recorded before the shared blit code
+static const uint32_t FRAMES_HASH = 0x6900242f, FORCED_HASH = 0x47168523;
+
+static void test_frames(void) {
+  boot<cavenger>(nullptr);
+  checkFrames("cavenger", machine, frame_buffer, keys, FRAMES_HASH, natural);
+  printTally("cavenger");
+  boot<cavenger>(nullptr);
+  checkFrames("cavenger forced", machine, frame_buffer, keys, FORCED_HASH, forceVideo);
+  printTally("cavenger forced");
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -172,6 +260,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_cavenger);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
