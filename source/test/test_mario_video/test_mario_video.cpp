@@ -14,6 +14,7 @@
 #define ENABLE_MARIO
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/cpus/i8048/i8048.c"
 #define MARIO_Z80_TABLES_INCLUDED
@@ -105,21 +106,29 @@ static void test_render_matches_mame(void) {
   });
   machine->prepare_frame();
 
-  // all 256 native columns from the pen buffer
+  // all 256 native columns: the 240 px window at pan 0, then at the right end
   int bad = 0;
   FILE *dump = getenv("MARIO_DUMP") ? fopen(getenv("MARIO_DUMP"), "wb") : nullptr;
   for (short row = mario::FIRST_ROW; row < mario::LAST_ROW; row++) {
+    uint16_t lines[8][256];
+    machine->pan = 0;
     machine->render_row(row);
     for (uint8_t l = 0; l < 8; l++) {
-      uint16_t line[256];
-      for (int x = 0; x < 256; x++) {
-        line[x] = machine->palette[machine->pens[l][x]];
-      }
+      memcpy(lines[l], frame_buffer + l * FIT_WIDTH, FIT_WIDTH * 2);
+    }
+    machine->pan = PAN_MAX;
+    machine->render_row(row);
+    for (uint8_t l = 0; l < 8; l++) {
+      memcpy(lines[l] + FIT_WIDTH, frame_buffer + l * FIT_WIDTH + FIT_WIDTH - PAN_MAX, PAN_MAX * 2);
+    }
+
+    for (uint8_t l = 0; l < 8; l++) {
+      const uint16_t *line = lines[l];
       const int y = 8 * (row - mario::FIRST_ROW) + l;
       if (dump) {
-        fwrite(line, sizeof(line), 1, dump);
+        fwrite(line, sizeof(lines[l]), 1, dump);
       }
-      if (crc32((const uint8_t *)line, sizeof(line)) != mame_line_crc[y]) {
+      if (crc32((const uint8_t *)line, sizeof(lines[l])) != mame_line_crc[y]) {
         if (!bad) {
           printf("first bad line %d\n", y);
         }

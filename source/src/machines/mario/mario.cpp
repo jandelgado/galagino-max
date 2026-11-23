@@ -12,6 +12,7 @@
 #include "mario_sample_skid.h"
 #include "mario_logo.h"
 #include "../../emulation/spriteflip.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/audio_mix.h"
 
 // Z80 opcode cycle table (static in Tables.h). A host test including
@@ -278,19 +279,16 @@ void mario::run_frame(void) {
   }
 }
 
-uint8_t mario::nativeX(uint16_t col, uint8_t pan) {
+// native x of output column 0 where the output is one 240 px window
+int mario::windowX() {
   if (OUT_WIDTH == mario_video::NATIVE_WIDTH) {
-    return (uint8_t)col;
+    return 0;
   }
 
 #if defined(MARIO_CROP)
-  (void)pan;
-  return mario_video::crop_x(col);
-#elif defined(MARIO_SCALE)
-  (void)pan;
-  return mario_video::scale_x(col);
+  return mario_video::CROP_LEFT;
 #else
-  return (uint8_t)(col + pan);
+  return pan;
 #endif
 }
 
@@ -334,80 +332,71 @@ void mario::prepare_frame(void) {
 #endif
 }
 
-// one native screen line of the tilemap into pens[0..255]
-void mario::drawTiles(uint8_t line, uint8_t *pens) {
+// Native lines [top, top + n) into strip s (s.top = top, native lines),
+// native x - dx: tilemap opaque, then the sprites, later entries on top
+void mario::drawLines(const blit::Strip &s, int dx, uint8_t n) {
   const bool flip = video.latch & (1 << LATCH_FLIP);
   const uint16_t bank = (video.latch & (1 << LATCH_GFX_BANK)) ? 256 : 0;
   const uint8_t pal = (video.latch & (1 << LATCH_PAL_BANK)) ? 16 : 0;
 
-  // MAME: scrolly = data + 17; a flipped tilemap mirrors the scrolled line
-  uint8_t ty = (uint8_t)(line + video.scroll + 17);
-  if (flip) {
-    ty = 255 - ty;
-  }
-  const uint8_t *row = video.tiles + 32 * (ty >> 3);
+  // MAME: scrolly = data + 17; a flipped tilemap mirrors the scrolled
+  // lines: tile rows from the bottom, each tile mirrored both ways
+  const uint8_t v = (uint8_t)(s.top + video.scroll + 17);
+  const uint8_t tflip = flip ? (FLIP_PIXELS | FLIP_ROWS) : FLIP_NONE;
+  uint8_t first = v & 7;
+  for (uint8_t line = 0, t = v >> 3; line < n; t = (t + 1) & 31) {
+    const uint8_t count = 8 - first < n - line ? 8 - first : n - line;
+    const uint8_t *row = video.tiles + 32 * (flip ? 31 - t : t);
 
-  for (uint8_t c = 0; c < 32; c++) {
-    const uint8_t v = row[c];
-    uint16_t bits = tiles[v + bank][ty & 7];
-    const uint8_t pen = (8 + (v >> 5) + pal) * 8;
-
-    // logical x 8c..8c+7, mirrored on a flipped board
-    if (flip) {
-      uint8_t *out = pens + 255 - 8 * c;
-      for (uint8_t k = 0; k < 8; k++, bits >>= 2) {
-        *out-- = pen | (bits & 3);
-      }
-    } else {
-      uint8_t *out = pens + 8 * c;
-      for (uint8_t k = 0; k < 8; k++, bits >>= 2) {
-        *out++ = pen | (bits & 3);
-      }
+    for (uint8_t c = 0; c < 32; c++) {
+      const uint8_t code = row[c];
+      const blit::Cells<uint16_t> tile = {tiles[code + bank], 8, 8};
+      const int x = flip ? 248 - 8 * c : 8 * c;
+      blit::rows(s, tile, x - dx, line, first, count, tflip, palette + (8 + (code >> 5) + pal) * 8,
+                 blit::ALL);
     }
+    line += count;
+    first = 0;
   }
-}
 
-// sprites crossing native line `line`, later entries on top
-void mario::drawSprites(uint8_t line, uint8_t *pens) {
   for (uint8_t i = 0; i < sprite_count; i++) {
     const Sprite &o = sprite_list[i];
-    const int16_t r = line - o.y;
-    if (r < 0 || r >= 16) {
+    const int top = o.y > s.top ? o.y : s.top;
+    const int end = o.y + 16 < s.top + n ? o.y + 16 : s.top + n;
+    if (top >= end) {
       continue;
     }
 
-    SpriteRows4bpp rows(sprite_gfx[o.code], o.flip);
-    rows.skip(r);
-    uint32_t px[2];
-    rows.next(px);
-
-    for (uint8_t k = 0; k < 16; k++) {
-      const uint8_t p = (px[k >> 3] >> (4 * (k & 7))) & 7;
-      const int16_t x = o.x + k;
-      if (p && x >= 0 && x < 256) {
-        pens[x] = o.pen | p;
-      }
-    }
+    const blit::Cells<uint32_t> cells = {sprite_gfx[o.code], 16, 16};
+    blit::rows(s, cells, o.x - dx, top - s.top, top - o.y, end - top, o.flip, palette + o.pen,
+               blit::SKIP_PEN0);
   }
 }
 
+// One strip of 8 native lines. 256 columns, crop, scroll: the output is a
+// native x window; MARIO_SCALE drops columns: each line is drawn into a
+// 256 px native line, then picked.
 void mario::render_row(short row) {
   if (row < FIRST_ROW || row >= LAST_ROW) {
     return;
   }
 
-  const uint8_t line0 = VIS_TOP + 8 * (row - FIRST_ROW);
-  for (uint8_t l = 0; l < 8; l++) {
-    drawTiles(line0 + l, pens[l]);
-    drawSprites(line0 + l, pens[l]);
-  }
-
-  for (uint8_t l = 0; l < 8; l++) {
-    unsigned short *out = frame_buffer + l * OUT_WIDTH;
-    for (uint16_t c = 0; c < OUT_WIDTH; c++) {
-      out[c] = palette[pens[l][nativeX(c, pan)]];
+  const int16_t line0 = VIS_TOP + 8 * (row - FIRST_ROW);
+#ifdef MARIO_SCALE
+  if (OUT_WIDTH != mario_video::NATIVE_WIDTH) {
+    uint16_t native[mario_video::NATIVE_WIDTH];
+    for (uint8_t l = 0; l < blit::LINES; l++) {
+      drawLines(blit::Strip(native, mario_video::NATIVE_WIDTH, line0 + l), 0, 1);
+      uint16_t *out = frame_buffer + l * OUT_WIDTH;
+      for (uint16_t c = 0; c < OUT_WIDTH; c++) {
+        out[c] = native[mario_video::scale_x(c)];
+      }
     }
+    return;
   }
+#endif
+
+  drawLines(blit::Strip(frame_buffer, OUT_WIDTH, line0), windowX(), blit::LINES);
 }
 
 // DAC ring (AC coupled like the board's output stage) plus the walk and

@@ -11,6 +11,7 @@
 #define ENABLE_MARIO
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/cpus/i8048/i8048.c"
 #define MARIO_Z80_TABLES_INCLUDED

@@ -5,6 +5,7 @@
 #include "mario_video.h"
 #include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/ima_adpcm.h"
 #include "../../hal/video_width.h"
 
@@ -162,9 +163,8 @@ private:
   void playSample(uint8_t i);
   void runZ80(int32_t cycles);
   uint8_t in0();
-  void drawTiles(uint8_t line, uint8_t *pens);
-  void drawSprites(uint8_t line, uint8_t *pens);
-  static uint8_t nativeX(uint16_t col, uint8_t pan);
+  void drawLines(const blit::Strip &s, int dx, uint8_t n);
+  int windowX();
 
   const unsigned char *rom = nullptr;
   const unsigned short (*tiles)[8] = nullptr;
@@ -215,8 +215,6 @@ private:
   Sprite sprite_list[SPRITES];
   uint8_t sprite_count = 0;
   uint8_t pan = 0;
-
-  uint8_t pens[8][256];
 };
 
 #endif
