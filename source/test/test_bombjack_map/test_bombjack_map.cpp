@@ -234,6 +234,23 @@ static void forceSprites(machineBase *m, int n) {
   STATS(m);
 }
 
+// Forced 32x32 sprites at the left edge, after boot: slot 30 large at
+// x = b2 - 17 for b2 0..3 (15 to 18 columns visible) with flips cycled,
+// slot 28 large and empty (all four bytes 0).
+static void forceLeft(machineBase *m, int n) {
+  if (n >= 20) {
+    uint8_t *spr = memory + BJ_SPR;
+    memory[BJ_LARGE] = 3;
+    memory[BJ_LARGE + 1] = 15;
+    spr[4 * 30] = (uint8_t)(n * 3);
+    spr[4 * 30 + 1] = (uint8_t)(((n / 4) & 3) << 6 | (n & 15));
+    spr[4 * 30 + 2] = (uint8_t)(n & 3);
+    spr[4 * 30 + 3] = (uint8_t)(n * 29);
+    memset(spr + 4 * 28, 0, 4);
+  }
+  STATS(m);
+}
+
 // Forced tiles, after boot: background shown, its image cycled, flip bit
 // and color of every bg tile in the shown image and color and bank of every
 // fg tile cycled.
@@ -263,16 +280,21 @@ static void forceTiles(machineBase *m, int n) {
 // - 16x16 sprites one column left: 0x38b5b40e 0x36628cea 0xd5cdb44e
 // - sprite slots in MAME's order: 0x8263c03a 0x0c3164ff 0xd7240186
 // - no sprites from slots 0-7: 0x7dd13ec1 0x75a975ab 0x6adaa7c9
+// - 32x32 over the left edge, empty slots (run "left" added before it):
+//   0x7dd13ec1 0xb7a5a463 0x6adaa7c9, left 0x8c5cf67b
 static void test_frames(void) {
   boot<bombjack>(&bombjack_arena_plan);
   checkFrames("bombjack", machine, frame_buffer, keys, 0x7dd13ec1, natural);
   printStats("bombjack");
   boot<bombjack>(&bombjack_arena_plan);
-  checkFrames("bombjack sprites", machine, frame_buffer, keys, 0xb7a5a463, forceSprites);
+  checkFrames("bombjack sprites", machine, frame_buffer, keys, 0x5be7c0a6, forceSprites);
   printStats("bombjack sprites");
   boot<bombjack>(&bombjack_arena_plan);
   checkFrames("bombjack tiles", machine, frame_buffer, keys, 0x6adaa7c9, forceTiles);
   printStats("bombjack tiles");
+  boot<bombjack>(&bombjack_arena_plan);
+  checkFrames("bombjack left", machine, frame_buffer, keys, 0x66562e6f, forceLeft);
+  printStats("bombjack left");
 }
 
 #ifdef LED_PIN

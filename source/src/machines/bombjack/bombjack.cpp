@@ -287,10 +287,6 @@ void bombjack::prepare_frame(void) {
     unsigned char *sprite_base_ptr = (memory + 0x1000 + 0x400 + 0x400) + 4 * slot;
     uint8_t code_low = sprite_base_ptr[0];
 
-    // Salta gli sprite inattivi
-    if (code_low == 0 && sprite_base_ptr[2] == 0 && sprite_base_ptr[3] == 0)
-      continue;
-
     struct sprite_S spr;
 
     spr.is_32x32 = ((slot / 2) > large_sprite_start_idx) && ((slot / 2) <= large_sprite_end_idx);
@@ -313,7 +309,9 @@ void bombjack::prepare_frame(void) {
     spr.x = sprite_base_ptr[2] - 17;
     spr.y = sprite_base_ptr[3];
 
-    if ((spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224))
+    // x >= -17, y 0..255: only a 16x16 sprite at x -17 / -16 stays off
+    // screen (MAME draws empty slots too)
+    if (spr.x > (spr.is_32x32 ? -32 : -16))
       sprite[active_sprites++] = spr;
   }
 }
