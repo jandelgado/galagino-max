@@ -157,6 +157,118 @@ static void test_bombjack(void) {
   check<bombjack>("bombjack", &bombjack_arena_plan, 12000, true, 0x7a5ab06b);
 }
 
+#include "../frame_trace.h"
+
+static const int BJ_SPR = 0x1800, BJ_LARGE = 0x1880, BJ_CRAM = 0x1400;
+
+#ifdef FRAME_RECORD
+// Recording only: flips, sizes and edges of the sprites the hashed frames show
+static int statFlip[2][4], statLeft[2], statRight[2], statBottom[2], statBg, statBgFlip;
+static void stats(machineBase *m) {
+  bombjack *b = (bombjack *)m;
+  m->prepare_frame();
+  for (int s = 0; s < m->active_sprites; s++) {
+    const sprite_S &spr = m->sprite[s];
+    const int size = spr.is_32x32 ? 32 : 16;
+    statFlip[spr.is_32x32][spr.flip_x | spr.flip_y << 1]++;
+    statLeft[spr.is_32x32] += spr.x < 0;
+    statRight[spr.is_32x32] += spr.x + size > 224;
+    statBottom[spr.is_32x32] += spr.y + size > 256;
+  }
+  if (b->m_bg_image & 0x10) {
+    statBg++;
+    const uint8_t *map = b->bg_maps_ptr + (b->m_bg_image & 7) * 0x200;
+    for (int k = 0; k < 0x100; k++) statBgFlip += (map[0x100 + k] & 0x80) != 0;
+  }
+}
+static void printStats(const char *name) {
+  printf("%s: flips 16 %d %d %d %d, 32 %d %d %d %d, left %d/%d right %d/%d bottom %d/%d, bg frames %d "
+         "flipped bg tiles %d\n", name, statFlip[0][0], statFlip[0][1], statFlip[0][2],
+         statFlip[0][3], statFlip[1][0], statFlip[1][1], statFlip[1][2], statFlip[1][3],
+         statLeft[0], statLeft[1], statRight[0], statRight[1], statBottom[0], statBottom[1],
+         statBg, statBgFlip);
+  memset(statFlip, 0, sizeof(statFlip));
+  memset(statLeft, 0, sizeof(statLeft));
+  memset(statRight, 0, sizeof(statRight));
+  memset(statBottom, 0, sizeof(statBottom));
+  statBg = statBgFlip = 0;
+}
+#define STATS(m) stats(m)
+#else
+#define STATS(m)
+#define printStats(name)
+#endif
+
+static void natural(machineBase *m, int) { STATS(m); }
+
+// Forced sprites, after boot: every used slot gets flip bits and color
+// cycled, the 32x32 slot range moves, slot 0 (16x16) and slot 30 (32x32
+// when pair 15 is large) cross the left, right and bottom edge with their
+// own flips (position and flips uncorrelated).
+static void forceSprites(machineBase *m, int n) {
+  if (n >= 20) {
+    uint8_t *spr = memory + BJ_SPR;
+    for (int k = 0; k < 32; k++) {
+      uint8_t *s = spr + 4 * k;
+      if ((s[0] | s[2] | s[3]) == 0) {
+        continue;
+      }
+      s[1] = (uint8_t)(((k + n) & 3) << 6 | ((k + n / 4) & 15));
+    }
+    static const uint8_t LARGE[4][2] = {{3, 15}, {15, 9}, {0, 0}, {7, 12}};
+    memory[BJ_LARGE] = LARGE[n & 3][0];
+    memory[BJ_LARGE + 1] = LARGE[n & 3][1];
+    // x = b2 - 16 (32x32: - 17), y = b3, panel line y + 16
+    static const uint8_t B2[6] = {8, 230, 120, 3, 236, 100};
+    static const uint8_t B3[6] = {60, 120, 248, 244, 250, 140};
+    const int p = n % 6;
+    for (int e = 0; e < 2; e++) {
+      uint8_t *s = spr + 4 * (e ? 30 : 0);
+      s[0] = (uint8_t)(n * 7 + e * 13);
+      s[1] = (uint8_t)(((n / 6 + e) & 3) << 6 | ((n + e) & 15));
+      s[2] = B2[(p + e) % 6];
+      s[3] = B3[(p + 2 * e) % 6];
+    }
+  }
+  STATS(m);
+}
+
+// Forced tiles, after boot: background shown, its image cycled, flip bit
+// and color of every bg tile in the shown image and color and bank of every
+// fg tile cycled.
+static void forceTiles(machineBase *m, int n) {
+  if (n >= 20) {
+    bombjack *b = (bombjack *)m;
+    b->m_bg_image = (uint8_t)(0x10 | (n & 7));
+    uint8_t *map = (uint8_t *)b->bg_maps_ptr + (n & 7) * 0x200;
+    for (int k = 0; k < 0x100; k++) {
+      map[0x100 + k] = (uint8_t)(((k + n) & 1) << 7 | ((k / 3 + n) & 15));
+    }
+    for (int k = 0; k < 0x400; k++) {
+      uint8_t &c = memory[BJ_CRAM + k];
+      c = (uint8_t)((c & 0xe0) | ((k + n) & 0x10) | ((c + k + n) & 15));
+    }
+  }
+  STATS(m);
+}
+
+// Rendered frames, recorded before blit. The natural run has flipped bg
+// tiles but no sprite over an edge, 16x16 flips none 123, x 0, y 19, xy 1,
+// 32x32 unflipped only; the forced runs cover all
+// flips of both sizes and the left, right and bottom edge (line 272 clip
+// and panel bottom) of both sizes.
+static void test_frames(void) {
+  boot<bombjack>(&bombjack_arena_plan);
+  checkFrames("bombjack", machine, frame_buffer, keys, 0x214c82dc, natural);
+  printStats("bombjack");
+  boot<bombjack>(&bombjack_arena_plan);
+  checkFrames("bombjack sprites", machine, frame_buffer, keys, 0xdc9aac55, forceSprites);
+  printStats("bombjack sprites");
+  boot<bombjack>(&bombjack_arena_plan);
+  checkFrames("bombjack tiles", machine, frame_buffer, keys, 0xaee532e9, forceTiles);
+  printStats("bombjack tiles");
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -172,6 +284,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_bombjack);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
