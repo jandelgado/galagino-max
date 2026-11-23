@@ -161,12 +161,136 @@ static void test_bublbobl(void) {
   check<bublbobl>("bublbobl", &bublbobl_arena_plan, 12000, true, 0x6677b3ce);
 }
 
+#include "../frame_trace.h"
+
+#ifdef FRAME_RECORD
+// coverage of the objects rendered next, printed while recording: tiles over
+// the native edges (x 0 / 256), the CROP edges (x 8 / 248), the visible top
+// and bottom lines (16 / 240) and the 256 line wrap, per flip combination
+// (attribute xor stored flip); banks and object types
+static int edges[7], flips[4], banks[16], types[8];
+static void tally(bublbobl *m) {
+  m->prepare_frame();
+  for (uint8_t i = 0; i < m->obj_count; i++) {
+    const bublbobl::Obj &o = m->objs[i];
+    banks[o.bank]++;
+    types[o.type]++;
+    for (uint8_t yc = 0; yc < 32; yc++) {
+      const uint8_t e = m->prom[o.type * 16 + yc / 2];
+      if (e & PROM_SKIP) {
+        continue;
+      }
+      const int x0 = object_x(o.pos, m->first_new[o.type], yc);
+      const uint8_t y = (uint8_t)(o.sy + yc * 8);
+      for (uint8_t xc = 0; xc < 2; xc++) {
+        const uint16_t goffs = o.gfx_offs + xc * 0x40 + (yc & 7) * 2 + (e & PROM_ROW_OFS) * 0x10;
+        const uint8_t a = m->memory[goffs + 1];
+        const uint16_t code = m->memory[goffs] + 256 * (a & 3) + 1024 * o.bank;
+        if (code >= bublbobl::TILE_CODES || !m->tile_map[code]) {
+          continue;
+        }
+        const uint16_t t = m->tile_map[code];
+        const int x = x0 + xc * 8;
+        if (x <= -8 || x >= 256) {
+          continue;
+        }
+        flips[((a & 0x40) != 0) != ((t & BUBLBOBL_TILE_FLIPX) != 0) |
+              (((a & 0x80) != 0) != ((t & BUBLBOBL_TILE_FLIPY) != 0)) << 1]++;
+        edges[0] += x < 0;
+        edges[1] += x > 248;
+        edges[2] += x > 0 && x < 8;
+        edges[3] += x > 240 && x < 248;
+        edges[4] += y > 8 && y < 16;
+        edges[5] += y > 232 && y < 240;
+        edges[6] += y > 248;
+      }
+    }
+  }
+}
+static void printTally(const char *name) {
+  printf("%s: tiles over x 0 %d, 256 %d, 8 %d, 248 %d, line 16 %d, 240 %d, wrap %d; flips %d %d %d %d; "
+         "banks", name, edges[0], edges[1], edges[2], edges[3], edges[4], edges[5], edges[6],
+         flips[0], flips[1], flips[2], flips[3]);
+  for (int i = 0; i < 16; i++) {
+    printf(" %d", banks[i]);
+  }
+  printf("; types");
+  for (int i = 0; i < 8; i++) {
+    printf(" %d", types[i]);
+  }
+  printf("\n");
+  memset(edges, 0, sizeof(edges));
+  memset(flips, 0, sizeof(flips));
+  memset(banks, 0, sizeof(banks));
+  memset(types, 0, sizeof(types));
+}
+#else
+static void tally(bublbobl *) {}
+static void printTally(const char *) {}
+#endif
+
+static void natural(machineBase *m, int) {
+  tally((bublbobl *)m);
+}
+
+// Objects: 4 bytes, 0 = -native y, 1 gfx number (type in bits 5-7), 2 x,
+// 3 attr (bank bits 0-3, bit 6 = x - 256). After boot this run moves the
+// first 6 non-empty objects over the native and CROP edges (x 0 / 8 / 248 /
+// 256), the visible top and bottom lines and the 256 line wrap, and cycles
+// their bank through all 16 (12-15 are past the tile codes). Periods coprime.
+static void forceVideo(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  bublbobl *b = (bublbobl *)m;
+  bublbobl::VideoState &v = b->vblank.data;
+  static const uint8_t Y[7] = {12, 236, 4, 120, 250, 228, 60};
+  static const uint8_t X[5] = {250, 4, 244, 100, 252};
+  static const uint8_t HI[3] = {0x40, 0, 0};
+  int k = 0;
+  for (int offs = 0; offs < bublbobl::OBJ_SIZE && k < 6; offs += 4) {
+    uint8_t *o = v.obj + offs;
+    if (!(o[0] | o[1] | o[2] | o[3])) {
+      continue;
+    }
+    const int j = n + 2 * k;
+    o[0] = (uint8_t)-Y[j % 7];
+    o[2] = X[j % 5];
+    o[3] = (uint8_t)((o[3] & ~0x4f) | HI[j % 3] | (k == 5 ? n & 0x0f : o[3] & 0x0f));
+    k++;
+  }
+  tally(b);
+}
+
+// rendered frames, recorded before the shared blit code. The output column
+// mapping is a build variant: test_bublbobl_crop and test_bublbobl_border
+// include this file with BUBLBOBL_CROP / BUBLBOBL_SCALE_BORDER.
+#if defined(BUBLBOBL_CROP)
+static const uint32_t FRAMES_HASH = 0xb7ab1ee9, FORCED_HASH = 0x1c866baa;
+#elif defined(BUBLBOBL_SCALE_BORDER)
+static const uint32_t FRAMES_HASH = 0x2f8a3062, FORCED_HASH = 0xec1b5d6c;
+#else
+static const uint32_t FRAMES_HASH = 0xe3e3a0b0, FORCED_HASH = 0x1835c71a;
+#endif
+
+static void test_frames(void) {
+  boot<bublbobl>(&bublbobl_arena_plan);
+  checkFrames("bublbobl", machine, frame_buffer, keys, FRAMES_HASH, natural);
+  printTally("bublbobl");
+  boot<bublbobl>(&bublbobl_arena_plan);
+  checkFrames("bublbobl forced", machine, frame_buffer, keys, FORCED_HASH, forceVideo);
+  printTally("bublbobl forced");
+}
+
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
+#ifndef FRAMES_ONLY  // variant builds: frames only
   RUN_TEST(test_bublbobl);
+#endif
+  RUN_TEST(test_frames);
 #endif
   return UNITY_END();
 }
