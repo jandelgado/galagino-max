@@ -23,6 +23,10 @@
 #include "../../src/machines/mario/mario.cpp"
 #undef private
 #include "mame_mario_frame.h"
+#if __has_include("mame_mario_pow.h")
+#define HAVE_POW 1
+#include "mame_mario_pow.h"
+#endif
 #endif
 
 using namespace mario_video;
@@ -92,17 +96,31 @@ static unsigned short frame_buffer[mario_video::FIT_WIDTH * 8];
 static sprite_S sprites[128];
 static unsigned char memory[RAMSIZE];
 
-static void test_render_matches_mame(void) {
-  Arena::init();
+// one MAME frame: video state and the CRC32 of each visible line
+struct MameFrame {
+  const uint8_t *tiles, *sprites;
+  uint8_t scroll, latch, player1_x;
+  const uint32_t *line_crc;
+};
+
+// lines of the frame that differ from MAME, all 256 native columns
+static int badLines(const MameFrame &m) {
+  static bool arena = false;
+  if (!arena) {
+    Arena::init();
+    arena = true;
+  }
+  delete machine;
+  Arena::reset();
   machine = new mario();
   machine->init(&input, frame_buffer, sprites, memory);
   machine->reset();
-  machine->vblank.publish([](mario::VideoState &v) {
-    memcpy(v.tiles, mame_tiles, sizeof(v.tiles));
-    memcpy(v.sprites, mame_sprites, sizeof(v.sprites));
-    v.scroll = mame_scroll;
-    v.latch = mame_latch;
-    v.player1_x = mame_player1_x;
+  machine->vblank.publish([&m](mario::VideoState &v) {
+    memcpy(v.tiles, m.tiles, sizeof(v.tiles));
+    memcpy(v.sprites, m.sprites, sizeof(v.sprites));
+    v.scroll = m.scroll;
+    v.latch = m.latch;
+    v.player1_x = m.player1_x;
   });
   machine->prepare_frame();
 
@@ -128,7 +146,7 @@ static void test_render_matches_mame(void) {
       if (dump) {
         fwrite(line, sizeof(lines[l]), 1, dump);
       }
-      if (crc32((const uint8_t *)line, sizeof(lines[l])) != mame_line_crc[y]) {
+      if (crc32((const uint8_t *)line, sizeof(lines[l])) != m.line_crc[y]) {
         if (!bad) {
           printf("first bad line %d\n", y);
         }
@@ -139,8 +157,27 @@ static void test_render_matches_mame(void) {
   if (dump) {
     fclose(dump);
   }
-  TEST_ASSERT_EQUAL_INT(0, bad);
+  return bad;
 }
+
+static void test_render_matches_mame(void) {
+  const MameFrame m = {mame_tiles, mame_sprites, mame_scroll, mame_latch, mame_player1_x,
+                       mame_line_crc};
+  TEST_ASSERT_EQUAL_INT(0, badLines(m));
+}
+
+// POW bump: tilemap scrolled on the flipped board
+#ifdef HAVE_POW
+static void test_pow_scroll_matches_mame(void) {
+  const MameFrame m = {mame_pow_tiles, mame_pow_sprites, mame_pow_scroll, mame_pow_latch,
+                       mame_pow_player1_x, mame_pow_line_crc};
+  TEST_ASSERT_EQUAL_INT(0, badLines(m));
+}
+#else
+static void test_pow_scroll_matches_mame(void) {
+  TEST_IGNORE_MESSAGE("no mame_mario_pow.h, see romconv/dev/mario/mame_fixture.py");
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -151,6 +188,7 @@ int main(int, char **) {
   RUN_TEST(test_pan_moves_one_pixel);
 #ifdef HAVE_ROM
   RUN_TEST(test_render_matches_mame);
+  RUN_TEST(test_pow_scroll_matches_mame);
 #endif
   return UNITY_END();
 }

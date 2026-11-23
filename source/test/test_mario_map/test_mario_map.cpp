@@ -263,14 +263,15 @@ static void forceVideo(machineBase *m, int n) {
   v.player1_x = (n / 20) & 1 ? 255 : 0;
 }
 
-// rendered frames, recorded before the shared blit code; test_mario_crop
+// rendered frames, recorded before the shared blit code (see the commits
+// of the MAME fixes for each fix's hash); test_mario_crop
 // and test_mario_scale include this file with MARIO_CROP / MARIO_SCALE
 #if defined(MARIO_CROP)
-static const uint32_t FRAMES_HASH = 0x287cbd0c, FORCED_HASH = 0x7a19b5ab;
+static const uint32_t FRAMES_HASH = 0x287cbd0c, FORCED_HASH = 0x919c80df;
 #elif defined(MARIO_SCALE)
-static const uint32_t FRAMES_HASH = 0x161783db, FORCED_HASH = 0x848879b9;
+static const uint32_t FRAMES_HASH = 0x161783db, FORCED_HASH = 0xb0c3a419;
 #else
-static const uint32_t FRAMES_HASH = 0x8b22c4de, FORCED_HASH = 0x096e89db;
+static const uint32_t FRAMES_HASH = 0x8b22c4de, FORCED_HASH = 0xca994f3a;
 #endif
 
 static void test_frames(void) {

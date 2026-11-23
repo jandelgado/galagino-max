@@ -340,8 +340,10 @@ void mario::drawLines(const blit::Strip &s, int dx, uint8_t n) {
   const uint8_t pal = (video.latch & (1 << LATCH_PAL_BANK)) ? 16 : 0;
 
   // MAME: scrolly = data + 17; a flipped tilemap mirrors the scrolled
-  // lines: tile rows from the bottom, each tile mirrored both ways
-  const uint8_t v = (uint8_t)(s.top + video.scroll + 17);
+  // lines: tile rows from the bottom, each tile mirrored both ways, and
+  // the scroll runs the other way (222 - data; the rest value 239 stays)
+  const uint8_t scroll = flip ? (uint8_t)(222 - video.scroll) : video.scroll;
+  const uint8_t v = (uint8_t)(s.top + scroll + 17);
   const uint8_t tflip = flip ? (FLIP_PIXELS | FLIP_ROWS) : FLIP_NONE;
   uint8_t first = v & 7;
   for (uint8_t line = 0, t = v >> 3; line < n; t = (t + 1) & 31) {
