@@ -189,6 +189,37 @@ static void test_sprite_pos(void) {
   }
 }
 
+// MAME sprites_draw: the line buffer drops the first 16 + 1 pixels (native
+// x < 17), panel lines < 33. We drew sprites from line 16 on (mooncrst:
+// an alien over the score). Every code at line 24: strip 3 empty, strip 4
+// line 32 empty, lines 33-39 drawn for some code.
+static void test_sprite_clip(void) {
+  boot<galaxian>(nullptr);
+  galaxianBoard *board = static_cast<galaxian *>(machine);
+  bool drawn = false;
+  for (int code = 0; code < 64; code++) {
+    machine->active_sprites = 1;
+    machine->sprite[0] = sprite_S();
+    machine->sprite[0].code = code;
+    machine->sprite[0].color = 3;
+    machine->sprite[0].x = 100;
+    machine->sprite[0].y = 24;
+    for (int row = 3; row <= 4; row++) {
+      memset(frame_buffer, 0, sizeof(frame_buffer));
+      board->drawSprites(row);
+      for (int i = 0; i < 224 * 8; i++) {
+        const bool hidden = row == 3 || i < 224;
+        if (hidden) {
+          TEST_ASSERT_EQUAL_HEX16(0, frame_buffer[i]);
+        } else {
+          drawn |= frame_buffer[i] != 0;
+        }
+      }
+    }
+  }
+  TEST_ASSERT_TRUE(drawn);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -206,6 +237,7 @@ int main(int, char **) {
   RUN_TEST(test_galaxian);
   RUN_TEST(test_frames);
   RUN_TEST(test_sprite_pos);
+  RUN_TEST(test_sprite_clip);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

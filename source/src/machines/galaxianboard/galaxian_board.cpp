@@ -9,6 +9,8 @@
 static const int16_t GALAXIAN_BOARD_STRIP_W = 224;
 static const uint8_t TILE_COLS = 28;
 static const uint8_t SPRITE_SIZE = 16;
+// MAME sprites_draw: the line buffer drops native x < 16 + 1, panel lines < 33
+static const int16_t SPRITE_TOP = 33;
 
 static const unsigned short BULLET_WHITE = 0xffff;
 static const unsigned short BULLET_YELLOW = 0xe0ff;  // byte-swapped RGB565
@@ -98,16 +100,31 @@ void galaxianBoard::drawTiles(short row) {
 
 void galaxianBoard::drawSprites(short row) {
   const blit::Strip strip = rowStrip(row);
+  const int16_t bottom = strip.top + blit::LINES;
+  const int16_t top = strip.top > SPRITE_TOP ? strip.top : SPRITE_TOP;
+  if (top >= bottom) {
+    return;
+  }
 
   for (uint8_t s = 0; s < active_sprites; s++) {
     const sprite_S &spr = sprite[s];
-    if (spr.y >= strip.top + blit::LINES || spr.y + SPRITE_SIZE <= strip.top) {
+    if (spr.y >= bottom || spr.y + SPRITE_SIZE <= top) {
       continue;
     }
 
     const blit::Cells<uint16_t> cells = {(const uint16_t *)board.sprites[spr.code], SPRITE_SIZE,
                                          SPRITE_SIZE};
-    blit::draw(strip, cells, spr.x, spr.y, spr.flags & 3, board.colors[spr.color], blit::SKIP_PEN0);
+    const unsigned short *colors = board.colors[spr.color];
+    if (top == strip.top) {
+      blit::draw(strip, cells, spr.x, spr.y, spr.flags & 3, colors, blit::SKIP_PEN0);
+      continue;
+    }
+
+    // the strip with the clip line: only the sprite rows from it on
+    const int16_t from = spr.y > top ? spr.y : top;
+    const int16_t to = spr.y + SPRITE_SIZE < bottom ? spr.y + SPRITE_SIZE : bottom;
+    blit::rows(strip, cells, spr.x, from - strip.top, from - spr.y, to - from, spr.flags & 3,
+               colors, blit::SKIP_PEN0);
   }
 }
 
