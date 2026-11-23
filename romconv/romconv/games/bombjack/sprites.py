@@ -2,7 +2,8 @@ from collections.abc import Sequence
 
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
-from romconv.emit.asset import emit_compressed
+from romconv.games.bombjack.tiles import rotate_cw
+from romconv.gfx.cells import emit_cells
 
 # MSB, bit 1, LSB planes (the decode order matters)
 _ROMS = ("16_m07b.bin", "15_l07b.bin", "14_j07b.bin")
@@ -50,31 +51,16 @@ def _decode_sprite(rom_planes: Sequence[Sequence[int]], width: int, height: int,
     return sprite_matrix
 
 
-def _sprite_values(data: Sequence[Sequence[int]]) -> list[int]:
-    """Pixel rows as uint32_t, 8 pixels of 3 bits each."""
-    vals = []
-    width = len(data[0])
-    for y_row in data:
-        for chunk_start in range(0, width, 8):
-            val = 0
-            for pixel in y_row[chunk_start:chunk_start + 8]:
-                val = (val << 3) | pixel
-            vals.append(val)
-    return vals
-
-
 def convert_sprites(ctx: Context) -> None:
-    # blitter rotates at run time: the data stays unrotated
     rom_data = [bytes(ctx.rom(name)) for name in reversed(_ROMS)]
 
     with ctx.header("bombjack_sprites.h") as f:
         f.write("// File generato automaticamente per gli sprite di Bomb Jack.\n")
         f.write("// Logica di decodifica basata sull'emulatore di floooh.\n")
-        f.write("// Gli sprite NON sono stati ruotati. Il blitter deve gestire la rotazione.\n\n")
+        f.write("// Cells in panel orientation (ROT90).\n\n")
 
         for width, height, num_sprites, symbol in _SETS:
             sprite_byte_size = (width * height) // 8
-            flat = []
-            for i in range(num_sprites):
-                flat.extend(_sprite_values(_decode_sprite(rom_data, width, height, i * sprite_byte_size)))
-            emit_compressed(f, symbol, "uint32_t", "[%d]" % (width * height // 8), num_sprites, flat)
+            sprites = [rotate_cw(_decode_sprite(rom_data, width, height, i * sprite_byte_size))
+                       for i in range(num_sprites)]
+            emit_cells(f, symbol, sprites, 3)

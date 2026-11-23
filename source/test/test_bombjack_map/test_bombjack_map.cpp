@@ -14,6 +14,7 @@
 #include "../../src/emulation/arena.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/ay8910.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/machines/tileaddr.cpp"
 #define private public
 #define protected public
@@ -170,7 +171,7 @@ static void stats(machineBase *m) {
   for (int s = 0; s < m->active_sprites; s++) {
     const sprite_S &spr = m->sprite[s];
     const int size = spr.is_32x32 ? 32 : 16;
-    statFlip[spr.is_32x32][spr.flip_x | spr.flip_y << 1]++;
+    statFlip[spr.is_32x32][spr.flags & 3]++;  // bit 0 flip x, bit 1 flip y
     statLeft[spr.is_32x32] += spr.x < 0;
     statRight[spr.is_32x32] += spr.x + size > 224;
     statBottom[spr.is_32x32] += spr.y + size > 256;

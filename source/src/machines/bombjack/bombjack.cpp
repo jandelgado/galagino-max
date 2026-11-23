@@ -8,6 +8,10 @@
 #include "bombjack_bg_tiles.h"
 #include "bombjack_fg_tiles.h"
 #include "bombjack_sprites.h"
+#include "../../emulation/blit.h"
+
+// frame_buffer width: the ROT90 panel width
+static const int16_t BOMBJACK_STRIP_W = 224;
 
 // Unpack eagerly. Blocks come from romconv (<game>_arena_plan.h): any order fits.
 // Also caches the pointers the hot paths read (see bombjack.h).
@@ -303,8 +307,9 @@ void bombjack::prepare_frame(void) {
     }
 
     spr.color_block = (sprite_base_ptr[1] & 0x0F) << 3;
-    spr.flip_x = (sprite_base_ptr[1] & 0x40) != 0;
-    spr.flip_y = (sprite_base_ptr[1] & 0x80) != 0;
+    // ROT90 cells: flip x mirrors the rows, flip y the pixels
+    spr.flags = ((sprite_base_ptr[1] & 0x40) ? FLIP_ROWS : 0) |
+                ((sprite_base_ptr[1] & 0x80) ? FLIP_PIXELS : 0);
 
     spr.x = sprite_base_ptr[2] - 16;
     spr.y = sprite_base_ptr[3];
@@ -312,155 +317,59 @@ void bombjack::prepare_frame(void) {
     if (spr.is_32x32)
       spr.x -= 1;
    
-    // printf("Sprite code=0x%02X, size=%s, x=%4d, y=%4d, color=%d, flip(X:%d,Y:%d)\n",spr.code,(spr.is_32x32 ? "32x32" : "16x16"),spr.x,spr.y,spr.color_block >> 3, spr.flip_x,spr.flip_y);
     if ((spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224))
       sprite[active_sprites++] = spr;
   }
 }
 
 // frame_buffer arrives cleared (renderRow()), so pen 0 and an invisible
-// background need no writes.
-void bombjack::blit_tile_bg(short logical_row) {
-  if ((m_bg_image & 0x10) == 0) {
-    return;
-  }
-
-  // ROT90 with a (16, 24) visual offset: screen (x, y) shows source pixel
-  // (y - 24, 239 - x). The strip's 8 lines are 8 consecutive source columns
-  // inside one 8 pixel half of one 16x16 tile column, i.e. one packed
-  // uint32 per screen column, line 0 in the top bits.
-  const int source_x = logical_row * 8 - 24;
-  if (source_x < 0 || source_x >= 224) {
-    return;
-  }
-
-  const uint8_t *map = bg_maps_ptr + (m_bg_image & 7) * 0x0200 + (source_x >> 4);
-  const int half = (source_x >> 3) & 1;
-
-  // screen x = 0..223 is source y = 239..16, tile rows 14 down to 1
-  unsigned short *fb = frame_buffer;
-  for (int map_row = 14; map_row >= 1; map_row--) {
-    const uint8_t tile_code = map[map_row * 16];
-    const uint8_t attr = map[map_row * 16 + 0x100];
-    const uint16_t *colors = &bombjack_palette[(attr & 0x0F) << 3];
-    const uint32_t *gfx = bombjack_bg_tiles[tile_code] + half;
-    const int flip_y = (attr & 0x80) ? 15 : 0;
-
-    for (int pixel_y = 15; pixel_y >= 0; pixel_y--, fb++) {
-      const uint32_t packed = gfx[(pixel_y ^ flip_y) * 2];
-      if (packed == 0) {
-        continue;
-      }
-
-      unsigned short *p = fb;
-      for (int shift = 21; shift >= 0; shift -= 3, p += 224) {
-        const uint8_t pen = (packed >> shift) & 0x07;
-        if (pen != 0) {
-          *p = colors[pen];
-        }
-      }
-    }
-  }
-}
-
-void bombjack::blit_tile_fg(short row, char col) {
-  if ((row < 2) || (row >= 34))
-    return;
-
-  unsigned short tilemap_index = tileaddr[row][col];
-
-  uint8_t chr = memory[tilemap_index + 0x1000];
-  uint8_t clr = memory[tilemap_index + 0x1000 + 0x400];
-
-  uint16_t tile_id = chr | ((clr & 0x10) << 4);
-  uint8_t color_block = (clr & 0x0F) << 3;
-
-  const uint32_t *tile_gfx = bombjack_fg_tiles[tile_id];
-  unsigned short *ptr = frame_buffer + (col * 8);
-
-  for (char r = 0; r < 8; r++, ptr += 224) {
-    uint32_t packed_pixels = *tile_gfx++;
-    if (packed_pixels == 0) {
-      continue;
-    }
-
-    for (char c = 0; c < 8; c++) {
-      uint8_t pen = (packed_pixels >> (3 * (7 - c))) & 0x07;
-
-      if (pen != 0)
-        ptr[c] = bombjack_palette[color_block | pen];
-    }
-  }
-}
-
-void bombjack::blit_sprite(short row, unsigned char s_idx) {
-  if ((row < 2) || (row >= 34))
-    return;
-
-  if (s_idx >= active_sprites)
-    return;
-
-  struct sprite_S *s = &sprite[s_idx];
-  int size = s->is_32x32 ? 32 : 16;
-
-  const uint32_t *sprite_gfx_data;
-  if (s->is_32x32) {
-    if (s->code >= 64)
-      return;
-
-    sprite_gfx_data = bombjack_sprites_32x32[s->code];
-  }
-  else {
-    if (s->code >= 256)
-      return;
-
-    sprite_gfx_data = bombjack_sprites_16x16[s->code];
-  }
-
-  // clip the sprite's box to the strip and the screen width
-  const int strip_start_y = (row - 2) * 8;
-  const int y0 = s->y > strip_start_y ? s->y : strip_start_y;
-  const int y1 = (s->y + size < strip_start_y + 8) ? s->y + size : strip_start_y + 8;
-  if (y0 >= y1) {
-    return;
-  }
-
-  const int x0 = s->x > 0 ? s->x : 0;
-  const int x1 = (s->x + size < 224) ? s->x + size : 224;
-
-  // ROT90: screen column x is sprite line sy, screen line y is sprite
-  // column sx, 8 pixels (3 bits each) per packed uint32. XOR with
-  // size - 1 mirrors (16/32 are powers of 2); ROT90 itself mirrors sy.
-  const int last = size - 1;
-  const int sx_mirror = s->flip_x ? last : 0;
-  const int sy_mirror = s->flip_y ? 0 : last;
-  const uint16_t *colors = &bombjack_palette[s->color_block];
-
-  for (int x = x0; x < x1; x++) {
-    const int sy = (x - s->x) ^ sy_mirror;
-    const uint32_t *line = sprite_gfx_data + ((sy * size) >> 3);
-    unsigned short *fb = frame_buffer + (y0 - strip_start_y) * 224 + x;
-
-    for (int y = y0; y < y1; y++, fb += 224) {
-      const int sx = (y - s->y) ^ sx_mirror;
-      const uint8_t pen = (line[sx >> 3] >> (3 * (7 - (sx & 7)))) & 0x07;
-      if (pen != 0) {
-        *fb = colors[pen];
-      }
-    }
-  }
-}
-
+// background need no writes. Cells in panel orientation (romconv, ROT90):
+// a source row is a panel column, so source flip y mirrors the pixels and
+// sprite flip x the rows (prepare_frame).
 void bombjack::render_row(short row) {
-  blit_tile_bg(row);
-  
-  for (char col = 0; col < 28; col++) {
-    blit_tile_fg(row, col);
+  const blit::Strip strip(frame_buffer, BOMBJACK_STRIP_W, 8 * row);
+
+  // Background, ROT90 with a (16, 24) visual offset: panel (x, y) shows
+  // source pixel (y - 24, 239 - x). Tile map column c is panel lines
+  // 24 + 16c.. (c 0..13), map row r panel x 16 * (14 - r) (r 14..1); the
+  // strip shows one half of that tile column.
+  if ((m_bg_image & 0x10) && row >= 3 && row < 31) {
+    const uint32_t (*tiles)[32] = bombjack_bg_tiles.data();
+    const int col = (row - 3) >> 1;
+    const uint8_t first = ((row - 3) & 1) * 8;
+    const uint8_t *map = bg_maps_ptr + (m_bg_image & 7) * 0x0200 + col;
+    for (int map_row = 14; map_row >= 1; map_row--) {
+      const uint8_t attr = map[map_row * 16 + 0x100];
+      const blit::Cells<uint32_t> tile = {tiles[map[map_row * 16]], 16, 16};
+      blit::rows(strip, tile, (14 - map_row) * 16, 0, first, blit::LINES,
+                 (attr & 0x80) ? FLIP_PIXELS : FLIP_NONE, &bombjack_palette[(attr & 0x0F) << 3],
+                 blit::SKIP_PEN0);
+    }
   }
 
-  // render sprites
+  // Foreground and sprites only on panel lines 16-271
+  if (row < 2 || row >= 34) {
+    return;
+  }
+
+  const uint32_t (*chars)[8] = bombjack_fg_tiles.data();
+  for (int col = 0; col < 28; col++) {
+    const unsigned short tilemap_index = tileaddr[row][col];
+    const uint8_t clr = memory[tilemap_index + 0x1400];
+    const blit::Cells<uint32_t> tile = {chars[memory[tilemap_index + 0x1000] | ((clr & 0x10) << 4)], 8, 8};
+    blit::rows(strip, tile, col * 8, 0, 0, blit::LINES, FLIP_NONE,
+               &bombjack_palette[(clr & 0x0F) << 3], blit::SKIP_PEN0);
+  }
+
+  // Sprites: panel x = x, panel line = y + 16
+  const uint32_t (*small)[32] = bombjack_sprites_16x16.data();
+  const uint32_t (*large)[128] = bombjack_sprites_32x32.data();
   for (unsigned char s = 0; s < active_sprites; s++) {
-    blit_sprite(row, s);
+    const sprite_S &spr = sprite[s];
+    const blit::Cells<uint32_t> e = spr.is_32x32 ? blit::Cells<uint32_t>{large[spr.code], 32, 32}
+                                                 : blit::Cells<uint32_t>{small[spr.code], 16, 16};
+    blit::draw(strip, e, spr.x, spr.y + 16, spr.flags, &bombjack_palette[spr.color_block],
+               blit::SKIP_PEN0);
   }
 }
 

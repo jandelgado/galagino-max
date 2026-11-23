@@ -40,7 +40,7 @@ def create_preview(data_flat, num_sprites, width, height, tiles_per_row, output_
                 packed_pixels = sprite_data[long_index]
                 
                 # Estrai il pixel
-                pen = (packed_pixels >> (3 * (7 - bit_offset_in_long))) & 0x07
+                pen = (packed_pixels >> (4 * bit_offset_in_long)) & 0x07
                 
                 # Disegna il pixel
                 rgb_color = preview_palette.get(pen, (0, 0, 0))

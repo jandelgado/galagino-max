@@ -29,10 +29,10 @@ def create_tile_preview(tile_data_flat):
             packed_right = tile_data_flat[base_idx + 1]
 
             for x in range(8):
-                pixel_value = (packed_left >> (3 * (7 - x))) & 0x07
+                pixel_value = (packed_left >> (4 * x)) & 0x07
                 img.putpixel((x_offset + x, y_offset + y), preview_palette.get(pixel_value, (0,0,0)))
             for x in range(8):
-                pixel_value = (packed_right >> (3 * (7 - x))) & 0x07
+                pixel_value = (packed_right >> (4 * x)) & 0x07
                 img.putpixel((x_offset + 8 + x, y_offset + y), preview_palette.get(pixel_value, (0,0,0)))
 
         draw.text((x_offset, y_offset + TILE_HEIGHT), f"{idx}", font=font, fill=(200, 200, 200))

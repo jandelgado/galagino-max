@@ -26,7 +26,7 @@ def create_tile_preview(tile_data_flat):
         for y in range(TILE_HEIGHT):
             row_data_ulong = tile_data_flat[idx * TILE_HEIGHT + y]
             for x in range(TILE_WIDTH):
-                pixel_value = (row_data_ulong >> (3 * (TILE_WIDTH - 1 - x))) & 0x07
+                pixel_value = (row_data_ulong >> (4 * x)) & 0x07
                 rgb_color = preview_palette.get(pixel_value, (0, 0, 0))
                 img.putpixel((x_offset + x, y_offset + y), rgb_color)
         draw.text((x_offset, y_offset + TILE_HEIGHT), f"{idx}", font=font, fill=(200, 200, 200))

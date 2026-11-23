@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 
 from romconv.core.context import Context
-from romconv.emit.asset import emit_compressed
+from romconv.gfx.cells import emit_cells
 
 _BG_ROMS = ("06_l08t.bin", "07_n08t.bin", "08_r08t.bin")
 _BG_TILES = 256
@@ -32,15 +32,10 @@ def _decode_bg_tile(data0: Sequence[int], data1: Sequence[int], data2: Sequence[
     return matrix
 
 
-def _bg_row_words(row_data: Sequence[int]) -> tuple[int, int]:
-    """A row of 16 pixels as two uint32_t."""
-    val1 = 0
-    for x in range(8):
-        val1 = (val1 << 3) | row_data[x]
-    val2 = 0
-    for x in range(8, 16):
-        val2 = (val2 << 3) | row_data[x]
-    return val1, val2
+def rotate_cw(matrix: Sequence[Sequence[int]]) -> list[list[int]]:
+    """ROT90 to the panel: panel row y, pixel x shows source row size - 1 - x, pixel y."""
+    last = len(matrix) - 1
+    return [[matrix[last - x][y] for x in range(len(matrix))] for y in range(len(matrix[0]))]
 
 
 def convert_bg_tiles(ctx: Context) -> None:
@@ -57,12 +52,8 @@ def convert_bg_tiles(ctx: Context) -> None:
 
     with ctx.header("bombjack_bg_tiles.h") as f:
         f.write("// File generato automaticamente per il background di Bomb Jack.\n")
-        f.write("// Dati decodificati seguendo la logica C funzionante.\n")
-        flat = []
-        for c in chars:
-            for y in range(_BG_SIZE):
-                flat.extend(_bg_row_words(c[y]))
-        emit_compressed(f, "bombjack_bg_tiles", "uint32_t", "[%d]" % (_BG_SIZE * 2), _BG_TILES, flat)
+        f.write("// Cells in panel orientation (ROT90).\n")
+        emit_cells(f, "bombjack_bg_tiles", [rotate_cw(c) for c in chars], 3)
 
 
 def _decode_fg_tile(plane_data: Sequence[Sequence[int]], tile_index: int) -> list[list[int]]:
@@ -85,28 +76,12 @@ def _decode_fg_tile(plane_data: Sequence[Sequence[int]], tile_index: int) -> lis
     return char_matrix
 
 
-def _rotate_90_cw(matrix: Sequence[Sequence[int]]) -> list[list[int]]:
-    rotated = [[0] * _FG_SIZE for _ in range(_FG_SIZE)]
-    for y in range(_FG_SIZE):
-        for x in range(_FG_SIZE):
-            rotated[y][x] = matrix[(_FG_SIZE - 1) - x][y]
-    return rotated
-
-
-def _fg_row_value(row: Sequence[int]) -> int:
-    val = 0
-    for pixel in row:
-        val = (val << 3) | pixel
-    return val
-
-
 def convert_fg_tiles(ctx: Context) -> None:
     plane_data = [ctx.rom(name) for name in _FG_ROMS]
 
-    chars = [_rotate_90_cw(_decode_fg_tile(plane_data, i)) for i in range(_FG_TILES)]
+    chars = [rotate_cw(_decode_fg_tile(plane_data, i)) for i in range(_FG_TILES)]
 
     with ctx.header("bombjack_fg_tiles.h") as f:
         f.write("// File generato automaticamente per Bomb Jack (formato uint32_t).\n")
-        f.write("// Ordine dei bit-plane corretto per i colori.\n\n")
-        flat = [_fg_row_value(row) for c in chars for row in c]
-        emit_compressed(f, "bombjack_fg_tiles", "uint32_t", "[%d]" % _FG_SIZE, _FG_TILES, flat)
+        f.write("// Cells in panel orientation (ROT90).\n\n")
+        emit_cells(f, "bombjack_fg_tiles", chars, 3)

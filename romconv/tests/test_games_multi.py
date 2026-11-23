@@ -9,6 +9,7 @@ from romconv.core.job import Job
 from romconv.games import bombjack, commando, dkong3, dkongjr, gng, invaders, mrdo, pengo, starforce
 from romconv.games.bombjack import tiles as bombjack_tiles
 from romconv.games.dkong3 import cmap as dkong3_cmap
+from romconv.gfx.cells import cell_words
 from romconv.games.mrdo import palette as mrdo_palette
 from romconv.games.pengo import cpu as pengo_cpu
 from romconv.games.starforce import cpu as starforce_cpu
@@ -69,8 +70,21 @@ def test_bombjack_fg_tile_rotation_and_planes():
     planes[0][0] = 0x80   # 03_e08t is the MSB plane: pixel (0, 0) = 4
     tile = bombjack_tiles._decode_fg_tile(planes, 0)
     assert tile[0][0] == 4 and tile[0][1] == 0
-    rotated = bombjack_tiles._rotate_90_cw(tile)
-    assert rotated[0][0] == tile[7][0]
+    rotated = bombjack_tiles.rotate_cw(tile)
+    assert rotated[0][7] == 4 and sum(map(sum, rotated)) == 4
+
+
+def test_bombjack_cells_decode_back_to_panel_pens():
+    # source pixel (x 1, y 2) of a 16x16 bg tile: ROT90 puts it on panel row 1, pixel 13
+    src = [[0] * 16 for _ in range(16)]
+    src[2][1] = 5
+    src[15][0] = 3   # source bottom left: panel top left
+    panel = bombjack_tiles.rotate_cw(src)
+    words = cell_words(panel, 3)
+    assert len(words) == 32
+    pens = [[(words[2 * y + x // 8] >> 4 * (x % 8)) & 15 for x in range(16)] for y in range(16)]
+    assert pens == panel
+    assert pens[1][13] == 5 and pens[0][0] == 3 and sum(map(sum, pens)) == 8
 
 
 def test_dkong3_palette_tiles_inverted_sprites_not():
