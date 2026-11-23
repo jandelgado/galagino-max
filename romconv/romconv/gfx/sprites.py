@@ -120,6 +120,13 @@ def _frogger_family(planes: Sequence[Sequence[int]], count: int) -> list[list[li
             for s in range(count)]
 
 
+def _anteater_sprites(data: Sequence[int]) -> list[list[list[int]]]:
+    """64 sprites of the unscrambled 4 KB: 2 KB per plane, the first one pen bit 1."""
+    return [swap_pen_bits(parse_sprite_galaxian(data[32 * s:32 * (s + 1)],
+                                                data[2048 + 32 * s:2048 + 32 * (s + 1)]))
+            for s in range(64)]
+
+
 def spritemap(ctx: Context, symbol: str, fmt: str, roms: Sequence[str], header: str, *,
               compress: bool = False, plain: bool = False) -> None:
     """16x16 sprites of one machine family (fmt). 1942 (4bpp): COMPRESSED
@@ -152,8 +159,7 @@ def spritemap(ctx: Context, symbol: str, fmt: str, roms: Sequence[str], header: 
                 sprites.append(_parse_sprite_1942(low[64 * s:64 * (s + 1)], high[64 * s:64 * (s + 1)]))
 
     elif fmt == "anteater":
-        data = unscramble_anteater([ctx.rom(name) for name in roms])
-        sprites = [swap_pen_bits(s) for s in _frogger_family([data[0:2048], data[2048:4096]], 64)]
+        sprites = _anteater_sprites(unscramble_anteater([ctx.rom(name) for name in roms]))
 
     elif fmt == "bagman":
         sprites = _frogger_family([ctx.rom(name) for name in roms], 128)

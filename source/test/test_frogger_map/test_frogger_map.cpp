@@ -179,7 +179,7 @@ static void test_frames(void) {
   boot<frogger>();
   checkFrames("frogger", machine, frame_buffer, keys, 0x18b517aa);
   boot<anteater>();
-  checkFrames("anteater", machine, frame_buffer, keys, 0x97a8aec8);
+  checkFrames("anteater", machine, frame_buffer, keys, 0x6aa4cdc5);
 }
 
 // MAME galaxian_state::sprites_draw (see test_galaxian_map): frogger swaps
