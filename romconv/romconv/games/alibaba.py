@@ -12,7 +12,7 @@
 from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
-from romconv.gfx.color import prom_rgb_332, rgb565_swapped
+from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped
 from romconv.gfx.gfxutil import hex16, rot_galagino
 
 _ALIBABA_FILES = (
@@ -255,16 +255,18 @@ def _convert_clock(ctx, roms):
 #   82s123.e7 (32 bytes) = master RGB palette, 3 bits R / 3 bits G / 2 bits B
 #   82s129.a4 (256 bytes) = color lookup: index = colorcode*4 + pen, low
 #     nibble selects one of the 32 master colors.
-# Same algorithm as MAME's pacman_state::palette() (standard for this
-# hardware family, weights 0x21/0x47/0x97).
+# Same algorithm as MAME's pacman_state::palette(): resistor weights
+# 0x21/0x47/0x97 for red and green, 0x51/0xae for the 2 bit blue.
 # ---------------------------------------------------------------------------
+def _palette(master):
+    """Byte-swapped RGB565 of each master palette PROM byte."""
+    return [rgb565_swapped(*prom_rgb_332_resnet(byte)) for byte in master]
+
+
 def _convert_colors(ctx, roms):
     master = roms["82s123.e7"]
     lookup = roms["82s129.a4"]
-
-    # bit0 unused for blue (2 bits only), matches pacman convention
-    # byte-swapped RGB565 for ESP32 SPI, same convention as other converters in this project
-    palette = [rgb565_swapped(*prom_rgb_332(byte)) for byte in master]
+    palette = _palette(master)
 
     with ctx.header("alibaba_cmap.h") as f:
         f.write("// Ali Baba colormap: 64 color codes x 4 pens, RGB565 (byte-swapped)\n")

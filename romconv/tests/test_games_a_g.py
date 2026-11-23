@@ -131,6 +131,12 @@ def test_alibaba_rect_rotation():
     assert alibaba._rotate_cw_rect([[1, 2, 3], [4, 5, 6]]) == [[4, 1], [5, 2], [6, 3]]
 
 
+def test_alibaba_palette_has_pacman_blue_weights():
+    # MAME pacman_palette: blue 470/220 ohm alone, 0x51 + 0xae
+    assert alibaba._palette(bytes([0x40, 0x80, 0xc0])) == [
+        rgb565_swapped(0, 0, 0x51), rgb565_swapped(0, 0, 0xae), rgb565_swapped(0, 0, 0xff)]
+
+
 def test_arkanoid_cells_are_rotated_pixel0_low():
     tile = [[0] * 8 for _ in range(8)]
     tile[0][0] = 5

@@ -418,7 +418,7 @@ static void test_frames(void) {
   boot<pengo>();
   checkFrames("pengo forced", machine, frame_buffer, keys, 0x5ea0626f, forcePengo);
   boot<alibaba>();
-  checkFrames("alibaba", machine, frame_buffer, keys, 0x362ed3b5);
+  checkFrames("alibaba", machine, frame_buffer, keys, 0xc365abe8);
   boot<crush>();
   checkFrames("crush", machine, frame_buffer, keys, 0x793cdaf9);
   boot<eyes>();
