@@ -257,16 +257,18 @@ static void forceTiles(machineBase *m, int n) {
 // tiles but no sprite over an edge, 16x16 flips none 123, x 0, y 19, xy 1,
 // 32x32 unflipped only; the forced runs cover all
 // flips of both sizes and the left, right and bottom edge (line 272 clip
-// and panel bottom) of both sizes.
+// and panel bottom) of both sizes. Re-recorded after each MAME fix, hashes
+// before it (natural, sprites, tiles):
+// - background at MAME's position: 0x214c82dc 0xdc9aac55 0xaee532e9
 static void test_frames(void) {
   boot<bombjack>(&bombjack_arena_plan);
-  checkFrames("bombjack", machine, frame_buffer, keys, 0x214c82dc, natural);
+  checkFrames("bombjack", machine, frame_buffer, keys, 0x38b5b40e, natural);
   printStats("bombjack");
   boot<bombjack>(&bombjack_arena_plan);
-  checkFrames("bombjack sprites", machine, frame_buffer, keys, 0xdc9aac55, forceSprites);
+  checkFrames("bombjack sprites", machine, frame_buffer, keys, 0x36628cea, forceSprites);
   printStats("bombjack sprites");
   boot<bombjack>(&bombjack_arena_plan);
-  checkFrames("bombjack tiles", machine, frame_buffer, keys, 0xaee532e9, forceTiles);
+  checkFrames("bombjack tiles", machine, frame_buffer, keys, 0xd5cdb44e, forceTiles);
   printStats("bombjack tiles");
 }
 

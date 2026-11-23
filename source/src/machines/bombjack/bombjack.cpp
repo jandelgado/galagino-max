@@ -329,14 +329,14 @@ void bombjack::prepare_frame(void) {
 void bombjack::render_row(short row) {
   const blit::Strip strip(frame_buffer, BOMBJACK_STRIP_W, 8 * row);
 
-  // Background, ROT90 with a (16, 24) visual offset: panel (x, y) shows
-  // source pixel (y - 24, 239 - x). Tile map column c is panel lines
-  // 24 + 16c.. (c 0..13), map row r panel x 16 * (14 - r) (r 14..1); the
-  // strip shows one half of that tile column.
-  if ((m_bg_image & 0x10) && row >= 3 && row < 31) {
+  // Background, ROT90 as the fg: panel (x, y) shows source pixel
+  // (y - 16, 239 - x). Tile map column c is panel lines 16 + 16c.. (c
+  // 0..15), map row r panel x 16 * (14 - r) (r 14..1); the strip shows one
+  // half of that tile column.
+  if ((m_bg_image & 0x10) && row >= 2 && row < 34) {
     const uint32_t (*tiles)[32] = bombjack_bg_tiles.data();
-    const int col = (row - 3) >> 1;
-    const uint8_t first = ((row - 3) & 1) * 8;
+    const int col = (row - 2) >> 1;
+    const uint8_t first = ((row - 2) & 1) * 8;
     const uint8_t *map = bg_maps_ptr + (m_bg_image & 7) * 0x0200 + col;
     for (int map_row = 14; map_row >= 1; map_row--) {
       const uint8_t attr = map[map_row * 16 + 0x100];
