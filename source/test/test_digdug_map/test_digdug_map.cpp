@@ -155,24 +155,25 @@ static void forceFlips(machineBase *m, int n) {
 }
 
 // rendered frames, recorded before the shared blit code, re-recorded with
-// the doubled sprite fix and the MAME wrap. Forced run before those: 0x6163db2d, the same
-// on the old render code (d5faac56) and on blit (e24af632).
+// the doubled sprite fix, the MAME wrap and the 1 px column fix. Forced run
+// before those: 0x6163db2d, the same on the old render code (d5faac56) and on
+// blit (e24af632).
 static void test_frames(void) {
   boot<digdug>();
-  checkFrames("digdug", machine, frame_buffer, keys, 0x70577d11);
+  checkFrames("digdug", machine, frame_buffer, keys, 0x48bc0ec7);
   boot<digdug>();
-  checkFrames("digdug forced", machine, frame_buffer, keys, 0xc9430fe3, forceFlips);
+  checkFrames("digdug forced", machine, frame_buffer, keys, 0x568933e5, forceFlips);
 }
 
 // Sprite parts against expectations derived by hand from MAME's
-// digdug_state::draw_sprites (not measured in MAME): size = code bit 7,
+// digdug_state::draw_sprites: size = code bit 7,
 // sx = posram[1] - 40 + 1, sy = ((256 - posram[0] + 1 - 16 * size) & 0xff)
 // - 32, part (x, y) at MAME screen ((sx + 16 * x) & 0xff, sy + 16 * y) and
 // again 256 further right, code + gfx_offs[y ^ flipy][x ^ flipx] (flpram
 // bit 0 = flipx, bit 1 = flipy, bits 2-7 unused), clipped to MAME x 16-271.
 // ROT90: MAME x is our row, MAME y runs against our column: column =
-// MAME_TO_COL - y. MAME_TO_COL (209) is the convention of a single sprite
-// (posram[0] - 16), the 2x2 part placement and codes follow from MAME alone.
+// MAME_TO_COL - y. MAME_TO_COL (208): ROT90 over 224 lines, MAME line y is
+// column 223 - y, a sprite covers 16 lines; measured against MAME snapshots.
 struct DigdugPart {
   int x, y, code;
 };
@@ -180,7 +181,7 @@ struct DigdugPart {
 static int digdugMameParts(const uint8_t raw_code, uint8_t flp, uint8_t pos0, uint8_t pos1,
                            DigdugPart *out) {
   static const int gfx_offs[2][2] = {{0, 1}, {2, 3}};
-  static const int MAME_TO_COL = 209;
+  static const int MAME_TO_COL = 208;
   const int size = raw_code >> 7;
   const int code = size ? (raw_code & 0xc0) | ((raw_code & ~0xc0) << 2 & 0xff) : raw_code;
   const int flipx = flp & 1, flipy = (flp >> 1) & 1;

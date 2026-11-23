@@ -268,7 +268,7 @@ void digdug::prepare_frame(void) {
       const short sy = ((256 - sprite_base_ptr[0x1380] + 1 - 16 * size) & 0xff) - 32;
       const unsigned char fx = spr.flags & 1, fy = (spr.flags >> 1) & 1;
       for (unsigned char y = 0; y <= size; y++) {
-        const short col = 209 - (sy + 16 * y);
+        const short col = 208 - (sy + 16 * y);
         if ((col <= -16) || (col >= 224)) continue;
         for (unsigned char x = 0; x <= size; x++) {
           for (short row = (sx + 16 * x) & 0xff; row < 272; row += 256) {
