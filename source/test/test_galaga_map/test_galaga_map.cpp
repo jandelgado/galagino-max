@@ -141,10 +141,10 @@ static void test_galaga(void) {
 #include "../frame_trace.h"
 
 // rendered frames, recorded before the shared blit code, re-recorded with
-// the 1 px sprite column fix and the MAME sprite order
+// the 1 px sprite column fix, MAME sprite order and code mask
 static void test_frames(void) {
   boot<galaga>();
-  checkFrames("galaga", machine, frame_buffer, keys, 0x2508785e);
+  checkFrames("galaga", machine, frame_buffer, keys, 0x4982a3c2);
 }
 
 // MAME galaga_state::draw_sprites: sy = ((256 - posram[0] + 1) & 0xff) - 32.
@@ -197,6 +197,16 @@ static void test_sprite_order(void) {
   TEST_ASSERT_EQUAL_INT(0x20, machine->sprite[1].code);
 }
 
+// MAME draws code & 0x7f. We skipped codes >= 0x80 (boot screen RAM
+// garbage; during play only at position 0, off screen).
+static void test_sprite_code_mask(void) {
+  boot<galaga>();
+  showSprite(0, 0x90, 0);
+  machine->prepare_frame();
+  TEST_ASSERT_EQUAL_INT(1, machine->active_sprites);
+  TEST_ASSERT_EQUAL_INT(0x10, machine->sprite[0].code);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -215,6 +225,7 @@ int main(int, char **) {
   RUN_TEST(test_frames);
   RUN_TEST(test_sprite_x);
   RUN_TEST(test_sprite_order);
+  RUN_TEST(test_sprite_code_mask);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

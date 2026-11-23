@@ -248,15 +248,14 @@ void galaga::prepare_frame(void) {
     if ((sprite_base_ptr[0x1b80 + 1] & 2) == 0) {
       struct sprite_S spr;     
       
-      spr.code = sprite_base_ptr[0x0b80];
+      spr.code = sprite_base_ptr[0x0b80] & 0x7f;
       spr.color = sprite_base_ptr[0x0b80 + 1];
       spr.flags = sprite_base_ptr[0x1b80];
       spr.x = sprite_base_ptr[0x1380] - 17;
       spr.y = sprite_base_ptr[0x1380 + 1] +
               0x100*(sprite_base_ptr[0x1b80 + 1] & 1) - 40;
 
-      if((spr.code < 128) &&
-         (spr.y > -16) && (spr.y < 288) &&
+      if((spr.y > -16) && (spr.y < 288) &&
          (spr.x > -16) && (spr.x < 224)) {      
 
 #ifdef LED_PIN
