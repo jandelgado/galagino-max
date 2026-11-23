@@ -110,10 +110,7 @@ protected:
 
 private:
 
-  // Cache DRAM lazy (bring-up #27, ricetta mappy): al primo start() ROM cpu,
-  // planet-map e gfx tile/colormap vengono copiati in DRAM interna (~58KB);
-  // gli sprite (160KB) restano in flash. Se l'alloc fallisce i puntatori
-  // restano sugli array flash (fallback trasparente).
+  // Every asset unpacks into the Arena here, in the ctor (rule D7)
   const unsigned char  *rom_cpu1  = xevious_rom_cpu1.data();
   const unsigned char  *rom_cpu2  = xevious_rom_cpu2.data();
   const unsigned char  *rom_cpu3  = xevious_rom_cpu3.data();
@@ -126,6 +123,8 @@ private:
   const unsigned short (*cmap_fg)[2]  = xevious_colormap_fg;
   const unsigned short (*cmap_bg)[4]  = xevious_colormap_bg.data();
   const unsigned short (*cmap_spr)[8] = xevious_colormap_sprites.data();
+  // last, as the first render unpacked them before (same Arena placement)
+  const uint32_t (*spritemap)[32] = xevious_sprites.data();
 
   // planet-map lookup (schematic 9B), formula esatta da xevious_bb_r()
   unsigned char xevious_bb_r(unsigned char offset);

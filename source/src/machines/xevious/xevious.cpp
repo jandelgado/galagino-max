@@ -567,7 +567,7 @@ void HAL_HOT_CODE xevious::render_row(short row) {
     if (sp.y >= 8 * (row + 1) || sp.y + 16 <= 8 * row) continue;
     const unsigned short code = sp.code | ((unsigned short)sp.color_block << 8);
     const unsigned short *pal = cmap_spr[sp.color & 0x3f];
-    const blit::Cells<uint32_t> spr = {xevious_sprites[code], 16, 16};
+    const blit::Cells<uint32_t> spr = {spritemap[code], 16, 16};
     // black = transparent (colormap 0); pens 8-15 never occur (3bpp)
     blit::draw(strip, spr, sp.x, sp.y, sp.flags & 3, pal, blit::opaqueByColor(pal, 8) | 0xff00);
   }
