@@ -13,6 +13,10 @@
 #include "roadfighter_rom_audio.h"
 #include "roadfighter_tiles.h"
 #include "roadfighter_sprites.h"
+#include "../../emulation/blit.h"
+
+// frame_buffer width: the ROT90 panel width
+static const int16_t ROADF_STRIP_W = ROADF_RENDER_W;
 
 roadfighter::roadfighter()
   : roadfighter_rom_audio(roadfighter_rom_audio_blob),
@@ -319,8 +323,6 @@ void roadfighter::run_frame(void) {
   if (irq_mask)
     m6809_irq(&main_cpu);
 
-  dbg_pc = main_cpu.PC;        // cattura PC per overlay (se bloccato = indirizzo del loop)
-
   if (coin_hold)  coin_hold--;
   if (start_hold) start_hold--;
 }
@@ -361,147 +363,66 @@ void roadfighter::prepare_frame(void) {
     // Sprite axes differ from render_row (verified on hardware): column is
     // flipped, band is direct. The other forms put sprites on the wrong X
     // and made cars drive downward.
-    // sp.flags stay in native axes: blit_sprite_strip indexes gfx by native
-    // axis, so swapping the bits would mirror sprites.
+    // sp.flags stay in native axes: bit 0 (flip x) flips the cells' rows,
+    // bit 1 (flip y) their pixels (render_row).
     sp.x = (short)(223 - (int)native_sy);
     sp.y = native_x;
     active_sprites++;
   }
 }
 
-// Overlay di debug (P4 senza seriale): top 5 righe mostrano diagnostica.
-//   riga 0: barra VERDE = #byte VRAM non-zero (0..2048 scalato a 256px)
-//   riga 1: barra CIANO = #byte CRAM non-zero
-//   riga 2: PC del M6809 (16 px, bianco = bit 1) — deve CAMBIARE se la CPU gira
-//   riga 3: ROSSO se irq_mask=1, GIALLO se game_started
-//   riga 4: nera (separatore)
-// Disattivare mettendo a 0 dopo la diagnosi.
-#define ROADF_DEBUG_OVERLAY 0
-// Broken since ROT90: writes ROADF_SCREEN_W px/row into a ROADF_RENDER_W
-// frame_buffer and corrupts the heap. Resize before enabling.
+// One tile part: rows [first, first + n) (after flip) to strip lines
+// [line, line + n). Tiles are cells in panel orientation (romconv): panel
+// row = native column 7 - r, so cram 0x10 (MAME flip x) flips the rows.
+inline void roadfighter::blit_tile(const blit::Strip &strip, const uint32_t (*tiles)[8], int ti,
+                                   int x, uint8_t line, uint8_t first, uint8_t n) {
+  const unsigned char a = video.cram[ti];
+  unsigned int c = (unsigned)video.vram[ti] | (((unsigned)a & 0x80) << 1) | (((unsigned)a & 0x60) << 4);
+  if (c >= ROADF_NTILES) c -= ROADF_NTILES;
+  const blit::Cells<uint32_t> tile = {tiles[c], 8, 8};
+  blit::rows(strip, tile, x, line, first, n, (a & 0x10) ? FLIP_ROWS : FLIP_NONE,
+             roadfighter_tile_colormap[a & 0x0F], blit::ALL);
+}
 
 void roadfighter::render_row(short row) {
-#if ROADF_DEBUG_OVERLAY
-  if (row < 5) {
-    int vnz = 0;
-    for (int i = 0; i < 0x800; i++) if (video.vram[i]) vnz++;
-    unsigned short pc = dbg_pc;          // PC catturato STABILE in run_frame
-    unsigned char hi = pc >> 8, lo = pc & 0xFF;
-    for (int line = 0; line < 8; line++) {
-      unsigned short *p = frame_buffer + line * ROADF_SCREEN_W;
-      for (int x = 0; x < ROADF_SCREEN_W; x++) p[x] = 0x0000;
-      if (row == 0) { int w = vnz >> 3; for (int x = 0; x < w && x < 256; x++) p[x] = 0xE007; }   // verde = VRAM
-      // PC byte ALTO (riga 1) e BASSO (riga 2): 8 quadrati SEMPRE visibili,
-      // bianco = bit 1, grigio scuro = bit 0 (MSB a sinistra/in alto).
-      else if (row == 1) { for (int b = 0; b < 8; b++) { unsigned short c = (hi & (0x80 >> b)) ? 0xFFFF : 0x0841;
-                           for (int x = 0; x < 28; x++) p[b * 32 + x] = c; } }
-      else if (row == 2) { for (int b = 0; b < 8; b++) { unsigned short c = (lo & (0x80 >> b)) ? 0xFFFF : 0x0841;
-                           for (int x = 0; x < 28; x++) p[b * 32 + x] = c; } }
-      else if (row == 3) { unsigned short c = irq_mask ? 0x00F8 : 0x0000; for (int x = 0; x < 128; x++) p[x] = c;
-                           unsigned short g = game_started ? 0xE0FF : 0x0000; for (int x = 128; x < 256; x++) p[x] = g; }
-    }
-    return;
-  }
-#endif
-#define ROADF_TEST_TILES 0
-#if ROADF_TEST_TILES
-  // TEST: riempi lo schermo con tile consecutivi (IGNORA la VRAM) per validare
-  // la pipeline di render. Se vedi una griglia di caratteri/grafica leggibile e
-  // colorata -> render OK (e il viola del gioco e' contenuto VRAM, non bug mio).
-  // Se vedi viola/garbage -> pipeline rotta. Mettere a 0 dopo la diagnosi.
-  for (int line = 0; line < 8; line++) {
-    unsigned short *ptr = frame_buffer + line * ROADF_SCREEN_W;
-    for (int x = 0; x < ROADF_SCREEN_W; x++) {
-      int tcol = x >> 3;
-      int code = (row * 32 + tcol) % ROADF_NTILES;     // tile consecutivi
-      const unsigned short *cm = roadfighter_tile_colormap[(tcol + 1) & 0x0F];
-      uint32_t pr = roadfighter_tiles[code][line];
-      unsigned char pix = (pr >> ((x & 7) * 4)) & 0x0F;
-      ptr[x] = cm[pix];
-    }
-  }
-  return;
-#endif
-
   // Band index 0..31 (raw native X / 8); 36 physical strips give a 2-band
   // letterbox top+bottom (see zaxxon.cpp's identical tcol convention).
   const int tcol = row - 2;
   if (tcol < 0 || tcol >= 32) return;   // caller already memset this strip to 0
 
-  // Band = 255-native_X, column = native_Y. Per-row scroll varies with j:
-  // native Y maps to the column axis.
-  for (int sub_y = 0; sub_y < 8; sub_y++) {
-    int rx = 255 - (tcol * 8 + sub_y);
-    unsigned short *ptr = frame_buffer + sub_y * ROADF_RENDER_W;
+  const blit::Strip strip(frame_buffer, ROADF_STRIP_W, 8 * row);
+  const uint32_t (*tiles)[8] = roadfighter_tiles.data();
 
-    int prev_tile_row = -1, game_x = 0;
-    const unsigned short *cmap = nullptr;
-    const uint32_t *tile_gfx = nullptr;
-    int flipx = 0;
-
-    for (int j = 0; j < ROADF_RENDER_W; j++) {
-      int ry = j + 16;                                  // raw native Y, 16..239
-      int tile_row = ry >> 3;                           // 2..29
-
-      if (tile_row != prev_tile_row) {                 // ricarica GFX 1x ogni 8 j (tile row)
-        int srow = tile_row * 2;
-        int scrollx = video.scroll[srow] | ((video.scroll[srow + 1] & 0x01) << 8);
-        if (video.flip_screen) scrollx = -scrollx;             // MAME: flip_screen nega lo scroll
-        game_x = (rx + scrollx) & 0x1FF;                // tilemap 512 wide wrap
-        int tile_col = (game_x >> 3) & 63;
-        int ti = (tile_row * 64 + tile_col) & 0x7FF;
-        unsigned char v = video.vram[ti];
-        unsigned char a = video.cram[ti];
-        unsigned int c = (unsigned)v | (((unsigned)a & 0x80) << 1) | (((unsigned)a & 0x60) << 4);
-        if (c >= ROADF_NTILES) c %= ROADF_NTILES;
-        tile_gfx = roadfighter_tiles[c];
-        cmap  = roadfighter_tile_colormap[a & 0x0F];
-        flipx = a & 0x10;
-        prev_tile_row = tile_row;
-      }
-
-      uint32_t prow = tile_gfx[ry & 7];  // sub-row within tile varies every j
-      int tile_c = game_x & 7;
-      int src_c  = flipx ? (7 - tile_c) : tile_c;
-      unsigned char pix = (prow >> (src_c * 4)) & 0x0F;
-      ptr[j] = cmap[pix];
+  // Panel column of 8 = native tile row 2..29 (native Y 16..239), each
+  // with its own scroll. Strip line l is native X 255 - (8 * tcol + l),
+  // tilemap x (255 - 8 * tcol + scroll - l) & 0x1ff: descending, so the
+  // strip shows rows [7 - fine, 8) of one tile and [0, 7 - fine) of the
+  // one left of it.
+  const int rx = 255 - tcol * 8;
+  for (int tile_row = 2; tile_row < 30; tile_row++) {
+    int scrollx = video.scroll[tile_row * 2] | ((video.scroll[tile_row * 2 + 1] & 0x01) << 8);
+    if (video.flip_screen) scrollx = -scrollx;   // MAME: flip_screen nega lo scroll
+    const int game_x = (rx + scrollx) & 0x1FF;   // tilemap 512 wide wrap
+    const uint8_t fine = game_x & 7;
+    const int x = (tile_row - 2) * 8;
+    const int ti = tile_row * 64;
+    blit_tile(strip, tiles, ti + (game_x >> 3), x, 0, 7 - fine, fine + 1);
+    if (fine != 7) {
+      blit_tile(strip, tiles, ti + (((game_x >> 3) - 1) & 63), x, fine + 1, 0, 7 - fine);
     }
   }
 
-  for (unsigned char s = 0; s < active_sprites; s++)
-    blit_sprite_strip(tcol, s);
-}
-
-// Native dx sweeps the band (direct), dy the column (flipped).
-void roadfighter::blit_sprite_strip(int tcol, unsigned char s) {
-  sprite_S &sp = sprite[s];
-  int band_top = tcol * 8;
-
-  int code = sp.code;
-  int flipx = sp.flags & 1;
-  int flipy = sp.flags & 2;
-  const uint32_t *gfx = roadfighter_sprites[code];
-  const unsigned short *cmap = roadfighter_sprite_colormap[sp.color];
-
-  for (int dx = 0; dx < 16; dx++) {
-    int band0 = sp.y + dx;
-    int band1 = sp.y - 256 + dx;                        // wrap (2o draw MAME, sx-256)
-    int sub_y;
-    if (band0 >= band_top && band0 < band_top + 8) sub_y = band0 - band_top;
-    else if (band1 >= band_top && band1 < band_top + 8) sub_y = band1 - band_top;
-    else continue;                                      // sprite non in questa banda
-
-    int sx_src = flipx ? (15 - dx) : dx;
-    unsigned short *ptr = frame_buffer + sub_y * ROADF_RENDER_W;
-
-    for (int dy = 0; dy < 16; dy++) {
-      int col = sp.x - dy;
-      if (col < 0 || col >= ROADF_RENDER_W) continue;
-      int sy_src = flipy ? (15 - dy) : dy;
-      uint32_t gw = gfx[sy_src * 2 + (sx_src >= 8 ? 1 : 0)];
-      unsigned char pix = (gw >> ((sx_src & 7) * 4)) & 0x0F;
-      if (!pix) continue;                               // pen 0 = trasparente
-      ptr[col] = cmap[pix];
+  // Sprites: panel x = sp.x - 15, panel line = native X + 16; MAME's second
+  // draw at sx - 256 shows the part past native X 255 at the top. Cells in
+  // panel orientation: flip x flips the rows, flip y the pixels (sp.flags).
+  const uint32_t (*sprites)[32] = roadfighter_sprites.data();
+  for (unsigned char s = 0; s < active_sprites; s++) {
+    const sprite_S &sp = sprite[s];
+    const blit::Cells<uint32_t> spr = {sprites[sp.code], 16, 16};
+    const unsigned short *pal = roadfighter_sprite_colormap[sp.color];
+    blit::draw(strip, spr, sp.x - 15, sp.y + 16, sp.flags & 3, pal, blit::SKIP_PEN0);
+    if (sp.y > 240) {
+      blit::draw(strip, spr, sp.x - 15, sp.y - 240, sp.flags & 3, pal, blit::SKIP_PEN0);
     }
   }
 }

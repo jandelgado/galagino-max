@@ -13,6 +13,7 @@
 #include "../../src/cpus/m6809/m6809.c"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/emulation/sn76489.cpp"
+#include "../../src/emulation/blit.cpp"
 // counts the instructions the machine asks the main CPU to run
 static uint32_t stepped;
 static int counted_step(m6809_state *s, char count) {

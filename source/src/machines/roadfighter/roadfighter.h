@@ -4,6 +4,7 @@
 #include "../mappedZ80.h"
 #include "../../emulation/sn76489.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 
 #include "../../catalog.h"
 #ifdef GAME_ROADFIGHTER
@@ -126,7 +127,6 @@ private:
   int           dac_sample;
 
   // Main I/O state
-  unsigned short dbg_pc;            // PC M6809 catturato per overlay debug
   unsigned char irq_mask;
   unsigned char flip_screen;
   unsigned char coin_latch, coin_hold;
@@ -151,7 +151,8 @@ private:
   };
   Seqlock<VideoState> &vblank;
   VideoState &video;
-  void blit_sprite_strip(int tcol, unsigned char s);
+  void blit_tile(const blit::Strip &strip, const uint32_t (*tiles)[8], int ti, int x,
+                 uint8_t line, uint8_t first, uint8_t n);
 
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *main_raw_ptr = nullptr;
