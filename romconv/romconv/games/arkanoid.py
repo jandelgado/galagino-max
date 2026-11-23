@@ -2,13 +2,14 @@
 # Corporation bootleg, no MCU). ROT90: native 256x224 -> panel 224x256.
 # Tiles: 8x8 3bpp, 4096 codes (2 gfx banks of 2048), deduplicated: the
 #   map turns a native code into an index of the unique tiles. Rotated for
-#   the portrait panel (rot_galagino): word[r] = native column r, pixel x
-#   (panel column) in bits 31-28 - 4x. Sprites use the same tiles.
+#   the portrait panel (rot_galagino), written as cells (gfx/cells.py): row
+#   r = native column r, pixel x = panel column. Sprites use the same tiles.
 # Palette: 512 RGB565 from 3 PROMs (MAME RGB_444_PROMS weights), pen = color * 8 + pixel.
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import prom_level_4bit, rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, rot_galagino
 from romconv.plan import layout
@@ -18,8 +19,9 @@ _ROM_SIZE = 0xC000   # 0000-bfff mapped; second half of arkgc.2 unused
 _TILE_COUNT, _COLORS = 4096, 512
 
 
-def _pack(tile):
-    return tuple(sum(p << (28 - 4 * x) for x, p in enumerate(row)) for row in rot_galagino(tile))
+def _cell(tile):
+    """Panel orientation of one tile: rows = native columns."""
+    return tuple(tuple(row) for row in rot_galagino(tile))
 
 
 def _convert(ctx: Context) -> None:
@@ -40,7 +42,7 @@ def _convert(ctx: Context) -> None:
 
     unique, index, tile_map = [], {}, []
     for t in tiles:
-        key = _pack(t)
+        key = _cell(t)
         if key not in index:
             index[key] = len(unique)
             unique.append(key)
@@ -55,7 +57,7 @@ def _convert(ctx: Context) -> None:
         emit_compressed(f, "arkanoid_rom", "unsigned char", "", len(main), main)
     ctx.log.info("wrote arkanoid_rom.h")
     with ctx.header("arkanoid_tiles.h") as f:
-        emit_compressed(f, "arkanoid_tiles", "uint32_t", "[8]", len(unique), [w for t in unique for w in t])
+        emit_cells(f, "arkanoid_tiles", unique, 3)
         emit_compressed(f, "arkanoid_tile_map", "unsigned short", "", _TILE_COUNT, tile_map)
     ctx.log.info("wrote arkanoid_tiles.h")
     with ctx.header("arkanoid_palette.h") as f:

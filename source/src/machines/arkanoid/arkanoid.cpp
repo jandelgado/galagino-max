@@ -17,7 +17,7 @@ static constexpr int TILE_COLS = 28;       // panel tile columns = native tile r
 static constexpr int SPRITES = 16;
 static constexpr int SPRITE_Y_BASE = 248;  // MAME: sy = 248 - s[1]
 static constexpr uint8_t CTRL_GFX_BANK = 0x20, CTRL_PAL_BANK = 0x40, CTRL_PADDLE_P2 = 0x04;
-static constexpr uint8_t PEN_MASK = 0x07;
+static constexpr int ARKANOID_STRIP_W = arkanoid::WIDTH;
 // SYSTEM d00c: b0 START1 (active low), b4 COIN1 (active high), b6 bootleg
 // check bit 1, other bits idle
 static constexpr uint8_t SYSTEM_IDLE = 0x4F, SYSTEM_START1 = 0x01, SYSTEM_COIN1 = 0x10;
@@ -127,50 +127,33 @@ void arkanoid::prepare_frame(void) {
 void GAME_IRAM arkanoid::render_row(short row) {
   if (row < FIRST_ROW || row >= LAST_ROW) { return; }
 
+  const blit::Strip strip(frame_buffer, ARKANOID_STRIP_W, 8 * row);
   const int tx = row - FIRST_ROW;
   const uint16_t bank = (video.ctrl & CTRL_GFX_BANK) ? 2048 : 0;
   const uint16_t *pal_bank = rgb + ((video.ctrl & CTRL_PAL_BANK) ? 256 : 0);
   for (int tc = 0; tc < TILE_COLS; tc++) {
     const int ty = (VIS_BOTTOM >> 3) - tc;
     const uint8_t *v = &video.vram[2 * (ty * 32 + tx)];
-    const uint32_t *gfx = tiles[tile_map[(v[1] | ((v[0] & 0x07) << 8)) + bank]];
-    const uint16_t *pal = pal_bank + 8 * (v[0] >> 3);
-    uint16_t *dst = frame_buffer + 8 * tc;
-    for (int r = 0; r < 8; r++, dst += WIDTH) {
-      const uint32_t bits = gfx[r];
-      for (int x = 0; x < 8; x++) { dst[x] = pal[(bits >> (28 - 4 * x)) & PEN_MASK]; }
-    }
+    const blit::Cells<uint32_t> tile = {tiles[tile_map[(v[1] | ((v[0] & 0x07) << 8)) + bank]], 8, 8};
+    blit::rows(strip, tile, 8 * tc, 0, 0, blit::LINES, 0, pal_bank + 8 * (v[0] >> 3), blit::ALL);
   }
 
-  for (int s = 0; s < SPRITES; s++) { blit_sprite(row, &video.sprites[4 * s]); }
+  for (int s = 0; s < SPRITES; s++) { drawSprite(strip, &video.sprites[4 * s]); }
 }
 
 // 8 wide (native X) x 16 tall: char 2 * code at native Y sy - 8, char
 // 2 * code + 1 at sy. Pen 0 transparent, clipped to the visible area.
-void GAME_IRAM arkanoid::blit_sprite(short row, const uint8_t *s) {
-  const int x0 = 8 * (row - FIRST_ROW);
-  const int sx = s[0];
-  const int ra = sx > x0 ? sx : x0;
-  const int rb = (sx + 8) < (x0 + 8) ? (sx + 8) : (x0 + 8);
-  if (ra >= rb) { return; }
+void GAME_IRAM arkanoid::drawSprite(const blit::Strip &strip, const uint8_t *s) {
+  const int y = 8 * FIRST_ROW + s[0];   // panel line of native X sx
+  if (y + 8 <= strip.top || y >= strip.top + blit::LINES) { return; }
 
   const int sy = SPRITE_Y_BASE - s[1];
   const uint16_t code = 2 * (s[3] | ((s[2] & 0x03) << 8)) + ((video.ctrl & CTRL_GFX_BANK) ? 2048 : 0);
   const uint16_t *pal = rgb + ((video.ctrl & CTRL_PAL_BANK) ? 256 : 0) + 8 * (s[2] >> 3);
   for (int half = 0; half < 2; half++) {
-    const int y0 = sy - 8 + 8 * half;   // native Y of the char's first row
-    const uint32_t *gfx = tiles[tile_map[code + half]];
-    const int c0 = VIS_BOTTOM - 7 - y0;   // panel column of pixel 0
-    for (int X = ra; X < rb; X++) {
-      const uint32_t bits = gfx[X - sx];
-      uint16_t *dst = frame_buffer + (X - x0) * WIDTH;
-      for (int x = 0; x < 8; x++) {
-        const int c = c0 + x;
-        if (c < 0 || c >= WIDTH) { continue; }
-        const uint8_t p = (bits >> (28 - 4 * x)) & PEN_MASK;
-        if (p) { dst[c] = pal[p]; }
-      }
-    }
+    const blit::Cells<uint32_t> cell = {tiles[tile_map[code + half]], 8, 8};
+    const int col = VIS_BOTTOM + 1 - sy - 8 * half;   // panel column of pixel 0
+    blit::draw(strip, cell, col, y, 0, pal, blit::SKIP_PEN0);
   }
 }
 

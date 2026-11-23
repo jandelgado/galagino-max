@@ -3,6 +3,7 @@
 
 #include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/seqlock.h"
 #include "../../emulation/spinner.h"
 #include "arkanoid_dipswitches.h"
@@ -67,7 +68,7 @@ private:
   };
 
   void publish_video();
-  void blit_sprite(short row, const uint8_t *s);
+  void drawSprite(const blit::Strip &strip, const uint8_t *s);
 
   Seqlock<VideoState> vblank;
   VideoState video;

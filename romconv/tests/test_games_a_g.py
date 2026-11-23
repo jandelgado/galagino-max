@@ -131,13 +131,15 @@ def test_alibaba_rect_rotation():
     assert alibaba._rotate_cw_rect([[1, 2, 3], [4, 5, 6]]) == [[4, 1], [5, 2], [6, 3]]
 
 
-def test_arkanoid_pack_is_rotated_msb_first():
+def test_arkanoid_cells_are_rotated_pixel0_low():
     tile = [[0] * 8 for _ in range(8)]
     tile[0][0] = 5
-    # rot_galagino: out[y][x] = tile[7 - x][y]: tile[0][0] lands at out[0][7], the lowest nibble
-    assert arkanoid._pack(tile)[0] == 5
-    tile[7][0] = 3  # out[0][0], the highest nibble
-    assert arkanoid._pack(tile)[0] == 3 << 28 | 5
+    tile[7][0] = 3
+    # rot_galagino: out[y][x] = tile[7 - x][y]: tile[0][0] lands at out[0][7], tile[7][0] at out[0][0]
+    words = cell_words(arkanoid._cell(tile), 3)
+    assert words[0] == 5 << 28 | 3
+    pens = [[(w >> (4 * x)) & 0xF for x in range(8)] for w in words]
+    assert pens == [list(row) for row in arkanoid._cell(tile)]
 
 
 def test_atetris_tile_words_high_nibble_is_left_pixel():
