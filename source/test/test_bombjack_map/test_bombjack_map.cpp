@@ -260,15 +260,16 @@ static void forceTiles(machineBase *m, int n) {
 // and panel bottom) of both sizes. Re-recorded after each MAME fix, hashes
 // before it (natural, sprites, tiles):
 // - background at MAME's position: 0x214c82dc 0xdc9aac55 0xaee532e9
+// - 16x16 sprites one column left: 0x38b5b40e 0x36628cea 0xd5cdb44e
 static void test_frames(void) {
   boot<bombjack>(&bombjack_arena_plan);
-  checkFrames("bombjack", machine, frame_buffer, keys, 0x38b5b40e, natural);
+  checkFrames("bombjack", machine, frame_buffer, keys, 0x8263c03a, natural);
   printStats("bombjack");
   boot<bombjack>(&bombjack_arena_plan);
-  checkFrames("bombjack sprites", machine, frame_buffer, keys, 0x36628cea, forceSprites);
+  checkFrames("bombjack sprites", machine, frame_buffer, keys, 0x0c3164ff, forceSprites);
   printStats("bombjack sprites");
   boot<bombjack>(&bombjack_arena_plan);
-  checkFrames("bombjack tiles", machine, frame_buffer, keys, 0xd5cdb44e, forceTiles);
+  checkFrames("bombjack tiles", machine, frame_buffer, keys, 0xd7240186, forceTiles);
   printStats("bombjack tiles");
 }
 

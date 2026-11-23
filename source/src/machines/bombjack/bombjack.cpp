@@ -311,12 +311,10 @@ void bombjack::prepare_frame(void) {
     spr.flags = ((sprite_base_ptr[1] & 0x40) ? FLIP_ROWS : 0) |
                 ((sprite_base_ptr[1] & 0x80) ? FLIP_PIXELS : 0);
 
-    spr.x = sprite_base_ptr[2] - 16;
+    // MAME: screen y = 241 - b2 (32x32: 225 - b2), panel x = 239 - y - (size - 1)
+    spr.x = sprite_base_ptr[2] - 17;
     spr.y = sprite_base_ptr[3];
 
-    if (spr.is_32x32)
-      spr.x -= 1;
-   
     if ((spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224))
       sprite[active_sprites++] = spr;
   }
