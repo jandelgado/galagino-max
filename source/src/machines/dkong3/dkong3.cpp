@@ -235,6 +235,9 @@ void dkong3::start() {
     rom_ptr = dkong3_rom_cpu.data();
     snd_rom_ptr[0] = dkong3_rom_sound_a.data();
     snd_rom_ptr[1] = dkong3_rom_sound_b.data();
+    // rule D7: no first unpack after the emulation task started
+    dkong3_sprites.data();
+    dkong3_tilemap.data();
 
     memset(snd_ram,    0, sizeof(snd_ram));
     memset(dk3_samples,0, sizeof(dk3_samples));
