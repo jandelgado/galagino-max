@@ -47,7 +47,11 @@ static constexpr uint8_t LAYER_CHIP[3] = {0, 1, 0};
 static constexpr uint16_t LAYER_CRAM[3] = {CONTRA_CRAM0, CONTRA_CRAM1, CONTRA_CRAM2};
 static constexpr uint16_t LAYER_VRAM[3] = {CONTRA_VRAM0, CONTRA_VRAM1, CONTRA_VRAM2};
 static constexpr int SPRITE_DX = 40;          // MAME set_sprite_offsets(40, 16)
-static constexpr uint8_t BLOCK_CHIP1 = 0x01, BLOCK_FLIPX = 0x02, BLOCK_FLIPY = 0x04;
+// flags: chip, then the SpriteFlip bits (flip x = native columns = cell
+// rows, flip y = pixels of a cell row)
+static constexpr uint8_t BLOCK_CHIP1 = 0x01, BLOCK_FLIP_SHIFT = 1;
+static constexpr uint8_t BLOCK_FLIPX = FLIP_ROWS << BLOCK_FLIP_SHIFT, BLOCK_FLIPY = FLIP_PIXELS << BLOCK_FLIP_SHIFT;
+static constexpr int CONTRA_STRIP_W = WIDTH;
 
 // main CPU inputs (konamipt.h KONAMI8_SYSTEM_UNK / KONAMI8_B12_UNK), active low
 static constexpr uint8_t SYS_COIN1 = 0x01, SYS_START1 = 0x08;
@@ -395,31 +399,31 @@ void HAL_HOT_CODE contra::loadColumn(int layer, int map_x) {
   t.map_x = (int16_t)map_x;
 }
 
-// One panel line = native column x: walk native Y 239 down to 16, tile by
-// tile; a tile word holds the 8 pixels of one tile column, Y descending.
-void HAL_HOT_CODE contra::drawLayer(int layer, int x, uint16_t *dst, bool opaque) {
+// Strip lines of native X [xa, xb) (= panel lines) of a layer, one call
+// per tile and run of lines in one map column (at most 2 runs per strip).
+// A cell row is one native column of a tile, native Y descending: tile row
+// map_y starts at panel column py0 - 8 * map_y - 7 (mod 256).
+void HAL_HOT_CODE contra::drawLayer(const blit::Strip &s, int layer, int xa, int xb, uint16_t opaque) {
   const uint8_t *c = video->ctrl[LAYER_CHIP[layer]];
   const bool scrolls = layer != 2;
-  const int px = (x + (scrolls ? c[0] - SCROLL_X_BIAS : 0)) & 0xff;
+  const int dx = scrolls ? c[0] - SCROLL_X_BIAS : 0;
   const int py0 = (VIS_LAST_Y + (scrolls ? c[2] : 0)) & 0xff;
-  const TileColumn &t = columns[layer];
-  if (t.map_x != px >> 3) {
-    loadColumn(layer, px >> 3);
-  }
+  TileColumn &t = columns[layer];
 
-  for (int col = 0; col < WIDTH;) {
-    const int py = (py0 - col) & 0xff;
-    const int first = 7 - (py & 7);
-    const int n = 8 - first < WIDTH - col ? 8 - first : WIDTH - col;
-    uint32_t w = t.tile[py >> 3][px & 7] >> (4 * first);
-    const uint16_t *pen = t.pen[py >> 3];
-    for (int k = 0; k < n; k++, w >>= 4) {
-      const uint8_t pix = w & 15;
-      if (pix || opaque) {
-        dst[col + k] = pen[pix];
-      }
+  for (int x = xa; x < xb;) {
+    const int px = (x + dx) & 0xff;
+    const int first = px & 7;
+    const int n = 8 - first < xb - x ? 8 - first : xb - x;
+    if (t.map_x != px >> 3) {
+      loadColumn(layer, px >> 3);
     }
-    col += n;
+    const uint8_t line = (uint8_t)(x - s.top);
+    int map_y = py0 >> 3;
+    for (int col = (py0 & 7) - 7; col < CONTRA_STRIP_W; col += 8, map_y = (map_y - 1) & (MAP_TILES - 1)) {
+      const blit::Cells<uint32_t> cells = {t.tile[map_y], 8, 8};
+      blit::rows(s, cells, col, line, (uint8_t)first, (uint8_t)n, FLIP_NONE, t.pen[map_y], opaque);
+    }
+    x += n;
   }
 }
 
@@ -469,59 +473,46 @@ void contra::listSprites(int chip) {
 }
 
 // blocks over the strip's lines, clipped to X 40..279 and the 224 columns
-void HAL_HOT_CODE contra::drawSprites(short row) {
-  const int x0 = row * 8 - TOP;
+void HAL_HOT_CODE contra::drawSprites(const blit::Strip &s) {
+  const int x0 = s.top;
+  const int lo = x0 > HUD_END ? x0 : HUD_END;
+  const int hi = x0 + blit::LINES < NATIVE_W ? x0 + blit::LINES : NATIVE_W;
   for (int i = 0; i < block_count; i++) {
     const SpriteBlock &b = blocks[i];
-    if (b.x + 8 <= x0 || b.x >= x0 + 8) {
+    const int a = b.x > lo ? b.x : lo;
+    const int e = b.x + 8 < hi ? b.x + 8 : hi;
+    if (a >= e) {
       continue;
     }
     const int chip = b.flags & BLOCK_CHIP1;
-    const uint16_t *pen = pens[chip][b.color];
-    const uint16_t mask = opaque[chip][b.color];
-
-    for (int line = 0; line < 8; line++) {
-      const int x = b.x + line;
-      if (x < x0 || x >= x0 + 8 || x < HUD_END || x >= NATIVE_W) {
-        continue;
-      }
-      uint32_t w = tiles[b.tile][(b.flags & BLOCK_FLIPX) ? 7 - line : line];
-      if (b.flags & BLOCK_FLIPY) {
-        w = rev4bpp(w);
-      }
-      uint16_t *dst = frame_buffer + (x - x0) * WIDTH;
-      for (int k = 0; k < 8; k++, w >>= 4) {
-        const int col = b.col + k;
-        const uint8_t pix = w & 15;
-        if ((mask >> pix & 1) && col >= 0 && col < WIDTH) {
-          dst[col] = pen[pix];
-        }
-      }
-    }
+    const blit::Cells<uint32_t> cells = {tiles[b.tile], 8, 8};
+    blit::rows(s, cells, b.col, (uint8_t)(a - x0), (uint8_t)(a - b.x), (uint8_t)(e - a), b.flags >> BLOCK_FLIP_SHIFT,
+               pens[chip][b.color], opaque[chip][b.color]);
   }
 }
 
 // MAME screen_update: background pen, layer 1, layer 0, sprites #0, #1
 // (X 40..279); text layer over X 0..39
 void HAL_HOT_CODE contra::render_row(short row) {
-  const uint16_t bg = pens[1][(video->ctrl[1][6] & 0x30) * 2 + 16][0];
-  for (int i = 0; i < 8; i++) {
-    const int x = row * 8 + i - TOP;
-    if (x < 0 || x >= NATIVE_W) {
-      continue;
+  const blit::Strip s(frame_buffer, CONTRA_STRIP_W, row * 8 - TOP);
+  const int xa = s.top > 0 ? s.top : 0;
+  const int xb = s.top + blit::LINES < NATIVE_W ? s.top + blit::LINES : NATIVE_W;
+  const int hud = xb < HUD_END ? xb : HUD_END;
+
+  if (xa < hud) {
+    const uint16_t bg = pens[1][(video->ctrl[1][6] & 0x30) * 2 + 16][0];
+    uint16_t *dst = frame_buffer + (xa - s.top) * CONTRA_STRIP_W;
+    for (int i = 0; i < (hud - xa) * CONTRA_STRIP_W; i++) {
+      dst[i] = bg;
     }
-    uint16_t *dst = frame_buffer + i * WIDTH;
-    if (x < HUD_END) {
-      for (int col = 0; col < WIDTH; col++) {
-        dst[col] = bg;
-      }
-      drawLayer(2, x, dst, false);
-      continue;
-    }
-    drawLayer(1, x, dst, true);   // opaque: covers the background pen
-    drawLayer(0, x, dst, false);
+    drawLayer(s, 2, xa, hud, blit::SKIP_PEN0);
   }
-  drawSprites(row);
+  const int pa = xa > HUD_END ? xa : HUD_END;
+  if (pa < xb) {
+    drawLayer(s, 1, pa, xb, blit::ALL);   // opaque: covers the background pen
+    drawLayer(s, 0, pa, xb, blit::SKIP_PEN0);
+    drawSprites(s);
+  }
 }
 
 // ---- Sound ----

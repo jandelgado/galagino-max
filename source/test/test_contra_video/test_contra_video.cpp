@@ -12,6 +12,7 @@
 #define ENABLE_CONTRA
 #include "../../src/emulation/lzma/LzmaDec.c"
 #include "../../src/emulation/arena.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/cpus/m6809/m6809.c"
 #include "../../src/cpus/m6502/m6502.c"
 #include "../../src/emulation/sid.cpp"

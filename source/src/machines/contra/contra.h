@@ -6,7 +6,7 @@
 #include "../../cpus/m6809/m6809.h"
 #include "../../emulation/mem_map.h"
 #include "../../emulation/seqlock.h"
-#include "../../emulation/spriteflip.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/sidplayer.h"
 #include "contra_dipswitches.h"
 #include "contra_sound.h"
@@ -123,9 +123,9 @@ private:
   void buildPens(void);
   uint16_t tileCode(int layer, int index, uint8_t &color) const;
   void loadColumn(int layer, int map_x);
-  void drawLayer(int layer, int x, uint16_t *dst, bool opaque);
+  void drawLayer(const blit::Strip &s, int layer, int xa, int xb, uint16_t opaque);
   void listSprites(int chip);
-  void drawSprites(short row);
+  void drawSprites(const blit::Strip &s);
   void map_bank();
 
   m6809_state main_cpu;
