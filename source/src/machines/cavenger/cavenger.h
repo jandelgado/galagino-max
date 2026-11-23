@@ -62,7 +62,6 @@ private:
   uint8_t read_input(uint16_t addr);
   void publish_video();
   void bg_line(uint16_t *dst, int y);
-  void blit_sprite(short row, const uint8_t *s, int block);
 
   Seqlock<VideoState> vblank;
   VideoState video;

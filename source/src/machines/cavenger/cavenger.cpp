@@ -6,6 +6,7 @@
 #include "cavenger_chars.h"
 #include "cavenger_sprites.h"
 #include "cavenger_palette.h"
+#include "../../emulation/blit.h"
 
 // action key: START with a COIN pin or the galagino controller, else EXTRA
 // (without a COIN pin BUTTON_START only follows a virtual coin, 600 ms late)
@@ -20,7 +21,8 @@ static constexpr int VIS_TOP = 32;          // first visible native Y
 static constexpr int FIRST_ROW = 6;         // strip of native Y 32: (288 - 192) / 2 / 8
 static constexpr int LAST_ROW = 30;         // one past the strip of native Y 223
 static constexpr int VBLANK_STEP = 936;     // of INST_PER_FRAME: ~75 % active display (ladybug)
-static constexpr uint8_t SPR_ENABLE = 0x80, SPR_BIG = 0x40, SPR_FLIPX = 0x20, SPR_FLIPY = 0x10;
+static constexpr uint8_t SPR_ENABLE = 0x80, SPR_BIG = 0x40;
+static constexpr int CAVENGER_STRIP_W = cavenger::WIDTH;
 
 cavenger::cavenger()
   : cavenger_rom(cavenger_rom_blob), cavenger_chars(cavenger_chars_blob),
@@ -162,40 +164,27 @@ void GAME_IRAM cavenger::render_row(short row) {
   for (int l = 0; l < 8; l++) { bg_line(frame_buffer + l * WIDTH, y0 + l); }
 
   // MAME draw_sprites: blocks 0x380 down to 0x80, each from its last
-  // non-zero entry down to entry 0
+  // non-zero entry down to entry 0. Big sprites 16x16 at (x, y - 8), small
+  // 8x8 at (x, y), native coordinates; pen 0 transparent.
+  const blit::Strip strip(frame_buffer, CAVENGER_STRIP_W, y0);
   for (int offs = 0x400 - 0x80; offs >= 0x80; offs -= 0x40) {
     int i = 0;
     while (i < 0x40 && video.sprites[offs + i]) { i += 4; }
     while (i > 0) {
       i -= 4;
-      if (video.sprites[offs + i] & SPR_ENABLE) { blit_sprite(row, &video.sprites[offs + i], offs); }
-    }
-  }
-}
-
-// Big sprites 16x16 at (x, y - 8), small 8x8 at (x, y); pen 0 transparent.
-void GAME_IRAM cavenger::blit_sprite(short row, const uint8_t *s, int block) {
-  const bool big = s[0] & SPR_BIG, flip_x = s[0] & SPR_FLIPX, flip_y = s[0] & SPR_FLIPY;
-  const int size = big ? 16 : 8;
-  const int x = s[3];
-  const int y = ((block >> 2) | (s[0] & 0x0F)) - (big ? 8 : 0);
-  const int y0 = VIS_TOP + 8 * (row - FIRST_ROW);
-  const int ya = y > y0 ? y : y0;
-  const int yb = (y + size) < (y0 + 8) ? (y + size) : (y0 + 8);
-  if (ya >= yb) { return; }
-
-  const uint16_t code = s[1] | ((s[2] & 0x10) << 4);
-  const uint16_t *pal = cmap_sprites[s[2] & 0x0F];
-  for (int Y = ya; Y < yb; Y++) {
-    const int j = flip_y ? size - 1 - (Y - y) : Y - y;
-    const uint32_t bits = big ? sprite_gfx[code >> 2][j] : small_gfx[code][j];
-    uint16_t *dst = frame_buffer + (Y - y0) * WIDTH - VIS_LEFT;
-    for (int i = 0; i < size; i++) {
-      const int X = x + i;
-      if (X < VIS_LEFT || X >= VIS_LEFT + WIDTH) { continue; }
-      const int ii = flip_x ? size - 1 - i : i;
-      const uint8_t p = (bits >> (2 * ii)) & 3;
-      if (p) { dst[X] = pal[p]; }
+      const uint8_t *s = &video.sprites[offs + i];
+      if (!(s[0] & SPR_ENABLE)) { continue; }
+      const uint16_t code = s[1] | ((s[2] & 0x10) << 4);
+      const int y = (offs >> 2) | (s[0] & 0x0F);
+      const uint8_t flip = (s[0] >> 4) & (FLIP_ROWS | FLIP_PIXELS);   // flip y 0x10, x 0x20
+      const uint16_t *pal = cmap_sprites[s[2] & 0x0F];
+      if (s[0] & SPR_BIG) {
+        const blit::Cells<uint16_t> e = {(const uint16_t *)sprite_gfx[code >> 2], 16, 16};
+        blit::draw(strip, e, s[3] - VIS_LEFT, y - 8, flip, pal, blit::SKIP_PEN0);
+      } else {
+        const blit::Cells<uint16_t> e = {small_gfx[code], 8, 8};
+        blit::draw(strip, e, s[3] - VIS_LEFT, y, flip, pal, blit::SKIP_PEN0);
+      }
     }
   }
 }
