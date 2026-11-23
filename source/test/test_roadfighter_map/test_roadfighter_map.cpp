@@ -168,12 +168,77 @@ static void test_roadfighter(void) {
   check<roadfighter>("roadfighter", nullptr, 12000, true, 0x5bfddf44);
 }
 
+#include "../frame_trace.h"
+
+// The recorded frames have flip_screen set in 101 of 120, every row
+// starting inside a tile, flipped tiles, sprites over the bottom edge and
+// its wrap to the top (2), none over the left / right edge, flips x 125,
+// y 2, xy 1665 of 1792.
+
+// Forced sprites, after boot: every used slot gets flip bits and color
+// cycled independently, sprite 0 moves over the left and right edge and
+// over the bottom / top wrap with its own flip, color and code.
+static void forceSprites(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  roadfighter *r = (roadfighter *)m;
+  r->vblank.publish([n](roadfighter::VideoState &v) {
+    for (int offs = 4; offs < 0xc0; offs += 4) {
+      uint8_t *s = v.spr + offs;
+      if ((s[0] | s[1] | s[2] | s[3]) == 0) {
+        continue;
+      }
+      const int i = offs >> 2;
+      s[0] = (uint8_t)((s[0] & 0x20) | ((i + n) & 3) << 6 | ((i + n / 4) & 15));
+    }
+    // panel x = sy_raw - 17, panel y = sx + 16 (and sx - 240)
+    static const uint8_t SY[5] = {10, 232, 120, 100, 60};
+    static const uint8_t SX[5] = {100, 120, 250, 245, 90};
+    const int p = n % 5;
+    v.spr[0] = (uint8_t)(((n / 5) & 3) << 6 | ((n / 2) & 1) << 5 | ((n * 3) & 15));
+    v.spr[1] = SY[p];
+    v.spr[2] = (uint8_t)(n * 7);
+    v.spr[3] = SX[p];
+  });
+}
+
+// Forced tiles, after boot: color and flip bits of every tile cycled,
+// per row scroll values with every fine offset, flip_screen now and then.
+static void forceTiles(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  roadfighter *r = (roadfighter *)m;
+  r->vblank.publish([n](roadfighter::VideoState &v) {
+    for (int i = 0; i < 0x800; i++) {
+      v.cram[i] = (uint8_t)((v.cram[i] & 0xe0) | ((i / 3 + n) & 1) << 4 | ((i + n) & 15));
+    }
+    for (int row = 0; row < 32; row++) {
+      const int sx = (v.scroll[2 * row] | (v.scroll[2 * row + 1] & 1) << 8) + n * 13 + row * 5;
+      v.scroll[2 * row] = (uint8_t)sx;
+      v.scroll[2 * row + 1] = (uint8_t)((sx >> 8) & 1);
+    }
+    v.flip_screen = (uint8_t)((n / 9) & 1);
+  });
+}
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot<roadfighter>(nullptr);
+  checkFrames("roadfighter", machine, (uint16_t *)frame_buffer, keys, 0xdba68d6f);
+  boot<roadfighter>(nullptr);
+  checkFrames("roadfighter sprites", machine, (uint16_t *)frame_buffer, keys, 0xd134bba1, forceSprites);
+  boot<roadfighter>(nullptr);
+  checkFrames("roadfighter tiles", machine, (uint16_t *)frame_buffer, keys, 0x14f8159c, forceTiles);
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_roadfighter);
+  RUN_TEST(test_frames);
 #endif
   return UNITY_END();
 }
