@@ -168,7 +168,7 @@ static void test_dkong3(void) {
 #include "../frame_trace.h"
 
 // Sprite RAM: 4 bytes per sprite at 0x1000 (DMA copy of 0x900), x =
-// 232 - byte 0 (byte 0 = 0: off), y = 200 - byte 3, both mirrored by
+// 231 - byte 0 (byte 0 = 0: off), y = 200 - byte 3, both mirrored by
 // flip_screen. The game sets flip_screen in every recorded frame: sprites
 // then never cross the top edge (y >= 8) and the bottom never (y <= 263),
 // the right edge twice, the left never, flip y rarely. After boot this run

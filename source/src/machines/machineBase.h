@@ -26,7 +26,7 @@
 
 #define RAMSIZE     16384 // max usage is Xevious with 16384
 
-// 10 bytes, 128 in the sprite buffer (was 16 with int coordinates)
+// 10 bytes, SPRITE_BUFFER_SIZE in the sprite buffer (was 16 with int coordinates)
 struct sprite_S {
   int16_t x, y;
   unsigned char code;
@@ -42,6 +42,7 @@ struct sprite_S {
   unsigned char reserved  : 5;
 };
 static_assert(sizeof(sprite_S) == 10, "sprite_S layout");
+static const int SPRITE_BUFFER_SIZE = 128;  // sprite_S entries (main.cpp)
 
 enum {
   MCH_MENU = 0,

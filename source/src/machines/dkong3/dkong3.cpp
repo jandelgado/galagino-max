@@ -12,6 +12,7 @@
 
 static const int DKONG3_STRIP_W = 224;
 static const int DKONG3_SPRITES = 128;
+static_assert(DKONG3_SPRITES <= SPRITE_BUFFER_SIZE, "dkong3 sprites do not fit sprite_buffer");
 
 dkong3::dkong3()
   : dkong3_rom_cpu(dkong3_rom_cpu_blob),

@@ -379,6 +379,7 @@ inline void roadfighter::blit_tile(const blit::Strip &strip, const uint32_t (*ti
                                    int x, uint8_t line, uint8_t first, uint8_t n, uint8_t screen) {
   const unsigned char a = video.cram[ti];
   unsigned int c = (unsigned)video.vram[ti] | (((unsigned)a & 0x80) << 1) | (((unsigned)a & 0x60) << 4);
+  // ROADF_NTILES = 1536, c <= 2047: after the wrap c <= 511, in range
   if (c >= ROADF_NTILES) c -= ROADF_NTILES;
   const blit::Cells<uint32_t> tile = {tiles[c], 8, 8};
   blit::rows(strip, tile, x, line, first, n, ((a & 0x10) ? FLIP_ROWS : FLIP_NONE) ^ screen,

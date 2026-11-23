@@ -292,8 +292,6 @@ void motorace::prepare_frame(void) {
   }
 }
 
-static constexpr int MOTORACE_STRIP_W = 240;
-
 // ============================================================================
 // Panel line = one native column (ROT270): native x = 247 - screen line,
 // tilemap row = screen tile column. Tilemap rows 0-23 scroll, rows 24-31 are
@@ -354,7 +352,7 @@ void motorace::render_row(short row) {
     return;
   }
 
-  const blit::Strip strip(frame_buffer, MOTORACE_STRIP_W, 8 * row);
+  const blit::Strip strip(frame_buffer, FB_W, 8 * row);
   int fronts = draw_tiles(strip, strip_index);
 
   // sprites never cover the HUD

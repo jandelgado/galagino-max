@@ -24,10 +24,10 @@ bombjack::bombjack()
     bombjack_sprites_16x16(bombjack_sprites_16x16_blob),
     bombjack_sprites_32x32(bombjack_sprites_32x32_blob) {
 	rom_cpu1_ptr = bombjack_rom_cpu1.data();
-	bombjack_sprites_32x32.data();
-	bombjack_sprites_16x16.data();
-	bombjack_bg_tiles.data();
-	bombjack_fg_tiles.data();
+	sprites_32x32_ptr = bombjack_sprites_32x32.data();
+	sprites_16x16_ptr = bombjack_sprites_16x16.data();
+	bg_tiles_ptr = bombjack_bg_tiles.data();
+	fg_tiles_ptr = bombjack_fg_tiles.data();
 	rom_cpu2_ptr = bombjack_rom_cpu2.data();
 	bg_maps_ptr = bombjack_bg_maps.data();
 }
@@ -328,7 +328,7 @@ void bombjack::render_row(short row) {
   // 0..15), map row r panel x 16 * (14 - r) (r 14..1); the strip shows one
   // half of that tile column.
   if ((m_bg_image & 0x10) && row >= 2 && row < 34) {
-    const uint32_t (*tiles)[32] = bombjack_bg_tiles.data();
+    const uint32_t (*tiles)[32] = bg_tiles_ptr;
     const int col = (row - 2) >> 1;
     const uint8_t first = ((row - 2) & 1) * 8;
     const uint8_t *map = bg_maps_ptr + (m_bg_image & 7) * 0x0200 + col;
@@ -346,7 +346,7 @@ void bombjack::render_row(short row) {
     return;
   }
 
-  const uint32_t (*chars)[8] = bombjack_fg_tiles.data();
+  const uint32_t (*chars)[8] = fg_tiles_ptr;
   for (int col = 0; col < 28; col++) {
     const unsigned short tilemap_index = tileaddr[row][col];
     const uint8_t clr = memory[tilemap_index + 0x1400];
@@ -356,8 +356,8 @@ void bombjack::render_row(short row) {
   }
 
   // Sprites: panel x = x, panel line = y + 16
-  const uint32_t (*small)[32] = bombjack_sprites_16x16.data();
-  const uint32_t (*large)[128] = bombjack_sprites_32x32.data();
+  const uint32_t (*small)[32] = sprites_16x16_ptr;
+  const uint32_t (*large)[128] = sprites_32x32_ptr;
   for (unsigned char s = 0; s < active_sprites; s++) {
     const sprite_S &spr = sprite[s];
     const blit::Cells<uint32_t> e = spr.is_32x32 ? blit::Cells<uint32_t>{large[spr.code], 32, 32}

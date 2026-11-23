@@ -54,7 +54,7 @@ def _sprites(ctx):
     xoffs = list(range(8)) + [half + x for x in range(8)]
     tiles = mame_decode(rom_bytes_all(ctx, _SPRITES), 16, 16, [2 * 256 * 256, 256 * 256, 0], xoffs,
                         [8 * y for y in range(16)], 128, 256)
-    # SpriteRows4bpp: per row two words, pixels 0-7 and 8-15, pixel 0 low nibble
+    # cells (blit.h): per row two words, pixels 0-7 and 8-15, pixel 0 low nibble
     words = []
     for t in tiles:
         for row in t:
@@ -85,7 +85,7 @@ def _convert(ctx: Context) -> None:
                     lambda out: emit_compressed(out, "mario_tiles", "unsigned short", "[8]", 512, words)
                     or 2 * len(words))
     words = _sprites(ctx)
-    total += _write(ctx, "mario_sprites.h", "256 sprites 16x16 3bpp in SpriteRows4bpp layout.",
+    total += _write(ctx, "mario_sprites.h", "256 sprites 16x16 3bpp as cells (blit.h).",
                     lambda out: emit_compressed(out, "mario_sprites", "uint32_t", "[32]", 256, words)
                     or 4 * len(words))
     colors = _palette(rom_bytes(ctx, _PROM))

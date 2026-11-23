@@ -211,7 +211,7 @@ void galagino_setup(void) {
     abort();
   }
   frame_buffer = (unsigned short*)hal::allocSpare(hal::VIDEO_MAX_WIDTH * 8 * 2);
-  sprite_buffer = (sprite_S*)hal::allocSpare(128 * sizeof(sprite_S));
+  sprite_buffer = (sprite_S*)hal::allocSpare(SPRITE_BUFFER_SIZE * sizeof(sprite_S));
 #ifdef HEAP_PROBE
   heapProbeDump("after-buffers");
 #endif
