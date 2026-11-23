@@ -17,6 +17,7 @@
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/cpus/m6803/m6803.c"
 #include "../../src/emulation/ay8910.cpp"
+#include "../../src/emulation/blit.cpp"
 #define private public
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/motorace/motorace.cpp"

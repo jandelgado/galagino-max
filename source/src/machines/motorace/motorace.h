@@ -4,6 +4,7 @@
 #include "../mappedZ80.h"
 #include "../../emulation/ay8910.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 
 #include "../../catalog.h"
 #ifdef GAME_MOTORACE
@@ -64,8 +65,7 @@ protected:
   // Unused: render_row() draws strips directly.
 
 private:
-  void draw_tiles(short strip);
-  void draw_sprite(short strip, unsigned char s);
+  int draw_tiles(const blit::Strip &strip, short strip_index);
   void publish_video(void);
   static int window_col(int row, int scroll);
 
@@ -78,7 +78,7 @@ private:
   static const int MAP_W = MAP_COLS * 8;
   static const int SCROLL_ROWS = 24;      // tilemap rows 24-31: fixed HUD
   static const int TUNNEL_COLOR = 0x0F;
-  static const int TUNNEL_PEN = 6;        // tunnel pens 6, 7 cover sprites
+  static const uint16_t TUNNEL_PENS = 0xC0;  // tunnel pens 6, 7 cover sprites
   static const int SPRITE_SIZE = 16;
   // Panel: 176 of the 192 playfield columns (screen x 0-191, tilemap rows
   // 0-23), panned to follow the player, then the HUD (screen x 192-255).
@@ -87,14 +87,17 @@ private:
   static const int VIEW_W = FB_W - HUD_W;
   static const int MAX_PAN = PLAYFIELD_W - VIEW_W;
   static const int PLAYER_X = 0x303;      // work RAM: player screen x
-  static const unsigned char FLIP_ROWS = 1;
-  static const unsigned char FLIP_COLS = 2;
 
   static const int WINDOW_COLS = 32;      // 240 visible native x span 32 tiles
   static const int SPRITE_RAM = 0x200;
 
-  // per strip column: bit k set = line k shows a tunnel pen over sprites
-  unsigned char front[FB_W];
+  // a tunnel tile part drawn in the strip, drawn again over the sprites
+  struct Front {
+    int16_t x;
+    uint16_t code;
+    uint8_t line, first, n, flip;
+  };
+  Front front[2 * SCROLL_ROWS];           // up to two tile parts per column
   int pan = 0;                            // first playfield column shown
 
   // Render input latched at vblank: run_frame() and render run on two
@@ -126,6 +129,8 @@ private:
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *rom_ptr = nullptr;
   const unsigned char *snd_rom_ptr = nullptr;
+  const uint32_t (*tiles)[8] = nullptr;
+  const uint32_t (*sprites)[32] = nullptr;
   Z80Map map;
 
 private:

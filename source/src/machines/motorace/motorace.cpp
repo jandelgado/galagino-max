@@ -27,6 +27,8 @@ motorace::motorace()
     motorace_tilemap(motorace_tilemap_blob) {
   rom_ptr = motorace_rom.data();
   snd_rom_ptr = motorace_snd_rom.data();
+  tiles = motorace_tilemap.data();
+  sprites = motorace_spritemap.data();
 }
 
 // ROM, video RAM and work RAM through the map; sprite RAM (smaller than a
@@ -277,7 +279,7 @@ void motorace::prepare_frame(void) {
     spr.color = attr & 0x0F;
     spr.x = native_y - pan;
     spr.y = TOP_LINE + VIS_X_MAX - SPRITE_SIZE + 1 - native_x;
-    spr.flags = ((attr & 0x40) ? FLIP_ROWS : 0) | ((attr & 0x80) ? FLIP_COLS : 0);
+    spr.flags = ((attr & 0x40) ? FLIP_ROWS : 0) | ((attr & 0x80) ? FLIP_PIXELS : 0);
 
     // sprites never cover the HUD (native y 192-255)
     if (spr.x <= -SPRITE_SIZE || spr.x >= VIEW_W) {
@@ -290,111 +292,94 @@ void motorace::prepare_frame(void) {
   }
 }
 
+static constexpr int MOTORACE_STRIP_W = 240;
+
 // ============================================================================
 // Panel line = one native column (ROT270): native x = 247 - screen line,
 // tilemap row = screen tile column. Tilemap rows 0-23 scroll, rows 24-31 are
 // the fixed HUD. Tiles are stored rotated (romconv): row r of a stored tile
-// is native column 7 - r. Colour 15 tiles (tunnels) keep pens 6, 7 in front
-// of sprites, marked in front[].
+// is native column 7 - r, so a strip shows rows of up to two tiles per
+// column when the scroll is not a multiple of 8. Colour 15 tiles (tunnels)
+// of the playfield go to front[]: their pens 6, 7 cover sprites.
 // ============================================================================
-void motorace::draw_tiles(short strip) {
-  memset(front, 0, sizeof(front));
+int motorace::draw_tiles(const blit::Strip &strip, short strip_index) {
+  blit::Strip view = strip;
+  view.right = VIEW_W;
+  int fronts = 0;
+  int native_x = VIS_X_MAX - strip_index * 8;  // strip line 0
 
-  for (int k = 0; k < 8; k++) {
-    unsigned short *line = frame_buffer + k * FB_W;
-    int native_x = VIS_X_MAX - (strip * 8 + k);
+  for (int col = 0; col < MAP_ROWS; col++) {
+    bool hud = col >= SCROLL_ROWS;
+    int x = col * 8 - (hud ? PLAYFIELD_W - VIEW_W : pan);
+    int map_x = (native_x + (hud ? 0 : video.scroll)) & (MAP_W - 1);
+    int first_col = window_col(col, video.scroll);
 
-    for (int col = 0; col < MAP_ROWS; col++) {
-      bool hud = col >= SCROLL_ROWS;
-      int x0 = col * 8 - (hud ? PLAYFIELD_W - VIEW_W : pan);
-      int c_min = (!hud && x0 < 0) ? -x0 : 0;
-      int c_max = (!hud && x0 + 8 > VIEW_W) ? VIEW_W - x0 : 8;
-      if (c_min >= c_max) {
-        continue;
+    // lines [line, line + n): rows 7 - (map_x & 7) .. 7 of one tile
+    for (int line = 0; line < blit::LINES;) {
+      int n = (map_x & 7) + 1;
+      if (n > blit::LINES - line) {
+        n = blit::LINES - line;
       }
-
-      int map_x = (native_x + (hud ? 0 : video.scroll)) & (MAP_W - 1);
-      int w = ((map_x >> 3) - window_col(col, video.scroll)) & (MAP_COLS - 1);
+      int w = ((map_x >> 3) - first_col) & (MAP_COLS - 1);
       const unsigned char *tile = &video.tiles[col][2 * w];
-      unsigned char code_lo = tile[0];
-      unsigned char attr    = tile[1];
+      unsigned char attr = tile[1];
+      int code = tile[0] + ((attr & 0xC0) << 2);
+      // TILE_FLIPXY: 0x20 flips native x (rows), 0x10 native y (pixels)
+      uint8_t flip = ((attr & 0x20) ? FLIP_ROWS : 0) | ((attr & 0x10) ? FLIP_PIXELS : 0);
+      uint8_t first = 7 - (map_x & 7);
+      const unsigned short *pal = motorace_char_cmap[attr & 0x0F];
+      const blit::Cells<uint32_t> cells = {tiles[code], 8, 8};
+      blit::rows(hud ? strip : view, cells, x, line, first, n, flip, pal, blit::ALL);
 
-      int code = code_lo + ((attr & 0xC0) << 2);
-      // TILE_FLIPXY: 0x20 flips native x, 0x10 native y
-      int r = (attr & 0x20) ? (map_x & 7) : 7 - (map_x & 7);
-      bool flip_cols = attr & 0x10;
-      bool tunnel = (attr & 0x0F) == TUNNEL_COLOR;
-      const unsigned short *colors = motorace_char_cmap[attr & 0x0F];
-      uint32_t row = motorace_tilemap[code][r];
-
-      for (int c = c_min; c < c_max; c++) {
-        int sc = flip_cols ? 7 - c : c;
-        unsigned char px = (row >> ((7 - sc) * 4)) & 7;
-        line[x0 + c] = colors[px];
-        if (tunnel && px >= TUNNEL_PEN) {
-          front[x0 + c] |= 1 << k;
-        }
+      if (!hud && (attr & 0x0F) == TUNNEL_COLOR && x < VIEW_W && x + 8 > 0) {
+        Front &f = front[fronts++];
+        f.x = x;
+        f.code = code;
+        f.line = line;
+        f.first = first;
+        f.n = n;
+        f.flip = flip;
       }
+      line += n;
+      map_x = (map_x - n) & (MAP_W - 1);
     }
   }
-}
-
-// Sprites are stored rotated too: row r is native column 15 - r.
-void motorace::draw_sprite(short strip, unsigned char s) {
-  int spr_x = sprite[s].x;
-  int spr_y = sprite[s].y;
-  bool flip_rows = sprite[s].flags & FLIP_ROWS;
-  bool flip_cols = sprite[s].flags & FLIP_COLS;
-
-  int strip_y = (strip + TOP_LINE / 8) * 8;
-  int r_min = strip_y - spr_y;
-  int r_max = strip_y + 7 - spr_y;
-  if (r_min < 0) {
-    r_min = 0;
-  }
-  if (r_max > SPRITE_SIZE - 1) {
-    r_max = SPRITE_SIZE - 1;
-  }
-
-  const uint32_t *data = motorace_spritemap[sprite[s].code];
-  const unsigned short *colors = motorace_spr_cmap[sprite[s].color];
-
-  for (int r = r_min; r <= r_max; r++) {
-    int k = spr_y + r - strip_y;
-    int src_r = flip_rows ? (SPRITE_SIZE - 1 - r) : r;
-    uint32_t lo = data[src_r * 2];
-    uint32_t hi = data[src_r * 2 + 1];
-    unsigned short *dst = frame_buffer + k * FB_W;
-
-    for (int c = 0; c < SPRITE_SIZE; c++) {
-      int x = spr_x + c;
-      if (x < 0 || x >= VIEW_W || (front[x] & (1 << k))) {
-        continue;
-      }
-      int sc = flip_cols ? (SPRITE_SIZE - 1 - c) : c;
-      unsigned char px = (sc < 8) ? ((lo >> ((7 - sc) * 4)) & 7) : ((hi >> ((15 - sc) * 4)) & 7);
-      if (px) {
-        dst[x] = colors[px];
-      }
-    }
-  }
+  return fronts;
 }
 
 // 240 screen lines centred on the 288 line panel, strips 3-32
 void motorace::render_row(short row) {
-  short strip = row - TOP_LINE / 8;
-  if (strip < 0 || strip >= SCREEN_LINES / 8) {
+  short strip_index = row - TOP_LINE / 8;
+  if (strip_index < 0 || strip_index >= SCREEN_LINES / 8) {
     return;
   }
 
-  draw_tiles(strip);
+  const blit::Strip strip(frame_buffer, MOTORACE_STRIP_W, 8 * row);
+  int fronts = draw_tiles(strip, strip_index);
 
-  int strip_y = row * 8;
+  // sprites never cover the HUD
+  blit::Strip view = strip;
+  view.right = VIEW_W;
+  bool drawn = false;
   for (unsigned char s = 0; s < active_sprites; s++) {
-    int spr_y = sprite[s].y;
-    if (spr_y + SPRITE_SIZE - 1 >= strip_y && spr_y <= strip_y + 7) {
-      draw_sprite(strip, s);
+    const sprite_S &spr = sprite[s];
+    if (spr.y + SPRITE_SIZE <= view.top || spr.y >= view.top + blit::LINES) {
+      continue;
     }
+    // stored rotated as the tiles: row r is native column 15 - r
+    const blit::Cells<uint32_t> cells = {sprites[spr.code], SPRITE_SIZE, SPRITE_SIZE};
+    blit::draw(view, cells, spr.x, spr.y, spr.flags, motorace_spr_cmap[spr.color], blit::SKIP_PEN0);
+    drawn = true;
+  }
+
+  if (!drawn) {
+    return;
+  }
+  for (int i = 0; i < fronts; i++) {
+    const Front &f = front[i];
+    const blit::Cells<uint32_t> cells = {tiles[f.code], 8, 8};
+    blit::rows(view, cells, f.x, f.line, f.first, f.n, f.flip, motorace_char_cmap[TUNNEL_COLOR],
+               TUNNEL_PENS);
   }
 }
 
