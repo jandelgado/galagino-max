@@ -233,6 +233,11 @@ void galaga::run_frame(void) {
   }
 }
 
+// any pixel of a 16 x 16 sprite on the 224 x 288 screen
+static inline bool onScreen(const sprite_S &spr) {
+  return spr.y > -16 && spr.y < 288 && spr.x > -16 && spr.x < 224;
+}
+
 void galaga::prepare_frame(void) {
 // Do all the preparations to render a screen.
 
@@ -240,67 +245,45 @@ void galaga::prepare_frame(void) {
   led_state = 0;
 #endif
   
-  /* preprocess sprites, 63 drawn last (on top) as MAME */
+  // MAME galaga_state::draw_sprites: sprite 63 drawn last (on top), a
+  // doubled sprite is 2 or 4 parts, flip swaps the parts
+  static const uint8_t PART[2][2] = {{0, 1}, {2, 3}};
+
   active_sprites = 0;
   for(int idx = 0; idx < 64 && active_sprites < 92; idx++) {
-    unsigned char *sprite_base_ptr = memory + 2*idx;
-    // check if sprite is visible
-    if ((sprite_base_ptr[0x1b80 + 1] & 2) == 0) {
-      struct sprite_S spr;     
-      
-      spr.code = sprite_base_ptr[0x0b80] & 0x7f;
-      spr.color = sprite_base_ptr[0x0b80 + 1];
-      spr.flags = sprite_base_ptr[0x1b80];
-      spr.x = sprite_base_ptr[0x1380] - 17;
-      spr.y = sprite_base_ptr[0x1380 + 1] +
-              0x100*(sprite_base_ptr[0x1b80 + 1] & 1) - 40;
+    const unsigned char *ram = memory + 2*idx;
+    if (ram[0x1b80 + 1] & 2) {
+      continue;  // hidden
+    }
 
-      if((spr.y > -16) && (spr.y < 288) &&
-         (spr.x > -16) && (spr.x < 224)) {      
+    struct sprite_S spr;
+    spr.code = ram[0x0b80] & 0x7f;
+    spr.color = ram[0x0b80 + 1];
+    spr.flags = ram[0x1b80];
+    spr.x = ram[0x1380] - 17;
+    spr.y = ram[0x1380 + 1] + 0x100*(ram[0x1b80 + 1] & 1) - 40;
 
 #ifdef LED_PIN
-        check_galaga_sprite(&spr);
+    if(onScreen(spr)) {
+      check_galaga_sprite(&spr);
+    }
 #endif
 
-        // save sprite in list of active sprites
-        sprite[active_sprites] = spr;
-        // for horizontally doubled sprites, this one becomes the code + 2 part
-        if(spr.flags & 0x08) sprite[active_sprites].code += 2;        
-        active_sprites++;
-      }
+    // MAME sizex runs along our y, sizey along our x (right to left)
+    const int flipx = spr.flags & 1, flipy = (spr.flags >> 1) & 1;
+    const int sizex = (spr.flags >> 2) & 1, sizey = (spr.flags >> 3) & 1;
+    const int line = ((257 - ram[0x1380] - 16*sizey) & 0xff) - 32;  // MAME sy
+    const unsigned char code = spr.code;
+    const int16_t y0 = spr.y;
 
-      // handle horizontally doubled sprites
-      if((spr.flags & 0x08) &&
-         (spr.y > -16) && (spr.y < 288) &&
-         ((spr.x+16) >= -16) && ((spr.x+16) < 224)) {
-        // place a copy right to the current one
-        sprite[active_sprites] = spr;
-        sprite[active_sprites].x += 16;
-        active_sprites++;
-      }
-
-      // handle vertically doubled sprites
-      // (these don't seem to happen in galaga)
-      if((spr.flags & 0x04) &&
-         ((spr.y+16) > -16) && ((spr.y+16) < 288) && 
-         (spr.x > -16) && (spr.x < 224)) {      
-        // place a copy below the current one
-        sprite[active_sprites] = spr;
-        sprite[active_sprites].code += 3;
-        sprite[active_sprites].y += 16;
-        active_sprites++;
-      }
-        
-      // handle in both directions doubled sprites
-      if(((spr.flags & 0x0c) == 0x0c) &&
-         ((spr.y+16) > -16) && ((spr.y+16) < 288) &&
-         ((spr.x+16) > -16) && ((spr.x+16) < 224)) {
-        // place a copy right and below the current one
-        sprite[active_sprites] = spr;
-        sprite[active_sprites].code += 1;
-        sprite[active_sprites].x += 16;
-        sprite[active_sprites].y += 16;
-        active_sprites++;
+    for(int y = 0; y <= sizey; y++) {
+      for(int x = 0; x <= sizex; x++) {
+        spr.code = code + PART[y ^ (sizey & flipy)][x ^ (sizex & flipx)];
+        spr.x = 208 - line - 16*y;
+        spr.y = y0 + 16*x;
+        if(onScreen(spr)) {
+          sprite[active_sprites++] = spr;
+        }
       }
     }
   }

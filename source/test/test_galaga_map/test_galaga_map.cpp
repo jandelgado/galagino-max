@@ -141,10 +141,10 @@ static void test_galaga(void) {
 #include "../frame_trace.h"
 
 // rendered frames, recorded before the shared blit code, re-recorded with
-// the 1 px sprite column fix, MAME sprite order and code mask
+// the 1 px sprite column fix, MAME sprite order, code mask and parts
 static void test_frames(void) {
   boot<galaga>();
-  checkFrames("galaga", machine, frame_buffer, keys, 0x4982a3c2);
+  checkFrames("galaga", machine, frame_buffer, keys, 0x42e88526);
 }
 
 // MAME galaga_state::draw_sprites: sy = ((256 - posram[0] + 1) & 0xff) - 32.
@@ -207,6 +207,51 @@ static void test_sprite_code_mask(void) {
   TEST_ASSERT_EQUAL_INT(0x10, machine->sprite[0].code);
 }
 
+// code of the listed sprite part at x/y, -1 if none
+static int partAt(int x, int y) {
+  for (int s = 0; s < machine->active_sprites; s++) {
+    if (machine->sprite[s].x == x && machine->sprite[s].y == y) {
+      return machine->sprite[s].code;
+    }
+  }
+  return -1;
+}
+
+// Doubled sprites as MAME: part code + gfx_offs[y ^ sizey*flipy]
+// [x ^ sizex*flipx], MAME y (flag 0x08) runs along our x right to left,
+// MAME x (flag 0x04) along our y. We drew +3 instead of +1 for 0x04
+// alone and ignored flip for the parts.
+static void test_sprite_parts(void) {
+  static const int X = 100 - 17, Y = 100 - 40;  // posram 100/100
+
+  boot<galaga>();
+  showSprite(0, 0x10, 0x04);
+  machine->prepare_frame();
+  TEST_ASSERT_EQUAL_INT(2, machine->active_sprites);
+  TEST_ASSERT_EQUAL_INT(0x10, partAt(X, Y));
+  TEST_ASSERT_EQUAL_INT(0x11, partAt(X, Y + 16));
+
+  showSprite(0, 0x10, 0x0f);  // 2 x 2, flipped both ways
+  machine->prepare_frame();
+  TEST_ASSERT_EQUAL_INT(4, machine->active_sprites);
+  TEST_ASSERT_EQUAL_INT(0x13, partAt(X + 16, Y));
+  TEST_ASSERT_EQUAL_INT(0x12, partAt(X + 16, Y + 16));
+  TEST_ASSERT_EQUAL_INT(0x11, partAt(X, Y));
+  TEST_ASSERT_EQUAL_INT(0x10, partAt(X, Y + 16));
+}
+
+// MAME wraps the doubled sprite's line before splitting it into parts:
+// at posram 255 its first part is visible at the left edge.
+static void test_sprite_wrap(void) {
+  boot<galaga>();
+  showSprite(0, 0x10, 0x08);
+  memory[0x1380] = 255;
+  machine->prepare_frame();
+  TEST_ASSERT_EQUAL_INT(1, machine->active_sprites);
+  TEST_ASSERT_EQUAL_INT(-2, machine->sprite[0].x);
+  TEST_ASSERT_EQUAL_INT(0x10, machine->sprite[0].code);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -226,6 +271,8 @@ int main(int, char **) {
   RUN_TEST(test_sprite_x);
   RUN_TEST(test_sprite_order);
   RUN_TEST(test_sprite_code_mask);
+  RUN_TEST(test_sprite_parts);
+  RUN_TEST(test_sprite_wrap);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
