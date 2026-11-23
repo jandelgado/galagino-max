@@ -19,6 +19,7 @@
 #include "../../src/emulation/namco_wsg.cpp"
 #include "../../src/cpus/mb88xx/mb88xx.cpp"
 #include "../../src/emulation/namco54.cpp"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/machines/namco54/namco54_program.cpp"
 #include "../../src/machines/tileaddr.cpp"
 #define private public

@@ -12,6 +12,7 @@ from romconv.core.errors import ConversionError
 from romconv.core.paths import default
 from romconv.games import (roadfighter, rocnrope, scregg, solomon, spacduel, starwars, tempest, thepit, timeplt,
                            tp84, trackfld, tutankhm, vanguard, vulgus, yiear, zaxxon)
+from romconv.games.namco import xevious
 from romconv.emit.write import write_bytes
 from romconv.gfx.cells import cell_words
 from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped
@@ -215,3 +216,13 @@ def test_szaxxon_decrypt_matches_mame():
     data, ops = segacrpt.decrypt(rom, segacrpt.TABLE_315_5013)
     assert hashlib.sha1(data).hexdigest() == "879e5748b05d7241f2b4cbbcd9ff8d7a445ad9db"
     assert hashlib.sha1(ops).hexdigest() == "4326b37e30f54e59938404e44b2f4a53a35d0a07"
+
+
+def test_xevious_fg_cells():
+    # MAME char 1, row 1, x 1 -> panel row 1, pixel 6; cells decode back to pen 1 there
+    data = bytearray(0x1000)
+    data[8 + 1] = 0x40
+    tiles = xevious._decode_fg(bytes(data))
+    assert len(tiles) == 512 and len(tiles[0]) == 8 and len(tiles[0][0]) == 8
+    assert tiles[1][1][6] == 1 and sum(map(sum, tiles[1])) == 1 and not any(map(any, tiles[0]))
+    assert cell_words(tiles[1], 2) == [0, 1 << 12, 0, 0, 0, 0, 0, 0]

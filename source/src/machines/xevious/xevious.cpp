@@ -4,6 +4,8 @@
 #include "xevious.h"
 #include "../../emulation/spriteflip.h"
 
+static const int16_t XEVIOUS_STRIP_W = 224;
+
 xevious::xevious() : xevious(xevious_rom_cpu1_blob, xevious_rom_cpu2_blob, XEVIOUS_DSWB) { }
 
 xevious::xevious(const FlashAsset<unsigned char, COMPRESSED> &cpu1,
@@ -494,145 +496,83 @@ void xevious::prepare_frame(void) {
   }
 }
 
-void HAL_HOT_CODE xevious::blit_sprite(short row, unsigned char s) {
-  unsigned short code = sprite[s].code | ((unsigned short)sprite[s].color_block << 8);
-  SpriteRows4bpp spr(xevious_sprites[code], sprite[s].flags & 3);
-  const unsigned short *colors = cmap_spr[sprite[s].color & 0x3f];
-
-  short y_offset = sprite[s].y - 8 * row;
-  unsigned char lines2draw = 8;
-  if (y_offset < -8) lines2draw = 16 + y_offset;
-  unsigned short startline = 0;
-  if (y_offset > 0) { startline = y_offset; lines2draw = 8 - y_offset; }
-  if (y_offset < 0) spr.skip(-y_offset);
-
-  short x = sprite[s].x;
-  unsigned char c0 = (x < 0) ? -x : 0;
-  unsigned char c1 = (x > 224 - 16) ? 224 - x : 16;
-
-  unsigned short *ptr = frame_buffer + x + 224 * startline;
-  for (unsigned char r = 0; r < lines2draw; r++, ptr += 224) {
-    uint32_t pix[2];
-    spr.next(pix);
-    for (unsigned char c = c0; c < c1; c++) {
-      unsigned short col = colors[(pix[c >> 3] >> (4 * (c & 7))) & 0x0f];
-      if (col) ptr[c] = col;
-    }
-  }
-}
-
 // ============================================================================
 // Tilemap fg/bg — scroll a 2 assi indipendenti. Convenzione ROT90 identica
 // agli sprite: asse riga-banda (portrait Y-pixel, 0-287) <- scrollx MAME
-// (asse largo 288, ricalcolato per-scanline, Phoenix-style); asse colonna
-// (portrait X-pixel, 0-223) <- scrolly MAME (asse corto 224, avanzamento
-// incrementale coarse/fine per pixel, mappy-style). scrolldx/dy fissi da
-// video_start() (xevious.cpp): bg(-20,-16) fg(-32,-18), SOLO caso non-flip
-// (nessun supporto cocktail in questo progetto).
+// (asse largo 288); asse colonna (portrait X-pixel, 0-223) <- scrolly MAME
+// (asse corto 224, ribaltato). scrolldx/dy fissi da video_start()
+// (xevious.cpp): bg(-20,-16) fg(-32,-18), SOLO caso non-flip (nessun
+// supporto cocktail in questo progetto).
+// MAME tile coordinate = screen + scroll - scrolldx (scrolldy): strip line
+// ry is MAME x = 8 * row + ry + scrollx - dx, panel column c is MAME
+// y = 223 - c + scrolly - dy. Tiles are cells in panel orientation
+// (romconv rot_galagino): attr 0x40 (MAME flip x) flips the rows, 0x80
+// (MAME flip y) the pixels. A strip covers up to two tile columns: rows
+// [fine, 8) of one, [0, fine) of the next; the first panel column can
+// start inside a tile (x < 0, clipped by blit).
 // ============================================================================
-void HAL_HOT_CODE xevious::blit_tilemap_row(short row, bool bg) {
-  unsigned short scrollx = bg ? video.bg_scrollx : video.fg_scrollx;
-  unsigned short scrolly = bg ? video.bg_scrolly : video.fg_scrolly;
-  // offset MAME (scrolldx/scrolldy da video_start()). Convenzione MAME:
-  // tile = schermo + scroll - scrolldx, quindi si SOTTRAGGONO (dx/dy sotto
-  // sono gia' i valori scrolldx/scrolldy di MAME: bg(-20,-16) fg(-32,-18)).
-  short dx = bg ? -20 : -32;
-  // asse corto (X portrait) RIBALTATO (mame_y decresce con col). Il termine
-  // scrolldy di MAME va SOTTRATTO come per dx (tile = schermo + scroll - dy):
+void HAL_HOT_CODE xevious::blit_tilemap_row(const blit::Strip &strip, short row, bool bg) {
+  const unsigned short scrollx = bg ? video.bg_scrollx : video.fg_scrollx;
+  const unsigned short scrolly = bg ? video.bg_scrolly : video.fg_scrolly;
+  const short dx = bg ? -20 : -32;
   // il gioco tiene scrolly=0 fisso (CPU2 0x02c6-0x02d0 scrive sempre 0 in
-  // 0x800e), quindi senza il -dy tutto il quadro risulta spostato di 16px
-  // (18 per l'fg) verso sinistra rispetto al layout pensato per l'hardware
-  // reale (bring-up #27). Il fix #13b lo aveva tolto basandosi sul dump della
-  // schermata di boot, dove le righe tile 28-31 vuote mascheravano l'offset:
-  // la banda nera di 16px sul bordo in quella schermata e' fedele a MAME
-  // (overscan del CRT originale).
-  short dy = bg ? -16 : -18;
+  // 0x800e): senza il -dy tutto il quadro risulta spostato di 16px (18 per
+  // l'fg) verso sinistra (bring-up #27). La banda nera di 16px sul bordo
+  // nella schermata di boot e' fedele a MAME (overscan del CRT originale).
+  const short dy = bg ? -16 : -18;
   const unsigned char *videoram = memory + (bg ? RAM_BGVIDEO : RAM_FGVIDEO);
   const unsigned char *colorram = memory + (bg ? RAM_BGCOLOR : RAM_FGCOLOR);
 
-  for (char ry = 0; ry < 8; ry++) {
-    // asse riga-banda: fisso per l'intera scanline (mame_x = schermo - scrolldx)
-    unsigned short mame_x = (unsigned short)(row * 8 + ry + scrollx - dx) & 0x1ff;
-    unsigned char tile_col = (mame_x >> 3) & 63;
-    unsigned char x_fine = mame_x & 7;
+  const unsigned short mame_x = (unsigned short)(row * 8 + scrollx - dx) & 0x1ff;
+  const uint8_t fine = mame_x & 7;
+  const unsigned short mame_y = (unsigned short)(scrolly - dy + 223) & 0xff;
+  const int x0 = (mame_y & 7) - 7;
 
-    unsigned short *ptr = frame_buffer + ry * 224;
+  for (uint8_t part = 0; part < 2; part++) {
+    const uint8_t first = part ? 0 : fine;
+    const uint8_t n = part ? fine : 8 - fine;
+    if (!n) continue;
+    const uint8_t line = part ? 8 - fine : 0;
+    const uint8_t tile_col = ((mame_x >> 3) + part) & 63;
 
-    // asse colonna (portrait X) ribaltato: mame_y parte da scrolly - dy + 223
-    // (dy negativo -> +16 bg / +18 fg) e decresce con col.
-    unsigned short mame_y = (unsigned short)(scrolly - dy + 223) & 0xff;
-    unsigned char tile_row = (mame_y >> 3) & 31;
-    unsigned char y_fine = mame_y & 7;
-
-    // Loop a RUN per-tile (bring-up #27, perf: prima faceva 2 lookup flash
-    // 2D per PIXEL): fetch del bitmap e del colormap UNA volta per tile,
-    // poi 1..8 pixel con solo shift+mask. Semantica identica al vecchio
-    // loop per-pixel (y_fine scende da yf a 0, poi tile successivo verso
-    // mame_y decrescente). Il bitmap e' pre-ruotato dal converter
-    // (rot_galagino: out[y][x]=mame[N-1-x][y]) — si legge riga=sx (da
-    // x_fine, costante su tutta la scanline), bit=sy=7-y_fine (senso di
-    // flip_y invertito di conseguenza).
-    short col = 0;
-    while (col < 224) {
-      unsigned short tile_index = tile_row * 64 + tile_col;
-      unsigned char code = videoram[tile_index];
-      unsigned char attr = colorram[tile_index];
-      unsigned char sx = (attr & 0x40) ? (7 - x_fine) : x_fine;   // flip_x
-      bool flip_y = attr & 0x80;
-      unsigned char run = y_fine + 1;             // pixel restanti nel tile
-      if (run > 224 - col) run = 224 - col;
-      col += run;
+    uint8_t tile_row = mame_y >> 3;
+    for (int x = x0; x < XEVIOUS_STRIP_W; x += 8, tile_row = (tile_row - 1) & 31) {
+      const unsigned short tile_index = tile_row * 64 + tile_col;
+      const unsigned char code = videoram[tile_index];
+      const unsigned char attr = colorram[tile_index];
+      const uint8_t flip = ((attr & 0x40) ? FLIP_ROWS : 0) | ((attr & 0x80) ? FLIP_PIXELS : 0);
 
       if (bg) {
-        unsigned short tile_code = code | ((attr & 1) << 8);
-        unsigned char color = ((attr & 0x3c) >> 2) | ((code & 0x80) >> 3) | ((attr & 3) << 5);
-        unsigned short packed = bgtiles[tile_code][sx];
-        const unsigned short *cmap = cmap_bg[color & 0x7f];
-        if (!flip_y) {                            // sy = 7-y_fine, cresce
-          unsigned char sh = 2 * (7 - y_fine);
-          for (unsigned char i = 0; i < run; i++, sh += 2)
-            *ptr++ = cmap[(packed >> sh) & 3];
-        } else {                                  // sy = y_fine, decresce
-          unsigned char sh = 2 * y_fine;
-          for (unsigned char i = 0; i < run; i++, sh -= 2)
-            *ptr++ = cmap[(packed >> sh) & 3];
-        }
+        const unsigned short tile_code = code | ((attr & 1) << 8);
+        const unsigned char color = ((attr & 0x3c) >> 2) | ((code & 0x80) >> 3) | ((attr & 3) << 5);
+        const blit::Cells<uint16_t> tile = {bgtiles[tile_code], 8, 8};
+        blit::rows(strip, tile, x, line, first, n, flip, cmap_bg[color & 0x7f], blit::ALL);
       } else {
-        unsigned char bits = fgtiles[code][sx];
-        if (!bits) {
-          ptr += run;   // char vuoto su questa scanline (pen0 trasparente)
-        } else {
-          unsigned char color = ((attr & 3) << 4) | ((attr & 0x3c) >> 2);
-          unsigned short c1 = cmap_fg[color & 0x3f][1];
-          // c1==0 possibile (pen1 nero->trasparente): identico al vecchio
-          // "if (c)", il pixel resta com'e'
-          if (!flip_y) {
-            unsigned char sh = 7 - y_fine;
-            for (unsigned char i = 0; i < run; i++, sh++, ptr++)
-              if (c1 && ((bits >> sh) & 1)) *ptr = c1;
-          } else {
-            unsigned char sh = y_fine;
-            for (unsigned char i = 0; i < run; i++, sh--, ptr++)
-              if (c1 && ((bits >> sh) & 1)) *ptr = c1;
-          }
-        }
+        const unsigned char color = ((attr & 3) << 4) | ((attr & 0x3c) >> 2);
+        const unsigned short *pal = cmap_fg[color & 0x3f];
+        if (!pal[1]) continue;   // pen1 nero -> trasparente, come il vecchio "if (c)"
+        const blit::Cells<uint16_t> tile = {fgtiles[code], 8, 8};
+        blit::rows(strip, tile, x, line, first, n, flip, pal, blit::SKIP_PEN0);
       }
-
-      // cella successiva (verso mame_y decrescente), riparte dal bit alto
-      tile_row = (tile_row - 1) & 31;
-      y_fine = 7;
     }
   }
 }
 
 void HAL_HOT_CODE xevious::render_row(short row) {
-  blit_tilemap_row(row, true);    // sfondo, opaco
+  const blit::Strip strip = {frame_buffer, XEVIOUS_STRIP_W, (int16_t)(8 * row)};
+  blit_tilemap_row(strip, row, true);    // sfondo, opaco
 
-  for (unsigned char s = 0; s < active_sprites; s++)
-    if ((sprite[s].y < 8 * (row + 1)) && ((sprite[s].y + 16) > 8 * row))
-      blit_sprite(row, s);
+  for (unsigned char s = 0; s < active_sprites; s++) {
+    const sprite_S &sp = sprite[s];
+    if (sp.y >= 8 * (row + 1) || sp.y + 16 <= 8 * row) continue;
+    const unsigned short code = sp.code | ((unsigned short)sp.color_block << 8);
+    const unsigned short *pal = cmap_spr[sp.color & 0x3f];
+    const blit::Cells<uint32_t> spr = {xevious_sprites[code], 16, 16};
+    // black = transparent (colormap 0); pens 8-15 never occur (3bpp)
+    blit::draw(strip, spr, sp.x, sp.y, sp.flags & 3, pal, blit::opaqueByColor(pal, 8) | 0xff00);
+  }
 
-  blit_tilemap_row(row, false);   // testo, trasparente (pen0)
+  blit_tilemap_row(strip, row, false);   // testo, trasparente (pen0)
 }
 
 // WSG plus the 54xx explosion noise per sample

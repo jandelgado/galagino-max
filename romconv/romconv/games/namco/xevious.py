@@ -7,7 +7,8 @@ from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_bytes
-from romconv.games.namco.common import sprite_words, tile_rows, write_wsg
+from romconv.games.namco.common import write_wsg
+from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import rgb565_swapped_scaled
 from romconv.gfx.gfxutil import mame_decode, rot_galagino
 from romconv.hw.namco import nudge
@@ -63,34 +64,28 @@ _SPR_BITS_PER_TILE = 64 * 8
 _SPR_COUNT = 320  # 0xa000/2/64 sprites (set1: 128, set2: 128, set3: 64)
 
 
-def _write_fg_tiles(ctx: Context, tiles) -> None:
+def _decode_fg(rom) -> list:
+    """gfx1 fg chars in panel orientation."""
+    return [rot_galagino(t) for t in
+            mame_decode(rom, 8, 8, _CHAR_PLANES, _CHAR_XOFFS, _CHAR_YOFFS, _CHAR_BITS_PER_TILE, _CHAR_COUNT)]
+
+
+def _write_gfx(ctx: Context, fg_tiles, bg_tiles, sprites) -> None:
+    # cells (blit.h) in panel orientation. fg: chars 0-255 only (MAME selects 256-511, the
+    # x-flipped set, only with flip_screen, which is not emulated), pens 0/1 at 2bpp.
     with ctx.header("xevious_fgtilemap.h") as f:
-        print("// Xevious foreground text tiles (xvi_12.3b) — 512 char 8x8 1bpp", file=f)
-        print("// pen0=transparent (mapped via colormap), direct index to fg_videoram", file=f)
-        flat = []
-        for t in tiles:
-            for y in range(8):
-                v = 0
-                for x in range(8):
-                    v |= t[y][x] << x
-                flat.append(v)
-        emit_compressed(f, "xevious_fgtilemap", "unsigned char", "[8]", len(tiles), flat)
-
-
-def _write_bg_tiles(ctx: Context, tiles) -> None:
+        print("// Xevious foreground text tiles (xvi_12.3b): chars 0-255 8x8 1bpp as 2bpp cells", file=f)
+        print("// pen 0 transparent, pen 1 the color of the tile (xevious_colormap_fg)", file=f)
+        emit_cells(f, "xevious_fgtilemap", fg_tiles[:256], 2)
     with ctx.header("xevious_bgtilemap.h") as f:
-        print("// Xevious background tiles (xvi_13.3c+xvi_14.3d) — 512 tile 8x8 2bpp", file=f)
+        print("// Xevious background tiles (xvi_13.3c+xvi_14.3d): 512 tiles 8x8 2bpp cells", file=f)
         print("// no transparency: layer bg is OPAQUE (drawn first)", file=f)
-        emit_compressed(f, "xevious_bgtilemap", "unsigned short", "[8]", len(tiles), tile_rows(tiles))
-
-
-def _write_sprites(ctx: Context, sprites) -> None:
-    # Non flippati, xevious::blit_sprite applica il flip a runtime.
+        emit_cells(f, "xevious_bgtilemap", bg_tiles, 2)
+    # unflipped, blit flips at draw time
     with ctx.header("xevious_spritemap.h") as f:
-        print("// Xevious sprites (xvi_15.4m+xvi_17.4p+xvi_16.4n+xvi_18.4r, dopo", file=f)
-        print("// init_xevious() unpack) — 320 sprite 16x16 3bpp (valori pixel 0-7),", file=f)
-        print("// impacchettati a nibble (4 bit) come mappy/gaplus_spritemap.h.", file=f)
-        emit_compressed(f, "xevious_sprites", "uint32_t", "[32]", len(sprites), sprite_words(sprites))
+        print("// Xevious sprites (xvi_15.4m+xvi_17.4p+xvi_16.4n+xvi_18.4r, after", file=f)
+        print("// init_xevious() unpack): 320 sprites 16x16 3bpp cells (pens 0-7)", file=f)
+        emit_cells(f, "xevious_sprites", sprites, 3)
 
 
 def _decode_palette(red_prom, green_prom, blue_prom) -> list[int]:
@@ -158,18 +153,13 @@ def _write_colormaps(ctx: Context, pal, bg_lut_lo, bg_lut_hi, spr_lut_lo, spr_lu
 def _convert(ctx: Context) -> None:
     roms = {name: ctx.rom(name, sha1) for name, sha1 in _REQUIRED}
 
-    # gfx1 (fg char): used as is
-    fg_tiles = [rot_galagino(t) for t in
-                mame_decode(roms["xvi_12.3b"], 8, 8, _CHAR_PLANES, _CHAR_XOFFS, _CHAR_YOFFS,
-                            _CHAR_BITS_PER_TILE, _CHAR_COUNT)]
-    _write_fg_tiles(ctx, fg_tiles)
+    fg_tiles = _decode_fg(roms["xvi_12.3b"])
 
     # gfx2 (bg tile): B0 + B1 concatenated
     bg_src = roms["xvi_13.3c"] + roms["xvi_14.3d"]
     bg_tiles = [rot_galagino(t) for t in
                 mame_decode(bg_src, 8, 8, (0, 0x1000 * 8), _CHAR_XOFFS, _CHAR_YOFFS,
                             _BG_BITS_PER_TILE, _BG_COUNT)]
-    _write_bg_tiles(ctx, bg_tiles)
 
     # gfx3 (sprites): replicates ROM_START(xevious) + init_xevious(), region of 0xa000 bytes:
     #  0x0000-0x1fff xvi_15.4m  (set1 planes0/1, nibble packed)
@@ -191,7 +181,7 @@ def _convert(ctx: Context) -> None:
     sprites = [rot_galagino(s) for s in
                mame_decode(bytes(spr_full), 16, 16, spr_planes, _SPR_XOFFS, _SPR_YOFFS,
                            _SPR_BITS_PER_TILE, _SPR_COUNT)]
-    _write_sprites(ctx, sprites)
+    _write_gfx(ctx, fg_tiles, bg_tiles, sprites)
 
     pal = _decode_palette(roms["xvi-8.6a"], roms["xvi-9.6d"], roms["xvi-10.6e"])
     _write_colormaps(ctx, pal, roms["xvi-7.4h"], roms["xvi-6.4f"], roms["xvi-4.3l"], roms["xvi-5.3m"])
