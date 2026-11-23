@@ -14,6 +14,7 @@
 #include "../../src/emulation/arena.cpp"
 #include "../../src/cpus/z80/Z80.c"
 #include "../../src/cpus/m6502/m6502.c"
+#include "../../src/emulation/blit.cpp"
 #include "../../src/machines/tileaddr.cpp"
 #define private public
 #define protected public
@@ -195,7 +196,8 @@ static void forceDkong3(machineBase *m, int n) {
   b[3] = Y[(n >> 1) & 3];
 }
 
-// rendered frames, recorded before the shared blit code
+// rendered frames, recorded before the shared blit code; the forced hash
+// holds on the old render code and after the blit conversion
 static void test_frames(void) {
   boot<dkong3>(nullptr);
   checkFrames("dkong3", machine, frame_buffer, keys, 0xdcae9aa9);

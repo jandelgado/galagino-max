@@ -8,7 +8,9 @@
 #include "dkong3_spritemap.h"
 #include "dkong3_cmap.h"
 #include "dkong3_color_codes.h"
-#include "../../emulation/spriteflip.h"
+#include "../../emulation/blit.h"
+
+static const int DKONG3_STRIP_W = 224;
 
 dkong3::dkong3()
   : dkong3_rom_cpu(dkong3_rom_cpu_blob),
@@ -505,64 +507,40 @@ void dkong3::prepare_frame(void) {
     }
 }
 
-void dkong3::blit_tile(short row, char col) {
-    unsigned short addr = tileaddr[row][col];
-    if (row < 2 || row >= 34) return;
-    if (video_ram[addr] == 0x10) return;
-
-    unsigned char  base_code  = video_ram[addr];
-    unsigned short final_code = base_code + (256 * gfx_bank);
-    const unsigned short *tile = dkong3_tilemap[final_code];
-
-    unsigned short color_idx = (addr % 32) + 32 * ((addr / 32) / 4);
-    unsigned char  base_pal  = color_codes_prom[color_idx] & 0x0F;
-    unsigned short final_pal = base_pal + (palette_bank * 16);
-    const unsigned short *colors = dkong3_colormap_sprite[final_pal];
-
-    unsigned short *ptr = frame_buffer + 8 * col;
-    for (char r = 0; r < 8; r++, ptr += (224 - 8)) {
-        unsigned short pix = *tile++;
-        for (char c = 0; c < 8; c++, pix >>= 2) {
-            *ptr++ = colors[pix & 3];
-        }
-    }
-}
-
-void dkong3::blit_sprite(short row, unsigned char s) {
-    // flags bits are swapped against SpriteFlip: bit 0 pixels, bit 1 rows
-    uint8_t flip = ((sprite[s].flags & 1) ? FLIP_PIXELS : FLIP_NONE) |
-                   ((sprite[s].flags & 2) ? FLIP_ROWS : FLIP_NONE);
-    SpriteRows2bpp spr(dkong3_sprites[sprite[s].code], flip);
-    const unsigned short *colors = dkong3_colormap_sprite[sprite[s].color];
-
-    unsigned long mask = 0xFFFFFFFF;
-    if (sprite[s].x < 0)        mask <<= (-sprite[s].x * 2);
-    if (sprite[s].x > 224 - 16) mask >>= ((sprite[s].x - (224 - 16)) * 2);
-
-    short y_off = sprite[s].y - 8 * row;
-    unsigned char lines = 8;
-    unsigned short startline = 0;
-
-    if (y_off < -8) lines = 16 + y_off;
-    if (y_off > 0)  { startline = y_off; lines = 8 - y_off; }
-    if (y_off < 0)  spr.skip(-y_off);
-
-    unsigned short *ptr = frame_buffer + sprite[s].x + 224 * startline;
-    for (char r = 0; r < lines; r++, ptr += (224 - 16)) {
-        unsigned long pix = spr.next() & mask;
-        for (char c = 0; c < 16; c++, pix >>= 2) {
-            if (pix & 3) *ptr = colors[pix & 3];
-            ptr++;
-        }
-    }
-}
-
+// Tiles opaque (rows 2-33; tile 0x10 is left out, the strip stays black),
+// then the 16x16 sprites, pen 0 clear, on every row.
 void dkong3::render_row(short row) {
-    for (char col = 0; col < 28; col++)
-        blit_tile(row, col);
+    const blit::Strip strip(frame_buffer, DKONG3_STRIP_W, 8 * row);
+
+    if (row >= 2 && row < 34) {
+        for (int col = 0; col < 28; col++) {
+            const unsigned short addr = tileaddr[row][col];
+            const unsigned char code = video_ram[addr];
+            if (code == 0x10) {
+                continue;
+            }
+
+            const unsigned short color_idx = (addr % 32) + 32 * ((addr / 32) / 4);
+            const unsigned short pal = (color_codes_prom[color_idx] & 0x0F) + palette_bank * 16;
+            const blit::Cells<uint16_t> tile = { dkong3_tilemap[code + 256 * gfx_bank], 8, 8 };
+            blit::rows(strip, tile, 8 * col, 0, 0, blit::LINES, FLIP_NONE,
+                       dkong3_colormap_sprite[pal], blit::ALL);
+        }
+    }
+
     for (unsigned char s = 0; s < active_sprites; s++) {
-        if (sprite[s].y < 8 * (row + 1) && (sprite[s].y + 16) > 8 * row)
-            blit_sprite(row, s);
+        const sprite_S &spr = sprite[s];
+        if (spr.y >= strip.top + blit::LINES || spr.y + 16 <= strip.top) {
+            continue;
+        }
+
+        // flags bits are swapped against SpriteFlip: bit 0 pixels, bit 1 rows.
+        // uint32_t[16] rows of 16 pixels = the same bytes as 2bpp cells.
+        const uint8_t flip = ((spr.flags & 1) ? FLIP_PIXELS : FLIP_NONE) |
+                             ((spr.flags & 2) ? FLIP_ROWS : FLIP_NONE);
+        const blit::Cells<uint16_t> e = { (const uint16_t *)dkong3_sprites[spr.code], 16, 16 };
+        blit::draw(strip, e, spr.x, spr.y, flip, dkong3_colormap_sprite[spr.color],
+                   blit::SKIP_PEN0);
     }
 }
 
