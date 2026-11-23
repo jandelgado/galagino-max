@@ -6,6 +6,7 @@
 #include "bublbobl_video.h"
 #include "../mappedZ80.h"
 #include "../../emulation/seqlock.h"
+#include "../../emulation/blit.h"
 #include "../../emulation/sidplayer.h"
 #include "../../hal/video_width.h"
 #include "bublbobl_sound.h"
@@ -143,11 +144,22 @@ private:
   static constexpr uint8_t native_x(uint16_t col) {
     return OUT_WIDTH == bublbobl_video::NATIVE_WIDTH ? (uint8_t)col : fit_x(col);
   }
+  // output column = native x - X_SHIFT (CROP, all 256): objects drawn
+  // straight into frame_buffer; else into `wide`, then columns picked
+#if defined(BUBLBOBL_CROP)
+  static constexpr bool LINEAR_X = true;
+  static constexpr int16_t X_SHIFT =
+      OUT_WIDTH == bublbobl_video::NATIVE_WIDTH ? 0 : bublbobl_video::CROP_LEFT;
+#else
+  static constexpr bool LINEAR_X = OUT_WIDTH == bublbobl_video::NATIVE_WIDTH;
+  static constexpr int16_t X_SHIFT = 0;
+#endif
+  static constexpr int16_t BUBLBOBL_STRIP_W = LINEAR_X ? OUT_WIDTH : bublbobl_video::NATIVE_WIDTH;
 
   static constexpr uint8_t FIRST_ROW = 4;
   static constexpr uint8_t LAST_ROW = FIRST_ROW + bublbobl_video::STRIPS;
   static constexpr uint8_t PEN_BG = 0xff;
-  static constexpr uint8_t PEN_TRANSPARENT = 15;
+  static constexpr uint16_t OPAQUE = (uint16_t)~(1u << 15); // pen 15 transparent
   static constexpr uint16_t TILE_CODES = 12288;
   static constexpr uint8_t OBJ_TYPES = 8;
 
@@ -189,7 +201,7 @@ private:
   Obj objs[OBJ_SIZE / 4];
   uint8_t obj_count = 0;
   uint16_t palette[256];
-  uint8_t pens[8][256];
+  uint16_t wide[LINEAR_X ? 1 : 8 * bublbobl_video::NATIVE_WIDTH]; // native strip
 
   unsigned char rdMain(unsigned short Addr);
   void wrMain(unsigned short Addr, unsigned char Value);
@@ -203,7 +215,7 @@ private:
   void ic43_b_w(uint8_t offset, uint8_t data);
   void stepCpu(uint8_t c);
   bool isIdle(uint8_t c, uint16_t idle_pc) const;
-  void drawObjectRow(const Obj &o, uint8_t yc, uint8_t line0);
+  void drawObjectRow(const blit::Strip &s, const Obj &o, uint8_t yc, uint8_t line0);
   void onSoundCommand(uint8_t cmd);
   void onSoundReset();
 

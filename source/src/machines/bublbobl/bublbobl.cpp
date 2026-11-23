@@ -395,15 +395,16 @@ void bublbobl::prepare_frame(void) {
   }
 }
 
-// one tile row (2 tiles side by side) of an object into the strip's pens
-void bublbobl::drawObjectRow(const Obj &o, uint8_t yc, uint8_t line0) {
+// one tile row (2 tiles side by side) of an object into the strip
+void bublbobl::drawObjectRow(const blit::Strip &s, const Obj &o, uint8_t yc, uint8_t line0) {
   const uint8_t e = prom[o.type * 16 + yc / 2];
   if (e & PROM_SKIP) {
     return;
   }
 
-  const int16_t x0 = object_x(o.pos, first_new[o.type], yc);
-  const uint8_t ytile = (uint8_t)(o.sy + yc * 8);
+  const int16_t x0 = object_x(o.pos, first_new[o.type], yc) - X_SHIFT;
+  // native line mod 256 relative to the strip: -7..7 overlaps it
+  const int8_t y = (int8_t)(uint8_t)(o.sy + yc * 8 - line0);
   const uint8_t *vram = memory; // $C000, live (see VideoState)
 
   for (uint8_t xc = 0; xc < 2; xc++) {
@@ -419,31 +420,11 @@ void bublbobl::drawObjectRow(const Obj &o, uint8_t yc, uint8_t line0) {
     }
 
     // flipped copies share one stored tile: combine its flips with the attribute's
-    const uint32_t *rows = tiles[t & BUBLBOBL_TILE_INDEX];
-    const uint8_t color = (uint8_t)((a & 0x3c) << 2);
     const bool flipx = (bool)(a & 0x40) != (bool)(t & BUBLBOBL_TILE_FLIPX);
     const bool flipy = (bool)(a & 0x80) != (bool)(t & BUBLBOBL_TILE_FLIPY);
-    const int16_t x = x0 + xc * 8;
-
-    for (uint8_t tl = 0; tl < 8; tl++) {
-      const uint8_t sl = (uint8_t)(ytile + tl - line0);
-      if (sl >= 8) {
-        continue;
-      }
-
-      const uint32_t bits = rows[flipy ? 7 - tl : tl];
-      uint8_t *dst = pens[sl];
-      for (uint8_t px = 0; px < 8; px++) {
-        const int16_t X = x + px;
-        if (X < 0 || X > 255) {
-          continue;
-        }
-        const uint8_t pen = (bits >> (4 * (flipx ? 7 - px : px))) & 0x0f;
-        if (pen != PEN_TRANSPARENT) {
-          dst[X] = color | pen;
-        }
-      }
-    }
+    const uint8_t flip = (flipx ? FLIP_PIXELS : 0) | (flipy ? FLIP_ROWS : 0);
+    const blit::Cells<uint32_t> cells = {tiles[t & BUBLBOBL_TILE_INDEX], 8, 8};
+    blit::draw(s, cells, x0 + xc * 8, y, flip, palette + ((a & 0x3c) << 2), OPAQUE);
   }
 }
 
@@ -453,22 +434,33 @@ void bublbobl::render_row(short row) {
     return;
   }
 
+  uint16_t *const pixels = LINEAR_X ? frame_buffer : wide;
+  const uint16_t bg = palette[PEN_BG];
+  for (uint16_t i = 0; i < 8 * BUBLBOBL_STRIP_W; i++) {
+    pixels[i] = bg;
+  }
+
   // objects in MAME order, later ones on top
+  const blit::Strip strip(pixels, BUBLBOBL_STRIP_W, 0);
   const uint8_t line0 = (uint8_t)(VIS_TOP + 8 * (row - FIRST_ROW));
-  memset(pens, PEN_BG, sizeof(pens));
   for (uint8_t i = 0; i < obj_count; i++) {
     uint8_t yc[2];
     const uint8_t n = rows_for_strip(objs[i].sy, line0, yc);
     for (uint8_t r = 0; r < n; r++) {
-      drawObjectRow(objs[i], yc[r], line0);
+      drawObjectRow(strip, objs[i], yc[r], line0);
     }
+  }
+
+  if (LINEAR_X) {
+    return;
   }
 
   // 256 native columns -> OUT_WIDTH
   for (uint8_t l = 0; l < 8; l++) {
     unsigned short *out = frame_buffer + l * OUT_WIDTH;
+    const uint16_t *in = wide + l * bublbobl_video::NATIVE_WIDTH;
     for (uint16_t c = 0; c < OUT_WIDTH; c++) {
-      out[c] = palette[pens[l][native_x(c)]];
+      out[c] = in[native_x(c)];
     }
   }
 }

@@ -16,6 +16,7 @@
 #include "../../src/cpus/m6502/m6502.c"
 #include "../../src/emulation/sid.cpp"
 #include "../../src/emulation/sidplayer.cpp"
+#include "../../src/emulation/blit.cpp"
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
