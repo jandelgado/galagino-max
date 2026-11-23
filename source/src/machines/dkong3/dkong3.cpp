@@ -492,7 +492,9 @@ void dkong3::prepare_frame(void) {
         if (b[0] == 0) continue;
 
         struct sprite_S spr;
-        spr.x = 224 + 8 - b[0];
+        // MAME: sprite on scanlines b0 - 7 .. b0 + 8 in normal play
+        // (flip_screen set), b0 - 23 on the panel
+        spr.x = 224 + 7 - b[0];
         spr.y = 224 - 24 - b[3];
 
         unsigned char attr = b[2];

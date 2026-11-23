@@ -196,13 +196,14 @@ static void forceDkong3(machineBase *m, int n) {
   b[3] = Y[(n >> 1) & 3];
 }
 
-// rendered frames, recorded before the shared blit code; the forced hash
-// holds on the old render code and after the blit conversion
+// rendered frames, recorded before the shared blit code: 0xdcae9aa9, forced
+// 0xf17d388f on the old render code and after the blit conversion (see the
+// commits of the MAME fixes for each fix's hash)
 static void test_frames(void) {
   boot<dkong3>(nullptr);
-  checkFrames("dkong3", machine, frame_buffer, keys, 0xdcae9aa9);
+  checkFrames("dkong3", machine, frame_buffer, keys, 0x8b3a83f6);
   boot<dkong3>(nullptr);
-  checkFrames("dkong3 forced", machine, frame_buffer, keys, 0xf17d388f, forceDkong3);
+  checkFrames("dkong3 forced", machine, frame_buffer, keys, 0x6e09baaf, forceDkong3);
 }
 
 #ifdef LED_PIN
