@@ -240,10 +240,10 @@ void galaga::prepare_frame(void) {
   led_state = 0;
 #endif
   
-  /* preprocess sprites */
+  /* preprocess sprites, 63 drawn last (on top) as MAME */
   active_sprites = 0;
   for(int idx = 0; idx < 64 && active_sprites < 92; idx++) {
-    unsigned char *sprite_base_ptr = memory + 2*(63 - idx);
+    unsigned char *sprite_base_ptr = memory + 2*idx;
     // check if sprite is visible
     if ((sprite_base_ptr[0x1b80 + 1] & 2) == 0) {
       struct sprite_S spr;     

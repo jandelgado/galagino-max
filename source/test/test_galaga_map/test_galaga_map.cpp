@@ -141,10 +141,10 @@ static void test_galaga(void) {
 #include "../frame_trace.h"
 
 // rendered frames, recorded before the shared blit code, re-recorded with
-// the 1 px sprite column fix
+// the 1 px sprite column fix and the MAME sprite order
 static void test_frames(void) {
   boot<galaga>();
-  checkFrames("galaga", machine, frame_buffer, keys, 0xaf3f196f);
+  checkFrames("galaga", machine, frame_buffer, keys, 0x2508785e);
 }
 
 // MAME galaga_state::draw_sprites: sy = ((256 - posram[0] + 1) & 0xff) - 32.
@@ -169,6 +169,34 @@ static void test_sprite_x(void) {
   }
 }
 
+// hide all sprites, then show sprite `idx` with `code` and `flags` at
+// posram 100/100
+static void showSprite(int idx, uint8_t code, uint8_t flags) {
+  if (idx == 0) {
+    for (int i = 0; i < 64; i++) {
+      memory[0x1b81 + 2 * i] = 2;
+    }
+  }
+  memory[0x0b80 + 2 * idx] = code;
+  memory[0x1b80 + 2 * idx] = flags;
+  memory[0x1b81 + 2 * idx] = 0;
+  memory[0x1380 + 2 * idx] = 100;
+  memory[0x1381 + 2 * idx] = 100;
+}
+
+// MAME draws sprite 0 first and sprite 63 last, so 63 is on top. We drew
+// in reverse: overlapping sprites showed the wrong one (galaga attract,
+// 8 of 42 frames differed from MAME snapshots).
+static void test_sprite_order(void) {
+  boot<galaga>();
+  showSprite(0, 0x10, 0);
+  showSprite(63, 0x20, 0);
+  machine->prepare_frame();
+  TEST_ASSERT_EQUAL_INT(2, machine->active_sprites);
+  TEST_ASSERT_EQUAL_INT(0x10, machine->sprite[0].code);
+  TEST_ASSERT_EQUAL_INT(0x20, machine->sprite[1].code);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -186,6 +214,7 @@ int main(int, char **) {
   RUN_TEST(test_galaga);
   RUN_TEST(test_frames);
   RUN_TEST(test_sprite_x);
+  RUN_TEST(test_sprite_order);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
