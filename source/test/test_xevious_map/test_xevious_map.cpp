@@ -145,6 +145,73 @@ static void test_sxevious(void) {
   check<sxevious>("sxevious", 6000, false, 0x7295e501);
   check<sxevious>("sxevious", 12000, true, 0xe346edf6);
 }
+
+#include "../frame_trace.h"
+
+// The recorded frames have sprites over every edge (left 66, right 51,
+// top 54, bottom 2 parts), few flipped ones (flip x 14, y 33, both 1 of
+// 1204) and no double size sprite; bg rows start inside a tile, fg rows
+// and both layers' columns never.
+
+// Forced sprites, after boot: every sprite gets flip bits and sizes
+// cycled independently, sprite 0 moves over the left, right, top and
+// bottom edge with its own flip and size.
+static void forceSprites(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  xevious *x = (xevious *)m;
+  x->vblank.publish([n](xevious::VideoState &v) {
+    for (int offs = 2; offs < 0x80; offs += 2) {
+      const int i = offs >> 1;
+      v.sr2[offs] = (uint8_t)((v.sr2[offs] & ~0x0f) | ((i + n) & 3) << 2 | ((i + n / 4) & 3));
+    }
+    // panel x = sr1[0] - 15, panel y = sr1[1] - 40 + 256 * (sr2[1] & 1)
+    static const uint8_t SX[5] = {5, 235, 120, 100, 60};
+    static const uint8_t SY[5] = {120, 160, 30, 64, 100};
+    static const uint8_t HI[5] = {0, 0, 0, 1, 0};
+    const int p = n % 5;
+    v.sr1[0] = SX[p];
+    v.sr1[1] = SY[p];
+    v.sr2[1] = HI[p];
+    v.sr2[0] = (uint8_t)(((n / 5) & 3) << 2 | ((n / 20) & 3) | ((n & 1) << 7));
+    v.sr3[0] = (uint8_t)(n * 7);
+    v.sr3[1] = (uint8_t)((n * 3) & 0x3f);
+  });
+}
+
+// Forced tiles, after boot: flip bits of every bg and fg tile cycled,
+// bg and fg scroll values that start rows and columns inside a tile.
+static void forceTiles(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  xevious *x = (xevious *)m;
+  for (int i = 0; i < 0x800; i++) {
+    uint8_t &bg = memory[xevious::RAM_BGCOLOR + i];
+    uint8_t &fg = memory[xevious::RAM_FGCOLOR + i];
+    bg = (uint8_t)((bg & 0x3f) | ((i + n) & 3) << 6);
+    fg = (uint8_t)((fg & 0x3f) | ((i + 3 * n) & 3) << 6);
+  }
+  x->vblank.publish([n](xevious::VideoState &v) {
+    v.bg_scrollx = (unsigned short)((v.bg_scrollx + n * 13) & 0x1ff);
+    v.bg_scrolly = (unsigned short)((n * 5) & 0x1ff);
+    v.fg_scrollx = (unsigned short)((n * 11) & 0x1ff);
+    v.fg_scrolly = (unsigned short)((n * 7) & 0x1ff);
+  });
+}
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot<xevious>();
+  checkFrames("xevious", machine, frame_buffer, keys, 0x54cf6a08);
+  boot<xevious>();
+  checkFrames("xevious sprites", machine, frame_buffer, keys, 0xb2be2283, forceSprites);
+  boot<xevious>();
+  checkFrames("xevious tiles", machine, frame_buffer, keys, 0xae9311e0, forceTiles);
+  boot<sxevious>();
+  checkFrames("sxevious", machine, frame_buffer, keys, 0xace137b5);
+}
 #endif
 
 int main(int, char **) {
@@ -152,6 +219,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_xevious);
   RUN_TEST(test_sxevious);
+  RUN_TEST(test_frames);
 #endif
   return UNITY_END();
 }
