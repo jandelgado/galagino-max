@@ -10,6 +10,7 @@ from romconv.core.errors import ConversionError
 from romconv.games import (alibaba, arkanoid, asteroids, atetris, berzerk, bnj, btime, bublbobl, bwidow, bzone,
                            cavenger, cbdash, ccastles, centipede, circusc, elevator, fantasy, game_1943, gberet,
                            gorf, gravitar, gyruss)
+from romconv.games import galaxian
 from romconv.games.bublbobl import sound_map
 from romconv.gfx import gfxutil
 from romconv.gfx.cells import cell_words
@@ -135,6 +136,20 @@ def test_alibaba_palette_has_pacman_blue_weights():
     # MAME pacman_palette: blue 470/220 ohm alone, 0x51 + 0xae
     assert alibaba._palette(bytes([0x40, 0x80, 0xc0])) == [
         rgb565_swapped(0, 0, 0x51), rgb565_swapped(0, 0, 0xae), rgb565_swapped(0, 0, 0xff)]
+
+
+def test_mooncresta_pen_bit0_is_mames_second_gfx_half():
+    # MAME gfx1: mcs_b, mcs_d, then mcs_a, mcs_c; the layout lists the first
+    # half first, as the high pen bit
+    roms = {name: bytes(0x800) for name in ("mcs_a", "mcs_b", "mcs_c", "mcs_d")}
+    roms["mcs_a"] = b"\xff" * 0x800
+    plane0, plane1 = galaxian._mooncresta_planes(roms.__getitem__)
+    assert set(plane0[:0x800]) == {0xff} and not any(plane1)
+
+
+def test_mooncresta_palette_is_the_prom():
+    prom = bytes(range(0, 256, 8))
+    assert galaxian._mooncresta_colors(prom) == galaxian._colors(prom, galaxian._WEIGHTS_GALAXIAN)
 
 
 def test_arkanoid_cells_are_rotated_pixel0_low():

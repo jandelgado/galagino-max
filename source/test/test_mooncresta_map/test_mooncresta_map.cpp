@@ -162,10 +162,11 @@ static void test_mooncresta(void) {
 
 #include "../frame_trace.h"
 
-// rendered frames, recorded before the cells
+// rendered frames, recorded before the cells, re-recorded with the MAME
+// pen planes
 static void test_frames(void) {
   boot<mooncresta>(nullptr);
-  checkFrames("mooncresta", machine, frame_buffer, keys, 0xc25a81cc);
+  checkFrames("mooncresta", machine, frame_buffer, keys, 0x2be0ee4e);
 }
 
 #ifdef LED_PIN

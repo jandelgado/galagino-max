@@ -119,14 +119,13 @@ def _decrypt_moon_cresta(input_data: Sequence[int]) -> bytearray:
 
 
 def _mooncresta_colors(prom: Sequence[int]) -> list[int]:
-    rgb565 = _colors(prom, _WEIGHTS_GALAXIAN)
-    # patch palette 5: fixes ship III colors and credits line (swapped RGB565)
-    for i, val in ((20, 0b0000000000000000),   # transparent
-                   (21, 0b1101011010000000),   # yellow  - III
-                   (22, 0b0000011100000000),   # green   - outline
-                   (23, 0b0110101101011110)):  # magenta - body
-        rgb565[i] = ((val & 0xFF) << 8) | ((val >> 8) & 0xFF)
-    return rgb565
+    return _colors(prom, _WEIGHTS_GALAXIAN)
+
+
+def _mooncresta_planes(rom) -> tuple[bytes, bytes]:
+    """Pen bit 0, pen bit 1: MAME's gfx1 is mcs_b, mcs_d, mcs_a, mcs_c, the first half the
+    high bit."""
+    return rom("mcs_a") + rom("mcs_c"), rom("mcs_b") + rom("mcs_d")
 
 
 def _convert_mooncresta(ctx: Context) -> None:
@@ -135,9 +134,7 @@ def _convert_mooncresta(ctx: Context) -> None:
         encrypted += ctx.rom(name)
     program = _padded(_decrypt_moon_cresta(encrypted), 0x4000)
     _write_rom(ctx, "mooncresta_rom.h", "mooncresta_rom", "Moon Cresta", program)
-    plane0 = ctx.rom("mcs_b") + ctx.rom("mcs_d")
-    plane1 = ctx.rom("mcs_a") + ctx.rom("mcs_c")
-    _write_graphics(ctx, "mooncresta", "Moon Cresta", plane0, plane1)
+    _write_graphics(ctx, "mooncresta", "Moon Cresta", *_mooncresta_planes(ctx.rom))
     _colormap(ctx, "mooncresta", "Moon Cresta", _mooncresta_colors(ctx.rom("l06_prom.bin")))
 
 
