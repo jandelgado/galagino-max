@@ -144,14 +144,14 @@ void pacman::blit_tile(short row, char col) {
   blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
 }
 
-void pacman::blit_sprite(short row, unsigned char s) {
+void pacman::blit_sprite(short row, unsigned char s, short y) {
   const blit::Strip strip = {frame_buffer, PACMAN_STRIP_W, (int16_t)(8 * row)};
   // uint32_t[16] rows of 16 pixels = the same bytes as 2bpp cells
   const blit::Cells<uint16_t> spr = {(const uint16_t *)spriteRom(sprite[s].code), 16, 16};
   const unsigned short *colors = colorRom(sprite[s].color & 63);
 
   // black is transparent
-  blit::draw(strip, spr, sprite[s].x, sprite[s].y, sprite[s].flags & 3, colors,
+  blit::draw(strip, spr, sprite[s].x, y, sprite[s].flags & 3, colors,
              blit::opaqueByColor(colors, 4));
 }
 
@@ -160,11 +160,17 @@ void pacman::render_row(short row) {
   for(char col=0;col<28;col++)
     blit_tile(row, col);
   
-  // render sprites
-  for(unsigned char s=0;s<active_sprites;s++) {
-    // check if sprite is visible on this row
-    if((sprite[s].y < 8*(row+1)) && ((sprite[s].y+16) > 8*row))
-      blit_sprite(row, s);
+  // MAME clips the sprites to native x 16-271 = rows 2-33 and draws each
+  // one again 256 lines up (wraparound, Crush Roller's tunnel)
+  if (row < 2 || row >= 34) {
+    return;
+  }
+  for (unsigned char s = 0; s < active_sprites; s++) {
+    for (short y = sprite[s].y; y > 8 * row - 16; y -= 256) {
+      if (y < 8 * (row + 1)) {
+        blit_sprite(row, s, y);
+      }
+    }
   }
 }
 

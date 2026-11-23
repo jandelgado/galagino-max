@@ -329,8 +329,76 @@ static void test_sprite_x(void) {
 #endif
 }
 
+static unsigned short screen[288][224];
+
+// one hardware sprite (3) with code `code` at posram = pos0, pos1 over a
+// blank playfield, all other sprites off screen
+static void renderSprite(uint8_t code, uint8_t pos0, uint8_t pos1) {
+  memset(memory, 0x40, 0x400);  // space tile
+  memset(memory + 0x400, 0, 0x400);
+  for (int k = 0; k < 8; k++) {
+    memory[0x1060 + 2 * k] = 0;  // column 239: off screen
+  }
+  memory[0x0ff0 + 6] = code << 2;
+  memory[0x0ff1 + 6] = 1;
+  memory[0x1060 + 6] = pos0;
+  memory[0x1061 + 6] = pos1;
+  machine->prepare_frame();
+  for (int row = 0; row < 36; row++) {
+    memset(frame_buffer, 0, sizeof(frame_buffer));
+    machine->render_row(row);
+    memcpy(screen[8 * row], frame_buffer, sizeof(frame_buffer));
+  }
+}
+
+// MAME pacman_state::draw_sprites clips the sprites to native x 16-271 =
+// panel lines 16-271 and draws each one again 256 native x further left
+// (sx - 256): a sprite at line 262 shows its rows 10-15 at lines 16-21.
+static void test_sprite_wrap(void) {
+  boot<pacman>();
+  static unsigned short base[288][224], whole[288][224];
+  renderSprite(0, 0, 100);  // column 239: off screen
+  memcpy(base, screen, sizeof(base));
+  // the first code with pixels in rows 0-9 and in rows 10-15
+  int code = 0;
+  for (; code < 64; code++) {
+    renderSprite(code, 100, 172);  // line 100
+    bool top = false, bottom = false;
+    for (int r = 0; r < 16; r++) {
+      for (int x = 0; x < 224; x++) {
+        if (screen[100 + r][x] != base[100 + r][x]) {
+          (r < 10 ? top : bottom) = true;
+        }
+      }
+    }
+    if (top && bottom) {
+      break;
+    }
+  }
+  TEST_ASSERT_LESS_THAN_INT(64, code);
+  memcpy(whole, screen, sizeof(whole));
+
+  renderSprite(code, 100, 10);  // line 262
+  for (int y = 0; y < 288; y++) {
+    int r = -1;  // sprite row shown on line y
+    if (y >= 262 && y < 272) {
+      r = y - 262;
+    } else if (y >= 16 && y < 22) {
+      r = y - 6;
+    }
+    for (int x = 0; x < 224; x++) {
+      const bool drawn = screen[y][x] != base[y][x];
+      const bool expect = r >= 0 && whole[100 + r][x] != base[100 + r][x];
+      char msg[32];
+      snprintf(msg, sizeof(msg), "line %d x %d", y, x);
+      TEST_ASSERT_EQUAL_MESSAGE(expect, drawn, msg);
+    }
+  }
+}
+
 // rendered frames, recorded before the shared blit code, re-recorded
-// (except pengo) with the sprites 0-2 x fix
+// (except pengo) with the sprites 0-2 x fix, lizwiz again with the
+// sprite clip and wraparound
 static void test_frames(void) {
   boot<pacman>();
   checkFrames("pacman", machine, frame_buffer, keys, 0x1f749063);
@@ -356,7 +424,7 @@ static void test_frames(void) {
   boot<eyes>();
   checkFrames("eyes", machine, frame_buffer, keys, 0xae57616f);
   boot<lizwiz>();
-  checkFrames("lizwiz", machine, frame_buffer, keys, 0xe5ac1cdd);
+  checkFrames("lizwiz", machine, frame_buffer, keys, 0xbe2811dd);
   boot<mrtnt>();
   checkFrames("mrtnt", machine, frame_buffer, keys, 0x29dd120f);
 #endif
@@ -404,6 +472,7 @@ int main(int, char **) {
 #endif
   RUN_TEST(test_frames);
   RUN_TEST(test_sprite_x);
+  RUN_TEST(test_sprite_wrap);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
