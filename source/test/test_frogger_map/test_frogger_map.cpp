@@ -177,9 +177,36 @@ static void test_sound_ram_mirror(void) {
 // rendered frames, recorded before the cells
 static void test_frames(void) {
   boot<frogger>();
-  checkFrames("frogger", machine, frame_buffer, keys, 0xa298cc54);
+  checkFrames("frogger", machine, frame_buffer, keys, 0x18b517aa);
   boot<anteater>();
-  checkFrames("anteater", machine, frame_buffer, keys, 0x8c0ebf39);
+  checkFrames("anteater", machine, frame_buffer, keys, 0x97a8aec8);
+}
+
+// MAME galaxian_state::sprites_draw (see test_galaxian_map): frogger swaps
+// the nibbles of byte 0 first (m_frogger_adjust), anteater does not. One
+// sprite at 0x0c40: column (byte 0) - 16, sprites 0-2 one less, line
+// byte 3 + 17, flipx = byte 1 bit 6, flipy = bit 7. Measured against MAME
+// snapshots (frogger, anteater).
+template <class M> static void checkSpritePos(uint8_t column100) {
+  boot<M>();
+  for (int n = 0; n < 8; n++) {
+    for (int flip = 0; flip < 4; flip++) {
+      memset(memory + 0xc40, 0, 32);
+      memory[0xc40 + 4 * n] = 100;
+      memory[0xc40 + 4 * n + 1] = (flip << 6) | 5;
+      memory[0xc40 + 4 * n + 3] = 100;
+      machine->prepare_frame();
+      TEST_ASSERT_EQUAL_INT(1, machine->active_sprites);
+      TEST_ASSERT_EQUAL_INT(column100 - (n < 3), machine->sprite[0].x);
+      TEST_ASSERT_EQUAL_INT(117, machine->sprite[0].y);
+      TEST_ASSERT_EQUAL_INT(flip, machine->sprite[0].flags);
+    }
+  }
+}
+
+static void test_sprite_pos(void) {
+  checkSpritePos<frogger>(0x46 - 16);  // 100 = 0x64, nibbles swapped
+  checkSpritePos<anteater>(100 - 16);
 }
 
 #include "../audio_trace.h"
@@ -249,6 +276,7 @@ int main(int, char **) {
   RUN_TEST(test_anteater);
   RUN_TEST(test_sound_ram_mirror);
   RUN_TEST(test_frames);
+  RUN_TEST(test_sprite_pos);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
   RUN_TEST(test_audio_in_range);

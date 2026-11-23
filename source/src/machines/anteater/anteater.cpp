@@ -154,23 +154,8 @@ void anteater::ioWrite(unsigned short Addr, unsigned char Value) {
 }
 
 void anteater::prepare_frame(void) {
-  active_sprites = 0;
-  for(int idx=7;idx>=0 && active_sprites < 92;idx--) {
-    // sprites are stored at 0x0c40
-    unsigned char *sprite_base_ptr = memory + 0xc40 + 4*idx;
-    struct sprite_S spr;     
-
-    if(sprite_base_ptr[3]) {
-      spr.x = sprite_base_ptr[0] - 16;
-      spr.y = sprite_base_ptr[3] + 17;
-      spr.color = sprite_base_ptr[2] & 7; 
-      spr.code = sprite_base_ptr[1] & 0x3f;
-      spr.flags =   ((sprite_base_ptr[1] & 0x80)?2:0);
-
-      if((spr.y > -16) && (spr.y < 288) && (spr.x > -16) && (spr.x < 224))
-      	sprite[active_sprites++] = spr;
-    }    
-  }
+  // sprites are stored at 0x0c40, without frogger's byte swaps
+  scanSprites(memory + 0xc40);
 }
 
 void anteater::render_row(short row) {
