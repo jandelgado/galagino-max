@@ -251,7 +251,7 @@ void galaga::prepare_frame(void) {
       spr.code = sprite_base_ptr[0x0b80];
       spr.color = sprite_base_ptr[0x0b80 + 1];
       spr.flags = sprite_base_ptr[0x1b80];
-      spr.x = sprite_base_ptr[0x1380] - 16;
+      spr.x = sprite_base_ptr[0x1380] - 17;
       spr.y = sprite_base_ptr[0x1380 + 1] +
               0x100*(sprite_base_ptr[0x1b80 + 1] & 1) - 40;
 

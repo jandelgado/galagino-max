@@ -140,10 +140,33 @@ static void test_galaga(void) {
 
 #include "../frame_trace.h"
 
-// rendered frames, recorded before the shared blit code
+// rendered frames, recorded before the shared blit code, re-recorded with
+// the 1 px sprite column fix
 static void test_frames(void) {
   boot<galaga>();
-  checkFrames("galaga", machine, frame_buffer, keys, 0x3b5049f5);
+  checkFrames("galaga", machine, frame_buffer, keys, 0xaf3f196f);
+}
+
+// MAME galaga_state::draw_sprites: sy = ((256 - posram[0] + 1) & 0xff) - 32.
+// ROT90 over 224 lines: MAME line y is our column 223 - y, so a sprite's
+// left column (MAME line sy + 15) is posram[0] - 17. Measured against MAME
+// snapshots (21 frames, sprite pixels match only with this offset).
+static void test_sprite_x(void) {
+  boot<galaga>();
+  for (int idx = 0; idx < 64; idx++) {
+    memory[0x1b81 + 2 * idx] = 2;  // hidden
+  }
+  static const uint8_t POS[] = {17, 100, 200, 240};
+  for (unsigned p = 0; p < sizeof(POS); p++) {
+    memory[0x0b80] = 0x10;  // code < 128, single size
+    memory[0x1b80] = 0;
+    memory[0x1b81] = 0;
+    memory[0x1380] = POS[p];
+    memory[0x1381] = 100;
+    machine->prepare_frame();
+    TEST_ASSERT_EQUAL_INT(1, machine->active_sprites);
+    TEST_ASSERT_EQUAL_INT(POS[p] - 17, machine->sprite[0].x);
+  }
 }
 
 #ifdef LED_PIN
@@ -162,6 +185,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_galaga);
   RUN_TEST(test_frames);
+  RUN_TEST(test_sprite_x);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
