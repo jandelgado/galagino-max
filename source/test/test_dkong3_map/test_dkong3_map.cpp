@@ -164,6 +164,45 @@ static void test_dkong3(void) {
   check<dkong3>("dkong3", nullptr, 12000, true, 0x06af425f);
 }
 
+#include "../frame_trace.h"
+
+// Sprite RAM: 4 bytes per sprite at 0x1000 (DMA copy of 0x900), x =
+// 232 - byte 0 (byte 0 = 0: off), y = 200 - byte 3, both mirrored by
+// flip_screen. The game sets flip_screen in every recorded frame: sprites
+// then never cross the top edge (y >= 8) and the bottom never (y <= 263),
+// the right edge twice, the left never, flip y rarely. After boot this run
+// cycles the flip bits of every sprite and flip_screen, and moves sprite 0
+// over the left, right and top edges (top only without flip_screen).
+static void forceDkong3(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  dkong3 *d = (dkong3 *)m;
+  for (int idx = 1; idx < 92; idx++) {
+    uint8_t *b = d->sprite_ram + 4 * idx;
+    if (b[0]) {
+      const int f = (idx + n) & 3;
+      b[1] = (uint8_t)((b[1] & 0x7f) | (f & 1) << 7);
+      b[2] = (uint8_t)((b[2] & 0x7f) | (f & 2) << 6);
+    }
+  }
+  d->flip_screen = (uint8_t)((n >> 3) & 1);
+  static const uint8_t X[4] = {10, 240, 128, 20}, Y[4] = {205, 100, 197, 30};
+  uint8_t *b = d->sprite_ram;
+  b[0] = X[n & 3];
+  b[1] = (uint8_t)(((n >> 2) & 1) << 7 | ((n * 5) & 0x7f));
+  b[2] = (uint8_t)(((n >> 3) & 2) << 6 | (n & 1) << 6 | (n & 0x3f));
+  b[3] = Y[(n >> 1) & 3];
+}
+
+// rendered frames, recorded before the shared blit code
+static void test_frames(void) {
+  boot<dkong3>(nullptr);
+  checkFrames("dkong3", machine, frame_buffer, keys, 0xdcae9aa9);
+  boot<dkong3>(nullptr);
+  checkFrames("dkong3 forced", machine, frame_buffer, keys, 0xf17d388f, forceDkong3);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -179,6 +218,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_dkong3);
+  RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
