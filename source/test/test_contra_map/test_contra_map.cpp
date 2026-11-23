@@ -114,12 +114,106 @@ static void test_contra(void) {
   check(6000, false, 0x480b9ccc);
   check(12000, true, 0x949f5002);
 }
+
+#include "../frame_trace.h"
+
+#ifdef FRAME_RECORD
+// coverage of the sprite blocks drawn (last prepare_frame), printed while
+// recording: flips, blocks crossing the panel edges (columns 0 / 224,
+// native X 40 = HUD edge, X 280 = bottom line) and the strip edges
+static int flips[4], edges[5], scrolls[2];
+static void tally(contra *m) {
+  for (int i = 0; i < m->block_count; i++) {
+    const contra::SpriteBlock &b = m->blocks[i];
+    flips[(b.flags >> 1) & 3]++;
+    edges[0] += b.col < 0;
+    edges[1] += b.col + 8 > WIDTH;
+    edges[2] += b.x < HUD_END;
+    edges[3] += b.x + 8 > NATIVE_W;
+    edges[4] += ((b.x + TOP) & 7) != 0;
+  }
+  for (int c = 0; c < 2; c++) {
+    const uint8_t *r = m->video->ctrl[c];
+    scrolls[c] += ((r[0] - SCROLL_X_BIAS - TOP) & 7) != 0 && (r[2] & 7) != 0;
+  }
+}
+static void printTally(const char *name) {
+  printf("%s: sprite blocks flips none %d x %d y %d xy %d, edges left %d right %d hud %d bottom %d "
+         "strip %d, frames with both scrolls inside a tile %d / %d\n",
+         name, flips[0], flips[1], flips[2], flips[3], edges[0], edges[1], edges[2], edges[3],
+         edges[4], scrolls[0], scrolls[1]);
+  memset(flips, 0, sizeof(flips));
+  memset(edges, 0, sizeof(edges));
+  memset(scrolls, 0, sizeof(scrolls));
+}
+#else
+static void tally(contra *) {}
+static void printTally(const char *) {}
+#endif
+
+static void natural(machineBase *m, int n) {
+  if (n > 0) {
+    tally((contra *)m);
+  }
+}
+
+// K007121 sprite list: 5 bytes per entry, byte 0 code, 1 color + code bank,
+// 2 y, 3 x, 4 size (bits 1-3), flip x / y (bits 4, 5), x msb (bit 0). After
+// boot this run cycles size and flips of every entry, moves entries 0-4 of
+// both lists over the panel edges (columns 0 / 224: y 236 / 20 / 250, native
+// X 40 and 280: x 252 + msb / 236), scrolls both layers to offsets inside a
+// tile and changes the code bank and color registers. Periods coprime.
+static void forceVideo(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  contra *cm = (contra *)m;
+  tally(cm);
+  contra::VideoState &v = cm->vblank->data;
+  static const uint8_t SIZES[5] = {0x06, 0x02, 0x04, 0x00, 0x08};
+  static const uint8_t Y[7] = {236, 20, 250, 120, 228, 8, 200};
+  static const uint8_t X[5] = {252, 236, 100, 246, 230};
+  static const uint8_t X_MSB[5] = {1, 0, 0, 1, 0};
+  for (int c = 0; c < 2; c++) {
+    for (int i = 0; i < 0x800 / 5; i++) {
+      uint8_t *s = v.sprites[c] + 5 * i;
+      s[4] = (uint8_t)((s[4] & 0xc1) | (((i + n) & 3) << 4) | SIZES[(i + n + c) % 5]);
+    }
+    for (int i = 0; i < 5; i++) {
+      uint8_t *s = v.sprites[c] + 5 * i;
+      const int k = n + 2 * i + c;
+      s[0] = (uint8_t)(n * 13 + i * 61);
+      s[1] = (uint8_t)(((n + i) & 0x0f) << 4 | (s[1] & 0x0f));
+      s[2] = Y[k % 7];
+      s[3] = X[k % 5];
+      s[4] = (uint8_t)((s[4] & 0xc0) | X_MSB[k % 5] | (((n / 5 + i) & 3) << 4) | SIZES[(k / 3) % 5]);
+    }
+    uint8_t *r = v.ctrl[c];
+    r[0] = (uint8_t)(n * (37 + 8 * c));
+    r[2] = (uint8_t)(n * (53 + 18 * c));
+    r[3] = (uint8_t)((r[3] & ~1) | ((n / 7 + c) & 1));
+    r[6] = (uint8_t)((r[6] & ~0x30) | ((n / 3 + c) & 3) << 4);
+  }
+}
+
+// rendered frames, recorded before the shared blit code
+static const uint32_t FRAMES_HASH = 0x565f3406, FORCED_HASH = 0x2d159136;
+
+static void test_frames(void) {
+  boot();
+  checkFrames("contra", machine, frame_buffer, keys, FRAMES_HASH, natural);
+  printTally("contra");
+  boot();
+  checkFrames("contra forced", machine, frame_buffer, keys, FORCED_HASH, forceVideo);
+  printTally("contra forced");
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_contra);
+  RUN_TEST(test_frames);
 #endif
   return UNITY_END();
 }
