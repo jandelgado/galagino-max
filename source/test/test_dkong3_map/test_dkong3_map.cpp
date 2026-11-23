@@ -196,6 +196,20 @@ static void forceDkong3(machineBase *m, int n) {
   b[3] = Y[(n >> 1) & 3];
 }
 
+// Sprites 92-127 (the game uses them in play, never in the recorded
+// frames): after boot this run puts sprite 100 on the screen, codes and
+// colors cycled. 0x8b3a83f6 (= no sprite 100) before the fix that draws them
+static void forceHigh(machineBase *m, int n) {
+  if (n < 20) {
+    return;
+  }
+  uint8_t *b = ((dkong3 *)m)->sprite_ram + 4 * 100;
+  b[0] = (uint8_t)(40 + (n * 7) % 160);
+  b[1] = (uint8_t)(n * 5);
+  b[2] = (uint8_t)(n * 9);
+  b[3] = (uint8_t)(20 + (n * 11) % 200);
+}
+
 // rendered frames, recorded before the shared blit code: 0xdcae9aa9, forced
 // 0xf17d388f on the old render code and after the blit conversion (see the
 // commits of the MAME fixes for each fix's hash)
@@ -204,6 +218,8 @@ static void test_frames(void) {
   checkFrames("dkong3", machine, frame_buffer, keys, 0x8b3a83f6);
   boot<dkong3>(nullptr);
   checkFrames("dkong3 forced", machine, frame_buffer, keys, 0x6e09baaf, forceDkong3);
+  boot<dkong3>(nullptr);
+  checkFrames("dkong3 high", machine, frame_buffer, keys, 0x75bfcf95, forceHigh);
 }
 
 #ifdef LED_PIN

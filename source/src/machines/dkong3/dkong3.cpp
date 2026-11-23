@@ -11,6 +11,7 @@
 #include "../../emulation/blit.h"
 
 static const int DKONG3_STRIP_W = 224;
+static const int DKONG3_SPRITES = 128;
 
 dkong3::dkong3()
   : dkong3_rom_cpu(dkong3_rom_cpu_blob),
@@ -487,7 +488,8 @@ void dkong3::run_frame(void) {
 void dkong3::prepare_frame(void) {
     active_sprites = 0;
 
-    for (int idx = 0; idx < 92 && active_sprites < 92; idx++) {
+    // all 128 sprites of the 0x200 byte sprite RAM, as MAME
+    for (int idx = 0; idx < DKONG3_SPRITES; idx++) {
         unsigned char *b = sprite_ram + 4 * idx;
         if (b[0] == 0) continue;
 
