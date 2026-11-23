@@ -152,7 +152,7 @@ private:
   Seqlock<VideoState> &vblank;
   VideoState &video;
   void blit_tile(const blit::Strip &strip, const uint32_t (*tiles)[8], int ti, int x,
-                 uint8_t line, uint8_t first, uint8_t n);
+                 uint8_t line, uint8_t first, uint8_t n, uint8_t screen);
 
   // Cached: hot path reads these per access; data() checks the cache on every call.
   const unsigned char *main_raw_ptr = nullptr;

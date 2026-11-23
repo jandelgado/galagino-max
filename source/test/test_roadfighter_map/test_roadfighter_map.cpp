@@ -224,14 +224,15 @@ static void forceTiles(machineBase *m, int n) {
   });
 }
 
-// rendered frames, recorded before the shared blit code
+// rendered frames, recorded before the shared blit code; frames with
+// flip_screen 0 again after the tilemap flip fix
 static void test_frames(void) {
   boot<roadfighter>(nullptr);
-  checkFrames("roadfighter", machine, (uint16_t *)frame_buffer, keys, 0xdba68d6f);
+  checkFrames("roadfighter", machine, (uint16_t *)frame_buffer, keys, 0x990f8943);
   boot<roadfighter>(nullptr);
-  checkFrames("roadfighter sprites", machine, (uint16_t *)frame_buffer, keys, 0xd134bba1, forceSprites);
+  checkFrames("roadfighter sprites", machine, (uint16_t *)frame_buffer, keys, 0x417baead, forceSprites);
   boot<roadfighter>(nullptr);
-  checkFrames("roadfighter tiles", machine, (uint16_t *)frame_buffer, keys, 0x14f8159c, forceTiles);
+  checkFrames("roadfighter tiles", machine, (uint16_t *)frame_buffer, keys, 0xfd41a926, forceTiles);
 }
 #endif
 

@@ -374,13 +374,14 @@ void roadfighter::prepare_frame(void) {
 // One tile part: rows [first, first + n) (after flip) to strip lines
 // [line, line + n). Tiles are cells in panel orientation (romconv): panel
 // row = native column 7 - r, so cram 0x10 (MAME flip x) flips the rows.
+// screen: SpriteFlip bits of the whole tilemap.
 inline void roadfighter::blit_tile(const blit::Strip &strip, const uint32_t (*tiles)[8], int ti,
-                                   int x, uint8_t line, uint8_t first, uint8_t n) {
+                                   int x, uint8_t line, uint8_t first, uint8_t n, uint8_t screen) {
   const unsigned char a = video.cram[ti];
   unsigned int c = (unsigned)video.vram[ti] | (((unsigned)a & 0x80) << 1) | (((unsigned)a & 0x60) << 4);
   if (c >= ROADF_NTILES) c -= ROADF_NTILES;
   const blit::Cells<uint32_t> tile = {tiles[c], 8, 8};
-  blit::rows(strip, tile, x, line, first, n, (a & 0x10) ? FLIP_ROWS : FLIP_NONE,
+  blit::rows(strip, tile, x, line, first, n, ((a & 0x10) ? FLIP_ROWS : FLIP_NONE) ^ screen,
              roadfighter_tile_colormap[a & 0x0F], blit::ALL);
 }
 
@@ -393,22 +394,41 @@ void roadfighter::render_row(short row) {
   const blit::Strip strip(frame_buffer, ROADF_STRIP_W, 8 * row);
   const uint32_t (*tiles)[8] = roadfighter_tiles.data();
 
-  // Panel column of 8 = native tile row 2..29 (native Y 16..239), each
-  // with its own scroll. Strip line l is native X 255 - (8 * tcol + l),
-  // tilemap x (255 - 8 * tcol + scroll - l) & 0x1ff: descending, so the
-  // strip shows rows [7 - fine, 8) of one tile and [0, 7 - fine) of the
-  // one left of it.
-  const int rx = 255 - tcol * 8;
-  for (int tile_row = 2; tile_row < 30; tile_row++) {
-    int scrollx = video.scroll[tile_row * 2] | ((video.scroll[tile_row * 2 + 1] & 0x01) << 8);
-    if (video.flip_screen) scrollx = -scrollx;   // MAME: flip_screen nega lo scroll
-    const int game_x = (rx + scrollx) & 0x1FF;   // tilemap 512 wide wrap
-    const uint8_t fine = game_x & 7;
-    const int x = (tile_row - 2) * 8;
-    const int ti = tile_row * 64;
-    blit_tile(strip, tiles, ti + (game_x >> 3), x, 0, 7 - fine, fine + 1);
-    if (fine != 7) {
-      blit_tile(strip, tiles, ti + (((game_x >> 3) - 1) & 63), x, fine + 1, 0, 7 - fine);
+  if (!video.flip_screen) {
+    // MAME draws the tilemap unflipped (boot test): strip line l is
+    // tilemap x (8 * tcol + scroll + l) & 0x1ff, ascending; panel column
+    // of 8 k is tilemap row 29 - k, its pixels reversed.
+    const int nx = tcol * 8;
+    for (int tile_row = 29; tile_row >= 2; tile_row--) {
+      const int scrollx = video.scroll[tile_row * 2] | ((video.scroll[tile_row * 2 + 1] & 0x01) << 8);
+      const int game_x = (nx + scrollx) & 0x1FF;
+      const uint8_t fine = game_x & 7;
+      const int x = (29 - tile_row) * 8;
+      const int ti = tile_row * 64;
+      blit_tile(strip, tiles, ti + (game_x >> 3), x, 0, fine, 8 - fine, FLIP_ROWS | FLIP_PIXELS);
+      if (fine) {
+        blit_tile(strip, tiles, ti + (((game_x >> 3) + 1) & 63), x, 8 - fine, 0, fine,
+                  FLIP_ROWS | FLIP_PIXELS);
+      }
+    }
+  } else {
+    // flip_screen set (the game's normal state): MAME flips the tilemap.
+    // Panel column of 8 = native tile row 2..29 (native Y 16..239), each
+    // with its own scroll. Strip line l is native X 255 - (8 * tcol + l),
+    // tilemap x (255 - 8 * tcol - scroll - l) & 0x1ff: descending, so the
+    // strip shows rows [7 - fine, 8) of one tile and [0, 7 - fine) of the
+    // one left of it.
+    const int rx = 255 - tcol * 8;
+    for (int tile_row = 2; tile_row < 30; tile_row++) {
+      const int scrollx = video.scroll[tile_row * 2] | ((video.scroll[tile_row * 2 + 1] & 0x01) << 8);
+      const int game_x = (rx - scrollx) & 0x1FF;   // MAME: flip_screen nega lo scroll
+      const uint8_t fine = game_x & 7;
+      const int x = (tile_row - 2) * 8;
+      const int ti = tile_row * 64;
+      blit_tile(strip, tiles, ti + (game_x >> 3), x, 0, 7 - fine, fine + 1, FLIP_NONE);
+      if (fine != 7) {
+        blit_tile(strip, tiles, ti + (((game_x >> 3) - 1) & 63), x, fine + 1, 0, 7 - fine, FLIP_NONE);
+      }
     }
   }
 
