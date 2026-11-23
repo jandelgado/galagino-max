@@ -281,12 +281,9 @@ void bombjack::prepare_frame(void) {
   uint8_t large_sprite_end_idx = memory[(large_sprite_rev + 0x1000 + 0x400 + 0x400 + 0x80) ^ 1];
   active_sprites = 0;
 
-  // Itera sui 32 slot degli sprite hardware, in ordine inverso (da 31 a 0)
-  for (int idx = 31; idx >= 0; idx--) {
-    if (active_sprites >= 32)
-      break;
-
-    unsigned char *sprite_base_ptr = (memory + 0x1000 + 0x400 + 0x400) + 4 * (31 - idx);
+  // MAME's order: slot 31 first, the lowest slot on top
+  for (int slot = 31; slot >= 0; slot--) {
+    unsigned char *sprite_base_ptr = (memory + 0x1000 + 0x400 + 0x400) + 4 * slot;
     uint8_t code_low = sprite_base_ptr[0];
 
     // Salta gli sprite inattivi
@@ -295,10 +292,10 @@ void bombjack::prepare_frame(void) {
 
     struct sprite_S spr;
 
-    spr.is_32x32 = (((31 - idx) / 2) > large_sprite_start_idx) && (((31 - idx) / 2) <= large_sprite_end_idx);
+    spr.is_32x32 = ((slot / 2) > large_sprite_start_idx) && ((slot / 2) <= large_sprite_end_idx);
 
     if (spr.is_32x32) {
-      if (((31 - idx) % 2) != 0)
+      if (slot & 1)
         continue;
       spr.code = code_low & 0x3F;
     }
