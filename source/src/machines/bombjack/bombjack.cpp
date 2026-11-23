@@ -281,8 +281,9 @@ void bombjack::prepare_frame(void) {
   uint8_t large_sprite_end_idx = memory[(large_sprite_rev + 0x1000 + 0x400 + 0x400 + 0x80) ^ 1];
   active_sprites = 0;
 
-  // MAME's order: slot 31 first, the lowest slot on top
-  for (int slot = 31; slot >= 0; slot--) {
+  // MAME's order: slot 31 first, the lowest slot on top. Only 24 slots
+  // (HTOTAL / 16): MAME never draws slots 0-7.
+  for (int slot = 31; slot >= 8; slot--) {
     unsigned char *sprite_base_ptr = (memory + 0x1000 + 0x400 + 0x400) + 4 * slot;
     uint8_t code_low = sprite_base_ptr[0];
 
