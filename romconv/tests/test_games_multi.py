@@ -176,3 +176,17 @@ def test_pengo_cpu_prefers_the_japanese_set(paths, log, make_zip):
     ctx = _ctx(pengo.JOB, paths, log)
     with pytest.raises(ConversionError, match="pengoj/epr-5120.ic8: SHA-1 mismatch"):
         pengo_cpu.convert_cpu(ctx)
+
+
+def test_pengo_colormap_is_mames():
+    # MAME pacman_palette: resnet weights, every pen from the lookup PROM
+    # (low nibble), palette bank 1 = colors 16-31
+    from romconv.games.pengo import colormap
+    from romconv.gfx.color import rgb565_swapped
+
+    pal = bytes([0x00, 0xc9] + [0] * 14 + [0x07] + [0] * 15)
+    lut = bytes([0x01, 0x01, 0x10, 0x00] + [0] * 1020)
+    flat = colormap._colormap(pal, lut)
+    blue, red = rgb565_swapped(33, 33, 255), rgb565_swapped(255, 0, 0)
+    assert flat[0:4] == [blue, blue, 0, 0]
+    assert flat[1024:1028] == [0, 0, red, red]

@@ -493,9 +493,9 @@ static void test_frames(void) {
   // the old render code and after the blit conversion (see the commit of
   // this run's color bit 5 and wraparound forcing for each fix's hash)
   boot<pengo>();
-  checkFrames("pengo", machine, frame_buffer, keys, 0x83e766bc);
+  checkFrames("pengo", machine, frame_buffer, keys, 0xa9ba1d5c);
   boot<pengo>();
-  checkFrames("pengo forced", machine, frame_buffer, keys, 0xbab03ee7, forcePengo);
+  checkFrames("pengo forced", machine, frame_buffer, keys, 0xa6d03fcf, forcePengo);
   boot<alibaba>();
   checkFrames("alibaba", machine, frame_buffer, keys, 0xc365abe8);
   boot<crush>();
