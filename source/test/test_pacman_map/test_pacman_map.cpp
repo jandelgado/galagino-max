@@ -354,6 +354,39 @@ static void renderSprite(uint8_t code, uint8_t pos0, uint8_t pos1) {
 // MAME pacman_state::draw_sprites clips the sprites to native x 16-271 =
 // panel lines 16-271 and draws each one again 256 native x further left
 // (sx - 256): a sprite at line 262 shows its rows 10-15 at lines 16-21.
+// MAME draws the pacman tilemap opaque (TILEMAP_DRAW_OPAQUE). lizwiz has
+// colors whose pen 0 is not black (19 and up): blank tiles show it.
+static void test_tile_pen0(void) {
+  boot<lizwiz>();
+  static const int ROW = 10, COLOR = 19;
+  const unsigned short addr = tileaddr[ROW][0];
+  int code = 0;
+  for (; code < 256; code++) {
+    memory[addr] = code;
+    const unsigned short *t = static_cast<lizwiz *>(machine)->tileRom(addr);
+    bool blank = true;
+    for (int i = 0; i < 8; i++) {
+      blank = blank && t[i] == 0;
+    }
+    if (blank) {
+      break;
+    }
+  }
+  TEST_ASSERT_LESS_THAN_INT(256, code);
+
+  for (int col = 0; col < 28; col++) {
+    memory[tileaddr[ROW][col]] = code;
+    memory[0x400 + tileaddr[ROW][col]] = COLOR;
+  }
+  const unsigned short pen0 = static_cast<lizwiz *>(machine)->colorRom(COLOR)[0];
+  TEST_ASSERT_NOT_EQUAL(0, pen0);
+  memset(frame_buffer, 0, sizeof(frame_buffer));
+  machine->render_row(ROW);
+  for (int i = 0; i < 224 * 8; i++) {
+    TEST_ASSERT_EQUAL_HEX16(pen0, frame_buffer[i]);
+  }
+}
+
 static void test_sprite_wrap(void) {
   boot<pacman>();
   static unsigned short base[288][224], whole[288][224];
@@ -424,7 +457,7 @@ static void test_frames(void) {
   boot<eyes>();
   checkFrames("eyes", machine, frame_buffer, keys, 0x1fdcfe9f);
   boot<lizwiz>();
-  checkFrames("lizwiz", machine, frame_buffer, keys, 0xe0e06932);
+  checkFrames("lizwiz", machine, frame_buffer, keys, 0x138d9d99);
   boot<mrtnt>();
   checkFrames("mrtnt", machine, frame_buffer, keys, 0xe7c07698);
 #endif
@@ -473,6 +506,7 @@ int main(int, char **) {
   RUN_TEST(test_frames);
   RUN_TEST(test_sprite_x);
   RUN_TEST(test_sprite_wrap);
+  RUN_TEST(test_tile_pen0);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

@@ -140,8 +140,8 @@ void pacman::blit_tile(short row, char col) {
   const blit::Cells<uint16_t> tile = {tileRom(addr), 8, 8};
   const unsigned short *colors = colorRom(memory[0x400 + addr] & 63);
 
-  // pen 0 shows the cleared strip
-  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, blit::SKIP_PEN0);
+  // opaque as MAME: pen 0 is not black in some games (lizwiz)
+  blit::draw(strip, tile, 8 * col, 8 * row, FLIP_NONE, colors, blit::ALL);
 }
 
 void pacman::blit_sprite(short row, unsigned char s, short y) {
