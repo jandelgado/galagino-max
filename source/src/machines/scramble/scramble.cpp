@@ -285,9 +285,11 @@ void scramble::prepare_frame(void) {
 void scramble::render_row(short row) {
   if(row <= 1 || row >= 34) return;
 
-  // blue background
-  if (background_enable)
-    memset(frame_buffer, 8, 2 * 224 * 8);
+  // MAME scramble_draw_background: blue (0, 0, 0x56), 390 ohm resistor
+  if (background_enable) {
+    static const unsigned short BLUE = 0x0a00;  // byte-swapped RGB565
+    for (int i = 0; i < 224 * 8; i++) frame_buffer[i] = BLUE;
+  }
 
   if(stars_enabled) {
     if (row == 2) {

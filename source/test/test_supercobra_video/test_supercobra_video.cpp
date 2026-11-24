@@ -69,6 +69,7 @@ struct Probe : supercobra {
   short spriteX() { return sprite[0].x; }
   unsigned char bullets() { return bullet_active; }
   unsigned char tile() { return video.vram[TILE_INDEX]; }
+  void blueBackground(bool on) { background_enable = on; }
   void showBullets(bool on) {
     static unsigned char saved;
     if (bullet_active) saved = bullet_active;
@@ -168,6 +169,32 @@ static void test_bullet_placed_as_mame(void) {
   TEST_ASSERT_EQUAL(2, found);
 }
 
+// MAME scramble_draw_background: blue (0, 0, 0x56) through a 390 ohm resistor
+// where nothing else is drawn
+static void test_blue_background_as_mame(void) {
+  static const unsigned short BLUE = 0x0a00;  // byte-swapped RGB565
+  static const short ROW = 10;
+  setUp_probe();
+  probe->run_frame();
+  probe->prepare_frame();
+
+  unsigned short without[224 * 8];
+  probe->blueBackground(false);
+  memset(frame_buffer, 0, sizeof(frame_buffer));
+  probe->render_row(ROW);
+  memcpy(without, frame_buffer, sizeof(without));
+  probe->blueBackground(true);
+  memset(frame_buffer, 0, sizeof(frame_buffer));
+  probe->render_row(ROW);
+
+  int blue = 0;
+  for (int i = 0; i < 224 * 8; i++) {
+    if (without[i]) continue;
+    TEST_ASSERT_EQUAL_HEX16(BLUE, frame_buffer[i]);
+    blue++;
+  }
+  TEST_ASSERT_TRUE(blue > 0);
+}
 #endif
 
 int main(void) {
@@ -177,6 +204,7 @@ int main(void) {
   RUN_TEST(test_live_writes_not_rendered);
   RUN_TEST(test_published_writes_rendered);
   RUN_TEST(test_bullet_placed_as_mame);
+  RUN_TEST(test_blue_background_as_mame);
 #endif
   return UNITY_END();
 }
