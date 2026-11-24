@@ -200,6 +200,8 @@ void bombjack::ioWrite(unsigned short Addr, unsigned char Value) {
       return;
     }
 
+    // flip screen: not drawn. Set only in cocktail mode (player 2); upright,
+    // single player it stays 0 (host run, 30000 frames, default DIPs)
     if (Addr == 0xB004) {
       m_flip = (Value & 0x01);
       return;
@@ -317,7 +319,10 @@ void bombjack::prepare_frame(void) {
 }
 
 // frame_buffer arrives cleared (renderRow()), so pen 0 and an invisible
-// background need no writes. Cells in panel orientation (romconv, ROT90):
+// background need no writes. MAME draws the background opaque (pen 0, tile
+// 0 when off), but pen 0 of every background color stays black and tile 0
+// is empty (host run, 20000 frames): skipping it looks the same and is
+// cheaper. Cells in panel orientation (romconv, ROT90):
 // a source row is a panel column, so source flip y mirrors the pixels and
 // sprite flip x the rows (prepare_frame).
 void bombjack::render_row(short row) {

@@ -85,7 +85,9 @@ void arkanoid::ioWrite(unsigned short Addr, unsigned char Value) {
   switch (Addr) {
     case 0xD000: ay_addr = Value & 0x0F; return;
     case 0xD001: soundregs[ay_addr] = Value; return;
-    case 0xD008: ctrl = Value; return;   // flip (upright: ignored), banks
+    // bits 0-1 flip screen: not drawn. Set only by the Flip Screen DIP or in
+    // cocktail mode; default DIPs keep them 0 (host run, 30000 frames)
+    case 0xD008: ctrl = Value; return;   // flip, banks
   }
   // d010 watchdog, d018 bootleg command: ignored
 }
