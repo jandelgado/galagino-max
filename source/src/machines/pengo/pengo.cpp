@@ -206,9 +206,9 @@ void pengo::blit_sprite(const blit::Strip &strip, unsigned char s, int y) {
   // as the tiles: 5 bits of color (MAME draw_sprites)
   const uint16_t *colors = pengo_colormap[palette_bank][(colortable_bank << 5) | sprite[s].color];
 
-  // pen 0 is transparent
+  // black pens are transparent (MAME transmask: color table entry 0)
   blit::draw(strip, spr, sprite[s].x, y, sprite[s].flags & 3, colors,
-             blit::SKIP_PEN0);
+             blit::opaqueByColor(colors, 4));
 }
 
 const NamcoWave *pengo::waveTable() {

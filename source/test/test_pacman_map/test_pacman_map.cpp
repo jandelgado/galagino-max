@@ -387,6 +387,52 @@ static void test_tile_pen0(void) {
   }
 }
 
+// pengo sprites as MAME draws them: slot 1 under slot 0 at the same place,
+// colors `under` and `over` (color table bank 1: colors 32-63), code `code`;
+// over NO_SPRITE: slot 0 off screen
+static const uint8_t NO_SPRITE = 0xff;
+static void renderPengo(uint8_t code, uint8_t under, uint8_t over) {
+  pengo *p = static_cast<pengo *>(machine);
+  p->colortable_bank = 1;
+  memset(memory, 0, 0x800);
+  memset(p->sprite_coords, 0, sizeof(p->sprite_coords));  // column 239: off screen
+  for (int slot = over == NO_SPRITE ? 1 : 0; slot < 2; slot++) {
+    memory[SPRITERAM_BASE + 2 * slot] = code << 2;
+    memory[SPRITERAM_BASE + 2 * slot + 1] = slot ? under : over;
+    p->sprite_coords[2 * slot] = 120;
+    p->sprite_coords[2 * slot + 1] = 150;
+  }
+  machine->prepare_frame();
+  for (int row = 0; row < 36; row++) {
+    memset(frame_buffer, 0, sizeof(frame_buffer));
+    machine->render_row(row);
+    memcpy(screen[8 * row], frame_buffer, sizeof(frame_buffer));
+  }
+}
+
+// MAME transmask: a pengo sprite pen is transparent where its color table
+// entry is 0 (black), not only pen 0. Color 54 has pens 0 and 2 black,
+// color 51 only pen 0. Black pens of the top sprite must not cover the
+// one below.
+static void test_pengo_sprite_black(void) {
+  boot<pengo>();
+  static unsigned short below[288][224];
+  int covered = 0, shown = 0;
+  for (int code = 0; code < 64; code++) {
+    renderPengo(code, 51 & 0x1f, NO_SPRITE);
+    memcpy(below, screen, sizeof(below));
+    renderPengo(code, 51 & 0x1f, 54 & 0x1f);
+    for (int y = 0; y < 288; y++) {
+      for (int x = 0; x < 224; x++) {
+        covered += screen[y][x] == 0 && below[y][x] != 0;
+        shown += screen[y][x] != below[y][x];
+      }
+    }
+  }
+  TEST_ASSERT_GREATER_THAN_INT(0, shown);
+  TEST_ASSERT_EQUAL_INT(0, covered);
+}
+
 static void test_sprite_wrap(void) {
   boot<pacman>();
   static unsigned short base[288][224], whole[288][224];
@@ -447,9 +493,9 @@ static void test_frames(void) {
   // the old render code and after the blit conversion (see the commit of
   // this run's color bit 5 and wraparound forcing for each fix's hash)
   boot<pengo>();
-  checkFrames("pengo", machine, frame_buffer, keys, 0x8769b0a0);
+  checkFrames("pengo", machine, frame_buffer, keys, 0x83e766bc);
   boot<pengo>();
-  checkFrames("pengo forced", machine, frame_buffer, keys, 0x5ea0626f, forcePengo);
+  checkFrames("pengo forced", machine, frame_buffer, keys, 0xbab03ee7, forcePengo);
   boot<alibaba>();
   checkFrames("alibaba", machine, frame_buffer, keys, 0xc365abe8);
   boot<crush>();
@@ -507,6 +553,7 @@ int main(int, char **) {
   RUN_TEST(test_sprite_x);
   RUN_TEST(test_sprite_wrap);
   RUN_TEST(test_tile_pen0);
+  RUN_TEST(test_pengo_sprite_black);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
