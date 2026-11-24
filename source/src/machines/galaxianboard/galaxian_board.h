@@ -25,7 +25,7 @@ protected:
 
   enum BulletStyle : uint8_t {
     SHELLS,  // 4 lines tall, white, the player's missile (bullet 7) yellow
-    DOTS,    // one yellow pixel
+    DOTS,    // 2 lines tall, yellow (scramble)
   };
 
   struct BoardVideo {
@@ -49,7 +49,7 @@ protected:
   blit::Strip rowStrip(short row) const;
 
   // prepare_frame(): sprites (8 slots of 4 bytes, MAME's galaxian layout) and
-  // bullets (8 of 4 bytes, yBase - x is the panel line)
+  // bullets (8 of 4 bytes, yBase - base[3] is the first panel line)
   void scanSprites(const uint8_t *ram);
   void scanBullets(const uint8_t *ram, int16_t yBase);
 

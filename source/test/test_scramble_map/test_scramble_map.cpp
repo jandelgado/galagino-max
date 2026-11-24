@@ -196,7 +196,7 @@ static void test_frames(void) {
   boot<scramble>();
   checkFrames("scramble", machine, frame_buffer, keys, 0xc373b040);
   boot<supercobra>();
-  checkFrames("supercobra", machine, frame_buffer, keys, 0xf0941a97);
+  checkFrames("supercobra", machine, frame_buffer, keys, 0xd365ebe3);
   boot<turtles>();
   checkFrames("turtles", machine, frame_buffer, keys, 0x6691cab4);
   boot<amidar>();

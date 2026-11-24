@@ -96,7 +96,8 @@ protected:
   uint8_t gfx_scroll;
   unsigned char background_enable = 0;
 
-  static const int16_t BULLET_Y = 264;
+  // first bullet line: MAME (255 - x) - 6, panel line = MAME x + 16
+  static const int16_t BULLET_Y = 265;
 
   GalaxianStars stars;
   int stars_frame_counter = 0;

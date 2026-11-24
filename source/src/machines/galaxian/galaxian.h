@@ -38,8 +38,8 @@ protected:
   unsigned char ioFetch(unsigned short Addr) override { return 0xff; }  // no opcode outside the ROM
 
 private:
-  // bullet line: (255 - x) + 15 - 4 (bullet width)
-  static const int16_t BULLET_Y = 266;
+  // first bullet line: MAME (255 - x) - 4, panel line = MAME x + 16
+  static const int16_t BULLET_Y = 267;
 
   GalaxianStars stars;
   uint16_t star_scroll_offset = 0;   // run_frame() scrolls +1 each frame

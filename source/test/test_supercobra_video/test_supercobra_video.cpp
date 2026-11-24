@@ -69,6 +69,11 @@ struct Probe : supercobra {
   short spriteX() { return sprite[0].x; }
   unsigned char bullets() { return bullet_active; }
   unsigned char tile() { return video.vram[TILE_INDEX]; }
+  void showBullets(bool on) {
+    static unsigned char saved;
+    if (bullet_active) saved = bullet_active;
+    bullet_active = on ? saved : 0;
+  }
 };
 
 static Probe *probe;
@@ -125,6 +130,44 @@ static void test_published_writes_rendered(void) {
   TEST_ASSERT_NOT_EQUAL(0, probe->bullets());
   TEST_ASSERT_EQUAL(TILE_MARK, probe->tile());
 }
+
+// MAME scramble_draw_bullet: bullet 0 (bullets 0-2 match scanline - 1) two
+// yellow lines from panel line (255 - y) - 6 + 16, in column x - 17
+static void test_bullet_placed_as_mame(void) {
+  static const unsigned short YELLOW = 0xe0ff;
+  static const int16_t COL = BULLET_X_RAW - 17;
+  static const int16_t LINE = 265 - BULLET_Y_RAW;
+  setUp_probe();
+  probe->run_frame();
+  drawObjects();
+  probe->run_frame();
+  probe->prepare_frame();
+
+  // bullet pixels: the rows rendered with and without bullets differ there
+  int found = 0;
+  for (short row = LINE / 8 - 1; row <= LINE / 8 + 1; row++) {
+    unsigned short without[224 * 8];
+    probe->showBullets(false);
+    memset(frame_buffer, 0, sizeof(frame_buffer));
+    probe->render_row(row);
+    memcpy(without, frame_buffer, sizeof(without));
+    probe->showBullets(true);
+    memset(frame_buffer, 0, sizeof(frame_buffer));
+    probe->render_row(row);
+    for (int y = 0; y < 8; y++) {
+      for (int x = 0; x < 224; x++) {
+        if (frame_buffer[y * 224 + x] == without[y * 224 + x]) continue;
+        TEST_ASSERT_EQUAL_HEX16(YELLOW, frame_buffer[y * 224 + x]);
+        const int16_t line = 8 * row + y;
+        TEST_ASSERT_EQUAL(COL, x);
+        TEST_ASSERT_TRUE(line == LINE || line == LINE + 1);
+        found++;
+      }
+    }
+  }
+  TEST_ASSERT_EQUAL(2, found);
+}
+
 #endif
 
 int main(void) {
@@ -133,6 +176,7 @@ int main(void) {
   Arena::init();
   RUN_TEST(test_live_writes_not_rendered);
   RUN_TEST(test_published_writes_rendered);
+  RUN_TEST(test_bullet_placed_as_mame);
 #endif
   return UNITY_END();
 }

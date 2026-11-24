@@ -163,7 +163,7 @@ static void test_galaxian(void) {
 // rendered frames, recorded before the cells
 static void test_frames(void) {
   boot<galaxian>(nullptr);
-  checkFrames("galaxian", machine, frame_buffer, keys, 0x3e96db3a);
+  checkFrames("galaxian", machine, frame_buffer, keys, 0xb826149e);
 }
 
 // MAME galaxian_state::sprites_draw: sy = 240 - (byte 0 - (sprite < 3)),

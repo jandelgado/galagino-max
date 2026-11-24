@@ -303,8 +303,7 @@ void scramble::render_row(short row) {
   drawTiles(row);
   drawSprites(row);
 
-  // Draw bullets as single yellow pixels (player missile is a single dot,
-  // and the bullet-slot index can vary, so don't special-case index 7)
+  // all bullets yellow, 2 lines (the slot index varies, 7 is no missile)
   drawBullets(row, DOTS);
 }
 

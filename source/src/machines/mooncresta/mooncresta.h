@@ -91,8 +91,8 @@ protected:
   unsigned char ioFetch(unsigned short Addr) override { return 0x00; }
   
 private:
-  // bullet line: (255 - x) + 15 - 4 (bullet width)
-  static const int16_t BULLET_Y = 266;
+  // first bullet line: MAME (255 - x) - 4, panel line = MAME x + 16
+  static const int16_t BULLET_Y = 267;
 
   GalaxianStars stars;
   int star_scroll_offset = 0;   // scrolls +1 each frame
