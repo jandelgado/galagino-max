@@ -210,10 +210,12 @@ void frogger::prepare_frame(void) {
 }
 
 void frogger::render_row(short row) {
-  // the upper screen half of frogger has a blue background
-  // using 8 in fact adds a tiny fraction of red as well. But that does not hurt
-   if (row >=2 && row <= 17)
-    memset(frame_buffer, 8, 2 * 224 * 8);
+  // MAME frogger_draw_background: river (0, 0, 0x47) for native x < 128,
+  // panel lines 16-143
+  if (row >= 2 && row <= 17) {
+    static const unsigned short RIVER = 0x0800;  // byte-swapped RGB565
+    for (int i = 0; i < 224 * 8; i++) frame_buffer[i] = RIVER;
+  }
 
   // don't render lines 0, 1, 34 and 35
   if(row <= 1 || row >= 34) return;

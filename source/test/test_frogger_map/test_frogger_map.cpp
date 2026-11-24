@@ -177,9 +177,9 @@ static void test_sound_ram_mirror(void) {
 // rendered frames, recorded before the cells
 static void test_frames(void) {
   boot<frogger>();
-  checkFrames("frogger", machine, frame_buffer, keys, 0xd8c90eae);
+  checkFrames("frogger", machine, frame_buffer, keys, 0x6b332896);
   boot<anteater>();
-  checkFrames("anteater", machine, frame_buffer, keys, 0x86e83791);
+  checkFrames("anteater", machine, frame_buffer, keys, 0x84fcefed);
 }
 
 // MAME galaxian_state::sprites_draw (see test_galaxian_map): frogger swaps
@@ -260,6 +260,39 @@ static void test_audio_in_range(void) {
 #include "../led_trace.h"
 
 // LED colors per frame and menu colors, recorded before the LED helpers
+// Pixels of value `color` in each strip from `first` to `last`
+static int countColor(short first, short last, unsigned short color) {
+  int n = 0;
+  for (short row = first; row <= last; row++) {
+    memset(frame_buffer, 0, sizeof(frame_buffer));
+    machine->render_row(row);
+    for (int i = 0; i < 224 * 8; i++) {
+      n += frame_buffer[i] == color;
+    }
+  }
+  return n;
+}
+
+// MAME frogger_draw_background: river (0, 0, 0x47) for native x < 128,
+// panel lines 16-143. anteater_draw_background: sky (0, 0, 0x56) for
+// native x < 56, panel lines 16-71, when the background is on.
+static void test_background_as_mame(void) {
+  static const unsigned short RIVER = 0x0800;  // byte-swapped RGB565
+  static const unsigned short SKY = 0x0a00;
+  boot<frogger>();
+  machine->prepare_frame();
+  TEST_ASSERT_TRUE(countColor(2, 17, RIVER) > 224 * 8);
+  TEST_ASSERT_EQUAL(0, countColor(2, 17, 0x0808));
+  TEST_ASSERT_EQUAL(0, countColor(18, 33, RIVER));
+
+  boot<anteater>();
+  static_cast<anteater *>(machine)->showCustomBackground = 1;
+  machine->prepare_frame();
+  TEST_ASSERT_TRUE(countColor(2, 8, SKY) > 224 * 8);
+  TEST_ASSERT_EQUAL(0, countColor(2, 33, 0x0808));
+  TEST_ASSERT_EQUAL(0, countColor(9, 33, SKY));
+}
+
 static void test_leds(void) {
   boot<frogger>();
   checkLeds("frogger", machine, keys, frogger::MENU_LEDS, 0xb0624e5d, 0xb131c26d);
@@ -277,6 +310,7 @@ int main(int, char **) {
   RUN_TEST(test_sound_ram_mirror);
   RUN_TEST(test_frames);
   RUN_TEST(test_sprite_pos);
+  RUN_TEST(test_background_as_mame);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
   RUN_TEST(test_audio_in_range);

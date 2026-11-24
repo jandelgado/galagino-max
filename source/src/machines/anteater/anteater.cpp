@@ -162,8 +162,12 @@ void anteater::render_row(short row) {
   // don't render lines 0, 1, 34 and 35
   if(row <= 1 || row >= 34) return;
 
-  if (showCustomBackground && row >=2 && row <= 33)
-    memset(frame_buffer, 8, 2 * 224 * 8);
+  // MAME anteater_draw_background: sky (0, 0, 0x56) for native x < 56,
+  // panel lines 16-71
+  if (showCustomBackground && row <= 8) {
+    static const unsigned short SKY = 0x0a00;  // byte-swapped RGB565
+    for (int i = 0; i < 224 * 8; i++) frame_buffer[i] = SKY;
+  }
 
   drawTiles(row);
   drawSprites(row);
