@@ -45,7 +45,7 @@ static void test_todruaga(void) {
 
 static void test_frames(void) {
   boot<todruaga>();
-  checkFrames("todruaga", machine, frame_buffer, keys, 0x02a17531);
+  checkFrames("todruaga", machine, frame_buffer, keys, 0x6632c229);
 }
 #endif
 

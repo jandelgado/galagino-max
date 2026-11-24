@@ -18,7 +18,7 @@ from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.write import write_bytes
 from romconv.gfx.cells import emit_cells
-from romconv.gfx.color import rgb565_swapped_packed
+from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped
 from romconv.gfx.gfxutil import rot_galagino
 from romconv.hw.namco import nudge
 
@@ -73,7 +73,7 @@ def _write_cells(ctx, name, items, what):
 
 
 def _write_colormaps(ctx, pal_prom, char_lut, spr_lut):
-    pal = [rgb565_swapped_packed(c) for c in pal_prom]
+    pal = [rgb565_swapped(*prom_rgb_332_resnet(c)) for c in pal_prom]
     with ctx.header("circusc_cmap.h") as f:
         print("// Colormap Circus Charlie da 380_j17.7b (char, pen+0x10) e 380_j16.10c", file=f)
         print("// (sprite). Tiles are OPAQUE.", file=f)

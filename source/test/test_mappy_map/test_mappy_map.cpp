@@ -45,7 +45,7 @@ static void test_mappy(void) {
 
 static void test_frames(void) {
   boot<mappy>();
-  checkFrames("mappy", machine, frame_buffer, keys, 0xc4ccb53a);
+  checkFrames("mappy", machine, frame_buffer, keys, 0x22eeac29);
 }
 #endif
 

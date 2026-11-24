@@ -401,15 +401,15 @@ static void test_sprite_wrap(void) {
 // sprite clip and wraparound
 static void test_frames(void) {
   boot<pacman>();
-  checkFrames("pacman", machine, frame_buffer, keys, 0x1f749063);
+  checkFrames("pacman", machine, frame_buffer, keys, 0x8ef66093);
 #ifdef HAVE_FAMILY
   boot<mspacman>();
   // the speed-up set mspacmbe plays differently: only mspacmab recorded
   if (activeMap()->readPage(SPEED_BYTE)[Z80Map::offset(SPEED_BYTE)] == NORMAL_SPEED) {
-    checkFrames("mspacman", machine, frame_buffer, keys, 0xd179ff14);
+    checkFrames("mspacman", machine, frame_buffer, keys, 0x01ccb380);
   }
   boot<theglob>();
-  checkFrames("theglob", machine, frame_buffer, keys, 0xa0267b0e);
+  checkFrames("theglob", machine, frame_buffer, keys, 0x1057b696);
   // pengo: 0x6f298206 before the MAME sprite fixes; forced 0x96c12365 on
   // the old render code and after the blit conversion (see the commit of
   // this run's color bit 5 and wraparound forcing for each fix's hash)
@@ -420,13 +420,13 @@ static void test_frames(void) {
   boot<alibaba>();
   checkFrames("alibaba", machine, frame_buffer, keys, 0xc365abe8);
   boot<crush>();
-  checkFrames("crush", machine, frame_buffer, keys, 0x793cdaf9);
+  checkFrames("crush", machine, frame_buffer, keys, 0xd33f9ee9);
   boot<eyes>();
-  checkFrames("eyes", machine, frame_buffer, keys, 0xae57616f);
+  checkFrames("eyes", machine, frame_buffer, keys, 0x1fdcfe9f);
   boot<lizwiz>();
-  checkFrames("lizwiz", machine, frame_buffer, keys, 0xbe2811dd);
+  checkFrames("lizwiz", machine, frame_buffer, keys, 0xe0e06932);
   boot<mrtnt>();
-  checkFrames("mrtnt", machine, frame_buffer, keys, 0x29dd120f);
+  checkFrames("mrtnt", machine, frame_buffer, keys, 0xe7c07698);
 #endif
 }
 

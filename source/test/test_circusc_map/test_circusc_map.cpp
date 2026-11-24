@@ -177,7 +177,7 @@ static void test_circusc(void) {
 // rendered frames, recorded before the cells / blit change
 static void test_frames(void) {
   boot<circusc>(nullptr);
-  checkFrames("circusc", machine, frame_buffer, keys, 0x46e92631);
+  checkFrames("circusc", machine, frame_buffer, keys, 0xa0ac37ce);
 }
 
 #endif

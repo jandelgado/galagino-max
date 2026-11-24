@@ -12,7 +12,7 @@ from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_bytes
 from romconv.games.namco.common import (interleaved_sprites, inverted_tiles, sprite_words, tile_rows,
                                         tile_tables, write_wsg)
-from romconv.gfx.color import rgb565_swapped_packed
+from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped
 from romconv.hw.namco import nudge
 from romconv.plan.budget import log_sizes
 
@@ -63,7 +63,7 @@ def _write_sprites(ctx: Context, game: str, sprites) -> None:
 
 
 def _write_colormaps(ctx: Context, game: str, pal_prom, char_lut, spr_lut) -> None:
-    pal = [rgb565_swapped_packed(c) for c in pal_prom]  # 32 colors
+    pal = [rgb565_swapped(*prom_rgb_332_resnet(c)) for c in pal_prom]  # 32 colors
     with ctx.header(f"{game}_cmap.h") as f:
         print("// Dig Dug II colormaps from d21-6.4c (chars, pen+0x10) and d21-7.5k", file=f)
         print("// (sprites, 16 groups x 16). Hardware transparency = lookup 0xF:", file=f)

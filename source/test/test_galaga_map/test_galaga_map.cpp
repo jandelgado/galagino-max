@@ -144,7 +144,7 @@ static void test_galaga(void) {
 // the 1 px sprite column fix, MAME sprite order, code mask and parts
 static void test_frames(void) {
   boot<galaga>();
-  checkFrames("galaga", machine, frame_buffer, keys, 0x42e88526);
+  checkFrames("galaga", machine, frame_buffer, keys, 0x18678cb6);
 }
 
 // MAME galaga_state::draw_sprites: sy = ((256 - posram[0] + 1) & 0xff) - 32.

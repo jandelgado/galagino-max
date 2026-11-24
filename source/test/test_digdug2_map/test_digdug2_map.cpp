@@ -53,9 +53,9 @@ static void test_motos(void) {
 
 static void test_frames(void) {
   boot<digdug2>();
-  checkFrames("digdug2", machine, frame_buffer, keys, 0xe4387214);
+  checkFrames("digdug2", machine, frame_buffer, keys, 0x4017c8b0);
   boot<motos>();
-  checkFrames("motos", machine, frame_buffer, keys, 0xae335312);
+  checkFrames("motos", machine, frame_buffer, keys, 0xbc941ece);
 }
 #endif
 

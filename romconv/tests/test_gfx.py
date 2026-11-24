@@ -30,10 +30,6 @@ def test_rgb565_be_matches_mrdo():
     assert color.swap_bytes(0xFC00) == 0x00FC
 
 
-def test_rgb565_swapped_packed_matches_namco_hw():
-    assert color.rgb565_swapped_packed(0x5A) == 0x6A43
-
-
 def test_rgb565_swapped_4bit_matches_cmapconv():
     assert color.rgb565_swapped_4bit(9, 5, 3) == 0x8692
 

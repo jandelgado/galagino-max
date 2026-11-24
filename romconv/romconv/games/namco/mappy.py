@@ -5,7 +5,7 @@ from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_bytes
 from romconv.games.namco.common import (interleaved_sprites, inverted_tiles, sprite_words, tile_rows,
                                         tile_tables, write_wsg)
-from romconv.gfx.color import rgb565_swapped_packed
+from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped
 from romconv.hw.namco import nudge
 
 _SPRITE_GROUPS = 16
@@ -28,7 +28,7 @@ def _write_sprites(ctx: Context, sprites) -> None:
 
 
 def _write_colormaps(ctx: Context, pal_prom, char_lut, spr_lut) -> None:
-    pal = [rgb565_swapped_packed(c) for c in pal_prom]  # 32 colori
+    pal = [rgb565_swapped(*prom_rgb_332_resnet(c)) for c in pal_prom]  # 32 colori
     with ctx.header("mappy_cmap.h") as f:
         print("// Colormap Mappy da mp1-6.4c (char, pen+0x10) e mp1-7.5k (sprite)", file=f)
         print("// Trasparenza hardware = nibble lookup 0xF:", file=f)

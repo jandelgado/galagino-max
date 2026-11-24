@@ -121,3 +121,18 @@ def test_galaxian_palette_is_mames():
     assert board.palette(bytes([0x07, 0x06, 0x38, 0xc0, 0x00])) == [
         rgb565_swapped(224, 0, 0), rgb565_swapped(195, 0, 0), rgb565_swapped(0, 224, 0),
         rgb565_swapped(0, 0, 217), 0]
+
+
+def test_prom_palette_is_mames():
+    # MAME pacman_palette / galaga_palette / digdug_palette: resnet 1k/470/220
+    # ohm, no pulldown, scaled to 255 (33, 71, 151; blue 81, 174)
+    from romconv.gfx import cmap
+    from romconv.gfx.color import rgb565_swapped
+
+    class _Roms:
+        def rom(self, name):
+            return bytes([0xf6, 0x27, 0x16, 0x21, 0xc0, 0x00])
+
+    assert cmap.palette(_Roms(), "p") == [
+        rgb565_swapped(222, 222, 255), rgb565_swapped(255, 151, 0), rgb565_swapped(222, 71, 0),
+        rgb565_swapped(33, 151, 0), rgb565_swapped(0, 0, 255), 0]

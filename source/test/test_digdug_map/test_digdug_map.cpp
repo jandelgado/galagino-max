@@ -160,9 +160,9 @@ static void forceFlips(machineBase *m, int n) {
 // blit (e24af632).
 static void test_frames(void) {
   boot<digdug>();
-  checkFrames("digdug", machine, frame_buffer, keys, 0x48bc0ec7);
+  checkFrames("digdug", machine, frame_buffer, keys, 0x1606e9a3);
   boot<digdug>();
-  checkFrames("digdug forced", machine, frame_buffer, keys, 0x568933e5, forceFlips);
+  checkFrames("digdug forced", machine, frame_buffer, keys, 0xe5022e76, forceFlips);
 }
 
 // Sprite parts against expectations derived by hand from MAME's

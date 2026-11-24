@@ -7,7 +7,7 @@
 // (./convert.sh digdug2); without them the tests are skipped. The
 // machine's video latch and render state are private: this test opens
 // them up.
-#if __has_include("../../src/machines/digdug2/digdug2_rom_main.h")
+#if __has_include("../../src/machines/digdug2/digdug2_rom_main.h") && __has_include("mame_frames.h")
 #define HAVE_ROM 1
 #define ENABLE_DIGDUG2
 #include "../../src/emulation/lzma/LzmaDec.c"
