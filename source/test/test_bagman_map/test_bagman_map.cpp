@@ -187,9 +187,9 @@ static void forceBagman(machineBase *, int n) {
 // commits of the MAME fixes for each fix's hash)
 static void test_frames(void) {
   boot<bagman>(nullptr);
-  checkFrames("bagman", machine, frame_buffer, keys, 0xe4fbb534);
+  checkFrames("bagman", machine, frame_buffer, keys, 0x9798774d);
   boot<bagman>(nullptr);
-  checkFrames("bagman forced", machine, frame_buffer, keys, 0x5ff74a4f, forceBagman);
+  checkFrames("bagman forced", machine, frame_buffer, keys, 0x2749575e, forceBagman);
 }
 
 #ifdef LED_PIN

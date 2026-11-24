@@ -237,8 +237,8 @@ def charmap_anteater(ctx: Context, symbol: str, roms: Sequence[str], header: str
 
 def charmap_bagman(ctx: Context, symbol: str, roms: Sequence[str], header: str, *,
                    compress: bool = False) -> None:
+    """roms: pen bit 0 ROM, pen bit 1 ROM."""
     data0, data1 = ctx.rom(roms[0]), ctx.rom(roms[1])
-    data0 = _swap_if_frogger(data0, data1)
     chars = [parse_chr_2(data0[8 * i:8 * (i + 1)], data1[8 * i:8 * (i + 1)]) for i in range(1024)]
     with ctx.header(header) as f:
         _write_chars(f, symbol, chars, compress)

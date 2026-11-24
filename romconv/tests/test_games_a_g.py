@@ -280,3 +280,12 @@ def test_digdug_sprite_opaque_is_mames():
 
     assert digdug._opaque_masks(bytes([0x0f, 0x00, 0x06, 0x05] + [0x0f, 0x01, 0x0f, 0x05] + [0] * 248))[:3] == [
         0b1110, 0b1010, 0b1111]
+
+
+def test_bagman_sprites_skip_the_frogger_swap():
+    # bagman (Moon Cresta hardware) has no frogger D0/D1 wiring
+    from romconv.gfx import sprites
+
+    planes = [bytes([0x01] * 32), bytes(32)]
+    assert sprites._galaxian_sprites(planes, 1) == [sprites.parse_sprite_galaxian(*planes)]
+    assert sprites._galaxian_sprites(planes, 1) != [sprites._parse_sprite_frogger(*planes)]
