@@ -177,9 +177,9 @@ static void test_sound_ram_mirror(void) {
 // rendered frames, recorded before the cells
 static void test_frames(void) {
   boot<frogger>();
-  checkFrames("frogger", machine, frame_buffer, keys, 0x18b517aa);
+  checkFrames("frogger", machine, frame_buffer, keys, 0xd8c90eae);
   boot<anteater>();
-  checkFrames("anteater", machine, frame_buffer, keys, 0x6aa4cdc5);
+  checkFrames("anteater", machine, frame_buffer, keys, 0x86e83791);
 }
 
 // MAME galaxian_state::sprites_draw (see test_galaxian_map): frogger swaps

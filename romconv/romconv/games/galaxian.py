@@ -9,32 +9,13 @@ from romconv.core.header import HeaderWriter
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.gfx.gfxutil import hex16
-from romconv.hw.galaxian import convert_sprites, convert_tiles
+from romconv.hw.galaxian import convert_sprites, convert_tiles, palette
 
 
 def _padded(data: bytearray, size: int) -> bytearray:
     if len(data) < size:
         data += bytearray([0xFF] * (size - len(data)))
     return data
-
-
-# PROM bits 0-2 red, 3-5 green, 6-7 blue; weights of the resistor ladders
-_WEIGHTS_GALAXIAN = ((0x21, 0x47, 0x97), (0x4F, 0xA8))
-_WEIGHTS_AMIDAR = ((0x1D, 0x3E, 0x85), (0x48, 0x99))
-
-
-def _colors(prom: Sequence[int], weights: tuple[tuple[int, ...], tuple[int, ...]]) -> list[int]:
-    """32 PROM bytes -> byte-swapped RGB565 (ESP32 SPI display)."""
-    rw, bw = weights
-    rgb565 = []
-    for i in range(32):
-        bits = prom[i]
-        r = rw[0] * ((bits >> 0) & 1) + rw[1] * ((bits >> 1) & 1) + rw[2] * ((bits >> 2) & 1)
-        g = rw[0] * ((bits >> 3) & 1) + rw[1] * ((bits >> 4) & 1) + rw[2] * ((bits >> 5) & 1)
-        b = bw[0] * ((bits >> 6) & 1) + bw[1] * ((bits >> 7) & 1)
-        val = (((r >> 3) & 0x1F) << 11) | (((g >> 2) & 0x3F) << 5) | ((b >> 3) & 0x1F)
-        rgb565.append(((val & 0xFF) << 8) | ((val >> 8) & 0xFF))
-    return rgb565
 
 
 def _write_rom(ctx: Context, header: str, symbol: str, title: str, data: Sequence[int]) -> None:
@@ -88,7 +69,7 @@ def _convert_galaxian(ctx: Context) -> None:
     _write_rom(ctx, "galaxian_rom.h", "galaxian_rom", "Galaxian", program)
     gfx_1h, gfx_1k = ctx.rom("1h.bin"), ctx.rom("1k.bin")
     _write_graphics(ctx, "galaxian", "Galaxian", gfx_1k, gfx_1h)
-    _colormap(ctx, "galaxian", "Galaxian", _colors(ctx.rom("6l.bpr"), _WEIGHTS_GALAXIAN))
+    _colormap(ctx, "galaxian", "Galaxian", palette(ctx.rom("6l.bpr")))
 
 
 # Moon Cresta (Nichibutsu): the program ROMs are encrypted. mc5, mc6, mc7 are the
@@ -118,10 +99,6 @@ def _decrypt_moon_cresta(input_data: Sequence[int]) -> bytearray:
     return output_data
 
 
-def _mooncresta_colors(prom: Sequence[int]) -> list[int]:
-    return _colors(prom, _WEIGHTS_GALAXIAN)
-
-
 def _mooncresta_planes(rom) -> tuple[bytes, bytes]:
     """Pen bit 0, pen bit 1: MAME's gfx1 is mcs_b, mcs_d, mcs_a, mcs_c, the first half the
     high bit."""
@@ -135,7 +112,7 @@ def _convert_mooncresta(ctx: Context) -> None:
     program = _padded(_decrypt_moon_cresta(encrypted), 0x4000)
     _write_rom(ctx, "mooncresta_rom.h", "mooncresta_rom", "Moon Cresta", program)
     _write_graphics(ctx, "mooncresta", "Moon Cresta", *_mooncresta_planes(ctx.rom))
-    _colormap(ctx, "mooncresta", "Moon Cresta", _mooncresta_colors(ctx.rom("l06_prom.bin")))
+    _colormap(ctx, "mooncresta", "Moon Cresta", palette(ctx.rom("l06_prom.bin")))
 
 
 def _convert_amidar(ctx: Context) -> None:
@@ -154,7 +131,7 @@ def _convert_amidar(ctx: Context) -> None:
     _write_rom(ctx, "amidar_main_rom.h", "amidar_main_rom", "Amidar", main_cpu)
     _write_rom(ctx, "amidar_audio_rom.h", "amidar_audio_rom", "Amidar", audio_cpu)
     _write_graphics(ctx, "amidar", "Amidar", rom_5h, rom_5f)  # 5h = plane 0, 5f = plane 1
-    _colormap(ctx, "amidar", "Amidar", _colors(prom, _WEIGHTS_AMIDAR))
+    _colormap(ctx, "amidar", "Amidar", palette(prom))
 
 
 def _convert_scramble(ctx: Context) -> None:
@@ -181,7 +158,7 @@ def _convert_scramble(ctx: Context) -> None:
     _write_rom(ctx, "scramble_main_rom.h", "scramble_main_rom", "Scramble", _padded(main_cpu, 0x4000))
     _write_rom(ctx, "scramble_audio_rom.h", "scramble_audio_rom", "Scramble", _padded(audio_cpu, 0x2000))
     _write_graphics(ctx, "scramble", "Scramble", rom_5h, rom_5f)
-    _colormap(ctx, "scramble", "scramble", _colors(prom, _WEIGHTS_GALAXIAN))
+    _colormap(ctx, "scramble", "scramble", palette(prom))
 
 
 def _convert_supercobra(ctx: Context) -> None:
@@ -207,7 +184,7 @@ def _convert_supercobra(ctx: Context) -> None:
     _write_rom(ctx, "supercobra_audio_rom.h", "supercobra_audio_rom", "Super Cobra",
                _padded(audio_cpu, 0x2000))
     _write_graphics(ctx, "supercobra", "Super Cobra", rom_5f, rom_5h)
-    _colormap(ctx, "supercobra", "scobra", _colors(prom, _WEIGHTS_GALAXIAN))
+    _colormap(ctx, "supercobra", "scobra", palette(prom))
 
 
 def _convert_turtles(ctx: Context) -> None:
@@ -227,7 +204,7 @@ def _convert_turtles(ctx: Context) -> None:
     _write_rom(ctx, "turtles_main_rom.h", "turtles_main_rom", "Turtles", main_cpu)
     _write_rom(ctx, "turtles_audio_rom.h", "turtles_audio_rom", "Turtles", audio_cpu)
     _write_graphics(ctx, "turtles", "Turtles", rom_5f, rom_5h)
-    _colormap(ctx, "turtles", "Turtles", _colors(prom, _WEIGHTS_GALAXIAN))
+    _colormap(ctx, "turtles", "Turtles", palette(prom))
 
 
 def _job(name: str, convert, zip: str, deps: tuple[str, ...] = ()) -> Job:

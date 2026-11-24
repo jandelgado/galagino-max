@@ -147,11 +147,6 @@ def test_mooncresta_pen_bit0_is_mames_second_gfx_half():
     assert set(plane0[:0x800]) == {0xff} and not any(plane1)
 
 
-def test_mooncresta_palette_is_the_prom():
-    prom = bytes(range(0, 256, 8))
-    assert galaxian._mooncresta_colors(prom) == galaxian._colors(prom, galaxian._WEIGHTS_GALAXIAN)
-
-
 def test_arkanoid_cells_are_rotated_pixel0_low():
     tile = [[0] * 8 for _ in range(8)]
     tile[0][0] = 5

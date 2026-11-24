@@ -166,7 +166,7 @@ static void test_mooncresta(void) {
 // pen planes
 static void test_frames(void) {
   boot<mooncresta>(nullptr);
-  checkFrames("mooncresta", machine, frame_buffer, keys, 0x2be0ee4e);
+  checkFrames("mooncresta", machine, frame_buffer, keys, 0xaaed1e0b);
 }
 
 #ifdef LED_PIN
