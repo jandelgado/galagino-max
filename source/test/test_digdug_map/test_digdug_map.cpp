@@ -160,9 +160,9 @@ static void forceFlips(machineBase *m, int n) {
 // blit (e24af632).
 static void test_frames(void) {
   boot<digdug>();
-  checkFrames("digdug", machine, frame_buffer, keys, 0x1606e9a3);
+  checkFrames("digdug", machine, frame_buffer, keys, 0x3df75ca7);
   boot<digdug>();
-  checkFrames("digdug forced", machine, frame_buffer, keys, 0xe5022e76, forceFlips);
+  checkFrames("digdug forced", machine, frame_buffer, keys, 0xc71da8cc, forceFlips);
 }
 
 // Sprite parts against expectations derived by hand from MAME's
@@ -253,6 +253,51 @@ static void test_sprite_parts(void) {
 #include "../led_trace.h"
 
 // LED colors per frame and menu colors, recorded before the LED helpers
+// sprites 0 (color `under`) and 1 (color `over`, drawn on top) with code
+// `code` at the same place, the playfield off, rendered to `out`
+static unsigned short screen[288][224];
+static void renderTwo(uint8_t code, uint8_t under, uint8_t over) {
+  digdug *d = static_cast<digdug *>(machine);
+  d->digdug_video_latch = 8;  // no playfield
+  memset(memory, 0x24, 0x400);  // blank characters
+  for (int idx = 0; idx < 64; idx++) memory[0x1b81 + 2 * idx] = 2;  // hidden
+  for (int idx = 0; idx < 2; idx++) {
+    memory[0x0b80 + 2 * idx] = code;
+    memory[0x0b81 + 2 * idx] = idx ? over : under;
+    memory[0x1b80 + 2 * idx] = 0;
+    memory[0x1b81 + 2 * idx] = over == 0xff && idx ? 2 : 0;
+    memory[0x1380 + 2 * idx] = 100;
+    memory[0x1381 + 2 * idx] = 139;
+  }
+  machine->prepare_frame();
+  for (int row = 0; row < 36; row++) {
+    memset(frame_buffer, 0, sizeof(frame_buffer));
+    machine->render_row(row);
+    for (int y = 0; y < 8; y++) memcpy(screen[8 * row + y], frame_buffer + 224 * y, 224 * 2);
+  }
+}
+
+// MAME transmask: a digdug sprite pen is transparent only where its
+// sprite PROM entry is 0x0f. Color 3 (entries 15, 0, 6, 5) has pen 1 black
+// but opaque: it covers the sprite below (the player's outline). Color 9
+// draws pens 1 (red) and 3.
+static void test_sprite_black_pen(void) {
+  boot<digdug>();
+  static unsigned short below[288][224];
+  int covered = 0;
+  for (int code = 0; code < 64; code++) {
+    renderTwo(code, 9, 0xff);
+    memcpy(below, screen, sizeof(below));
+    renderTwo(code, 9, 3);
+    for (int y = 0; y < 288; y++) {
+      for (int x = 0; x < 224; x++) {
+        covered += screen[y][x] == 0 && below[y][x] != 0;
+      }
+    }
+  }
+  TEST_ASSERT_GREATER_THAN_INT(0, covered);
+}
+
 static void test_leds(void) {
   boot<digdug>();
   checkLeds("digdug", machine, keys, digdug::MENU_LEDS, 0x6f0a1f8d, 0x526d54b4);
@@ -266,6 +311,7 @@ int main(int, char **) {
   RUN_TEST(test_digdug);
   RUN_TEST(test_frames);
   RUN_TEST(test_sprite_parts);
+  RUN_TEST(test_sprite_black_pen);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif

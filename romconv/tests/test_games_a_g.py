@@ -272,3 +272,11 @@ def test_esb_main_pages_follow_mame_regions():
     assert pages["esb_bank2_0_0"][0] == 1 and pages["esb_bank2_1_0"][0] == 0x81    # 102: 0xa000, 0x1c000
     assert pages["esb_bank2_0_2"][0] == 3 and pages["esb_bank2_1_2"][0] == 0x83    # 104: 0xe000, 0x20000
     assert [pages[f"esb_slap_{n}"][0] for n in range(4)] == [4, 0x84, 5, 0x85]     # 105, 106 halves
+
+
+def test_digdug_sprite_opaque_is_mames():
+    # MAME transpen_mask(color, 0x1f): pens with PROM entry 0x0f are clear
+    from romconv.games import digdug
+
+    assert digdug._opaque_masks(bytes([0x0f, 0x00, 0x06, 0x05] + [0x0f, 0x01, 0x0f, 0x05] + [0] * 248))[:3] == [
+        0b1110, 0b1010, 0b1111]

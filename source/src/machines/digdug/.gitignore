@@ -9,3 +9,4 @@ digdug_rom3.h
 digdug_spritemap.h
 digdug_tilemap.h
 digdug_wavetable.h
+digdug_sprite_opaque.h

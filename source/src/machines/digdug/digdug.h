@@ -11,6 +11,7 @@
 #include "digdug_pftiles.h"
 #include "digdug_cmap_tiles.h"
 #include "digdug_cmap_sprites.h"
+#include "digdug_sprite_opaque.h"
 #include "digdug_cmap.h"
 #include "digdug_playfield.h"
 #include "digdug_wavetable.h"
