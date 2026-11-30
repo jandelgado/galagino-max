@@ -21,6 +21,7 @@ from romconv.emit.asset import emit_compressed
 from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.cells import emit_cells
 from romconv.gfx.gfxutil import hex16, rot_ccw, rot_galagino
+from romconv.gfx.resnet import combine, resistor_weights
 
 
 def _write_rom(ctx, filename, name, data, comment):
@@ -30,7 +31,7 @@ def _write_rom(ctx, filename, name, data, comment):
     ctx.log.info(f"Wrote: {filename} ({len(data)} bytes)")
 
 # ---- Color PROM -> base RGB565 palette (32 entries) ----
-# Same resistor network as galaxian (from MAME rocnrope.cpp):
+# Resistor network (from MAME rocnrope.cpp):
 #   bit 0 -- 1k ohm  -- RED
 #   bit 1 -- 470 ohm -- RED
 #   bit 2 -- 220 ohm -- RED
@@ -39,13 +40,18 @@ def _write_rom(ctx, filename, name, data, comment):
 #   bit 5 -- 220 ohm -- GREEN
 #   bit 6 -- 470 ohm -- BLUE
 #   bit 7 -- 220 ohm -- BLUE
+# MAME: compute_resistor_weights with a 1k pulldown on each net: red and green
+# 33, 71, 151, blue 80, 171
+(_WEIGHTS_RG, _WEIGHTS_B), _ = resistor_weights(0, 255, -1.0, [([1000, 470, 220], 1000, 0), ([470, 220], 1000, 0)])
+
+
 def _build_base_palette(prom):
     result = []
     for i in range(32):
         b = prom[i]
-        r = 0x1D * ((b >> 0) & 1) + 0x3E * ((b >> 1) & 1) + 0x85 * ((b >> 2) & 1)
-        g = 0x1D * ((b >> 3) & 1) + 0x3E * ((b >> 4) & 1) + 0x85 * ((b >> 5) & 1)
-        bl= 0x48 * ((b >> 6) & 1) + 0x99 * ((b >> 7) & 1)
+        r = combine(_WEIGHTS_RG, b & 1, (b >> 1) & 1, (b >> 2) & 1)
+        g = combine(_WEIGHTS_RG, (b >> 3) & 1, (b >> 4) & 1, (b >> 5) & 1)
+        bl = combine(_WEIGHTS_B, (b >> 6) & 1, (b >> 7) & 1)
         # clamped, byte-swapped for the SPI display
         result.append(rgb565_swapped(r, g, bl))
     return result

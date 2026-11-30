@@ -189,7 +189,7 @@ static void test_rocnrope(void) {
 // rendered frames, recorded before the cells / blit change
 static void test_frames(void) {
   boot<rocnrope>(nullptr);
-  checkFrames("rocnrope", machine, frame_buffer, keys, 0x9f33d21f);
+  checkFrames("rocnrope", machine, frame_buffer, keys, 0x869afeda);
 }
 
 #include "../audio_trace.h"

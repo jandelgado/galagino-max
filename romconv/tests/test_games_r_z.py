@@ -105,8 +105,9 @@ def test_roadfighter_size_check(paths, log, make_zip):
 
 
 def test_rocnrope_helpers():
-    pal = rocnrope._build_base_palette(bytes([0xff] + [0] * 31))
-    assert pal[0] == rgb565_swapped(0x1D + 0x3E + 0x85, 0x1D + 0x3E + 0x85, 0x48 + 0x99)
+    # MAME rocnrope palette: 1k pulldown on both nets (red/green 33, 71, 151, blue 80, 171)
+    pal = rocnrope._build_base_palette(bytes([0xff, 0x40, 0x85] + [0] * 29))
+    assert pal[:3] == [rgb565_swapped(255, 255, 251), rgb565_swapped(0, 0, 80), rgb565_swapped(184, 0, 171)]
     sprite_cmap, tile_cmap = rocnrope._build_colormaps(list(range(32)), bytes(range(256)), bytes(256))
     assert sprite_cmap[1][2] == 18 % 16 and tile_cmap[3][4] == 0
     half0, half1 = bytearray(8192), bytearray(8192)
