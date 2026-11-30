@@ -193,11 +193,11 @@ static void forceDkongjr(machineBase *m, int n) {
 // rendered frames, recorded before the shared blit code
 static void test_frames(void) {
   boot<dkong>(nullptr);
-  checkFrames("dkong", machine, frame_buffer, keys, 0xdbeed8df);
+  checkFrames("dkong", machine, frame_buffer, keys, 0x6764279b);
   boot<dkongjr>(nullptr);
-  checkFrames("dkongjr", machine, frame_buffer, keys, 0x356e4c6d);
+  checkFrames("dkongjr", machine, frame_buffer, keys, 0x9ebdc496);
   boot<dkongjr>(nullptr);
-  checkFrames("dkongjr forced", machine, frame_buffer, keys, 0x8440e6a1, forceDkongjr);
+  checkFrames("dkongjr forced", machine, frame_buffer, keys, 0x0bebf528, forceDkongjr);
 }
 
 #ifdef LED_PIN

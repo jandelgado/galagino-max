@@ -34,10 +34,6 @@ def test_rgb565_swapped_4bit_matches_cmapconv():
     assert color.rgb565_swapped_4bit(9, 5, 3) == 0x8692
 
 
-def test_rgb565_swapped_dkong_matches_cmapconv():
-    assert color.rgb565_swapped_dkong(0x6D) == 0x9594
-
-
 # generic converters through real game jobs, against the golden baseline snapshot
 
 _BASE = ROMCONV / "build" / "golden" / "base" / "source" / "src" / "machines"

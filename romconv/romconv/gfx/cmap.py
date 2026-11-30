@@ -3,15 +3,14 @@ from collections.abc import Sequence
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
 from romconv.emit.asset import emit_compressed
-from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped, rgb565_swapped_4bit, rgb565_swapped_dkong
+from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped, rgb565_swapped_4bit
 
 
-def palette(ctx: Context, rom: str | Sequence[str], rom2: str | None = None) -> list[int]:
+def palette(ctx: Context, rom: str | Sequence[str]) -> list[int]:
     """RGB565 palette from the palette PROM(s).
 
     rom: one PROM of bbgggrrr bytes (galaga, pacman, frogger), or the red,
-    green and blue PROMs (4 bit each). With rom2 (the high nibbles): dkong's
-    rrrgggbb mapping.
+    green and blue PROMs (4 bit each).
 
     galaga: the palette contains 32 8 bit rgb values. The first 16 are
     used by sprites and the second 16 by tiles."""
@@ -21,10 +20,6 @@ def palette(ctx: Context, rom: str | Sequence[str], rom2: str | None = None) -> 
         return [rgb565_swapped_4bit(r[i], g[i], b[i]) for i in range(256)]
 
     data = ctx.rom(rom)
-    data2 = ctx.rom(rom2) if rom2 else None
-    if data2:
-        # dkong uses two 4 bit color proms, so there's a second one
-        return [rgb565_swapped_dkong((data2[i] << 4) + c) for i, c in enumerate(data)]
     # MAME pacman_palette / galaga_palette / digdug_palette: 1000, 470 and
     # 220 ohm resistors, no pulldown
     return [rgb565_swapped(*prom_rgb_332_resnet(c)) for c in data]

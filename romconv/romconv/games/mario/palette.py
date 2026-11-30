@@ -57,3 +57,13 @@ def rgb_palette(prom):
     """256 RGB888 pens from the first 256 PROM bytes (RRRGGGBB)."""
     return _normalize([(_res_net(p >> 5 & 7, 0), _res_net(p >> 2 & 7, 1), _res_net(p & 3, 2))
                        for p in prom[:256]])
+
+
+def dkong_rgb_palette(low, high):
+    """256 RGB888 pens of Donkey Kong and Donkey Kong Jr. (MAME dkong2b_palette): the same
+    network from two PROMs (low and high nibble of RRRGGGBB). Pen 0 of each color tri-states
+    the PROMs: only the bias resistors drive the amplifiers, which is black."""
+    pens = [p[0] | p[1] << 4 & 0xf0 for p in zip(low[:256], high[:256])]
+    return _normalize([(0, 0, 0) if i & 3 == 0 else (_res_net(p >> 5 & 7, 0), _res_net(p >> 2 & 7, 1),
+                                                      _res_net(p & 3, 2))
+                       for i, p in enumerate(pens)])

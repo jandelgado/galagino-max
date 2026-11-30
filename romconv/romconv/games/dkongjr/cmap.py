@@ -1,7 +1,8 @@
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
 from romconv.emit.asset import emit_compressed
-from romconv.gfx.cmap import palette as prom_palette
+from romconv.games.mario.palette import dkong_rgb_palette
+from romconv.gfx.color import rgb565_swapped
 
 _LOOKUP_ROM = "v-2n.bpr"
 _PREFIX = "dkongjr_colormap"
@@ -9,8 +10,8 @@ _BANKS = 4
 
 
 def convert_cmap(ctx: Context) -> None:
-    # same rrrgggbb mapping as Donkey Kong, the low nibbles in c-2e, the high ones in c-2f
-    palette = prom_palette(ctx, "c-2e.bpr", "c-2f.bpr")
+    # MAME dkong2b_palette as Donkey Kong, the low nibbles in c-2e, the high ones in c-2f
+    palette = [rgb565_swapped(*c) for c in dkong_rgb_palette(ctx.rom("c-2e.bpr"), ctx.rom("c-2f.bpr"))]
 
     colormap_lookup_data = ctx.rom(_LOOKUP_ROM)
     if len(colormap_lookup_data) != 256:

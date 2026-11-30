@@ -29,14 +29,6 @@ def rgb565_swapped_4bit(r: int, g: int, b: int) -> int:
     return swap_bytes(((r << 1) << 11) + ((g << 2) << 5) + (b << 1))
 
 
-def rgb565_swapped_dkong(c: int) -> int:
-    """From one inverted rrrgggbb byte (Donkey Kong)."""
-    r = 31 - 31 * ((c >> 5) & 0x7) // 7
-    g = 63 - 63 * ((c >> 2) & 0x7) // 7
-    b = 31 - 31 * ((c >> 0) & 0x3) // 3
-    return swap_bytes((r << 11) + (g << 5) + b)
-
-
 def prom_level_4bit(v: int) -> int:
     """0..255 level of one 4 bit PROM gun (MAME RGB_444_PROMS: 2.2k, 1k, 470, 220 ohm)."""
     return 0x0e * (v & 1) + 0x1f * ((v >> 1) & 1) + 0x43 * ((v >> 2) & 1) + 0x8f * ((v >> 3) & 1)

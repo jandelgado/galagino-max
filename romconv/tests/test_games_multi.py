@@ -9,6 +9,7 @@ from romconv.core.job import Job
 from romconv.games import bombjack, commando, dkong3, dkongjr, gng, invaders, mrdo, pengo, starforce
 from romconv.games.bombjack import tiles as bombjack_tiles
 from romconv.games.dkong3 import cmap as dkong3_cmap
+from romconv.games.mario.palette import dkong_rgb_palette
 from romconv.gfx.cells import cell_words
 from romconv.games.mrdo import palette as mrdo_palette
 from romconv.games.pengo import cpu as pengo_cpu
@@ -85,6 +86,17 @@ def test_bombjack_cells_decode_back_to_panel_pens():
     pens = [[(words[2 * y + x // 8] >> 4 * (x % 8)) & 15 for x in range(16)] for y in range(16)]
     assert pens == panel
     assert pens[1][13] == 5 and pens[0][0] == 3 and sum(map(sum, pens)) == 8
+
+
+def test_dkong_palette_as_mame():
+    # MAME dkong2b_palette: inverted PROM pair through the resistor network (00 is near white),
+    # pen 0 of every color tri-states to black whatever the PROMs hold
+    pal = dkong_rgb_palette(bytes(256), bytes(256))
+    assert len(pal) == 256
+    assert all(c == ((0, 0, 0) if i & 3 == 0 else (254, 252, 255)) for i, c in enumerate(pal))
+    # high nibble PROM: red in bits 3-1, green bit 2 in bit 0
+    red = dkong_rgb_palette(bytes([0x0f] * 256), bytes([0x01] * 256))[1]
+    assert red[0] > red[1] and red[0] > red[2]
 
 
 def test_dkong3_palette_tiles_inverted_sprites_not():

@@ -1,6 +1,8 @@
 from romconv.core.context import Context
 from romconv.core.job import Job
+from romconv.games.mario.palette import dkong_rgb_palette
 from romconv.gfx import cmap
+from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.rom import emit_rom
 from romconv.gfx.sample import sample
 from romconv.gfx.sprites import spritemap
@@ -14,8 +16,8 @@ def _convert(ctx: Context) -> None:
     charmap_frogger(ctx, "dkong_tilemap", ["v_5h_b.bin", "v_3pt.bin"], "dkong_tilemap.h", compress=True)
     spritemap(ctx, "dkong_sprites", "dkong", ["l_4m_b.bin", "l_4n_b.bin", "l_4r_b.bin", "l_4s_b.bin"],
               "dkong_spritemap.h", compress=True)
-    cmap.colormap_dkong(ctx, "dkong_colormap", "v-5e.bpr", cmap.palette(ctx, "c-2k.bpr", "c-2j.bpr"),
-                        "dkong_cmap.h", compress=True)
+    palette = [rgb565_swapped(*c) for c in dkong_rgb_palette(ctx.rom("c-2k.bpr"), ctx.rom("c-2j.bpr"))]
+    cmap.colormap_dkong(ctx, "dkong_colormap", "v-5e.bpr", palette, "dkong_cmap.h", compress=True)
 
     # Arena has room: compressed
     for name in ("walk0", "walk1", "walk2", "jump", "stomp", "fall"):
