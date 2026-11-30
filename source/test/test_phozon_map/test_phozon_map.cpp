@@ -46,7 +46,7 @@ static void test_phozon(void) {
 
 static void test_frames(void) {
   boot<phozon>();
-  checkFrames("phozon", machine, frame_buffer, keys, 0x7721e520);
+  checkFrames("phozon", machine, frame_buffer, keys, 0x15e5cd54);
 }
 #endif
 

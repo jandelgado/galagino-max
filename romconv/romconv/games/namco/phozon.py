@@ -6,7 +6,7 @@ from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_bytes
 from romconv.games.namco.common import CHAR_PLANES, CHAR_XOFFS, write_wsg
-from romconv.gfx.color import rgb565_swapped_scaled
+from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, rot_galagino
 from romconv.gfx.rom import rom_bytes_all
 from romconv.hw.namco import nudge
@@ -49,9 +49,9 @@ def _color_level(nibble: int) -> int:
 
 
 def _palette(red, green, blue) -> list[int]:
-    return [nudge(rgb565_swapped_scaled(_color_level(red[i] & 0x0F),
-                                        _color_level(green[i] & 0x0F),
-                                        _color_level(blue[i] & 0x0F))) for i in range(32)]
+    return [nudge(rgb565_swapped(_color_level(red[i] & 0x0F),
+                                 _color_level(green[i] & 0x0F),
+                                 _color_level(blue[i] & 0x0F))) for i in range(32)]
 
 
 def _flat_2bpp(tile) -> list[int]:

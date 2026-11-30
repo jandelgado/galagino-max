@@ -7,7 +7,8 @@ import pytest
 
 from romconv.core.context import Context
 from romconv.core.paths import Paths, default
-from romconv.games.namco import todruaga
+from romconv.games.namco import gaplus, phozon, todruaga
+from romconv.gfx.color import rgb565_swapped
 
 
 def _next(n):
@@ -80,6 +81,15 @@ def test_mode5_bootup_check_grobda():
     ram[9:16] = [2, 3, 4, 5, 6, 7, 8]
     got = _customio_mode5(ram)
     assert got[2] == 0xF and got[6] == 0xC
+
+
+def test_gaplus_phozon_palettes_cut_to_rgb565():
+    # MAME weights 0x0e, 0x1f, 0x43, 0x8f; RGB565 by cutting the low bits, as every other palette
+    ramp = bytes(range(16)) * 16
+    pal = gaplus._decode_palette(ramp, ramp, ramp)
+    assert pal[0x07] == rgb565_swapped(112, 112, 112) and pal[0x0f] == 0xFFFF
+    pal = phozon._palette(ramp, ramp, ramp)
+    assert pal[0x07] == rgb565_swapped(112, 112, 112) and pal[0x0f] == 0xFFFF and pal[0] == 0x2000
 
 
 def test_mode8_checksum_superpac_motos_phozon():

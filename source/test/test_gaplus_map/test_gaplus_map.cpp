@@ -49,7 +49,7 @@ static void test_gaplus(void) {
 
 static void test_frames(void) {
   boot<gaplus>();
-  checkFrames("gaplus", machine, frame_buffer, keys, 0xc66cd63d);
+  checkFrames("gaplus", machine, frame_buffer, keys, 0xf4015641);
 }
 #endif
 
