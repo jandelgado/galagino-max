@@ -9,7 +9,7 @@ from romconv.emit.asset import emit_compressed
 from romconv.emit.write import write_bytes
 from romconv.games.namco.common import write_wsg
 from romconv.gfx.cells import emit_cells
-from romconv.gfx.color import rgb565_swapped_scaled
+from romconv.gfx.color import prom_level_4bit, rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, rot_galagino
 from romconv.hw.namco import nudge
 
@@ -90,20 +90,8 @@ def _write_gfx(ctx: Context, fg_tiles, bg_tiles, sprites) -> None:
 
 def _decode_palette(red_prom, green_prom, blue_prom) -> list[int]:
     # xevious_palette() (xevious.cpp): weighted resistors 0x0e/0x1f/0x43/0x8f
-    def comp(byte):
-        v = 0
-        if byte & 1:
-            v += 0x0e
-        if byte & 2:
-            v += 0x1f
-        if byte & 4:
-            v += 0x43
-        if byte & 8:
-            v += 0x8f
-        return v
-
-    return [rgb565_swapped_scaled(comp(red_prom[i]), comp(green_prom[i]), comp(blue_prom[i]))
-            for i in range(256)]
+    return [rgb565_swapped(prom_level_4bit(red_prom[i]), prom_level_4bit(green_prom[i]),
+                           prom_level_4bit(blue_prom[i])) for i in range(256)]
 
 
 def _write_colormaps(ctx: Context, pal, bg_lut_lo, bg_lut_hi, spr_lut_lo, spr_lut_hi) -> None:

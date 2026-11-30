@@ -230,6 +230,14 @@ def test_szaxxon_decrypt_matches_mame():
     assert hashlib.sha1(ops).hexdigest() == "4326b37e30f54e59938404e44b2f4a53a35d0a07"
 
 
+def test_xevious_palette_as_mame():
+    # weights 0x0e, 0x1f, 0x43, 0x8f; RGB565 by cutting the low bits, as every other palette
+    ramp = bytes(range(16)) * 16
+    pal = xevious._decode_palette(ramp, ramp, ramp)
+    assert len(pal) == 256 and pal[0x0f] == 0xFFFF
+    assert pal[0x07] == rgb565_swapped(112, 112, 112) and pal[0x09] == rgb565_swapped(157, 157, 157)
+
+
 def test_xevious_fg_cells():
     # MAME char 1, row 1, x 1 -> panel row 1, pixel 6; cells decode back to pen 1 there
     data = bytearray(0x1000)

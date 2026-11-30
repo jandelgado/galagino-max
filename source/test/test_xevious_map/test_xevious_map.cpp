@@ -205,13 +205,13 @@ static void forceTiles(machineBase *m, int n) {
 // rendered frames, recorded before the shared blit code
 static void test_frames(void) {
   boot<xevious>();
-  checkFrames("xevious", machine, frame_buffer, keys, 0x54cf6a08);
+  checkFrames("xevious", machine, frame_buffer, keys, 0xa011e9ca);
   boot<xevious>();
-  checkFrames("xevious sprites", machine, frame_buffer, keys, 0xb2be2283, forceSprites);
+  checkFrames("xevious sprites", machine, frame_buffer, keys, 0xb833a479, forceSprites);
   boot<xevious>();
-  checkFrames("xevious tiles", machine, frame_buffer, keys, 0xae9311e0, forceTiles);
+  checkFrames("xevious tiles", machine, frame_buffer, keys, 0x671ebb3a, forceTiles);
   boot<sxevious>();
-  checkFrames("sxevious", machine, frame_buffer, keys, 0xace137b5);
+  checkFrames("sxevious", machine, frame_buffer, keys, 0xee10c9a6);
 }
 #endif
 
