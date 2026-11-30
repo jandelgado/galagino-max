@@ -4,7 +4,7 @@ from romconv.core.errors import ConversionError
 from romconv.core.job import Job
 from romconv.emit.write import write_asset, write_bytes, write_color_tables
 from romconv.gfx.cells import emit_cells
-from romconv.gfx.color import prom_rgb_332, rgb565_swapped
+from romconv.gfx.color import prom_rgb_332_resnet, rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, step
 from romconv.gfx.rom import rom_bytes, rom_bytes_all
 from romconv.plan import layout
@@ -41,7 +41,7 @@ def decode_sprites(rom, count=512):
 
 
 def _palette(prom):
-    return [rgb565_swapped(*prom_rgb_332(v)) for v in prom]
+    return [rgb565_swapped(*prom_rgb_332_resnet(v)) for v in prom]
 
 
 def write_cells(ctx, prefix, tiles, sprites):

@@ -172,9 +172,9 @@ static void test_mrgoemon(void) {
 // rendered frames, recorded before the cells / blit change
 static void test_frames(void) {
   boot<gberet>(nullptr);
-  checkFrames("gberet", machine, frame_buffer, keys, 0xb86632bb);
+  checkFrames("gberet", machine, frame_buffer, keys, 0xeabafb4e);
   boot<mrgoemon>(&mrgoemon_arena_plan);
-  checkFrames("mrgoemon", machine, frame_buffer, keys, 0x43c0dcc3);
+  checkFrames("mrgoemon", machine, frame_buffer, keys, 0xb2f2aea5);
 }
 
 #ifdef LED_PIN
