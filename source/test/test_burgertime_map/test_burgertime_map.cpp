@@ -125,9 +125,9 @@ static void test_burgertime(void) {
   const uint32_t attract = run<burgertime>("burgertime", plan, 6000, false);
   const uint32_t attract2 = run<burgertime>("burgertime", plan, 12000, false);
   const uint32_t play = run<burgertime>("burgertime", plan, 12000, true);
-  TEST_ASSERT_EQUAL_HEX32(0xe43428ee, attract);
-  TEST_ASSERT_EQUAL_HEX32(0xb75e4bf1, attract2);
-  TEST_ASSERT_EQUAL_HEX32(0xd4b42811, play);
+  TEST_ASSERT_EQUAL_HEX32(0xa87ff5f6, attract);
+  TEST_ASSERT_EQUAL_HEX32(0x00c2a259, attract2);
+  TEST_ASSERT_EQUAL_HEX32(0x95012b19, play);
 }
 
 static void test_bnj(void) {
@@ -135,19 +135,32 @@ static void test_bnj(void) {
   const uint32_t attract = run<bnj>("bnj", plan, 6000, false);
   const uint32_t attract2 = run<bnj>("bnj", plan, 12000, false);
   const uint32_t play = run<bnj>("bnj", plan, 12000, true);
-  TEST_ASSERT_EQUAL_HEX32(0x67806f13, attract);
-  TEST_ASSERT_EQUAL_HEX32(0x3e053d9d, attract2);
-  TEST_ASSERT_EQUAL_HEX32(0x448bf680, play);
+  TEST_ASSERT_EQUAL_HEX32(0x8cc58ace, attract);
+  TEST_ASSERT_EQUAL_HEX32(0x23184f24, attract2);
+  TEST_ASSERT_EQUAL_HEX32(0x2daacce5, play);
 }
 
 #include "../frame_trace.h"
 
 // rendered frames, recorded before the cells
+// MAME (BGR_233_inverted): each gun expands linearly, 3 bits to 0, 36, ...
+// 255, the 2 blue bits to 0, 85, 170, 255. Burger Time's bun color is
+// (219, 219, 170); the panel gets it cut to RGB565, bytes swapped.
+static void test_palette_as_mame(void) {
+  boot<burgertime>(&burgertime_arena_plan);
+  static const uint8_t RED = 6, GREEN = 6, BLUE = 2;  // 219, 219, 170
+  machine->palette_write(1, (uint8_t)~(RED | GREEN << 3 | BLUE << 6));
+  const uint16_t rgb565 = (219 >> 3) << 11 | (219 >> 2) << 5 | 170 >> 3;
+  TEST_ASSERT_EQUAL_HEX16((uint16_t)(rgb565 << 8 | rgb565 >> 8), machine->palette[1]);
+  machine->palette_write(2, 0x00);
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, machine->palette[2]);
+}
+
 static void test_frames(void) {
   boot<burgertime>(&burgertime_arena_plan);
-  checkFrames("burgertime", machine, frame_buffer, keys, 0x1d8b8078);
+  checkFrames("burgertime", machine, frame_buffer, keys, 0xa6521958);
   boot<bnj>(&bnj_arena_plan);
-  checkFrames("bnj", machine, frame_buffer, keys, 0x2f5b9fd6);
+  checkFrames("bnj", machine, frame_buffer, keys, 0x53fb1126);
 }
 #endif
 
@@ -156,6 +169,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_burgertime);
   RUN_TEST(test_bnj);
+  RUN_TEST(test_palette_as_mame);
   RUN_TEST(test_frames);
 #endif
   return UNITY_END();

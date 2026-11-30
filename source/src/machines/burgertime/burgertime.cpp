@@ -130,19 +130,19 @@ void burgertime::reset() {
 }
 
 // ---------------------------------------------------------------------------
-// Palette RAM (0x0c00-0x0c0f), formato BGR_233_inverted (btime.cpp righe
-// 412-427): bit7/6=BLUE(15k/33k) bit5/4/3=GREEN(15k/33k/47k)
-// bit2/1/0=RED(15k/33k/47k), TUTTI invertiti. Pesi derivati dai valori
-// di resistenza dati nel sorgente (conduttanza 1/R normalizzata a 255).
+// Palette RAM (0x0c00-0x0c0f), MAME BGR_233_inverted: bits 7-6 blue, 5-3
+// green, 2-0 red, all inverted. Each gun expands linearly (pal3bit,
+// pal2bit): 3 bits to 0, 36, ... 255, 2 bits to 0, 85, 170, 255.
 // ---------------------------------------------------------------------------
 void burgertime::palette_write(unsigned char index, unsigned char value) {
   if (index >= 16) return;
-  unsigned char inv = ~value;
-  unsigned char r = (inv & 1) * 46 + ((inv >> 1) & 1) * 65 + ((inv >> 2) & 1) * 144;
-  unsigned char g = ((inv >> 3) & 1) * 46 + ((inv >> 4) & 1) * 65 + ((inv >> 5) & 1) * 144;
-  unsigned char b = ((inv >> 6) & 1) * 80 + ((inv >> 7) & 1) * 175;
+  const unsigned char inv = ~value;
+  const unsigned char red3 = inv & 7, green3 = (inv >> 3) & 7, blue2 = inv >> 6;
+  const unsigned char r = (red3 << 5) | (red3 << 2) | (red3 >> 1);
+  const unsigned char g = (green3 << 5) | (green3 << 2) | (green3 >> 1);
+  const unsigned char b = blue2 * 0x55;
 
-  unsigned short rgb = ((r * 31 / 255) << 11) | ((g * 63 / 255) << 5) | (b * 31 / 255);
+  const unsigned short rgb = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
   palette[index] = ((rgb & 0xff00) >> 8) | ((rgb & 0xff) << 8); // byte-swapped, come altrove nel progetto
 }
 
