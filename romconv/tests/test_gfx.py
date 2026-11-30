@@ -30,8 +30,10 @@ def test_rgb565_be_matches_mrdo():
     assert color.swap_bytes(0xFC00) == 0x00FC
 
 
-def test_rgb565_swapped_4bit_matches_cmapconv():
-    assert color.rgb565_swapped_4bit(9, 5, 3) == 0x8692
+def test_rgb565_swapped_4bit_uses_mame_weights():
+    # MAME RGB_444_PROMS (1942, commando): 0x0e, 0x1f, 0x43, 0x8f per bit, then cut to RGB565
+    assert color.rgb565_swapped_4bit(9, 5, 3) == color.rgb565_swapped(0x8f + 0x0e, 0x43 + 0x0e, 0x1f + 0x0e)
+    assert color.rgb565_swapped_4bit(15, 15, 15) == 0xFFFF
 
 
 # generic converters through real game jobs, against the golden baseline snapshot

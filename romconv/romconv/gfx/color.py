@@ -25,8 +25,8 @@ def rgb565_swapped_scaled(r: int, g: int, b: int) -> int:
 
 
 def rgb565_swapped_4bit(r: int, g: int, b: int) -> int:
-    """From 4 bit PROM channels (separate red, green and blue PROMs)."""
-    return swap_bytes(((r << 1) << 11) + ((g << 2) << 5) + (b << 1))
+    """From 4 bit PROM channels (separate red, green and blue PROMs), MAME RGB_444_PROMS."""
+    return rgb565_swapped(prom_level_4bit(r), prom_level_4bit(g), prom_level_4bit(b))
 
 
 def prom_level_4bit(v: int) -> int:

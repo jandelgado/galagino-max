@@ -183,7 +183,7 @@ static void bootPastWarning(void) {
 // rendered frames, recorded before the cells / blit change
 static void test_frames(void) {
   bootPastWarning();
-  checkFrames("commando", machine, frame_buffer, keys, 0x863d60ba);
+  checkFrames("commando", machine, frame_buffer, keys, 0xa7016f51);
 }
 
 // paths the frames above miss: bg flip x, native y scroll phases, char
@@ -208,7 +208,7 @@ static void forceFlips(machineBase *m, int n) {
 
 static void test_frames_forced(void) {
   bootPastWarning();
-  checkFrames("commando forced", machine, frame_buffer, keys, 0x7ea17d89, forceFlips);
+  checkFrames("commando forced", machine, frame_buffer, keys, 0x9539d0b7, forceFlips);
 }
 
 #ifdef LED_PIN

@@ -168,7 +168,7 @@ static void test__1942(void) {
 // rendered frames, recorded before the cells / blit change
 static void test_frames(void) {
   boot<_1942>(&_1942_arena_plan);
-  checkFrames("_1942", machine, frame_buffer, keys, 0x0a72ba0c);
+  checkFrames("_1942", machine, frame_buffer, keys, 0xe504f6ae);
 }
 
 #ifdef LED_PIN
