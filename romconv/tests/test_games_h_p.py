@@ -230,8 +230,12 @@ def test_pbaction_sprite32_check():
 
 
 def test_phoenix_palette_and_tiles():
-    palette = phoenix._decode_palette(bytes(128), bytes(128))
-    assert palette == [rgb565_swapped(0, 0, 0)] * 256
+    # MAME phoenix_palette: resistor network levels (bit 1 alone is not black), pen i from
+    # PROM entry bitswap(i: 6, 5, 1, 0, 4, 3, 2), range normalized
+    lo, hi = bytes([0, 0] + [7] * 254), bytes([0, 7] + [7] * 254)
+    palette = phoenix._decode_palette(lo, hi)
+    assert len(palette) == 256 and palette[0] == palette[128] == 0 and palette[1] == 0xFFFF
+    assert palette[4] not in (0, 0xFFFF)
     out = phoenix._decode_tile_pens(bytes([0x01] + [0] * 2047), bytes([0x01] + [0] * 2047))
     assert len(out) == 0x4000 and out[0] == 3
 

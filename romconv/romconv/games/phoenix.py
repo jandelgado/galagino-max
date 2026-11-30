@@ -6,6 +6,7 @@ ROM set: phoenix.zip -> Phoenix (Amstar, set 1) - MAME 0287
 from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
+from romconv.games.pleiads import phoenix_rgb_palette
 from romconv.gfx.cells import emit_cells
 from romconv.gfx.color import rgb565_swapped
 
@@ -27,34 +28,7 @@ def _emit_word_array(name, words, comment=""):
 
 
 def _decode_palette(prom_lo, prom_hi):
-    LEVELS = [0, 0, 202, 255]
-    palette = []
-
-    for i in range(256):
-        b6 = (i >> 6) & 1
-        b5 = (i >> 5) & 1
-        b1 = (i >> 1) & 1
-        b0 = (i >> 0) & 1
-        b4 = (i >> 4) & 1
-        b3 = (i >> 3) & 1
-        b2 = (i >> 2) & 1
-
-        col = (b6 << 6) | (b5 << 5) | (b1 << 4) | (b0 << 3) | (b4 << 2) | (b3 << 1) | b2
-
-        lo = prom_lo[col]
-        hi = prom_hi[col]
-
-        r_bits = ((lo >> 0) & 1) | (((hi >> 0) & 1) << 1)
-        g_bits = ((lo >> 2) & 1) | (((hi >> 2) & 1) << 1)
-        b_bits = ((lo >> 1) & 1) | (((hi >> 1) & 1) << 1)
-
-        r = LEVELS[r_bits]
-        g = LEVELS[g_bits]
-        b = LEVELS[b_bits]
-
-        palette.append(rgb565_swapped(r, g, b))
-
-    return palette
+    return [rgb565_swapped(*c) for c in phoenix_rgb_palette(prom_lo, prom_hi)]
 
 def _decode_tile_pens(gfx_p0, gfx_p1):
   out = bytearray(0x4000)

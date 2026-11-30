@@ -71,6 +71,18 @@ def _normalize(rgb):
     return out
 
 
+def phoenix_rgb_palette(prom_lo, prom_hi):
+    """256 RGB888 pens of Phoenix (MAME phoenix_palette): the same network, pen i from PROM
+    entry bitswap(i: 6, 5, 1, 0, 4, 3, 2), the range normalized over the pens."""
+    rgb = [(_res_net(lo & 1 | hi << 1 & 2), _res_net(lo >> 2 & 1 | hi >> 1 & 2),
+            _res_net(lo >> 1 & 1 | hi & 2)) for lo, hi in zip(prom_lo, prom_hi)]
+    pens = []
+    for i in range(256):
+        b = [(i >> n) & 1 for n in range(7)]
+        pens.append(rgb[b[6] << 6 | b[5] << 5 | b[1] << 4 | b[0] << 3 | b[4] << 2 | b[3] << 1 | b[2]])
+    return _normalize(pens)
+
+
 def _palette(prom_26, prom_33):
     """256 RGB565 pens; 5.26 holds bit 0, 5.33 bit 1 of each channel."""
     rgb = _normalize([(_res_net(lo & 1 | hi << 1 & 2), _res_net(lo >> 2 & 1 | hi >> 1 & 2),
