@@ -11,6 +11,7 @@ from romconv.games.bombjack import tiles as bombjack_tiles
 from romconv.games.dkong3 import cmap as dkong3_cmap
 from romconv.games.mario.palette import dkong_rgb_palette
 from romconv.gfx.cells import cell_words
+from romconv.gfx.color import rgb565_swapped
 from romconv.games.mrdo import palette as mrdo_palette
 from romconv.games.pengo import cpu as pengo_cpu
 from romconv.games.starforce import cpu as starforce_cpu
@@ -99,10 +100,14 @@ def test_dkong_palette_as_mame():
     assert red[0] > red[1] and red[0] > red[2]
 
 
-def test_dkong3_palette_tiles_inverted_sprites_not():
-    zeros = bytearray(512)
-    pal = dkong3_cmap._master_palette(zeros, zeros)
-    assert len(pal) == 512 and pal[0] == 0xFFFF and pal[256] == 0
+def test_dkong3_palette_as_mame():
+    # MAME dkong3_palette: pens 0-255 from the inverted PROMs through the resistor network
+    # (red in the high nibble); the PROMs' upper half holds the complement and is not a pen
+    zeros = bytes(512)
+    pal = dkong3_cmap._master_palette(bytes(range(256)) * 2, zeros)
+    assert len(pal) == 256 and pal[0x00] == 0xFFFF
+    # red and green dark, blue (PROM 0) bright; then green dark only
+    assert pal[0xFF] == rgb565_swapped(0, 0, 201) and pal[0x0F] == rgb565_swapped(219, 0, 218)
     with pytest.raises(ConversionError):
         dkong3_cmap._master_palette(bytearray(4), zeros)
 
@@ -160,13 +165,6 @@ def test_gng_sid_hash_is_checked(paths, log):
     (paths.romszip / "Ghosts_n_Goblins.sid").write_bytes(b"tune")
     with pytest.raises(ConversionError, match="SHA-1 mismatch"):
         gng._convert_sid(_ctx(gng.JOB, paths, log))
-
-
-def test_dkong3_sprite_palette_uses_the_shared_rgb565():
-    from romconv.gfx.color import rgb565_swapped
-    prom = bytearray(512)
-    prom[256] = 0xF0    # sprite colors are not inverted: red 15
-    assert dkong3_cmap._master_palette(prom, bytearray(512))[256] == rgb565_swapped(255, 0, 0)
 
 
 def test_gng_packing():

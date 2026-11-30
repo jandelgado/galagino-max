@@ -17,9 +17,13 @@ _CHANNELS = ((0.7, 0.0, 470, (1000, 470, 220)),
              (0.0, 0.7, 680, (470, 220)))
 
 
+# Donkey Kong 3: three darlington channels of 4 bits
+_DKONG3_NET = (0.7, 0.0, 470, (2200, 1000, 470, 220))
+
+
 def _res_net(inputs, channel):
-    """resnet.cpp compute_res_net() for this board."""
-    minout, cut, rbias, rs = _CHANNELS[channel]
+    """resnet.cpp compute_res_net() for this board; channel: index or a network as _CHANNELS."""
+    minout, cut, rbias, rs = _CHANNELS[channel] if isinstance(channel, int) else channel
     g = 1 / rbias
     v = _VCC / rbias
     for i, r in enumerate(rs):
@@ -67,3 +71,10 @@ def dkong_rgb_palette(low, high):
     return _normalize([(0, 0, 0) if i & 3 == 0 else (_res_net(p >> 5 & 7, 0), _res_net(p >> 2 & 7, 1),
                                                       _res_net(p & 3, 2))
                        for i, p in enumerate(pens)])
+
+
+def dkong3_rgb_palette(prom_rg, prom_b):
+    """256 RGB888 pens of Donkey Kong 3 (MAME dkong3_palette): red and green nibbles of one
+    PROM, blue of the other. The range is normalized over all 512 PROM entries, as MAME's."""
+    return _normalize([(_res_net(rg >> 4 & 15, _DKONG3_NET), _res_net(rg & 15, _DKONG3_NET),
+                        _res_net(b & 15, _DKONG3_NET)) for rg, b in zip(prom_rg[:512], prom_b[:512])])[:256]

@@ -2,47 +2,27 @@ from collections.abc import Sequence
 
 from romconv.core.context import Context
 from romconv.core.errors import ConversionError
+from romconv.games.mario.palette import dkong3_rgb_palette
 from romconv.gfx.color import rgb565_swapped
 
 _PALETTE_RG_ROM = "dkc1-c.1d"
 _PALETTE_B_ROM = "dkc1-c.1c"
 _LOOKUP_ROM = "dkc1-v.2n"
 _PALETTE_SIZE = 512
-_TILE_COLORS = 256
 _PREFIX = "dkong3_colormap"
 
 
 def _master_palette(prom_rg: Sequence[int], prom_b: Sequence[int]) -> list[int]:
-    """512 colors: tiles (0-255) from the inverted PROM data, sprites (256-511) not inverted (MAME)."""
+    """The 256 pens of tiles and sprites, as MAME builds them."""
     if len(prom_rg) < _PALETTE_SIZE or len(prom_b) < _PALETTE_SIZE:
         raise ConversionError(f"dkong3: {_PALETTE_RG_ROM} and {_PALETTE_B_ROM} must be {_PALETTE_SIZE} bytes")
 
-    master_palette = []
-    for i in range(_PALETTE_SIZE):
-        if i < _TILE_COLORS:
-            byte_rg = ~prom_rg[i] & 0xFF
-            byte_b = ~prom_b[i] & 0xFF
-        else:
-            byte_rg = prom_rg[i]
-            byte_b = prom_b[i]
-
-        r4 = (byte_rg >> 4) & 0x0F
-        g4 = byte_rg & 0x0F
-        b4 = byte_b & 0x0F
-
-        r8 = int((r4 / 15.0) * 255)
-        g8 = int((g4 / 15.0) * 255)
-        b8 = int((b4 / 15.0) * 255)
-
-        master_palette.append(rgb565_swapped(r8, g8, b8))
-
-    return master_palette
+    return [rgb565_swapped(*c) for c in dkong3_rgb_palette(prom_rg, prom_b)]
 
 
 def convert_cmap(ctx: Context) -> None:
     master_palette = _master_palette(ctx.rom(_PALETTE_RG_ROM), ctx.rom(_PALETTE_B_ROM))
-    tile_palette = master_palette[:_TILE_COLORS]
-    sprite_palette = master_palette[_TILE_COLORS:]
+    tile_palette = sprite_palette = master_palette
     colormap_lookup_data = ctx.rom(_LOOKUP_ROM)
 
     with ctx.header("dkong3_cmap.h") as f:

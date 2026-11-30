@@ -198,7 +198,7 @@ static void forceDkong3(machineBase *m, int n) {
 
 // Sprites 92-127 (the game uses them in play, never in the recorded
 // frames): after boot this run puts sprite 100 on the screen, codes and
-// colors cycled. 0x8b3a83f6 (= no sprite 100) before the fix that draws them
+// colors cycled. 0x3ae915ff (= no sprite 100) before the fix that draws them
 static void forceHigh(machineBase *m, int n) {
   if (n < 20) {
     return;
@@ -215,11 +215,11 @@ static void forceHigh(machineBase *m, int n) {
 // commits of the MAME fixes for each fix's hash)
 static void test_frames(void) {
   boot<dkong3>(nullptr);
-  checkFrames("dkong3", machine, frame_buffer, keys, 0x8b3a83f6);
+  checkFrames("dkong3", machine, frame_buffer, keys, 0x3ae915ff);
   boot<dkong3>(nullptr);
-  checkFrames("dkong3 forced", machine, frame_buffer, keys, 0x6e09baaf, forceDkong3);
+  checkFrames("dkong3 forced", machine, frame_buffer, keys, 0xa119b0c2, forceDkong3);
   boot<dkong3>(nullptr);
-  checkFrames("dkong3 high", machine, frame_buffer, keys, 0x75bfcf95, forceHigh);
+  checkFrames("dkong3 high", machine, frame_buffer, keys, 0x851699c2, forceHigh);
 }
 
 #ifdef LED_PIN
