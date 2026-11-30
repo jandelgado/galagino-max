@@ -174,6 +174,41 @@ static void test_dkongjr(void) {
   check<dkongjr>("dkongjr", nullptr, 12000, true, 0xb40f1d36);
 }
 
+// MAME picks a tile's color by its native row / 4 (dkong_bg_tile_info): on
+// the panel that is column 29 - col. Donkey Kong Jr.'s color codes differ
+// between groups 0-2 and 3-7 in native column 3 (panel row 5).
+static void test_jr_tile_colors(void) {
+  dkongjr *jr = boot<dkongjr>(nullptr);
+  jr->gfx_bank = 0;
+  const unsigned short (*cells)[8] = jr->dkongjr_tilemap.data();
+  int code = 0;
+  while (code == 0x10 || !(cells[code][0] | cells[code][3] | cells[code][7])) {
+    code++;
+  }
+  memset(memory + 0x1400, code, 0x400);
+
+  static const short ROW = 5, COLS = 28, STRIP_W = 224, BANKS = 4;
+  int drawn = 0;
+  for (int bank = 0; bank < BANKS; bank++) {
+    jr->palette_bank = bank;
+    memset(frame_buffer, 0, sizeof(frame_buffer));
+    machine->render_row(ROW);
+    const unsigned short (*colors)[4] = jr->dkongjr_colormap.data()[bank];
+    for (int col = 0; col < COLS; col++) {
+      const unsigned short *want = colors[(ROW - 2) + 32 * ((29 - col) / 4)];
+      for (int i = 0; i < 64; i++) {
+        const unsigned short px = frame_buffer[(i / 8) * STRIP_W + 8 * col + i % 8];
+        if (!px) {
+          continue;
+        }
+        drawn++;
+        TEST_ASSERT_TRUE_MESSAGE(px == want[1] || px == want[2] || px == want[3], "tile color group");
+      }
+    }
+  }
+  TEST_ASSERT_TRUE(drawn > 0);
+}
+
 #include "../frame_trace.h"
 
 // Donkey Kong Jr.'s recorded frames hold every sprite flip and sprites off
@@ -195,9 +230,9 @@ static void test_frames(void) {
   boot<dkong>(nullptr);
   checkFrames("dkong", machine, frame_buffer, keys, 0x6764279b);
   boot<dkongjr>(nullptr);
-  checkFrames("dkongjr", machine, frame_buffer, keys, 0x9ebdc496);
+  checkFrames("dkongjr", machine, frame_buffer, keys, 0x10a51e2a);
   boot<dkongjr>(nullptr);
-  checkFrames("dkongjr forced", machine, frame_buffer, keys, 0x0bebf528, forceDkongjr);
+  checkFrames("dkongjr forced", machine, frame_buffer, keys, 0x93e186b2, forceDkongjr);
 }
 
 #ifdef LED_PIN
@@ -216,6 +251,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_dkong);
   RUN_TEST(test_dkongjr);
+  RUN_TEST(test_jr_tile_colors);
   RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);

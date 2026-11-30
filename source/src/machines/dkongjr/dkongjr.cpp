@@ -241,16 +241,19 @@ void dkongjr::render_row(short row) {
   if (row >= 2 && row < 34) {
     // the gfx bank selects tiles 256-511
     const unsigned short (*tiles)[8] = dkongjr_tilemap.data() + 256 * gfx_bank;
-    // donkey kong has some sort of global color table: one color per 4 x 1 tiles
-    const unsigned short (*groups)[4] = dkongjr_colormap.data()[palette_bank] + (row - 2);
+    // MAME dkong_bg_tile_info: one color per native column and 4 native
+    // rows, color code = addr % 32 + 32 * (addr / 32 / 4)
+    const unsigned short (*colors)[4] = dkongjr_colormap.data()[palette_bank];
 
     for (int col = 0; col < 28; col++) {
-      const unsigned char code = memory[0x1400 + tileaddr[row][col]];
+      const unsigned short addr = tileaddr[row][col];
+      const unsigned char code = memory[0x1400 + addr];
       // skip blank tiles (0x10)
       if (code == 0x10) continue;
       // tiles fill the strip's 8 lines: rows() without draw()'s clip
       const blit::Cells<uint16_t> tile = {tiles[code], 8, 8};
-      blit::rows(strip, tile, 8 * col, 0, 0, 8, FLIP_NONE, groups[32 * (col / 4)], blit::SKIP_PEN0);
+      const unsigned short group = (addr % 32) + 32 * (addr / 32 / 4);
+      blit::rows(strip, tile, 8 * col, 0, 0, 8, FLIP_NONE, colors[group], blit::SKIP_PEN0);
     }
   }
 
