@@ -13,8 +13,9 @@ from romconv.core.context import Context
 from romconv.core.job import Job
 from romconv.emit.asset import emit_compressed
 from romconv.gfx.cells import emit_cells
-from romconv.gfx.color import prom_rgb_332, rgb565_swapped
+from romconv.gfx.color import rgb565_swapped
 from romconv.gfx.gfxutil import mame_decode, step
+from romconv.gfx.resnet import combine, resistor_weights
 
 
 # ============================================================
@@ -87,10 +88,23 @@ def _decode_sprites(gfx_data):
 # Palette and color lookup tables from PROMs
 # ============================================================
 
+# MAME gyruss palette: compute_resistor_weights(0, 255, -1, 3 x {1000,470,220}, 2 x {470,220},
+# 470 ohm pulldown on both): red/green 33, 71, 151, blue 79, 168
+(_WEIGHTS_RG, _WEIGHTS_B), _ = resistor_weights(0, 255, -1.0, [([1000, 470, 220], 470, 0), ([470, 220], 470, 0)])
+
+
+def _prom_rgb(v):
+    """0..255 r, g, b of one palette PROM byte: red bits 0-2, green bits 3-5, blue bits 6-7."""
+    r = combine(_WEIGHTS_RG, v & 1, (v >> 1) & 1, (v >> 2) & 1)
+    g = combine(_WEIGHTS_RG, (v >> 3) & 1, (v >> 4) & 1, (v >> 5) & 1)
+    b = combine(_WEIGHTS_B, (v >> 6) & 1, (v >> 7) & 1)
+    return r, g, b
+
+
 def _generate_palette_and_colormaps(pr3, pr1, pr2):
     """Generate palette and color lookup tables."""
     # Generate 32 base colors from palette PROM
-    palette_rgb = [prom_rgb_332(pr3[i]) for i in range(32)]
+    palette_rgb = [_prom_rgb(pr3[i]) for i in range(32)]
 
     # Palette as RGB565
     palette_565 = [rgb565_swapped(r, g, b) for r, g, b in palette_rgb]

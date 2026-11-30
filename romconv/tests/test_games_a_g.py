@@ -81,6 +81,12 @@ def test_prom_rgb_332_weights():
     assert prom_rgb_332(0x04)[0] == 0x97 and prom_rgb_332(0x40)[2] == 0x47
 
 
+def test_gyruss_palette_as_mame():
+    # MAME gyruss palette: 1k/470/220 and 470/220 ohm, both with a 470 ohm pulldown
+    assert gyruss._prom_rgb(0x07) == (255, 0, 0) and gyruss._prom_rgb(0x38) == (0, 255, 0)
+    assert gyruss._prom_rgb(0x40) == (0, 0, 79) and gyruss._prom_rgb(0xc0) == (0, 0, 247)
+
+
 def test_gyruss_gfx_decoders():
     # native x -> panel row, native y -> panel pixel; cells decode back to the pens
     data = bytearray(0x2000)
