@@ -145,6 +145,28 @@ void test_lane_line_clears_border(void) {
 }
 
 // a sample packet written into a line equals the island built ahead
+// lane 0 ping on DMA channel 3, pong on channel 7
+const uint32_t PING_BIT = 1u << 3;
+const uint32_t PONG_BIT = 1u << 7;
+
+void test_finished_buffer_expected(void) {
+  TEST_ASSERT_EQUAL_UINT32(0, finishedBuffer(PING_BIT, PING_BIT, PONG_BIT, 0));
+  TEST_ASSERT_EQUAL_UINT32(1, finishedBuffer(PONG_BIT, PING_BIT, PONG_BIT, 1));
+  // both pending (a late IRQ): the expected one first, the other stays pending
+  TEST_ASSERT_EQUAL_UINT32(1, finishedBuffer(PING_BIT | PONG_BIT, PING_BIT, PONG_BIT, 1));
+}
+
+// a stale toggle (spurious entry after a resync) follows the hardware
+void test_finished_buffer_follows_hardware(void) {
+  TEST_ASSERT_EQUAL_UINT32(1, finishedBuffer(PONG_BIT, PING_BIT, PONG_BIT, 0));
+  TEST_ASSERT_EQUAL_UINT32(0, finishedBuffer(PING_BIT, PING_BIT, PONG_BIT, 1));
+}
+
+void test_finished_buffer_spurious(void) {
+  TEST_ASSERT_EQUAL_UINT32(NO_BUFFER, finishedBuffer(0, PING_BIT, PONG_BIT, 0));
+  TEST_ASSERT_EQUAL_UINT32(NO_BUFFER, finishedBuffer(1u << 4, PING_BIT, PONG_BIT, 1));
+}
+
 void test_put_packet_matches_island(void) {
   activeLine();
   hal::hdmi::Packet p;
@@ -167,5 +189,8 @@ int main(int, char **) {
   RUN_TEST(test_flip_x);
   RUN_TEST(test_lane_line_clears_border);
   RUN_TEST(test_put_packet_matches_island);
+  RUN_TEST(test_finished_buffer_expected);
+  RUN_TEST(test_finished_buffer_follows_hardware);
+  RUN_TEST(test_finished_buffer_spurious);
   return UNITY_END();
 }

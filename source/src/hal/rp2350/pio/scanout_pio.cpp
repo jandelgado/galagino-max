@@ -175,9 +175,12 @@ HAL_FAST_CODE const LaneLine *buildLine(uint32_t line, uint32_t c) {
 }
 
 HAL_FAST_CODE void scanoutLine() {
-  const uint32_t done = dma_pong;
+  const uint32_t done = pio::finishedBuffer(dma_hw->ints0, 1u << ch[0][0], 1u << ch[1][0], dma_pong);
+  if (done == pio::NO_BUFFER) {
+    return;
+  }
   dma_hw->ints0 = 1u << ch[done][0];
-  dma_pong ^= 1u;
+  dma_pong = done ^ 1u;
 #ifdef HAL_AUDIO_DVI
   hdmi::scheduleLine(schedule);
 #endif
@@ -374,10 +377,17 @@ void stop() {
     }
   }
 
-  // every state machine back to its program start with empty FIFOs
+  // every state machine back to its program start with empty FIFOs; a
+  // restart keeps the OSR: empty it, else a lane first shifts out the rest
+  // of the old word and its symbols slip against the clock lane. The pull
+  // (FIFO empty: loads X) resets the shift count so the out never stalls.
   for (uint32_t sm = 0; sm <= CLOCK_SM; sm++) {
     pio_sm_clear_fifos(dvi_pio, sm);
     pio_sm_restart(dvi_pio, sm);
+    if (sm != CLOCK_SM) {
+      pio_sm_exec(dvi_pio, sm, pio_encode_pull(false, false));
+      pio_sm_exec(dvi_pio, sm, pio_encode_out(pio_null, 32));
+    }
     pio_sm_exec(dvi_pio, sm, pio_encode_jmp(sm == CLOCK_SM ? clock_at : data_at));
   }
   pio_clkdiv_restart_sm_mask(dvi_pio, ALL_SMS);

@@ -138,6 +138,23 @@ static inline HAL_FAST_CODE void encodeRow(LaneLine &out, const uint16_t *row, u
   }
 }
 
+const uint32_t NO_BUFFER = 2;
+
+// Buffer (0 ping, 1 pong) whose lane 0 transfer finished, from the DMA
+// interrupt status: the software toggle goes stale after a spurious entry
+// (an IRQ left pending over a resync). NO_BUFFER: nothing finished.
+static inline HAL_FAST_CODE uint32_t finishedBuffer(uint32_t ints, uint32_t ping_bit,
+                                                    uint32_t pong_bit, uint32_t expected) {
+  const uint32_t bit[2] = {ping_bit, pong_bit};
+  if (ints & bit[expected]) {
+    return expected;
+  }
+  if (ints & bit[expected ^ 1u]) {
+    return expected ^ 1u;
+  }
+  return NO_BUFFER;
+}
+
 } // namespace pio
 } // namespace hal
 

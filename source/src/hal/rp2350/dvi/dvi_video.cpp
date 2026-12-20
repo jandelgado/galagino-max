@@ -177,6 +177,14 @@ void DviVideo::endFrame(uint8_t part, uint32_t) {
 // past 1 s while a game loads.
 void DviVideo::checkScanRate() {
   const uint32_t now = time_us_32();
+#ifdef DVI_TEST_RESYNC_MS
+  // test hook: exercise the scanout stop/restart path on a running stream
+  static uint32_t test_us;
+  if (now - test_us >= DVI_TEST_RESYNC_MS * 1000u) {
+    test_us = now;
+    resync();
+  }
+#endif
   if (now - rate_start_us >= 1000000) {
     if (dvi::overRate(scan_frames - rate_start_frames, now - rate_start_us, MAX_FPS)) {
       resync();
