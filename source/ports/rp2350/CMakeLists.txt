@@ -42,6 +42,9 @@ foreach(f ${GALAGINO_SOURCES})
 endforeach()
 
 set(FLASH_BYTES 4194304)
+if(GALAGINO_BOARD STREQUAL "waveshare_rp2350_pizero")
+  set(FLASH_BYTES 16777216)
+endif()
 add_executable(galagino ${SOURCES})
 target_include_directories(galagino PRIVATE ${SRC} ${CMAKE_CURRENT_LIST_DIR})
 # M6502_NO_IRAM, BLIT_NO_IRAM: the 6502 core (10 KB) and blit (3 KB) in
