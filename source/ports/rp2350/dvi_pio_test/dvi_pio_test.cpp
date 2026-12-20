@@ -12,6 +12,7 @@
 // Each lane has two chained DMA channels, one scan line per transfer. When
 // lane 0's channel finishes, its IRQ requeues the finished channel of every
 // lane to the line two ahead: a whole line (8000 cycles) of slack.
+#include <math.h>
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
@@ -79,18 +80,56 @@ uint16_t fb[SRC_ROWS][SRC_WIDTH];
 uint16_t wide[WIDE_ROWS][hal::hstx::H_ACTIVE];
 uint32_t scratch[2 * SRC_WIDTH];
 
-// lane words of the static lines, and two lines built by the IRQ
-LaneLine blank_vsync_off;
-LaneLine blank_vsync_on;
-LaneLine line_black;
+// Lane words of the lines on air. Every line carries its own data island,
+// so no buffer serves two queued lines: blank lines per vsync level and
+// DMA channel, black lines per channel, two lines built from the picture.
+LaneLine blank_buf[2][2];  // [vsync pulse][channel]
+LaneLine black_buf[2];     // [channel]
 LaneLine line_buf[2];
+
+// What a buffer's island slot holds: a null island is copied only when the
+// slot held something else (most lines carry no packet).
+enum Held : uint8_t { HELD_OTHER, HELD_NULL_OFF, HELD_NULL_PULSE };
+Held held_blank[2][2];
+Held held_black[2];
+Held held_line[2];
+
+// HDMI audio as video_dvi_hstx.cpp: 48 kHz, four samples per packet, a
+// packet on every line one is due (200 a frame); vblank lines carry Audio
+// Clock Regeneration and the InfoFrames. Test sound: 1 kHz sine, 1/8 scale.
+const uint32_t AUDIO_HZ = 48000;
+const uint32_t LINE_HZ = 25200000 / LINE_CLOCKS;
+const uint32_t PACKET_SAMPLES = 4;
+const uint32_t ACR_N = 6144;  // HDMI table for 48 kHz at 25.2 MHz
+const uint32_t ACR_CTS = 25200;
+const uint32_t AVI_LINE = 1;
+const uint32_t AUDIO_INFO_LINE = 2;
+const uint32_t ISLAND_CLOCK = hal::hstx::H_FRONT_PORCH + hal::hdmi::W_PREAMBLE;
+const uint32_t ISLAND_LANE_WORDS = hal::hdmi::ISLAND_WORDS / 2;
+const uint32_t TONE_PERIOD = AUDIO_HZ / 1000;
+const int32_t TONE_AMPLITUDE = 32767 / 8;
+
+typedef uint32_t LaneIsland[LANES][ISLAND_LANE_WORDS];
+LaneIsland null_island[2];  // [vsync pulse]
+LaneIsland acr_island[2];
+LaneIsland avi_island;
+LaneIsland audio_info_island;
+int16_t tone_table[TONE_PERIOD];
+uint32_t audio_due;  // samples x line rate
+uint32_t cs_frame;   // IEC 60958 channel status frame
+uint32_t tone_phase;
+volatile bool tone_on;
+
+// A packet line may carry, or only a null packet (REPEAT: the line's buffer
+// goes on air twice, a packet would play twice).
+enum class Packets : uint8_t { ANY, NULL_ONLY };
 
 const PIO pio = pio0;
 const uint32_t lane_pin[LANES] = {DVI_PIO_D0_PIN, DVI_PIO_D1_PIN, DVI_PIO_D2_PIN};
 int ch[2][LANES];  // [ping or pong][lane]
 uint32_t dma_pong = 0;
 uint32_t v_scanline = 2;  // ping and pong are queued before the first IRQ
-const LaneLine *last_line = &blank_vsync_off;
+const LaneLine *last_line = &blank_buf[0][1];
 uint32_t built_width[2];
 Mode mode = Mode::BLEND;
 uint32_t width = 240;
@@ -99,14 +138,19 @@ volatile uint32_t pending_width = 240;
 volatile uint32_t frames;
 
 // Per frame in the IRQ, summed for the main loop (read with IRQs off).
+// underruns: IRQ exits with no DMA words left on air (requeue too late).
 struct Stats {
-  uint32_t frames, irqs, cycles, max_cycles, encodes, min_left;
+  uint32_t frames, irqs, cycles, max_cycles, encodes, min_left, underruns;
 };
 Stats stats;
 uint32_t frame_encodes;
 
 void resetStats(void) {
-  stats = Stats{0, 0, 0, 0, 0, LANE_WORDS};
+  stats = Stats{0, 0, 0, 0, 0, LANE_WORDS, 0};
+}
+
+bool inVsyncPulse(uint32_t line) {
+  return line >= V_FRONT_PORCH && line < V_FRONT_PORCH + V_SYNC_WIDTH;
 }
 
 // Doubled pixels of row a (blended with b if given) into the lane words,
@@ -148,10 +192,11 @@ void __not_in_flash_func(encode1x)(const uint16_t *row, LaneLine *out) {
   }
 }
 
-// A line buffer the DMA does not read: not the one queued last. Pixels of
-// a wider picture built there before go black; clearing only that rest
-// keeps the IRQ short (a full clear came within 42 words of the deadline).
-LaneLine *__not_in_flash_func(freeBuffer)(uint32_t pixelWords) {
+// Index of a line buffer the DMA does not read: not the one queued last.
+// Pixels of a wider picture built there before go black; clearing only
+// that rest keeps the IRQ short (a full clear came within 42 words of the
+// deadline).
+uint32_t __not_in_flash_func(freeBuffer)(uint32_t pixelWords) {
   const uint32_t b = last_line == &line_buf[0] ? 1u : 0u;
   const uint32_t built = built_width[b];
   if (built > pixelWords) {
@@ -166,43 +211,115 @@ LaneLine *__not_in_flash_func(freeBuffer)(uint32_t pixelWords) {
     }
   }
   built_width[b] = pixelWords;
-  return &line_buf[b];
+  return b;
 }
 
-const LaneLine *__not_in_flash_func(buildLine)(uint32_t line) {
-  if (line >= V_FRONT_PORCH && line < V_FRONT_PORCH + V_SYNC_WIDTH) {
-    return &blank_vsync_on;
+void __not_in_flash_func(putIsland)(LaneLine *out, const LaneIsland &island) {
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t i = 0; i < ISLAND_LANE_WORDS; i++) {
+      (*out)[lane][ISLAND_CLOCK / 2 + i] = island[lane][i];
+    }
   }
+}
+
+void __not_in_flash_func(splitIsland)(const uint32_t *raw, uint32_t *l0, uint32_t *l1, uint32_t *l2) {
+  hal::tmds::splitLanes(raw, hal::hdmi::ISLAND_WORDS, l0, l1, l2);
+}
+
+// Data island of line `scanline`, the schedule of video_dvi_hstx.cpp:
+// fixed packets on some vblank lines, else an audio packet when one is
+// due, else a null packet.
+void __not_in_flash_func(writeIsland)(LaneLine *out, Held &held, uint32_t scanline, Packets packets) {
+  const bool vpulse = inVsyncPulse(scanline);
+  const hal::hdmi::VSync v = vpulse ? hal::hdmi::VSync::PULSE : hal::hdmi::VSync::OFF;
+  const bool backPorch = scanline >= V_FRONT_PORCH + V_SYNC_WIDTH && scanline < V_BLANK;
+  const Held null = vpulse ? HELD_NULL_PULSE : HELD_NULL_OFF;
+  const Held before = held;
+  held = HELD_OTHER;
+  if (scanline == V_FRONT_PORCH || (backPorch && scanline % 4 == 0)) {
+    putIsland(out, acr_island[vpulse]);
+    return;
+  }
+  if (scanline == AVI_LINE) {
+    putIsland(out, avi_island);
+    return;
+  }
+  if (scanline == AUDIO_INFO_LINE) {
+    putIsland(out, audio_info_island);
+    return;
+  }
+  if (packets == Packets::NULL_ONLY || audio_due < PACKET_SAMPLES * LINE_HZ) {
+    if (before != null) {
+      putIsland(out, null_island[vpulse]);
+    }
+    held = null;
+    return;
+  }
+
+  audio_due -= PACKET_SAMPLES * LINE_HZ;
+  int16_t samples[PACKET_SAMPLES];
+  for (uint32_t i = 0; i < PACKET_SAMPLES; i++) {
+    samples[i] = tone_on ? tone_table[tone_phase] : 0;
+    tone_phase = tone_phase + 1 == TONE_PERIOD ? 0 : tone_phase + 1;
+  }
+  hal::hdmi::Packet p;
+  cs_frame = hal::hdmi::samplePacket(p, samples, cs_frame);
+  uint32_t raw[hal::hdmi::ISLAND_WORDS];
+  hal::hdmi::encodeIsland(raw, p, v);
+  const uint32_t at = ISLAND_CLOCK / 2;
+  splitIsland(raw, (*out)[0] + at, (*out)[1] + at, (*out)[2] + at);
+}
+
+// REPEAT: does the line after picture line `active` repeat it?
+bool __not_in_flash_func(nextRepeats)(uint32_t active) {
+  if (mode != Mode::REPEAT || active + 1 >= PIC_TOP + PIC_LINES) {
+    return false;
+  }
+  uint32_t q = 0;
+  hal::dvi::scaleRow(active + 1 - PIC_TOP, SRC_ROWS, PIC_LINES, &q);
+  return q != 0;
+}
+
+const LaneLine *__not_in_flash_func(buildLine)(uint32_t line, uint32_t channel) {
   if (line < V_BLANK) {
-    return &blank_vsync_off;
+    const uint32_t vp = inVsyncPulse(line) ? 1u : 0u;
+    LaneLine *out = &blank_buf[vp][channel];
+    writeIsland(out, held_blank[vp][channel], line, Packets::ANY);
+    return out;
   }
 
   const uint32_t active = line - V_BLANK;
   if (mode == Mode::ONE_X) {
-    LaneLine *out = freeBuffer(PIXEL_WORDS);
-    encode1x(wide[active % WIDE_ROWS], out);
+    const uint32_t b = freeBuffer(PIXEL_WORDS);
+    encode1x(wide[active % WIDE_ROWS], &line_buf[b]);
+    writeIsland(&line_buf[b], held_line[b], line, Packets::ANY);
     frame_encodes++;
-    return out;
+    return &line_buf[b];
   }
+
+  LaneLine *black = &black_buf[channel];
   if (active < PIC_TOP || active >= PIC_TOP + PIC_LINES) {
-    return &line_black;
+    writeIsland(black, held_black[channel], line, Packets::ANY);
+    return black;
   }
 
   uint32_t q = 0;
   const uint32_t row = hal::dvi::scaleRow(active - PIC_TOP, SRC_ROWS, PIC_LINES, &q);
   if (mode == Mode::BASELINE) {
     hal::dvi::line2x(fb[row], q ? fb[row + 1] : fb[row], q, scratch, width, hal::dvi::Mirror::OFF);
+    writeIsland(black, held_black[channel], line, Packets::ANY);
     frame_encodes++;
-    return &line_black;
+    return black;
   }
   if (mode == Mode::REPEAT && q) {
     return last_line;
   }
 
-  LaneLine *out = freeBuffer(width);
-  encode2x(fb[row], q ? fb[row + 1] : nullptr, out);
+  const uint32_t b = freeBuffer(width);
+  encode2x(fb[row], q ? fb[row + 1] : nullptr, &line_buf[b]);
+  writeIsland(&line_buf[b], held_line[b], line, nextRepeats(active) ? Packets::NULL_ONLY : Packets::ANY);
   frame_encodes++;
-  return out;
+  return &line_buf[b];
 }
 
 void __not_in_flash_func(scanoutIrq)(void) {
@@ -210,9 +327,10 @@ void __not_in_flash_func(scanoutIrq)(void) {
   const uint32_t done = dma_pong;
   dma_hw->ints0 = 1u << ch[done][0];
   dma_pong ^= 1u;
+  audio_due += AUDIO_HZ;
 
   // lanes 1 and 2 finish a few cycles after lane 0: never rewrite a busy channel
-  const LaneLine *src = buildLine(v_scanline);
+  const LaneLine *src = buildLine(v_scanline, done);
   for (uint32_t lane = 0; lane < LANES; lane++) {
     dma_channel_hw_t *c = &dma_hw->ch[ch[done][lane]];
     while (c->ctrl_trig & DMA_CH0_CTRL_TRIG_BUSY_BITS) {
@@ -240,37 +358,84 @@ void __not_in_flash_func(scanoutIrq)(void) {
   stats.cycles += cycles;
   stats.max_cycles = cycles > stats.max_cycles ? cycles : stats.max_cycles;
   stats.min_left = left < stats.min_left ? left : stats.min_left;
+  stats.underruns += left == 0 ? 1u : 0u;
 }
 
-// One blank line as HSTX raw words (one per pixel clock), split per lane;
-// the pixel part black.
-void blankLine(LaneLine *out, bool vsync) {
+enum class Kind : uint8_t { BLANK, ACTIVE };
+
+// One line as HSTX raw words (one per pixel clock) after the layout in
+// hdmi_line.h, split per lane: sync, data preamble, island slot (null
+// island), and on active lines video preamble, guard band, black pixels.
+void lineWords(LaneLine *out, Kind kind, bool vpulse) {
   using namespace hal::hstx;
+  using namespace hal::hdmi;
   static uint32_t raw[LINE_CLOCKS];
-  const uint32_t idle = vsync ? SYNC_V0_H1 : SYNC_V1_H1;
-  const uint32_t pulse = vsync ? SYNC_V0_H0 : SYNC_V1_H0;
+  const uint32_t idle = vpulse ? SYNC_V0_H1 : SYNC_V1_H1;
+  const uint32_t pulse = vpulse ? SYNC_V0_H0 : SYNC_V1_H0;
+  const uint32_t syncEnd = H_FRONT_PORCH + H_SYNC_WIDTH;
+  const uint32_t videoPreamble = H_BLANK - W_VIDEO_GUARD - W_PREAMBLE;
 
   for (uint32_t x = 0; x < LINE_CLOCKS; x++) {
-    const bool inSync = x >= H_FRONT_PORCH && x < H_FRONT_PORCH + H_SYNC_WIDTH;
-    raw[x] = inSync ? pulse : idle;
+    uint32_t w = idle;
+    if (x >= H_FRONT_PORCH && x < syncEnd) {
+      w = x < ISLAND_CLOCK ? (vpulse ? DATA_PREAMBLE_V0 : DATA_PREAMBLE_V1) : pulse;
+    }
+    if (kind == Kind::ACTIVE && x >= videoPreamble && x < H_BLANK) {
+      w = x < H_BLANK - W_VIDEO_GUARD ? VIDEO_PREAMBLE : VIDEO_GUARD;
+    }
+    raw[x] = w;
   }
   hal::tmds::splitLanes(raw, LINE_CLOCKS, (*out)[0], (*out)[1], (*out)[2]);
+
+  putIsland(out, null_island[vpulse]);
+  if (kind == Kind::BLANK) {
+    return;
+  }
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t i = PREFIX_WORDS; i < LANE_WORDS; i++) {
+      (*out)[lane][i] = BLACK_PAIR;
+    }
+  }
+}
+
+void laneIsland(LaneIsland &out, const hal::hdmi::Packet &p, hal::hdmi::VSync v) {
+  uint32_t raw[hal::hdmi::ISLAND_WORDS];
+  hal::hdmi::encodeIsland(raw, p, v);
+  splitIsland(raw, out[0], out[1], out[2]);
+}
+
+void initIslands(void) {
+  using hal::hdmi::VSync;
+  hal::hdmi::Packet p;
+  hal::hdmi::nullPacket(p);
+  laneIsland(null_island[0], p, VSync::OFF);
+  laneIsland(null_island[1], p, VSync::PULSE);
+  hal::hdmi::acrPacket(p, ACR_N, ACR_CTS);
+  laneIsland(acr_island[0], p, VSync::OFF);
+  laneIsland(acr_island[1], p, VSync::PULSE);
+  hal::hdmi::aviInfoFrame(p);
+  laneIsland(avi_island, p, VSync::OFF);
+  hal::hdmi::audioInfoFrame(p);
+  laneIsland(audio_info_island, p, VSync::OFF);
+
+  for (uint32_t i = 0; i < TONE_PERIOD; i++) {
+    tone_table[i] = (int16_t)(TONE_AMPLITUDE * sinf(2.0f * (float)M_PI * (float)i / (float)TONE_PERIOD));
+  }
 }
 
 void initLines(void) {
-  blankLine(&blank_vsync_off, false);
-  blankLine(&blank_vsync_on, true);
-
-  // active lines: the blank prefix (DVI: no preamble), then black pixels
-  LaneLine *active[3] = {&line_black, &line_buf[0], &line_buf[1]};
-  for (LaneLine *line : active) {
-    for (uint32_t lane = 0; lane < LANES; lane++) {
-      for (uint32_t i = 0; i < LANE_WORDS; i++) {
-        (*line)[lane][i] = i < PREFIX_WORDS ? blank_vsync_off[lane][i] : BLACK_PAIR;
-      }
-    }
+  initIslands();
+  for (uint32_t c = 0; c < 2; c++) {
+    lineWords(&blank_buf[0][c], Kind::BLANK, false);
+    lineWords(&blank_buf[1][c], Kind::BLANK, true);
+    lineWords(&black_buf[c], Kind::ACTIVE, false);
+    lineWords(&line_buf[c], Kind::ACTIVE, false);
+    held_blank[0][c] = HELD_NULL_OFF;
+    held_blank[1][c] = HELD_NULL_PULSE;
+    held_black[c] = HELD_NULL_OFF;
+    held_line[c] = HELD_NULL_OFF;
+    built_width[c] = 0;
   }
-  built_width[0] = built_width[1] = 0;
 }
 
 uint16_t spi565(uint32_t rgb) {
@@ -359,13 +524,13 @@ void dmaSetup(void) {
     ch[1][lane] = dma_claim_unused_channel(true);
   }
 
-  // ping and pong both carry blank lines 0 and 1
+  // ping and pong carry blank lines 0 and 1
   for (uint32_t lane = 0; lane < LANES; lane++) {
     for (uint32_t b = 0; b < 2; b++) {
       dma_channel_config c = dma_channel_get_default_config(ch[b][lane]);
       channel_config_set_chain_to(&c, ch[b ^ 1u][lane]);
       channel_config_set_dreq(&c, pio_get_dreq(pio, lane, true));
-      dma_channel_configure(ch[b][lane], &c, &pio->txf[lane], blank_vsync_off[lane], LANE_WORDS,
+      dma_channel_configure(ch[b][lane], &c, &pio->txf[lane], blank_buf[0][b][lane], LANE_WORDS,
                             false);
     }
   }
@@ -454,11 +619,14 @@ void enableCycleCounter(void) {
   m33_hw->dwt_ctrl |= M33_DWT_CTRL_CYCCNTENA_BITS;
 }
 
-// Keys on USB serial: 0..3 mode, w width 240 / 256.
+// Keys on USB serial: 0..3 mode, w width 240 / 256, t test tone on / off.
 void readKeys(void) {
   const int key = getchar_timeout_us(0);
   if (key >= '0' && key <= '3') {
     pending_mode = (Mode)(key - '0');
+  }
+  if (key == 't') {
+    tone_on = !tone_on;
   }
   if (key == 'w') {
     pending_width = pending_width == 240 ? SRC_WIDTH : 240;
@@ -478,11 +646,11 @@ void report(uint64_t us) {
   const uint32_t frames = s.frames ? s.frames : 1;
   const uint32_t frame10us = s.cycles / frames / CYCLES_PER_10US;
   const uint32_t shownWidth = mode == Mode::ONE_X ? hal::hstx::H_ACTIVE : width;
-  printf("fps %u.%u mode %u width %u lines %u avg %u max %u frame %u.%02u left %u\n",
+  printf("fps %u.%u mode %u width %u lines %u avg %u max %u frame %u.%02u left %u underrun %u\n",
          (unsigned)(fps10 / 10), (unsigned)(fps10 % 10), (unsigned)mode, (unsigned)shownWidth,
          (unsigned)(s.encodes / frames), (unsigned)(s.irqs ? s.cycles / s.irqs : 0),
          (unsigned)s.max_cycles, (unsigned)(frame10us / 100), (unsigned)(frame10us % 100),
-         (unsigned)s.min_left);
+         (unsigned)s.min_left, (unsigned)s.underruns);
 }
 
 } // namespace
