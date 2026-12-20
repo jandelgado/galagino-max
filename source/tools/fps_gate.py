@@ -92,13 +92,14 @@ def env_games(env, machines_h):
 
 
 class Link:
-    def __init__(self, port):
+    def __init__(self, port, dtr=False):
         import serial  # pyserial, only needed with a device
         # DTR and RTS low; the open still pulses them and resets an ESP32
-        # dev board: wait_ready() covers the boot
+        # dev board: wait_ready() covers the boot. The Pico's USB CDC only
+        # answers with DTR high (--dtr).
         self.port = serial.Serial(baudrate=BAUD, timeout=0.2)
         self.port.port = port
-        self.port.dtr = False
+        self.port.dtr = dtr
         self.port.rts = False
         self.port.open()
 
@@ -236,9 +237,10 @@ def main():
     ap.add_argument("--threshold-ms", type=float, default=14.5, help="p99 limit")
     ap.add_argument("--sound", action="store_true", help="attract mode with demo sounds")
     ap.add_argument("--markdown", metavar="FILE", help="write the result table, e.g. fps/<env>.md")
+    ap.add_argument("--dtr", action="store_true", help="open with DTR high (RP2350 USB CDC)")
     args = ap.parse_args()
 
-    link = Link(args.port)
+    link = Link(args.port, args.dtr)
     link.wait_ready()
     count, _ = link.info()
     names = [""] * count
