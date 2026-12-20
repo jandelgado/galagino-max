@@ -94,7 +94,7 @@ Held held_blank[2][2];
 Held held_black[2];
 Held held_line[2];
 
-// HDMI audio as video_dvi_hstx.cpp: 48 kHz, four samples per packet, a
+// HDMI audio as hstx/scanout_hstx.cpp: 48 kHz, four samples per packet, a
 // packet on every line one is due (200 a frame); vblank lines carry Audio
 // Clock Regeneration and the InfoFrames. Test sound: 1 kHz sine, 1/8 scale.
 const uint32_t AUDIO_HZ = 48000;
@@ -226,7 +226,7 @@ void __not_in_flash_func(splitIsland)(const uint32_t *raw, uint32_t *l0, uint32_
   hal::tmds::splitLanes(raw, hal::hdmi::ISLAND_WORDS, l0, l1, l2);
 }
 
-// Data island of line `scanline`, the schedule of video_dvi_hstx.cpp:
+// Data island of line `scanline`, the schedule of hstx/scanout_hstx.cpp:
 // fixed packets on some vblank lines, else an audio packet when one is
 // due, else a null packet.
 void __not_in_flash_func(writeIsland)(LaneLine *out, Held &held, uint32_t scanline, Packets packets) {

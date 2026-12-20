@@ -21,6 +21,7 @@
 #include <hardware/irq.h>
 #include <hardware/pio.h>
 #include <hardware/sync.h>
+#include <hardware/timer.h>
 #include <hardware/structs/bus_ctrl.h>
 #include <hardware/structs/sio.h>
 #include "../../hal_attr.h"
@@ -185,7 +186,9 @@ HAL_FAST_CODE void scanoutLine() {
   hdmi::scheduleLine(schedule);
 #endif
 
-  // lanes 1 and 2 finish a few cycles after lane 0: never rewrite a busy channel
+  // lanes 1 and 2 trail lane 0 by a few cycles: buildLine() rewrites the
+  // buffer from its start while they still send its last words (safe), a
+  // channel is re-armed only once idle
   const LaneLine *src = buildLine(v_scanline, done);
   for (uint32_t lane = 0; lane < LANES; lane++) {
     dma_channel_hw_t *c = &dma_hw->ch[ch[done][lane]];
@@ -341,9 +344,14 @@ void enableIrq() {
 
 // fill the FIFOs first, then start all four serialisers on the same clock
 void start() {
+  static const uint32_t FILL_TIMEOUT_US = 100000;
   dma_start_channel_mask((1u << ch[0][0]) | (1u << ch[0][1]) | (1u << ch[0][2]));
+  const uint32_t t0 = time_us_32();
   for (uint32_t lane = 0; lane < LANES; lane++) {
     while (!pio_sm_is_tx_fifo_full(dvi_pio, lane)) {
+      if (time_us_32() - t0 > FILL_TIMEOUT_US) {
+        panic("PIO DVI: lane %u FIFO not filled", (unsigned)lane);  // DMA not running
+      }
     }
   }
   pio_enable_sm_mask_in_sync(dvi_pio, ALL_SMS);

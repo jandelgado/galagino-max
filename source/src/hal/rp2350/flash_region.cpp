@@ -1,6 +1,6 @@
 // Flash writes while the DVI scanout runs. Erase and program stop XIP for
 // both cores; the scanout DMA IRQ on the emulation core runs from RAM
-// (HAL_FAST_CODE, video_dvi_hstx.cpp) and must keep running, else the TV
+// (HAL_FAST_CODE, hstx/ and pio/ scanouts) and must keep running, else the TV
 // loses sync. pico-sdk's flash_safe_execute masks every IRQ on the other
 // core (one resync per write, fine for the Bluetooth keys, not for a
 // download). Here:

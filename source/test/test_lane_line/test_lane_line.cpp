@@ -144,6 +144,42 @@ void test_lane_line_clears_border(void) {
   }
 }
 
+// after a resync (built = PIXEL_WORDS) every word outside the picture is black
+void test_lane_line_clears_full_border(void) {
+  activeLine();
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
+      line[lane][w] = 0;
+    }
+  }
+  clearBorder(line, PIXEL_WORDS, 224);
+
+  const uint32_t first = PREFIX_WORDS + (PIXEL_WORDS - 224) / 2;
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
+      const bool picture = w >= first && w < first + 224;
+      TEST_ASSERT_EQUAL_HEX32(picture ? 0 : BLACK_PAIR, line[lane][w]);
+    }
+  }
+}
+
+// width 0: the whole picture area goes black
+void test_lane_line_clears_to_zero_width(void) {
+  activeLine();
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
+      line[lane][w] = 0;
+    }
+  }
+  clearBorder(line, PIXEL_WORDS, 0);
+
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
+      TEST_ASSERT_EQUAL_HEX32(BLACK_PAIR, line[lane][w]);
+    }
+  }
+}
+
 // a sample packet written into a line equals the island built ahead
 // lane 0 ping on DMA channel 3, pong on channel 7
 const uint32_t PING_BIT = 1u << 3;
@@ -188,6 +224,8 @@ int main(int, char **) {
   RUN_TEST(test_encode_row_roundtrip);
   RUN_TEST(test_flip_x);
   RUN_TEST(test_lane_line_clears_border);
+  RUN_TEST(test_lane_line_clears_full_border);
+  RUN_TEST(test_lane_line_clears_to_zero_width);
   RUN_TEST(test_put_packet_matches_island);
   RUN_TEST(test_finished_buffer_expected);
   RUN_TEST(test_finished_buffer_follows_hardware);

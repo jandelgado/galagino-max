@@ -1,4 +1,4 @@
-The HSTX DVI setup in video_dvi_hstx.cpp and ../../../ports/rp2350/dvi_test/dvi_test.c is based on
+The HSTX DVI setup in hstx/scanout_hstx.cpp and ../../../ports/rp2350/dvi_test/dvi_test.c is based on
 pico-examples hstx/dvi_out_hstx_encoder (https://github.com/raspberrypi/pico-examples), used
 under the following license:
 

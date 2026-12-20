@@ -1,7 +1,7 @@
 // DVI test image for RP2350 boards with an HSTX DVI connector: colour bars on
 // top, a grey ramp below, white frame, 640x480 60 Hz. Bare metal (no FreeRTOS,
 // no galagino), same HSTX setup and pins as the galagino DVI backend
-// (src/hal/rp2350/video_dvi_hstx.cpp), so it separates wiring and TV problems
+// (src/hal/rp2350/hstx/scanout_hstx.cpp), so it separates wiring and TV problems
 // from the emulator. Prints the measured frame rate on USB serial once per
 // second.
 //
