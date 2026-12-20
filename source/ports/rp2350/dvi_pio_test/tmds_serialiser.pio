@@ -1,0 +1,19 @@
+; TMDS serialiser for DVI over PIO, one bit per system clock (252 MHz).
+; Data lane: each `out pc, 1` jumps to the instruction whose side set drives
+; the bit just shifted out (0: P low, N high; 1: P high, N low). Needs to sit
+; at address 0. Autopull at 20 bits: two 10-bit symbols per FIFO word.
+; After libdvi's dvi_serialiser.pio (BSD-3-Clause).
+
+.program tmds_data
+.side_set 2
+.origin 0
+    out pc, 1    side 0b10
+    out pc, 1    side 0b01
+
+; Clock lane: 5 bits high, 5 bits low, one period per pixel (10 bits).
+.program tmds_clock
+.side_set 2
+.wrap_target
+    nop          side 0b01 [4]
+    nop          side 0b10 [4]
+.wrap
