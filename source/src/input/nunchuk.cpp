@@ -5,7 +5,11 @@
 #include "../hal/hal.h"
 #include "buttons.h"
 
-static constexpr int PORT = 0;
+// RP2350: the pins fix the I2C block (GPIO 2/3: I2C1)
+#ifndef NUNCHUCK_I2C_PORT
+#define NUNCHUCK_I2C_PORT 0
+#endif
+static constexpr int PORT = NUNCHUCK_I2C_PORT;
 static constexpr uint8_t ADDR = 0x52;
 static constexpr uint32_t BUS_HZ = 400000;
 // A read returns the report sampled at the previous request: input lag is

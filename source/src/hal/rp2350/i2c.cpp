@@ -23,7 +23,9 @@ i2c_inst_t *instance(int port) {
 
 bool I2c::init(int port, int sda, int scl, uint32_t hz) {
   i2c_inst_t *i2c = instance(port);
-  if (!i2c) {
+  // the pins fix the block: GPIO 0/1 I2C0, 2/3 I2C1, 4/5 I2C0, ...
+  const auto block = [](int pin) { return (pin >> 1) & 1; };
+  if (!i2c || block(sda) != port || block(scl) != port) {
     return false;
   }
   if (!buses[port].started) {
