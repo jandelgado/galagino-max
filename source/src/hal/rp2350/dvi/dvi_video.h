@@ -1,7 +1,8 @@
-#ifndef HAL_RP2350_VIDEO_DVI_HSTX_H
-#define HAL_RP2350_VIDEO_DVI_HSTX_H
+#ifndef HAL_RP2350_DVI_VIDEO_H
+#define HAL_RP2350_DVI_VIDEO_H
 
-// DVI (HDMI connector) over the RP2350's HSTX, 640x480 at 60 Hz. Submitted
+// DVI (HDMI connector), 640x480 at 60 Hz, over the RP2350's HSTX or PIO
+// (dvi/scanout.h, one per build). Submitted
 // strips go to a 256 x 288 framebuffer; the scanout IRQ builds each output
 // line from it (dvi_line.h). A TV has no picture memory of its own: without
 // the framebuffer every strip would have to beat the beam, and slow frames
@@ -11,23 +12,23 @@
 // it, so a slow render does not tear (half rate: a second half that loses
 // the race to row 144 still mixes two screens, see endFrame).
 //
-//   main task (video core)                DMA IRQ (emulation core)
-//   renderRow -> submit() --framebuffer--> line build -> HSTX
+//   main task (video core)                DMA IRQ (emulation core, scanout)
+//   renderRow -> submit() --framebuffer--> line(): row, lineDone(): beam
 //   submit(): wait for the beam      <--  beam position (rows read)
 //   endFrame(): wait for strip 0     <--  wake as strip 0 / last row is read
 //
 // With HAL_AUDIO_DVI the stream is HDMI: every line carries a data island
-// (hdmi_line.h), the IRQ sends audio packets from audio_dvi.h's ring.
+// (island_schedule.h), the IRQ sends audio packets from audio_dvi.h's ring.
 //
-// SDK calls are out of line (video_dvi_hstx.cpp, see time.h).
+// SDK calls are out of line (dvi_video.cpp, see time.h).
 
 #include <stdint.h>
 #include "../../../config.h"
-#include "../dvi/dvi_line.h"
+#include "dvi_line.h"
 
 namespace hal {
 
-class DviHstxVideo {
+class DviVideo {
 public:
   // game pixels available: the whole screen at 1x, half of it at 2x
   // (rows scale 1.5x at least: 480 / 1.5 = 320)
@@ -82,22 +83,37 @@ public:
   // top one again.
   void endFrame(uint8_t part, uint32_t frameStartUs);
 
+  // For the scanout IRQ: what active line `active` (0 .. 479) shows. BORDER:
+  // black. PICTURE: framebuffer row `a`, blended with `b` by `q` (2x, see
+  // dvi::line2x), mirrored by `flip`. NATIVE: ring row `a` at 1x. LATE:
+  // native strip not written yet, black. `width` pixels; lineDone() once
+  // the pixels are copied, so the video core may reuse the rows.
+  struct Line {
+    enum class Kind : uint8_t { BORDER, PICTURE, NATIVE, LATE };
+    Kind kind;
+    dvi::Mirror flip;
+    uint16_t width;
+    uint16_t row;  // PICTURE: framebuffer row of `a`
+    uint32_t q;
+    const uint16_t *a;
+    const uint16_t *b;
+  };
+  static Line line(uint32_t active);
+  static void lineDone(const Line &l, uint32_t active);
+  // after the last line of a frame
+  static void frameDone();
+
 private:
   static const uint8_t STRIPS = 36;
 
-  // DMA interrupt: queues the next part of the scanout
-  static void irq();
-  static void scanout();
   // task on the emulation core: the IRQs run there
   static void enableIrqs(void *);
-  void buildLine(uint32_t line, uint32_t buffer);
   // restarts the scanout after the DMA chain lost its framing
   void resync();
   // resyncs a scanout running over MAX_FPS (endFrame, both modes)
   void checkScanRate();
   // resync into framebuffer or native mode
   void switchMode(bool native);
-  void buildNative(uint32_t buffer);
 
   volatile uint16_t viewport_width = 224;
   volatile bool native_mode = false;
@@ -112,4 +128,4 @@ private:
 
 } // namespace hal
 
-#endif // HAL_RP2350_VIDEO_DVI_HSTX_H
+#endif // HAL_RP2350_DVI_VIDEO_H
