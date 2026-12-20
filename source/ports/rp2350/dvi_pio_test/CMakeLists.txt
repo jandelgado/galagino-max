@@ -21,7 +21,7 @@ pico_sdk_init()
 set(GALAGINO_SRC ${CMAKE_CURRENT_LIST_DIR}/../../../src)
 
 add_executable(dvi_pio_test dvi_pio_test.cpp)
-pico_generate_pio_header(dvi_pio_test ${CMAKE_CURRENT_LIST_DIR}/tmds_serialiser.pio)
+pico_generate_pio_header(dvi_pio_test ${GALAGINO_SRC}/hal/rp2350/pio/tmds_serialiser.pio)
 # the TMDS pins come from the galagino board profile
 target_compile_definitions(dvi_pio_test PRIVATE HAL_RP2350
   BOARD_PROFILE="${GALAGINO_SRC}/boards/${GALAGINO_BOARD}.h")
