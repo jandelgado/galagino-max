@@ -15,6 +15,23 @@ static void test_encode_black_twice(void) {
   TEST_ASSERT_EQUAL_INT32(2, disparity);
 }
 
+// The RP2350 SIO encoder counts only the 8 data bits: black never corrects.
+static void test_encode_black_data_bits(void) {
+  int32_t disparity = 0;
+  for (uint32_t i = 0; i < 6; i++) {
+    TEST_ASSERT_EQUAL_HEX32(0x100, encode(0x00, &disparity, Balance::DATA_BITS));
+    TEST_ASSERT_EQUAL_HEX32(0x3ff, encode(0x00, &disparity, Balance::DATA_BITS));
+    TEST_ASSERT_EQUAL_INT32(0, disparity);
+  }
+}
+
+static void test_encode_data_bits_inverts_as_dvi(void) {
+  int32_t disparity = 0;
+  TEST_ASSERT_EQUAL_HEX32(0x1f8, encode(0x08, &disparity, Balance::DATA_BITS));
+  TEST_ASSERT_EQUAL_HEX32(0x307, encode(0x08, &disparity, Balance::DATA_BITS));
+  TEST_ASSERT_EQUAL_INT32(0, disparity);
+}
+
 static void test_roundtrip_stays_balanced(void) {
   int32_t disparity = 0;
   for (uint32_t i = 0; i < 4096; i++) {
@@ -42,6 +59,8 @@ static void test_split_lanes(void) {
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_encode_black_twice);
+  RUN_TEST(test_encode_black_data_bits);
+  RUN_TEST(test_encode_data_bits_inverts_as_dvi);
   RUN_TEST(test_roundtrip_stays_balanced);
   RUN_TEST(test_balance);
   RUN_TEST(test_split_lanes);

@@ -31,8 +31,14 @@ static inline int32_t balance(uint32_t symbol) {
   return 2 * ones(symbol & SYMBOL_MASK) - (int32_t)SYMBOL_BITS;
 }
 
-// DVI 1.0 data symbol of d; *disparity is the lane's running disparity.
-static inline uint32_t encode(uint8_t d, int32_t *disparity) {
+// What the running disparity counts: all 10 bits (DVI 1.0), or only the 8
+// data bits, as the RP2350 SIO encoder does (measured on the chip: black
+// comes out as 0x100, 0x3ff forever, +2 bits per pair).
+enum class Balance : uint8_t { DVI, DATA_BITS };
+
+// Data symbol of d; *disparity is the lane's running disparity.
+static inline uint32_t encode(uint8_t d, int32_t *disparity, Balance balance = Balance::DVI) {
+  const int32_t header = balance == Balance::DVI ? 2 : 0;
   // Stage 1: transition minimising, XNOR when d has many ones.
   const int32_t n1d = ones(d);
   const bool xnor = n1d > 4 || (n1d == 4 && (d & 1) == 0);
@@ -57,10 +63,10 @@ static inline uint32_t encode(uint8_t d, int32_t *disparity) {
 
   const bool invert = (*disparity > 0 && diff > 0) || (*disparity < 0 && diff < 0);
   if (invert) {
-    *disparity += 2 * (int32_t)q8 - diff;
+    *disparity += header * (int32_t)q8 - diff;
     return (1u << 9) | (q8 << 8) | (~qm & 0xffu);
   }
-  *disparity += -2 * (int32_t)(q8 ^ 1u) + diff;
+  *disparity += -header * (int32_t)(q8 ^ 1u) + diff;
   return (q8 << 8) | (qm & 0xffu);
 }
 
