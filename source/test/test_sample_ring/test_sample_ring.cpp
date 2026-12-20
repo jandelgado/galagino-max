@@ -1,5 +1,5 @@
 #include <unity.h>
-#include "../../src/hal/rp2350/sample_ring.h"
+#include "../../src/hal/rp2350/dvi/sample_ring.h"
 
 using hal::hdmi::SampleRing;
 

@@ -13,7 +13,7 @@
 #include "esp/video_spi_tft.h"
 namespace hal { typedef SpiTftVideo Video; }
 #elif defined(HAL_VIDEO_DVI_HSTX)
-#include "rp2350/video_dvi_hstx.h"
+#include "rp2350/hstx/video_dvi_hstx.h"
 namespace hal { typedef DviHstxVideo Video; }
 #elif defined(HAL_VIDEO_NULL)
 #include "host/video_null.h"

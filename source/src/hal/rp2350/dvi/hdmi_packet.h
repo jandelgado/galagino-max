@@ -9,7 +9,7 @@
 // pico_shared/drivers/pico_hdmi/hstx_packet.c (GPLv3).
 
 #include <stdint.h>
-#include "../hal_attr.h"
+#include "../../hal_attr.h"
 
 namespace hal {
 namespace hdmi {

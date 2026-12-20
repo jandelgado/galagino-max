@@ -12,7 +12,7 @@
 //              |<------------- hsync pulse ------>|
 
 #include <stdint.h>
-#include "hdmi_packet.h"
+#include "../dvi/hdmi_packet.h"
 
 namespace hal {
 namespace hstx {

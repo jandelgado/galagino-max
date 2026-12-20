@@ -1,6 +1,6 @@
 #include <unity.h>
 #include <string.h>
-#include "../../src/hal/rp2350/dvi_line.h"
+#include "../../src/hal/rp2350/dvi/dvi_line.h"
 
 using namespace hal::dvi;
 

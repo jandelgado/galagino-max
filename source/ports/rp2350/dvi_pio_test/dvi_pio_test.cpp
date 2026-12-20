@@ -25,8 +25,8 @@
 #include "hardware/structs/bus_ctrl.h"
 #include "hardware/structs/m33.h"
 #include "hardware/structs/sio.h"
-#include "hal/rp2350/dvi_line.h"
-#include "hal/rp2350/hdmi_line.h"
+#include "hal/rp2350/dvi/dvi_line.h"
+#include "hal/rp2350/hstx/hdmi_line.h"
 #include "hal/rp2350/pio/tmds_lane.h"
 #include "tmds_serialiser.pio.h"
 #include BOARD_PROFILE

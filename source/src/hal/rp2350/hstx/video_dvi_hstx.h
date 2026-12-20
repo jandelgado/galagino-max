@@ -22,8 +22,8 @@
 // SDK calls are out of line (video_dvi_hstx.cpp, see time.h).
 
 #include <stdint.h>
-#include "../../config.h"
-#include "dvi_line.h"
+#include "../../../config.h"
+#include "../dvi/dvi_line.h"
 
 namespace hal {
 

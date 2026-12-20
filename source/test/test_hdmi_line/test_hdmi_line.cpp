@@ -1,5 +1,5 @@
 #include <unity.h>
-#include "../../src/hal/rp2350/hdmi_line.h"
+#include "../../src/hal/rp2350/hstx/hdmi_line.h"
 
 using namespace hal;
 using namespace hal::hdmi;

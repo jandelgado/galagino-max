@@ -1,6 +1,6 @@
 #include <unity.h>
 #include <string.h>
-#include "../../src/hal/rp2350/hdmi_packet.h"
+#include "../../src/hal/rp2350/dvi/hdmi_packet.h"
 
 using namespace hal::hdmi;
 

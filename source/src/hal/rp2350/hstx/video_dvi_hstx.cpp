@@ -2,10 +2,10 @@
 // pico-examples hstx/dvi_out_hstx_encoder (BSD-3-Clause, Raspberry Pi); the
 // pin mapping loop follows pico-galagino's pico_hdmi/video_output.c (GPLv3).
 #ifdef HAL_RP2350
-#include "../../config.h"  // the board profile selects the backend
+#include "../../../config.h"  // the board profile selects the backend
 #ifdef HAL_VIDEO_DVI_HSTX
 #include "video_dvi_hstx.h"
-#include "../video_width.h"
+#include "../../video_width.h"
 #include <stdio.h>
 #include <string.h>
 #include <FreeRTOS.h>
@@ -20,11 +20,11 @@
 #include <hardware/structs/nvic.h>
 #include <hardware/sync.h>
 #include <pico/time.h>
-#include "../hal_attr.h"
+#include "../../hal_attr.h"
 #include "hdmi_line.h"
-#include "rtos.h"
+#include "../rtos.h"
 #ifdef HAL_AUDIO_DVI
-#include "audio_dvi.h"
+#include "../dvi/audio_dvi.h"
 #endif
 
 namespace hal {

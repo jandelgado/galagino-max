@@ -4,11 +4,11 @@
 // -D HDMI_TEST_TONE replaces the sound with a 1 kHz sine (attract modes are
 // mostly silent).
 #ifdef HAL_RP2350
-#include "../../config.h"  // the board profile selects the backend
+#include "../../../config.h"  // the board profile selects the backend
 #ifdef HAL_AUDIO_DVI
 #include "audio_dvi.h"
-#include "../audio.h"
-#include "rtos.h"
+#include "../../audio.h"
+#include "../rtos.h"
 
 namespace hal {
 
