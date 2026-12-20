@@ -21,10 +21,12 @@
 #include <hardware/sync.h>
 #include <pico/time.h>
 #include "../../hal_attr.h"
+#include "../dvi/timing.h"
 #include "hdmi_line.h"
 #include "../rtos.h"
 #ifdef HAL_AUDIO_DVI
 #include "../dvi/audio_dvi.h"
+#include "../dvi/island_schedule.h"
 #endif
 
 namespace hal {
@@ -36,12 +38,11 @@ using namespace hstx;
 // 640x480 60 Hz (CEA-861 VIC 1): 25.2 MHz pixel clock, 10 bits per pixel
 // and lane, two bits per HSTX clock: clk_hstx = 126 MHz.
 const uint32_t HSTX_HZ = 126000000;
-const uint32_t V_FRONT_PORCH = 10;
-const uint32_t V_SYNC_WIDTH = 2;
-const uint32_t V_BACK_PORCH = 33;
+using dvi::V_FRONT_PORCH;
+using dvi::V_SYNC_WIDTH;
+using dvi::V_BLANK;
+using dvi::V_TOTAL;
 const uint32_t V_ACTIVE = dvi::OUT_LINES;
-const uint32_t V_BLANK = V_FRONT_PORCH + V_SYNC_WIDTH + V_BACK_PORCH;
-const uint32_t V_TOTAL = V_BLANK + V_ACTIVE;
 const uint32_t HSTX_FIRST_PIN = 12;
 
 // Command lists, padded with NOPs to at least the HSTX FIFO size so the DMA
@@ -150,32 +151,19 @@ uint16_t built_width[2];
 uint32_t black_line[2][ACTIVE_WORDS + TAIL_WORDS];
 
 #ifdef HAL_AUDIO_DVI
-// HDMI audio: 48 kHz, every 24 kHz sample twice, four per sample packet. The
-// IRQ encodes a packet on every line it is due (200 a frame); vblank lines
-// carry Audio Clock Regeneration and the InfoFrames. Precomputed islands per
-// vsync level (hdmi::VSync).
-const uint32_t AUDIO_HZ = 48000;
-const uint32_t LINE_HZ = 25200000 / 800;
-const uint32_t PACKET_SAMPLES = 4;
-const uint32_t ACR_N = 6144;      // HDMI table for 48 kHz at 25.2 MHz
-const uint32_t ACR_CTS = 25200;
-const uint32_t AVI_LINE = 1;
-const uint32_t AUDIO_INFO_LINE = 2;
-
+// HDMI audio (island_schedule.h): the IRQ encodes a sample packet on every
+// line one is due. Precomputed islands per vsync level (hdmi::VSync).
+using hdmi::Held;
+using hdmi::Island;
 uint32_t blank_buf[2][hdmi::BLANK_WORDS];
 uint32_t null_island[2][hdmi::ISLAND_WORDS];
 uint32_t acr_island[2][hdmi::ISLAND_WORDS];
 uint32_t avi_island[hdmi::ISLAND_WORDS];
 uint32_t audio_info_island[hdmi::ISLAND_WORDS];
-// What an island slot holds: a null island is copied only when the slot
-// held something else (most lines carry no packet).
-enum Held : uint8_t { HELD_OTHER, HELD_NULL_OFF, HELD_NULL_PULSE };
 Held held_line[2];
 Held held_black[2];
 Held held_blank[2];
-uint32_t audio_due;     // samples x line rate
-uint32_t cs_frame;      // IEC 60958 channel status frame
-uint32_t underruns;
+hdmi::IslandSchedule schedule;
 #endif
 
 int ch_ping;
@@ -256,44 +244,31 @@ HAL_FAST_CODE void copyIsland(uint32_t *out, const uint32_t *island) {
 }
 
 // Data island of blank line `scanline` (0 .. V_BLANK - 1) or of an active
-// line (V_BLANK and up): fixed packets on some vblank lines, else an audio
-// packet when one is due, else a null packet.
+// line (V_BLANK and up), as island_schedule.h picks it.
 HAL_FAST_CODE void writeIsland(uint32_t *out, Held &held, uint32_t scanline) {
-  const bool vpulse = scanline >= V_FRONT_PORCH && scanline < V_FRONT_PORCH + V_SYNC_WIDTH;
-  const hdmi::VSync v = vpulse ? hdmi::VSync::PULSE : hdmi::VSync::OFF;
-  const bool backPorch = scanline >= V_FRONT_PORCH + V_SYNC_WIDTH && scanline < V_BLANK;
-  const Held null = vpulse ? HELD_NULL_PULSE : HELD_NULL_OFF;
-  const Held before = held;
-  held = HELD_OTHER;
-  if (scanline == V_FRONT_PORCH || (backPorch && scanline % 4 == 0)) {
+  const bool vpulse = dvi::inVsyncPulse(scanline);
+  switch (hdmi::pickIsland(schedule, scanline, held)) {
+  case Island::KEEP:
+    return;
+  case Island::NULL_PACKET:
+    copyIsland(out, null_island[vpulse]);
+    return;
+  case Island::ACR:
     copyIsland(out, acr_island[vpulse]);
     return;
-  }
-  if (scanline == AVI_LINE) {
+  case Island::AVI:
     copyIsland(out, avi_island);
     return;
-  }
-  if (scanline == AUDIO_INFO_LINE) {
+  case Island::AUDIO_INFO:
     copyIsland(out, audio_info_island);
     return;
-  }
-  if (audio_due < PACKET_SAMPLES * LINE_HZ) {
-    if (before != null) {
-      copyIsland(out, null_island[vpulse]);
-    }
-    held = null;
-    return;
+  case Island::SAMPLES:
+    break;
   }
 
-  audio_due -= PACKET_SAMPLES * LINE_HZ;
-  int16_t s[2] = {0, 0};
-  if (!hdmi::audioRing.pop(s, 2)) {
-    underruns++;
-  }
-  const int16_t samples[PACKET_SAMPLES] = {s[0], s[0], s[1], s[1]};
   hdmi::Packet p;
-  cs_frame = hdmi::samplePacket(p, samples, cs_frame);
-  hdmi::encodeIsland(out, p, v);
+  hdmi::nextSamples(schedule, p, hdmi::audioRing);
+  hdmi::encodeIsland(out, p, vpulse ? hdmi::VSync::PULSE : hdmi::VSync::OFF);
 }
 
 void encodeIslands() {
@@ -301,7 +276,7 @@ void encodeIslands() {
   hdmi::nullPacket(p);
   hdmi::encodeIsland(null_island[0], p, hdmi::VSync::OFF);
   hdmi::encodeIsland(null_island[1], p, hdmi::VSync::PULSE);
-  hdmi::acrPacket(p, ACR_N, ACR_CTS);
+  hdmi::acrPacket(p, hdmi::ACR_N, hdmi::ACR_CTS);
   hdmi::encodeIsland(acr_island[0], p, hdmi::VSync::OFF);
   hdmi::encodeIsland(acr_island[1], p, hdmi::VSync::PULSE);
   hdmi::aviInfoFrame(p);
@@ -396,9 +371,9 @@ void DviHstxVideo::checkScanRate() {
     }
 #if defined(HAL_AUDIO_DVI) && defined(DEBUG_TIMING)
     static uint32_t reported;
-    if (underruns != reported) {
-      printf("HDMI: audio underruns %u\n", (unsigned)underruns);
-      reported = underruns;
+    if (schedule.underruns != reported) {
+      printf("HDMI: audio underruns %u\n", (unsigned)schedule.underruns);
+      reported = schedule.underruns;
     }
 #endif
     rate_start_us = time_us_32();
@@ -563,7 +538,7 @@ void HAL_FAST_CODE DviHstxVideo::scanout() {
   pong = !pong;
 
 #ifdef HAL_AUDIO_DVI
-  audio_due += AUDIO_HZ;
+  hdmi::scheduleLine(schedule);
 #endif
   if (v_scanline < V_BLANK) {
     const bool vpulse = v_scanline >= V_FRONT_PORCH && v_scanline < V_FRONT_PORCH + V_SYNC_WIDTH;
@@ -598,7 +573,7 @@ void HAL_FAST_CODE DviHstxVideo::scanout() {
   // blank line 0 went out as the tail of the last active line
   v_scanline = 1;
 #ifdef HAL_AUDIO_DVI
-  audio_due += AUDIO_HZ;
+  hdmi::scheduleLine(schedule);
 #endif
 
   // vblank: every line of the frame is built, the next frame starts
