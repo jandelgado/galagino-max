@@ -23,6 +23,9 @@ _ARENA = ["ARENA_A_SIZE=1", "ARENA_B_SIZE=1"]
 _DVI_ARENA = ["ARENA_LAYOUT_RP2350_DVI"]
 # a DVI build's HSTX pins and placement (board profiles set them)
 _HSTX = _DVI_ARENA + ["HSTX_CK_PIN=14", "HSTX_D0_PIN=18", "HSTX_D1_PIN=16", "HSTX_D2_PIN=12", "DVI_SCALE=2"]
+# a PIO DVI build's pins and placement (RP2350-PiZero profile)
+_DVI_PIO = _DVI_ARENA + ["DVI_PIO_CK_PIN=38", "DVI_PIO_D0_PIN=36", "DVI_PIO_D1_PIN=34", "DVI_PIO_D2_PIN=32",
+                         "DVI_SCALE=2"]
 
 
 def setUpModule():
@@ -126,6 +129,35 @@ class Rules(unittest.TestCase):
         self._rejects(["HAL_RP2350", "HAL_VIDEO_DVI_HSTX", "HAL_AUDIO_NULL"] + _HSTX[1:],
                       "HAL_VIDEO_DVI_HSTX needs the rp2350_dvi Arena layout")
 
+    def test_one_dvi_video(self):
+        self._rejects(["HAL_RP2350", "HAL_VIDEO_DVI_HSTX", "HAL_VIDEO_DVI_PIO", "HAL_AUDIO_NULL"] + _HSTX + _DVI_PIO,
+                      "define only one HAL_VIDEO_* backend")
+
+    def test_dvi_pio_needs_rp2350(self):
+        self._rejects(["HAL_ESP", "HAL_VIDEO_DVI_PIO", "HAL_AUDIO_NULL"] + _DVI_PIO,
+                      "HAL_VIDEO_DVI_PIO needs HAL_RP2350")
+
+    def test_dvi_pio_needs_pins(self):
+        pins = [d for d in _DVI_PIO if not d.startswith("DVI_PIO_CK_PIN")]
+        self._rejects(["HAL_RP2350", "HAL_VIDEO_DVI_PIO", "HAL_AUDIO_NULL"] + pins,
+                      "HAL_VIDEO_DVI_PIO needs DVI_PIO_CK_PIN")
+
+    def test_dvi_pio_scale_is_2(self):
+        self._rejects(["HAL_RP2350", "HAL_VIDEO_DVI_PIO", "HAL_AUDIO_NULL", "DVI_SCALE=1"] + _DVI_PIO[:-1],
+                      "HAL_VIDEO_DVI_PIO needs DVI_SCALE 2")
+
+    def test_dvi_pio_needs_dvi_arena_layout(self):
+        self._rejects(["HAL_RP2350", "HAL_VIDEO_DVI_PIO", "HAL_AUDIO_NULL"] + _DVI_PIO[1:],
+                      "HAL_VIDEO_DVI_PIO needs the rp2350_dvi Arena layout")
+
+    def test_dvi_pio_takes_dvi_or_no_audio(self):
+        self._rejects(["HAL_RP2350", "HAL_VIDEO_DVI_PIO", "HAL_AUDIO_ESP_DAC"] + _DVI_PIO,
+                      "HAL_VIDEO_DVI_PIO needs HAL_AUDIO_DVI or HAL_AUDIO_NULL")
+
+    def test_dvi_pio_with_hdmi_audio_passes(self):
+        r = _preprocess(_CHECK, ["HAL_RP2350", "HAL_VIDEO_DVI_PIO", "HAL_AUDIO_DVI"] + _DVI_PIO + _ARENA)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_dvi_board_needs_rp2350(self):
         self._rejects(["HAL_ESP", "BOARD_FEATHER_RP2350"], "RP2350 board profiles need HAL_RP2350")
 
@@ -160,8 +192,8 @@ class Profiles(unittest.TestCase):
                   "BOARD_CYD2432S028R": "HAL_ESP", "BOARD_FNK0103F": "HAL_ESP",
                   "BOARD_FNK0103B": "HAL_ESP", "BOARD_FNK0104": "HAL_ESP",
                   "BOARD_PICO2": "HAL_RP2350", "BOARD_FEATHER_RP2350": "HAL_RP2350",
-                  "BOARD_PICO2W_DVI": "HAL_RP2350"}
-        dvi = ("BOARD_FEATHER_RP2350", "BOARD_PICO2W_DVI")
+                  "BOARD_PICO2W_DVI": "HAL_RP2350", "BOARD_WAVESHARE_RP2350_PIZERO": "HAL_RP2350"}
+        dvi = ("BOARD_FEATHER_RP2350", "BOARD_PICO2W_DVI", "BOARD_WAVESHARE_RP2350_PIZERO")
         for board, platform in boards.items():
             with self.subTest(board=board):
                 layout = _DVI_ARENA if board in dvi else []
@@ -225,6 +257,15 @@ class Profiles(unittest.TestCase):
                 self.assertIn("#define HAL_AUDIO_DVI", r.stdout)
                 self.assertIn("#define GALAGINO_CLOCK_KHZ 252000\n", r.stdout)
                 self.assertIn("#define DVI_SCALE 2\n", r.stdout)
+
+    def test_pizero_picks_pio_dvi(self):
+        r = _macros(["HAL_RP2350", "BOARD_WAVESHARE_RP2350_PIZERO"] + _ARENA + _DVI_ARENA)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("#define HAL_VIDEO_DVI_PIO", r.stdout)
+        self.assertNotIn("#define HAL_VIDEO_DVI_HSTX", r.stdout)
+        self.assertIn("#define HAL_AUDIO_DVI", r.stdout)
+        self.assertIn("#define GALAGINO_CLOCK_KHZ 252000\n", r.stdout)
+        self.assertIn("#define DVI_SCALE 2\n", r.stdout)
 
     def test_dvi_profile_falls_back_to_plain_dvi(self):
         # sinks that reject HDMI data islands: -D HAL_AUDIO_NULL, silent DVI

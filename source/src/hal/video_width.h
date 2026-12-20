@@ -9,14 +9,17 @@
 #include "../config.h"
 
 namespace hal {
-#if defined(HAL_VIDEO_DVI_HSTX)
+#if defined(HAL_VIDEO_DVI_HSTX) || defined(HAL_VIDEO_DVI_PIO)
 constexpr uint16_t VIDEO_MAX_WIDTH = 256;
-// native scanout (vector games): the HDMI raster 1:1, see DviHstxVideo::setNative
-#define HAL_VIDEO_NATIVE 1
 #else
 constexpr uint16_t VIDEO_MAX_WIDTH = 240;
 #endif
 constexpr uint16_t VIDEO_NATIVE_W = 640, VIDEO_NATIVE_H = 480;
+#if defined(HAL_VIDEO_DVI_HSTX)
+// native scanout (vector games): the HDMI raster 1:1, see DviVideo::setNative.
+// Not over PIO: the 1x encode costs 10.4 ms of IRQ time a frame.
+#define HAL_VIDEO_NATIVE 1
+#endif
 
 // Output width of a game `native` columns wide: all of them where they fit,
 // else the game's own crop or scale to `fit` columns.

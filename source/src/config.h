@@ -26,6 +26,8 @@
   #define HAL_BOARD_PROFILE "boards/feather_rp2350.h"
 #elif defined(BOARD_PICO2W_DVI)
   #define HAL_BOARD_PROFILE "boards/pico2w_dvi.h"
+#elif defined(BOARD_WAVESHARE_RP2350_PIZERO)
+  #define HAL_BOARD_PROFILE "boards/waveshare_rp2350_pizero.h"
 #elif defined(BOARD_CYD2432S028R)
   #define HAL_BOARD_PROFILE "boards/cyd2432s028r.h"
 #elif defined(BOARD_FNK0103F)
@@ -46,7 +48,8 @@
 
 // Backend axes already chosen by a build flag or config_local.h: the profile
 // keeps its hands off them.
-#if defined(HAL_VIDEO_SPI_TFT) || defined(HAL_VIDEO_NULL) || defined(HAL_VIDEO_DVI_HSTX)
+#if defined(HAL_VIDEO_SPI_TFT) || defined(HAL_VIDEO_NULL) || defined(HAL_VIDEO_DVI_HSTX) || \
+    defined(HAL_VIDEO_DVI_PIO)
   #define HAL_VIDEO_CHOSEN
 #endif
 #if defined(HAL_AUDIO_ESP_DAC) || defined(HAL_AUDIO_ES8311) || defined(HAL_AUDIO_NULL) || \
@@ -181,7 +184,8 @@
 
 // Backends neither a build flag, config_local.h nor the profile chose:
 // the platform default (ESP: panel on SPI and built-in DAC, else null).
-#if !defined(HAL_VIDEO_SPI_TFT) && !defined(HAL_VIDEO_NULL) && !defined(HAL_VIDEO_DVI_HSTX)
+#if !defined(HAL_VIDEO_SPI_TFT) && !defined(HAL_VIDEO_NULL) && !defined(HAL_VIDEO_DVI_HSTX) && \
+    !defined(HAL_VIDEO_DVI_PIO)
   #if defined(HAL_ESP)
     #define HAL_VIDEO_SPI_TFT
   #else

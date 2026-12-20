@@ -17,6 +17,9 @@ elseif(GALAGINO_BOARD STREQUAL "pico2w_dvi")
   set(PICO_BOARD pico2_w)
 elseif(GALAGINO_BOARD STREQUAL "feather_rp2350")
   set(PICO_BOARD adafruit_feather_rp2350)
+elseif(GALAGINO_BOARD STREQUAL "waveshare_rp2350_pizero")
+  set(PICO_BOARD waveshare_rp2350_pizero)
+  list(APPEND PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards)
 else()
   message(FATAL_ERROR "unknown GALAGINO_BOARD ${GALAGINO_BOARD}")
 endif()
@@ -52,6 +55,12 @@ target_compile_options(galagino PRIVATE -O2 -w)
 target_link_libraries(galagino PRIVATE pico_stdlib pico_rand pico_multicore hardware_i2c
   hardware_dma hardware_watchdog hardware_vreg FreeRTOS-Kernel FreeRTOS-Kernel-Heap4)
 
+# PIO DVI (RP2350-PiZero: HDMI socket outside the HSTX pins)
+if(GALAGINO_BOARD STREQUAL "waveshare_rp2350_pizero")
+  pico_generate_pio_header(galagino ${SRC}/hal/rp2350/pio/tmds_serialiser.pio)
+  target_link_libraries(galagino PRIVATE hardware_pio)
+endif()
+
 # Bluetooth pad on the Pico 2 W (the profile's default input; with a wired
 # source the linker drops the unused BT code); its link keys
 # live in pico_btstack's flash bank: 8 KB plus a spare 4 KB sector at the end
@@ -85,8 +94,9 @@ endif()
 # (machine object, strip buffers, stdio, input). Pico 2 W DVI: Bluetooth
 # takes ~23 KB, the largest machine object is ~12 KB (System 1); 17 KB
 # panicked at boot, 29 KB at game start. Other boards not measured yet.
+# PiZero: the full rp2350_dvi image left 19 KB and rebooted at start.
 set(HEAP_RESERVE 0)
-if(GALAGINO_BOARD STREQUAL "pico2w_dvi")
+if(GALAGINO_BOARD STREQUAL "pico2w_dvi" OR GALAGINO_BOARD STREQUAL "waveshare_rp2350_pizero")
   set(HEAP_RESERVE 40960)
 endif()
 string(REGEX MATCH "ARENA_A_SIZE=([0-9]+)" _ "${GALAGINO_DEFINES}")

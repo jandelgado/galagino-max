@@ -17,14 +17,16 @@
 
 #if defined(BOARD_PICO2) + defined(BOARD_FEATHER_RP2350) + defined(BOARD_PICO2W_DVI) + \
     defined(BOARD_AZDELIVERY) + defined(BOARD_CYDMANUAL) + defined(BOARD_CYD2432S028R) + \
-    defined(BOARD_FNK0103F) + defined(BOARD_FNK0103B) + defined(BOARD_FNK0104) > 1
+    defined(BOARD_FNK0103F) + defined(BOARD_FNK0103B) + defined(BOARD_FNK0104) + \
+    defined(BOARD_WAVESHARE_RP2350_PIZERO) > 1
 #error "config: define only one BOARD_<NAME>"
 #endif
 
 #if defined(BOARD_PICO2) && !defined(HAL_RP2350)
 #error "config: BOARD_PICO2 needs HAL_RP2350 (build with ports/rp2350/build.sh)"
 #endif
-#if (defined(BOARD_FEATHER_RP2350) || defined(BOARD_PICO2W_DVI)) && !defined(HAL_RP2350)
+#if (defined(BOARD_FEATHER_RP2350) || defined(BOARD_PICO2W_DVI) || defined(BOARD_WAVESHARE_RP2350_PIZERO)) && \
+    !defined(HAL_RP2350)
 #error "config: RP2350 board profiles need HAL_RP2350 (build with ports/rp2350/build.sh)"
 #endif
 #if (defined(BOARD_AZDELIVERY) || defined(BOARD_CYDMANUAL) || defined(BOARD_CYD2432S028R) || \
@@ -36,11 +38,15 @@
 #error "config: DEBUG_PROFILE (PC sampling) has an ESP backend only"
 #endif
 
-#if defined(HAL_VIDEO_SPI_TFT) + defined(HAL_VIDEO_NULL) + defined(HAL_VIDEO_DVI_HSTX) > 1
+#if defined(HAL_VIDEO_SPI_TFT) + defined(HAL_VIDEO_NULL) + defined(HAL_VIDEO_DVI_HSTX) + \
+    defined(HAL_VIDEO_DVI_PIO) > 1
 #error "config: define only one HAL_VIDEO_* backend (the board profile sets it)"
 #endif
 #if defined(HAL_VIDEO_DVI_HSTX) && !defined(HAL_RP2350)
 #error "config: HAL_VIDEO_DVI_HSTX needs HAL_RP2350 (HSTX is an RP2350 peripheral)"
+#endif
+#if defined(HAL_VIDEO_DVI_PIO) && !defined(HAL_RP2350)
+#error "config: HAL_VIDEO_DVI_PIO needs HAL_RP2350 (SIO TMDS encoder and PIO of the RP2350)"
 #endif
 #if defined(HAL_VIDEO_SPI_TFT) && (!defined(TFT_CS) || !defined(TFT_DC))
 #error "config: HAL_VIDEO_SPI_TFT needs TFT_CS and TFT_DC (board profile or config_local.h)"
@@ -86,8 +92,23 @@
     !defined(ARENA_LAYOUT_RP2350_DVI_BT)
 #error "config: HAL_VIDEO_DVI_HSTX needs the rp2350_dvi Arena layout (the framebuffer takes part of block B)"
 #endif
-#if defined(HAL_AUDIO_DVI) && !defined(HAL_VIDEO_DVI_HSTX)
-#error "config: HAL_AUDIO_DVI needs HAL_VIDEO_DVI_HSTX"
+#if defined(HAL_VIDEO_DVI_PIO) && !defined(HAL_AUDIO_DVI) && !defined(HAL_AUDIO_NULL)
+#error "config: HAL_VIDEO_DVI_PIO needs HAL_AUDIO_DVI or HAL_AUDIO_NULL (DVI builds play sound over DVI only)"
+#endif
+#if defined(HAL_VIDEO_DVI_PIO) && (!defined(DVI_PIO_CK_PIN) || !defined(DVI_PIO_D0_PIN) || \
+    !defined(DVI_PIO_D1_PIN) || !defined(DVI_PIO_D2_PIN))
+#error "config: HAL_VIDEO_DVI_PIO needs DVI_PIO_CK_PIN, DVI_PIO_D0_PIN, DVI_PIO_D1_PIN, DVI_PIO_D2_PIN (board profile)"
+#endif
+// 1x would encode 640 pixels a line: 10.4 ms of IRQ time a frame
+#if defined(HAL_VIDEO_DVI_PIO) && (!defined(DVI_SCALE) || DVI_SCALE != 2)
+#error "config: HAL_VIDEO_DVI_PIO needs DVI_SCALE 2 (the SIO encoder doubles pixels)"
+#endif
+#if defined(HAL_VIDEO_DVI_PIO) && !defined(ARENA_LAYOUT_RP2350_DVI) && !defined(ARENA_LAYOUT_RP2350_DVI_REMOTE) && \
+    !defined(ARENA_LAYOUT_RP2350_DVI_BT)
+#error "config: HAL_VIDEO_DVI_PIO needs the rp2350_dvi Arena layout (the framebuffer takes part of block B)"
+#endif
+#if defined(HAL_AUDIO_DVI) && !defined(HAL_VIDEO_DVI_HSTX) && !defined(HAL_VIDEO_DVI_PIO)
+#error "config: HAL_AUDIO_DVI needs HAL_VIDEO_DVI_HSTX or HAL_VIDEO_DVI_PIO"
 #endif
 
 // Bluetooth pad: radio of the Pico 2 W (host: scripted tests), the only
