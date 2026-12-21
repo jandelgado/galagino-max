@@ -3,14 +3,20 @@
 // line with the core's SIO TMDS encoder into lane words; DMA feeds them to
 // three PIO serialisers, one bit per system clock (252 MHz).
 //
-//   LaneLine --DMA ping/pong per lane--> PIO0 SM0..2 tmds_data  --> D0..D2
-//   (one word = 2 symbols)               SM3 tmds_clock         --> CK
+//   header + body --DMA per lane--> PIO0 SM0..2 tmds_data  --> D0..D2
+//   (one word = 2 symbols)          SM3 tmds_clock         --> CK
 //
-// Each lane has two chained DMA channels, one line per transfer. When
-// lane 0's channel finishes, its IRQ requeues the finished channel of every
-// lane to the line two ahead: a whole line (8000 cycles) of slack. Rows of
-// the 1.5x picture repeat (no blend): the test image measured 5.2 ms of IRQ
-// time a frame at 256 wide, blending 7.8 ms.
+// Each lane has four chained DMA channels, two per line (lane_line.h):
+//
+//   hdr ping -> body ping -> hdr pong -> body pong -> hdr ping ...
+//
+// The header (80 words) comes from a buffer per line kind, the body (320)
+// from the encoded picture or one repeated word (blank, black lines): 13 KB
+// instead of 38 KB of whole lines. When lane 0's body finishes, its IRQ
+// requeues the finished pair of every lane to the line two ahead: a whole
+// line (8000 cycles) of slack. Rows of the 1.5x picture repeat (no blend):
+// the test image measured 5.2 ms of IRQ time a frame at 256 wide, blending
+// 7.8 ms.
 #ifdef HAL_RP2350
 #include "../../../config.h"  // the board profile selects the backend
 #ifdef HAL_VIDEO_DVI_PIO
@@ -40,9 +46,11 @@ namespace {
 using dvi::V_BLANK;
 using dvi::V_TOTAL;
 using pio::LANES;
-using pio::LaneLine;
+using pio::LaneBody;
+using pio::LaneHeader;
 using pio::LaneIsland;
-using tmds::LANE_WORDS;
+using pio::PIXEL_WORDS;
+using pio::PREFIX_WORDS;
 
 const PIO dvi_pio = pio0;
 const uint32_t PIO_GPIO_BASE = 16;  // pins 32..39 need the upper PIO window
@@ -75,13 +83,16 @@ struct SioEncoder {
 };
 
 // Lane words of the lines on air. Every line carries its own data island,
-// so no buffer serves two queued lines: blank lines per vsync level and DMA
-// channel, black and picture lines per channel. A channel's buffers are
-// free once its IRQ fires: the other channel is sending its own.
-LaneLine blank_buf[2][2];  // [vsync pulse][channel]
-LaneLine black_buf[2];     // [channel]
-LaneLine line_buf[2];      // [channel]
-uint16_t built_width[2];   // picture words line_buf holds
+// so no header serves two queued lines: blank headers per vsync level and
+// channel pair, active headers (black and picture lines) per pair. A pair's
+// buffers are free once its IRQ fires: the other pair is sending its own.
+// The repeated body words are read by DMA, so they live in RAM.
+LaneHeader blank_hdr[2][2];        // [vsync pulse][pair]
+LaneHeader active_hdr[2];          // [pair]
+LaneBody line_buf[2];              // [pair]: picture lines
+uint32_t blank_word[2][LANES];     // [vsync pulse]: blank line body
+uint32_t black_word[LANES];        // border and black line body
+uint16_t built_width[2];           // picture words line_buf holds
 
 #ifdef HAL_AUDIO_DVI
 using hdmi::Held;
@@ -91,14 +102,15 @@ LaneIsland acr_island[2];
 LaneIsland avi_island;
 LaneIsland audio_info_island;
 Held held_blank[2][2];
-Held held_black[2];
-Held held_line[2];
+Held held_active[2];
 hdmi::IslandSchedule schedule;
 #endif
 
 uint32_t data_at;
 uint32_t clock_at;
-int ch[2][LANES];  // [ping or pong][lane]
+int hdr_ch[2][LANES];          // [ping or pong][lane]
+int body_ch[2][LANES];
+uint32_t body_ctrl[2][LANES];  // CTRL of the body channel, read increment off
 uint32_t dma_pong;
 uint32_t v_scanline = 2;  // ping and pong are queued before the first IRQ
 
@@ -108,12 +120,20 @@ volatile bool irq_busy;
 volatile bool resyncing;
 
 uint32_t lane0Channels() {
-  return (1u << ch[0][0]) | (1u << ch[1][0]);
+  return (1u << body_ch[0][0]) | (1u << body_ch[1][0]);
 }
+
+// What one queued line sends: the header, then the picture (incrementing
+// read) or one word per lane repeated over the body.
+struct LineSource {
+  const LaneHeader *header;
+  const LaneBody *picture;  // nullptr: fill
+  const uint32_t *fill;     // [LANES]
+};
 
 #ifdef HAL_AUDIO_DVI
 // Data island of `scanline` as island_schedule.h picks it.
-HAL_FAST_CODE void writeIsland(LaneLine &out, Held &held, uint32_t scanline) {
+HAL_FAST_CODE void writeIsland(LaneHeader &out, Held &held, uint32_t scanline) {
   const bool vpulse = dvi::inVsyncPulse(scanline);
   switch (hdmi::pickIsland(schedule, scanline, held)) {
   case Island::KEEP:
@@ -140,62 +160,75 @@ HAL_FAST_CODE void writeIsland(LaneLine &out, Held &held, uint32_t scanline) {
 }
 #endif
 
-// The lane words of `line` (0 .. V_TOTAL - 1) for DMA channel `c`.
-HAL_FAST_CODE const LaneLine *buildLine(uint32_t line, uint32_t c) {
+// The sources of `line` (0 .. V_TOTAL - 1) for DMA channel pair `c`.
+HAL_FAST_CODE LineSource buildLine(uint32_t line, uint32_t c) {
   if (line < V_BLANK) {
     const uint32_t vp = dvi::inVsyncPulse(line) ? 1u : 0u;
 #ifdef HAL_AUDIO_DVI
-    writeIsland(blank_buf[vp][c], held_blank[vp][c], line);
+    writeIsland(blank_hdr[vp][c], held_blank[vp][c], line);
 #endif
-    return &blank_buf[vp][c];
+    return {&blank_hdr[vp][c], nullptr, blank_word[vp]};
   }
 
+#ifdef HAL_AUDIO_DVI
+  writeIsland(active_hdr[c], held_active[c], line);
+#endif
   const uint32_t active = line - V_BLANK;
   const DviVideo::Line l = DviVideo::line(active);
   if (l.kind == DviVideo::Line::Kind::BORDER) {
-#ifdef HAL_AUDIO_DVI
-    writeIsland(black_buf[c], held_black[c], line);
-#endif
-    return &black_buf[c];
+    return {&active_hdr[c], nullptr, black_word};
   }
 
   // native mode is HSTX only: a native line stays black
-  const bool picture = l.kind == DviVideo::Line::Kind::PICTURE;
-  const uint16_t width = picture ? l.width : 0;
-  pio::clearBorder(line_buf[c], built_width[c], width);
-  built_width[c] = width;
-  if (picture) {
-    SioEncoder enc;
-    pio::encodeRow(line_buf[c], l.a, width, l.flip, enc);
+  if (l.kind != DviVideo::Line::Kind::PICTURE) {
+    DviVideo::lineDone(l, active);
+    return {&active_hdr[c], nullptr, black_word};
   }
-#ifdef HAL_AUDIO_DVI
-  writeIsland(line_buf[c], held_line[c], line);
-#endif
+
+  pio::clearBorder(line_buf[c], built_width[c], l.width);
+  built_width[c] = l.width;
+  SioEncoder enc;
+  pio::encodeRow(line_buf[c], l.a, l.width, l.flip, enc);
   DviVideo::lineDone(l, active);
-  return &line_buf[c];
+  return {&active_hdr[c], &line_buf[c], nullptr};
+}
+
+// Re-arm pair `c` of `lane` (idle) without triggering it: the chain does.
+HAL_FAST_CODE void queueLine(uint32_t c, uint32_t lane, const LineSource &src) {
+  dma_channel_hw_t *hdr = &dma_hw->ch[hdr_ch[c][lane]];
+  dma_channel_hw_t *body = &dma_hw->ch[body_ch[c][lane]];
+  while (body->ctrl_trig & DMA_CH0_CTRL_TRIG_BUSY_BITS) {
+  }
+  hdr->read_addr = (uintptr_t)(*src.header)[lane];
+  hdr->transfer_count = PREFIX_WORDS;
+  if (src.picture) {
+    body->al1_ctrl = body_ctrl[c][lane] | DMA_CH0_CTRL_TRIG_INCR_READ_BITS;
+    body->read_addr = (uintptr_t)(*src.picture)[lane];
+  } else {
+    body->al1_ctrl = body_ctrl[c][lane];
+    body->read_addr = (uintptr_t)&src.fill[lane];
+  }
+  body->transfer_count = PIXEL_WORDS;
 }
 
 HAL_FAST_CODE void scanoutLine() {
-  const uint32_t done = pio::finishedBuffer(dma_hw->ints0, 1u << ch[0][0], 1u << ch[1][0], dma_pong);
+  const uint32_t done =
+      pio::finishedBuffer(dma_hw->ints0, 1u << body_ch[0][0], 1u << body_ch[1][0], dma_pong);
   if (done == pio::NO_BUFFER) {
     return;
   }
-  dma_hw->ints0 = 1u << ch[done][0];
+  dma_hw->ints0 = 1u << body_ch[done][0];
   dma_pong = done ^ 1u;
 #ifdef HAL_AUDIO_DVI
   hdmi::scheduleLine(schedule);
 #endif
 
   // lanes 1 and 2 trail lane 0 by a few cycles: buildLine() rewrites the
-  // buffer from its start while they still send its last words (safe), a
-  // channel is re-armed only once idle
-  const LaneLine *src = buildLine(v_scanline, done);
+  // buffers from their start while they still send their last words (safe),
+  // a pair is re-armed only once idle
+  const LineSource src = buildLine(v_scanline, done);
   for (uint32_t lane = 0; lane < LANES; lane++) {
-    dma_channel_hw_t *c = &dma_hw->ch[ch[done][lane]];
-    while (c->ctrl_trig & DMA_CH0_CTRL_TRIG_BUSY_BITS) {
-    }
-    c->read_addr = (uintptr_t)(*src)[lane];
-    c->transfer_count = LANE_WORDS;
+    queueLine(done, lane, src);
   }
 
   v_scanline++;
@@ -238,17 +271,22 @@ void initLines() {
   const LaneIsland *null_pulse = nullptr;
 #endif
 
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    blank_word[0][lane] = pio::blankBody(lane, hdmi::VSync::OFF);
+    blank_word[1][lane] = pio::blankBody(lane, hdmi::VSync::PULSE);
+    black_word[lane] = pio::BLACK_PAIR;
+  }
+
   for (uint32_t c = 0; c < 2; c++) {
-    pio::lineWords(blank_buf[0][c], hdmi::Line::BLANK, hdmi::VSync::OFF, null_off);
-    pio::lineWords(blank_buf[1][c], hdmi::Line::BLANK, hdmi::VSync::PULSE, null_pulse);
-    pio::lineWords(black_buf[c], hdmi::Line::ACTIVE, hdmi::VSync::OFF, null_off);
-    pio::lineWords(line_buf[c], hdmi::Line::ACTIVE, hdmi::VSync::OFF, null_off);
+    pio::headerWords(blank_hdr[0][c], hdmi::Line::BLANK, hdmi::VSync::OFF, null_off);
+    pio::headerWords(blank_hdr[1][c], hdmi::Line::BLANK, hdmi::VSync::PULSE, null_pulse);
+    pio::headerWords(active_hdr[c], hdmi::Line::ACTIVE, hdmi::VSync::OFF, null_off);
+    pio::clearBorder(line_buf[c], PIXEL_WORDS, 0);
     built_width[c] = 0;
 #ifdef HAL_AUDIO_DVI
     held_blank[0][c] = Held::NULL_OFF;
     held_blank[1][c] = Held::NULL_PULSE;
-    held_black[c] = Held::NULL_OFF;
-    held_line[c] = Held::NULL_OFF;
+    held_active[c] = Held::NULL_OFF;
 #endif
   }
 }
@@ -290,27 +328,42 @@ void pioSetup() {
 
 // ping and pong of every lane carry blank lines 0 and 1, as at start
 void queueBlankLines() {
-  for (uint32_t lane = 0; lane < LANES; lane++) {
-    for (uint32_t b = 0; b < 2; b++) {
-      dma_channel_set_read_addr(ch[b][lane], blank_buf[0][b][lane], false);
-      dma_channel_set_trans_count(ch[b][lane], LANE_WORDS, false);
+  for (uint32_t b = 0; b < 2; b++) {
+    for (uint32_t lane = 0; lane < LANES; lane++) {
+      queueLine(b, lane, {&blank_hdr[0][b], nullptr, blank_word[0]});
     }
   }
   dma_pong = 0;
   v_scanline = 2;
 }
 
+// one channel to the lane's TX FIFO, chained to `next`
+dma_channel_config laneChannel(int channel, int next, uint32_t lane) {
+  dma_channel_config c = dma_channel_get_default_config(channel);
+  channel_config_set_chain_to(&c, next);
+  channel_config_set_dreq(&c, pio_get_dreq(dvi_pio, lane, true));
+  return c;
+}
+
 void dmaSetup() {
   for (uint32_t lane = 0; lane < LANES; lane++) {
-    ch[0][lane] = dma_claim_unused_channel(true);
-    ch[1][lane] = dma_claim_unused_channel(true);
+    for (uint32_t b = 0; b < 2; b++) {
+      hdr_ch[b][lane] = dma_claim_unused_channel(true);
+      body_ch[b][lane] = dma_claim_unused_channel(true);
+    }
   }
+
   for (uint32_t lane = 0; lane < LANES; lane++) {
     for (uint32_t b = 0; b < 2; b++) {
-      dma_channel_config c = dma_channel_get_default_config(ch[b][lane]);
-      channel_config_set_chain_to(&c, ch[b ^ 1u][lane]);
-      channel_config_set_dreq(&c, pio_get_dreq(dvi_pio, lane, true));
-      dma_channel_configure(ch[b][lane], &c, &dvi_pio->txf[lane], blank_buf[0][b][lane], LANE_WORDS, false);
+      dma_channel_config hdr = laneChannel(hdr_ch[b][lane], body_ch[b][lane], lane);
+      dma_channel_configure(hdr_ch[b][lane], &hdr, &dvi_pio->txf[lane], blank_hdr[0][b][lane], PREFIX_WORDS,
+                            false);
+
+      dma_channel_config body = laneChannel(body_ch[b][lane], hdr_ch[b ^ 1u][lane], lane);
+      channel_config_set_read_increment(&body, false);
+      body_ctrl[b][lane] = channel_config_get_ctrl_value(&body);
+      dma_channel_configure(body_ch[b][lane], &body, &dvi_pio->txf[lane], &blank_word[0][lane], PIXEL_WORDS,
+                            false);
     }
   }
 }
@@ -318,7 +371,9 @@ void dmaSetup() {
 uint32_t allChannels() {
   uint32_t mask = 0;
   for (uint32_t lane = 0; lane < LANES; lane++) {
-    mask |= (1u << ch[0][lane]) | (1u << ch[1][lane]);
+    for (uint32_t b = 0; b < 2; b++) {
+      mask |= (1u << hdr_ch[b][lane]) | (1u << body_ch[b][lane]);
+    }
   }
   return mask;
 }
@@ -345,7 +400,7 @@ void enableIrq() {
 // fill the FIFOs first, then start all four serialisers on the same clock
 void start() {
   static const uint32_t FILL_TIMEOUT_US = 100000;
-  dma_start_channel_mask((1u << ch[0][0]) | (1u << ch[0][1]) | (1u << ch[0][2]));
+  dma_start_channel_mask((1u << hdr_ch[0][0]) | (1u << hdr_ch[0][1]) | (1u << hdr_ch[0][2]));
   const uint32_t t0 = time_us_32();
   for (uint32_t lane = 0; lane < LANES; lane++) {
     while (!pio_sm_is_tx_fifo_full(dvi_pio, lane)) {
@@ -370,18 +425,18 @@ void stop() {
   // RP2350-E5: clear EN on every channel before the abort, else a chained
   // partner can re-trigger an aborted channel with stale config
   const uint32_t mask = allChannels();
-  for (uint32_t b = 0; b < 2; b++) {
-    for (uint32_t lane = 0; lane < LANES; lane++) {
-      hw_clear_bits(&dma_hw->ch[ch[b][lane]].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+  for (uint32_t i = 0; i < NUM_DMA_CHANNELS; i++) {
+    if (mask & (1u << i)) {
+      hw_clear_bits(&dma_hw->ch[i].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
     }
   }
   dma_hw->abort = mask;
   while (dma_hw->abort & mask) {
   }
   dma_hw->ints0 = lane0Channels();
-  for (uint32_t b = 0; b < 2; b++) {
-    for (uint32_t lane = 0; lane < LANES; lane++) {
-      hw_set_bits(&dma_hw->ch[ch[b][lane]].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+  for (uint32_t i = 0; i < NUM_DMA_CHANNELS; i++) {
+    if (mask & (1u << i)) {
+      hw_set_bits(&dma_hw->ch[i].al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
     }
   }
 

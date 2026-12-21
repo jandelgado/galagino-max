@@ -6,8 +6,12 @@
 //
 //   clock 0       16         24       60      112          150   160        800
 //         | porch | preamble | island | hsync | back porch | pre+guard | 640 px |
+//         |<------------------ header: 80 words ------------------->|<- body: 320 ->|
 //
 // Two clocks per lane word: the island starts at word 12, pixels at 80.
+// DMA sends a line as two transfers per lane: the header (sync, preambles,
+// island) from a buffer per line kind, the body from the encoded picture
+// or, on blank and black lines, one repeated word (blankBody, BLACK_PAIR).
 //
 // Control and island symbols are fixed per line kind; the scanout IRQ only
 // encodes the picture (encodeRow) and rewrites the island slot. No SDK
@@ -34,10 +38,11 @@ const uint32_t ISLAND_LANE_WORDS = hdmi::ISLAND_WORDS / 2;
 // decode to 0; 0x2ff would decode to 0xfe).
 const uint32_t BLACK_PAIR = tmds::lanePair(0x100, 0x3ff);
 
-typedef uint32_t LaneLine[LANES][tmds::LANE_WORDS];
+typedef uint32_t LaneHeader[LANES][PREFIX_WORDS];
+typedef uint32_t LaneBody[LANES][PIXEL_WORDS];
 typedef uint32_t LaneIsland[LANES][ISLAND_LANE_WORDS];
 
-static inline HAL_FAST_CODE void putIsland(LaneLine &out, const LaneIsland &island) {
+static inline HAL_FAST_CODE void putIsland(LaneHeader &out, const LaneIsland &island) {
   for (uint32_t lane = 0; lane < LANES; lane++) {
     for (uint32_t i = 0; i < ISLAND_LANE_WORDS; i++) {
       out[lane][ISLAND_CLOCK / 2 + i] = island[lane][i];
@@ -46,7 +51,7 @@ static inline HAL_FAST_CODE void putIsland(LaneLine &out, const LaneIsland &isla
 }
 
 // A packet encoded straight into the island slot (sample packets, IRQ).
-static inline HAL_FAST_CODE void putPacket(LaneLine &out, const hdmi::Packet &p, hdmi::VSync v) {
+static inline HAL_FAST_CODE void putPacket(LaneHeader &out, const hdmi::Packet &p, hdmi::VSync v) {
   uint32_t raw[hdmi::ISLAND_WORDS];
   hdmi::encodeIsland(raw, p, v);
   const uint32_t at = ISLAND_CLOCK / 2;
@@ -59,53 +64,54 @@ static inline void laneIsland(LaneIsland &out, const hdmi::Packet &p, hdmi::VSyn
   tmds::splitLanes(raw, hdmi::ISLAND_WORDS, out[0], out[1], out[2]);
 }
 
-// The fixed words of a line: sync, and with `null` (HDMI) the data preamble
-// and that island, on active lines the video preamble and guard band;
-// without it plain DVI control periods. Active lines start black.
-static inline void lineWords(LaneLine &out, hdmi::Line kind, hdmi::VSync v, const LaneIsland *null) {
+// HSTX raw word of header clock `x`: sync, and with `null` (HDMI) the data
+// preamble, on active lines the video preamble and guard band; without it
+// plain DVI control periods.
+static inline uint32_t controlWord(uint32_t x, hdmi::Line kind, hdmi::VSync v, const LaneIsland *null) {
   using namespace hstx;
-  static uint32_t raw[tmds::LINE_CLOCKS];
   const bool vpulse = v == hdmi::VSync::PULSE;
-  const uint32_t idle = vpulse ? SYNC_V0_H1 : SYNC_V1_H1;
-  const uint32_t pulse = vpulse ? SYNC_V0_H0 : SYNC_V1_H0;
   const uint32_t syncEnd = H_FRONT_PORCH + H_SYNC_WIDTH;
   const uint32_t videoPreamble = H_BLANK - hdmi::W_VIDEO_GUARD - hdmi::W_PREAMBLE;
 
-  for (uint32_t x = 0; x < tmds::LINE_CLOCKS; x++) {
-    uint32_t w = idle;
-    if (x >= H_FRONT_PORCH && x < syncEnd) {
-      const bool preamble = null && x < ISLAND_CLOCK;
-      w = preamble ? (vpulse ? hdmi::DATA_PREAMBLE_V0 : hdmi::DATA_PREAMBLE_V1) : pulse;
-    }
-    if (null && kind == hdmi::Line::ACTIVE && x >= videoPreamble && x < H_BLANK) {
-      w = x < H_BLANK - hdmi::W_VIDEO_GUARD ? hdmi::VIDEO_PREAMBLE : hdmi::VIDEO_GUARD;
-    }
-    raw[x] = w;
+  if (null && kind == hdmi::Line::ACTIVE && x >= videoPreamble) {
+    return x < H_BLANK - hdmi::W_VIDEO_GUARD ? hdmi::VIDEO_PREAMBLE : hdmi::VIDEO_GUARD;
   }
-  tmds::splitLanes(raw, tmds::LINE_CLOCKS, out[0], out[1], out[2]);
+  if (x < H_FRONT_PORCH || x >= syncEnd) {
+    return vpulse ? SYNC_V0_H1 : SYNC_V1_H1;
+  }
+  if (null && x < ISLAND_CLOCK) {
+    return vpulse ? hdmi::DATA_PREAMBLE_V0 : hdmi::DATA_PREAMBLE_V1;
+  }
+  return vpulse ? SYNC_V0_H0 : SYNC_V1_H0;
+}
 
+// The header of a line kind, with the `null` island (HDMI) in its slot.
+static inline void headerWords(LaneHeader &out, hdmi::Line kind, hdmi::VSync v, const LaneIsland *null) {
+  for (uint32_t i = 0; i < PREFIX_WORDS; i++) {
+    const uint32_t pair[2] = {controlWord(2 * i, kind, v, null), controlWord(2 * i + 1, kind, v, null)};
+    tmds::splitLanes(pair, 2, out[0] + i, out[1] + i, out[2] + i);
+  }
   if (null) {
     putIsland(out, *null);
   }
-  if (kind == hdmi::Line::BLANK) {
-    return;
-  }
-  for (uint32_t lane = 0; lane < LANES; lane++) {
-    for (uint32_t i = PREFIX_WORDS; i < tmds::LANE_WORDS; i++) {
-      out[lane][i] = BLACK_PAIR;
-    }
-  }
+}
+
+// The word a blank line's body repeats on `lane`: sync idle.
+static inline uint32_t blankBody(uint32_t lane, hdmi::VSync v) {
+  const uint32_t raw = v == hdmi::VSync::PULSE ? hstx::SYNC_V0_H1 : hstx::SYNC_V1_H1;
+  const uint32_t symbol = (raw >> (lane * tmds::SYMBOL_BITS)) & tmds::SYMBOL_MASK;
+  return tmds::lanePair(symbol, symbol);
 }
 
 // A picture `built` words wide leaves pixels outside a narrower `width`:
 // only that rest goes black (a full clear came within 42 words of the
 // requeue deadline). Widths in words: 2x, one pixel per word.
-static inline HAL_FAST_CODE void clearBorder(LaneLine &out, uint32_t built, uint32_t width) {
+static inline HAL_FAST_CODE void clearBorder(LaneBody &out, uint32_t built, uint32_t width) {
   if (built <= width) {
     return;
   }
-  const uint32_t from = PREFIX_WORDS + (PIXEL_WORDS - built) / 2;
-  const uint32_t keep = PREFIX_WORDS + (PIXEL_WORDS - width) / 2;
+  const uint32_t from = (PIXEL_WORDS - built) / 2;
+  const uint32_t keep = (PIXEL_WORDS - width) / 2;
   const uint32_t side = keep - from;
   for (uint32_t lane = 0; lane < LANES; lane++) {
     for (uint32_t i = 0; i < side; i++) {
@@ -116,12 +122,12 @@ static inline HAL_FAST_CODE void clearBorder(LaneLine &out, uint32_t built, uint
 }
 
 // Row `row` (SPI byte order, `width` pixels, even) doubled into the centre
-// of the line. Enc: start() clears the balance, put(pair, l0, l1, l2)
+// of the body. Enc: start() clears the balance, put(pair, l0, l1, l2)
 // writes two words per lane for a native pixel pair (pixel x low).
 template <class Enc>
-static inline HAL_FAST_CODE void encodeRow(LaneLine &out, const uint16_t *row, uint32_t width,
+static inline HAL_FAST_CODE void encodeRow(LaneBody &out, const uint16_t *row, uint32_t width,
                                            dvi::Mirror flip, Enc &enc) {
-  const uint32_t first = PREFIX_WORDS + (PIXEL_WORDS - width) / 2;
+  const uint32_t first = (PIXEL_WORDS - width) / 2;
   uint32_t *l0 = out[0] + first;
   uint32_t *l1 = out[1] + first;
   uint32_t *l2 = out[2] + first;

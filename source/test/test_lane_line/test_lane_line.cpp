@@ -3,6 +3,8 @@
 
 using namespace hal::pio;
 using hal::dvi::Mirror;
+using hal::hdmi::Line;
+using hal::hdmi::VSync;
 using hal::tmds::LANE_WORDS;
 
 void setUp(void) {}
@@ -34,24 +36,131 @@ struct ModelEncoder {
   }
 };
 
-static LaneLine line;
-static LaneIsland null_island;
+// Whole 800 clock line as the scanout sent it before the header/body
+// split (frozen copy): the oracle for headers and body words.
+typedef uint32_t WholeLine[LANES][LANE_WORDS];
 
-static uint8_t decoded(uint32_t lane, uint32_t word, uint32_t symbol) {
-  return hal::tmds::decode((line[lane][word] >> (symbol * hal::tmds::SYMBOL_BITS)) & hal::tmds::SYMBOL_MASK);
+static void referenceLine(WholeLine &out, Line kind, VSync v, const LaneIsland *null) {
+  using namespace hal::hstx;
+  static uint32_t raw[hal::tmds::LINE_CLOCKS];
+  const bool vpulse = v == VSync::PULSE;
+  const uint32_t idle = vpulse ? SYNC_V0_H1 : SYNC_V1_H1;
+  const uint32_t pulse = vpulse ? SYNC_V0_H0 : SYNC_V1_H0;
+  const uint32_t syncEnd = H_FRONT_PORCH + H_SYNC_WIDTH;
+  const uint32_t videoPreamble = H_BLANK - hal::hdmi::W_VIDEO_GUARD - hal::hdmi::W_PREAMBLE;
+
+  for (uint32_t x = 0; x < hal::tmds::LINE_CLOCKS; x++) {
+    uint32_t w = idle;
+    if (x >= H_FRONT_PORCH && x < syncEnd) {
+      const bool preamble = null && x < ISLAND_CLOCK;
+      w = preamble ? (vpulse ? hal::hdmi::DATA_PREAMBLE_V0 : hal::hdmi::DATA_PREAMBLE_V1) : pulse;
+    }
+    if (null && kind == Line::ACTIVE && x >= videoPreamble && x < H_BLANK) {
+      w = x < H_BLANK - hal::hdmi::W_VIDEO_GUARD ? hal::hdmi::VIDEO_PREAMBLE : hal::hdmi::VIDEO_GUARD;
+    }
+    raw[x] = w;
+  }
+  hal::tmds::splitLanes(raw, hal::tmds::LINE_CLOCKS, out[0], out[1], out[2]);
+
+  if (null) {
+    for (uint32_t lane = 0; lane < LANES; lane++) {
+      for (uint32_t i = 0; i < ISLAND_LANE_WORDS; i++) {
+        out[lane][ISLAND_CLOCK / 2 + i] = (*null)[lane][i];
+      }
+    }
+  }
+  if (kind == Line::BLANK) {
+    return;
+  }
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t i = PREFIX_WORDS; i < LANE_WORDS; i++) {
+      out[lane][i] = BLACK_PAIR;
+    }
+  }
 }
 
-static void activeLine(void) {
+static WholeLine ref;
+static LaneHeader header;
+static LaneBody body;
+static LaneIsland null_island[2];  // [vsync pulse]
+
+static void nullIslands(void) {
   hal::hdmi::Packet p;
   hal::hdmi::nullPacket(p);
-  laneIsland(null_island, p, hal::hdmi::VSync::OFF);
-  lineWords(line, hal::hdmi::Line::ACTIVE, hal::hdmi::VSync::OFF, &null_island);
+  laneIsland(null_island[0], p, VSync::OFF);
+  laneIsland(null_island[1], p, VSync::PULSE);
 }
 
-void test_black_line_decodes_black(void) {
-  activeLine();
+static uint8_t decoded(uint32_t lane, uint32_t word, uint32_t symbol) {
+  return hal::tmds::decode((body[lane][word] >> (symbol * hal::tmds::SYMBOL_BITS)) & hal::tmds::SYMBOL_MASK);
+}
+
+static void blackBody(void) {
   for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t w = 0; w < PIXEL_WORDS; w++) {
+      body[lane][w] = BLACK_PAIR;
+    }
+  }
+}
+
+static void checkHeader(Line kind, VSync v, const LaneIsland *null) {
+  referenceLine(ref, kind, v, null);
+  headerWords(header, kind, v, null);
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    TEST_ASSERT_EQUAL_HEX32_ARRAY(ref[lane], header[lane], PREFIX_WORDS);
+  }
+}
+
+// headers equal the first 80 words of the whole line, HDMI and plain DVI
+void test_header_matches_line(void) {
+  nullIslands();
+  checkHeader(Line::BLANK, VSync::OFF, &null_island[0]);
+  checkHeader(Line::BLANK, VSync::PULSE, &null_island[1]);
+  checkHeader(Line::ACTIVE, VSync::OFF, &null_island[0]);
+  checkHeader(Line::BLANK, VSync::OFF, nullptr);
+  checkHeader(Line::BLANK, VSync::PULSE, nullptr);
+  checkHeader(Line::ACTIVE, VSync::OFF, nullptr);
+}
+
+static void checkBody(Line kind, VSync v, const LaneIsland *null) {
+  referenceLine(ref, kind, v, null);
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    const uint32_t want = kind == Line::BLANK ? blankBody(lane, v) : BLACK_PAIR;
     for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
+      TEST_ASSERT_EQUAL_HEX32(want, ref[lane][w]);
+    }
+  }
+}
+
+// one constant word per lane fills the body of blank and black lines
+void test_body_words_match_line(void) {
+  nullIslands();
+  checkBody(Line::BLANK, VSync::OFF, &null_island[0]);
+  checkBody(Line::BLANK, VSync::PULSE, &null_island[1]);
+  checkBody(Line::ACTIVE, VSync::OFF, &null_island[0]);
+  checkBody(Line::BLANK, VSync::OFF, nullptr);
+  checkBody(Line::BLANK, VSync::PULSE, nullptr);
+}
+
+// an island written into a header equals the whole line built with it
+void test_header_island_matches_line(void) {
+  hal::hdmi::Packet p;
+  hal::hdmi::aviInfoFrame(p);
+  LaneIsland avi;
+  laneIsland(avi, p, VSync::OFF);
+  nullIslands();
+  headerWords(header, Line::ACTIVE, VSync::OFF, &null_island[0]);
+  putIsland(header, avi);
+  referenceLine(ref, Line::ACTIVE, VSync::OFF, &avi);
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    TEST_ASSERT_EQUAL_HEX32_ARRAY(ref[lane], header[lane], PREFIX_WORDS);
+  }
+}
+
+void test_black_pair_decodes_black(void) {
+  blackBody();
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t w = 0; w < PIXEL_WORDS; w++) {
       TEST_ASSERT_EQUAL_UINT8(0, decoded(lane, w, 0));
       TEST_ASSERT_EQUAL_UINT8(0, decoded(lane, w, 1));
     }
@@ -60,15 +169,16 @@ void test_black_line_decodes_black(void) {
 
 // island lane words at clock 24 (word 12), 18 of them, then the sync pulse
 void test_island_at_clock_24(void) {
-  activeLine();
+  nullIslands();
+  headerWords(header, Line::ACTIVE, VSync::OFF, &null_island[0]);
   TEST_ASSERT_EQUAL_UINT32(12, ISLAND_CLOCK / 2);
   for (uint32_t lane = 0; lane < LANES; lane++) {
     for (uint32_t i = 0; i < ISLAND_LANE_WORDS; i++) {
-      TEST_ASSERT_EQUAL_HEX32(null_island[lane][i], line[lane][ISLAND_CLOCK / 2 + i]);
+      TEST_ASSERT_EQUAL_HEX32(null_island[0][lane][i], header[lane][ISLAND_CLOCK / 2 + i]);
     }
   }
   const uint32_t pulse = hal::hstx::SYNC_V1_H0 & hal::tmds::SYMBOL_MASK;
-  TEST_ASSERT_EQUAL_HEX32(hal::tmds::lanePair(pulse, pulse), line[0][ISLAND_CLOCK / 2 + ISLAND_LANE_WORDS]);
+  TEST_ASSERT_EQUAL_HEX32(hal::tmds::lanePair(pulse, pulse), header[0][ISLAND_CLOCK / 2 + ISLAND_LANE_WORDS]);
 }
 
 static uint16_t spiPixel(uint32_t i) {
@@ -88,7 +198,7 @@ static uint8_t channel(uint16_t native, uint32_t lane) {
 }
 
 static void checkRow(const uint16_t *row, uint16_t width, Mirror flip) {
-  const uint32_t first = PREFIX_WORDS + (PIXEL_WORDS - width) / 2;
+  const uint32_t first = (PIXEL_WORDS - width) / 2;
   for (uint32_t x = 0; x < width; x++) {
     const uint32_t src = flip == Mirror::ON ? width - 1 - x : x;
     const uint16_t native = hal::dvi::swap565(row[src]);
@@ -100,87 +210,84 @@ static void checkRow(const uint16_t *row, uint16_t width, Mirror flip) {
 }
 
 void test_encode_row_roundtrip(void) {
-  activeLine();
+  blackBody();
   uint16_t row[256];
   for (uint32_t i = 0; i < 256; i++) {
     row[i] = spiPixel(i);
   }
   ModelEncoder enc;
-  encodeRow(line, row, 256, Mirror::OFF, enc);
+  encodeRow(body, row, 256, Mirror::OFF, enc);
   checkRow(row, 256, Mirror::OFF);
 }
 
 void test_flip_x(void) {
-  activeLine();
+  blackBody();
   uint16_t row[240];
   for (uint32_t i = 0; i < 240; i++) {
     row[i] = spiPixel(i);
   }
   ModelEncoder enc;
-  encodeRow(line, row, 240, Mirror::ON, enc);
+  encodeRow(body, row, 240, Mirror::ON, enc);
   checkRow(row, 240, Mirror::ON);
 }
 
 // 256 then 224 wide: the words outside 224 are black again
 void test_lane_line_clears_border(void) {
-  activeLine();
+  blackBody();
   uint16_t row[256];
   for (uint32_t i = 0; i < 256; i++) {
     row[i] = hal::dvi::swap565(0xffff);
   }
   ModelEncoder enc;
-  encodeRow(line, row, 256, Mirror::OFF, enc);
-  clearBorder(line, 256, 224);
-  encodeRow(line, row, 224, Mirror::OFF, enc);
+  encodeRow(body, row, 256, Mirror::OFF, enc);
+  clearBorder(body, 256, 224);
+  encodeRow(body, row, 224, Mirror::OFF, enc);
 
-  const uint32_t first = PREFIX_WORDS + (PIXEL_WORDS - 224) / 2;
+  const uint32_t first = (PIXEL_WORDS - 224) / 2;
   for (uint32_t lane = 0; lane < LANES; lane++) {
-    for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
+    for (uint32_t w = 0; w < PIXEL_WORDS; w++) {
       const bool picture = w >= first && w < first + 224;
       if (!picture) {
-        TEST_ASSERT_EQUAL_HEX32(BLACK_PAIR, line[lane][w]);
+        TEST_ASSERT_EQUAL_HEX32(BLACK_PAIR, body[lane][w]);
       }
+    }
+  }
+}
+
+static void zeroBody(void) {
+  for (uint32_t lane = 0; lane < LANES; lane++) {
+    for (uint32_t w = 0; w < PIXEL_WORDS; w++) {
+      body[lane][w] = 0;
     }
   }
 }
 
 // after a resync (built = PIXEL_WORDS) every word outside the picture is black
 void test_lane_line_clears_full_border(void) {
-  activeLine();
-  for (uint32_t lane = 0; lane < LANES; lane++) {
-    for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
-      line[lane][w] = 0;
-    }
-  }
-  clearBorder(line, PIXEL_WORDS, 224);
+  zeroBody();
+  clearBorder(body, PIXEL_WORDS, 224);
 
-  const uint32_t first = PREFIX_WORDS + (PIXEL_WORDS - 224) / 2;
+  const uint32_t first = (PIXEL_WORDS - 224) / 2;
   for (uint32_t lane = 0; lane < LANES; lane++) {
-    for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
+    for (uint32_t w = 0; w < PIXEL_WORDS; w++) {
       const bool picture = w >= first && w < first + 224;
-      TEST_ASSERT_EQUAL_HEX32(picture ? 0 : BLACK_PAIR, line[lane][w]);
+      TEST_ASSERT_EQUAL_HEX32(picture ? 0 : BLACK_PAIR, body[lane][w]);
     }
   }
 }
 
 // width 0: the whole picture area goes black
 void test_lane_line_clears_to_zero_width(void) {
-  activeLine();
-  for (uint32_t lane = 0; lane < LANES; lane++) {
-    for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
-      line[lane][w] = 0;
-    }
-  }
-  clearBorder(line, PIXEL_WORDS, 0);
+  zeroBody();
+  clearBorder(body, PIXEL_WORDS, 0);
 
   for (uint32_t lane = 0; lane < LANES; lane++) {
-    for (uint32_t w = PREFIX_WORDS; w < LANE_WORDS; w++) {
-      TEST_ASSERT_EQUAL_HEX32(BLACK_PAIR, line[lane][w]);
+    for (uint32_t w = 0; w < PIXEL_WORDS; w++) {
+      TEST_ASSERT_EQUAL_HEX32(BLACK_PAIR, body[lane][w]);
     }
   }
 }
 
-// a sample packet written into a line equals the island built ahead
 // lane 0 ping on DMA channel 3, pong on channel 7
 const uint32_t PING_BIT = 1u << 3;
 const uint32_t PONG_BIT = 1u << 7;
@@ -203,23 +310,28 @@ void test_finished_buffer_spurious(void) {
   TEST_ASSERT_EQUAL_UINT32(NO_BUFFER, finishedBuffer(1u << 4, PING_BIT, PONG_BIT, 1));
 }
 
+// a sample packet written into a header equals the island built ahead
 void test_put_packet_matches_island(void) {
-  activeLine();
+  nullIslands();
+  headerWords(header, Line::BLANK, VSync::PULSE, &null_island[1]);
   hal::hdmi::Packet p;
   hal::hdmi::aviInfoFrame(p);
   LaneIsland island;
-  laneIsland(island, p, hal::hdmi::VSync::PULSE);
-  putPacket(line, p, hal::hdmi::VSync::PULSE);
+  laneIsland(island, p, VSync::PULSE);
+  putPacket(header, p, VSync::PULSE);
   for (uint32_t lane = 0; lane < LANES; lane++) {
     for (uint32_t i = 0; i < ISLAND_LANE_WORDS; i++) {
-      TEST_ASSERT_EQUAL_HEX32(island[lane][i], line[lane][ISLAND_CLOCK / 2 + i]);
+      TEST_ASSERT_EQUAL_HEX32(island[lane][i], header[lane][ISLAND_CLOCK / 2 + i]);
     }
   }
 }
 
 int main(int, char **) {
   UNITY_BEGIN();
-  RUN_TEST(test_black_line_decodes_black);
+  RUN_TEST(test_header_matches_line);
+  RUN_TEST(test_body_words_match_line);
+  RUN_TEST(test_header_island_matches_line);
+  RUN_TEST(test_black_pair_decodes_black);
   RUN_TEST(test_island_at_clock_24);
   RUN_TEST(test_encode_row_roundtrip);
   RUN_TEST(test_flip_x);
