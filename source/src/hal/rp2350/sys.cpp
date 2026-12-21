@@ -1,6 +1,7 @@
 #ifdef HAL_RP2350
 #include "sys.h"
 #include "rtos.h"
+#include "console_lines.h"
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,24 +54,32 @@ namespace {
 // ep"). Output of the other core goes through this ring; a task on the
 // video core passes it to USB. The lock is FreeRTOS's (BASEPRI): a pico
 // critical section masks every IRQ, a late DVI scanout IRQ loses the stream.
-const uint32_t RING_SIZE = 2048;
+// Both cores pass on whole lines only (console_lines.h). stdio's mutex
+// serialises the calls of consoleOut, so a core's line needs no lock.
 const uint32_t DRAIN_MS = 10;
-char ring[RING_SIZE];
-uint32_t ring_head;  // next write
-uint32_t ring_tail;  // next read
+console::Ring ring;
+console::LineBuffer<console::VIDEO_LINE_BYTES> video_line;
+console::LineBuffer<console::LINE_BYTES> emulation_line;
+
+void videoLine(const char *text, uint32_t len) {
+  stdio_usb.out_chars(text, (int)len);
+}
+
+void ringLine(const char *text, uint32_t len) {
+  CriticalSection guard;
+  console::push(ring, text, len);
+}
 
 void consoleOut(const char *buf, int len) {
   if ((int)get_core_num() == VIDEO_CORE) {
-    stdio_usb.out_chars(buf, len);
+    console::put(video_line, buf, len, videoLine);
     return;
   }
-  // full ring: the rest of the message is dropped
-  CriticalSection guard;
-  for (int i = 0; i < len && ring_head - ring_tail < RING_SIZE; i++) {
-    ring[ring_head++ % RING_SIZE] = buf[i];
-  }
+  console::put(emulation_line, buf, len, ringLine);
 }
 
+// printf flushes after every call, a line printed in pieces too: a partial
+// line waits for its newline
 void consoleFlush() {
   if ((int)get_core_num() == VIDEO_CORE) {
     stdio_usb.out_flush();
@@ -81,23 +90,21 @@ int consoleIn(char *buf, int len) { return stdio_usb.in_chars(buf, len); }
 
 void consoleDrain(void *) {
   for (;;) {
-    char chunk[64];
-    uint32_t n = 0;
+    char line[console::LINE_BYTES];
+    uint32_t n;
     {
       CriticalSection guard;
-      while (n < sizeof(chunk) && ring_tail != ring_head) {
-        chunk[n++] = ring[ring_tail++ % RING_SIZE];
-      }
+      n = console::popLine(ring, line, sizeof(line));
     }
     if (n) {
-      stdio_usb.out_chars(chunk, (int)n);
+      stdio_usb.out_chars(line, (int)n);
       continue;
     }
     sleepMs(DRAIN_MS);
   }
 }
 
-stdio_driver_t console = {
+stdio_driver_t usb_console = {
   .out_chars = consoleOut,
   .out_flush = consoleFlush,
   .in_chars = consoleIn,
@@ -115,8 +122,8 @@ void consoleInit() {
   stdio_init_all();
   // USB output only through the core-safe driver above
   stdio_set_driver_enabled(&stdio_usb, false);
-  stdio_set_driver_enabled(&console, true);
-  taskSpawn(consoleDrain, nullptr, "console", 1024, 1, VIDEO_CORE);
+  stdio_set_driver_enabled(&usb_console, true);
+  taskSpawn(consoleDrain, nullptr, "console", 1280, 1, VIDEO_CORE);  // line buffer: 256 B
   for (uint32_t waited = 0; !stdio_usb_connected() && waited < 2000; waited += 10) {
     sleep_ms(10);
   }
