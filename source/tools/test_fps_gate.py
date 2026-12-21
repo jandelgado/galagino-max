@@ -67,5 +67,35 @@ class MarkdownTest(unittest.TestCase):
         self.assertTrue(page.endswith("| a |\n"))
 
 
+class _FakeLink:
+    def __init__(self, game):
+        self.calls = []
+        self.game = game
+
+    def command(self, text, done, timeout=None):
+        self.calls.append(text)
+        return [text]
+
+    def listen(self, seconds):
+        self.calls.append(f"listen {seconds:g}")
+        return []
+
+    def perf(self):
+        self.calls.append("perf")
+        return {}
+
+    def info(self):
+        return 1, self.game
+
+
+class MeasureTest(unittest.TestCase):
+    # a host that stops reading lets the device's USB buffer fill: it drops
+    # the rest of a line and the next reply glues to it
+    def test_reads_through_the_warmup(self):
+        link = _FakeLink(3)
+        gate.measure(link, 3, argparse.Namespace(warmup=4, seconds=30))
+        self.assertEqual(link.calls, ["@game 3", "listen 4", "perf", "listen 30", "perf"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -154,7 +154,9 @@ class Link:
 
 def measure(link, game, args):
     link.command(f"@game {game}", lambda l: l == "@game ok", START_TIMEOUT_S)
-    time.sleep(args.warmup)
+    # read through the warmup: a host that stops reading lets the device's
+    # USB buffer fill, it cuts a line and the next reply glues to it
+    link.listen(args.warmup)
     link.perf()  # drop start and warmup frames
     log = link.listen(args.seconds)
     stats = link.perf()
