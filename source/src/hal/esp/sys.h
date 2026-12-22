@@ -54,6 +54,9 @@ uint32_t random32();
 // The last reset was a crash (panic or watchdog).
 bool resetWasPanic();
 
+// Game code is linked to its final place: nothing to load.
+inline void loadGameCode(uint8_t) {}
+
 } // namespace hal
 
 #endif // HAL_ESP_SYS_H

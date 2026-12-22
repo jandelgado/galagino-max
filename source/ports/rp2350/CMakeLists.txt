@@ -45,15 +45,17 @@ set(FLASH_BYTES 4194304)
 if(GALAGINO_BOARD STREQUAL "waveshare_rp2350_pizero")
   set(FLASH_BYTES 16777216)
 endif()
-add_executable(galagino ${SOURCES})
+# game code overlays (tools/overlay.py): sections per source, linker script, table
+get_filename_component(GENERATED ${GALAGINO_CMAKE} DIRECTORY)
+include(${GENERATED}/overlay.cmake)
+add_executable(galagino ${SOURCES} ${GENERATED}/overlay_table.cpp)
 target_include_directories(galagino PRIVATE ${SRC} ${CMAKE_CURRENT_LIST_DIR})
-# M6502_NO_IRAM, BLIT_NO_IRAM: the 6502 core (10 KB) and blit (3 KB) in
-# flash, their RAM goes to the Arena. M6809_SMALL: 6809 memory accesses not
-# inlined (~4 KB less RAM code). Z8002_NO_IRAM: Z8002 hot set (8.8 KB) in
-# flash
+# BLIT_NO_IRAM: blit (3 KB) in flash, its RAM goes to the Arena. The 6502
+# core (10 KB) is in flash in remote builds only (firmware.toml). M6809_SMALL: 6809 memory accesses not
+# inlined (~4 KB less RAM code)
 target_compile_definitions(galagino PRIVATE ${GALAGINO_DEFINES}
   PICO_FLASH_SIZE_BYTES=${FLASH_BYTES} PICO_STACK_SIZE=0x1000 PICO_PANIC_FUNCTION=galaginoPanic
-  M6502_NO_IRAM BLIT_NO_IRAM M6809_SMALL Z8002_NO_IRAM)
+  BLIT_NO_IRAM M6809_SMALL)
 target_compile_options(galagino PRIVATE -O2 -w)
 target_link_libraries(galagino PRIVATE pico_stdlib pico_rand pico_multicore hardware_i2c
   hardware_dma hardware_watchdog hardware_vreg FreeRTOS-Kernel FreeRTOS-Kernel-Heap4)
@@ -108,7 +110,12 @@ string(REGEX MATCH "ARENA_B_SIZE=([0-9]+)" _ "${GALAGINO_DEFINES}")
 math(EXPR ARENA_BYTES "${ARENA_A} + ${CMAKE_MATCH_1}")
 target_link_options(galagino PRIVATE -Wl,--defsym=GALAGINO_ARENA_BYTES=${ARENA_BYTES}
   -Wl,--defsym=GALAGINO_HEAP_RESERVE=${HEAP_RESERVE} -Wl,--defsym=GALAGINO_FLASH_END=${FLASH_END}
-  ${CMAKE_CURRENT_LIST_DIR}/ram_check.ld)
+  ${CMAKE_CURRENT_LIST_DIR}/ram_check.ld -Wl,-T,${GENERATED}/overlay.ld)
+# INSERT only works in front of the sdk's script, so ld warns that RAM and FLASH are not declared yet
+set_property(TARGET galagino APPEND PROPERTY LINK_DEPENDS ${GENERATED}/overlay.ld)
+add_custom_command(TARGET galagino POST_BUILD VERBATIM
+  COMMAND python3 ${CMAKE_CURRENT_LIST_DIR}/../../tools/overlay.py check --objdump ${CMAKE_OBJDUMP}
+    --elf $<TARGET_FILE:galagino> --objs ${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/galagino.dir)
 pico_enable_stdio_usb(galagino 1)
 pico_enable_stdio_uart(galagino 0)
 # image <name>_<version>.uf2, name and version for picotool info, as on the ESP32

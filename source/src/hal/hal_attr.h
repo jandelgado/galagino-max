@@ -20,7 +20,11 @@
 #define HAL_HOT_DATA
 #define HAL_RETAINED RTC_NOINIT_ATTR
 #elif defined(HAL_RP2350)
-#define HAL_FAST_CODE __attribute__((section(".time_critical.galagino")))
+// Machine sources: the section of their overlay group (tools/overlay.py)
+#ifndef HAL_CODE_SECTION
+#define HAL_CODE_SECTION ".time_critical.galagino"
+#endif
+#define HAL_FAST_CODE __attribute__((section(HAL_CODE_SECTION)))
 #define HAL_FAST_DATA __attribute__((section(".data.galagino")))
 #define HAL_HOT_CODE HAL_FAST_CODE
 #define HAL_HOT_DATA HAL_FAST_DATA

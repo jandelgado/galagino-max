@@ -19,5 +19,6 @@ cfg=$(GAMES=$GAMES DEFINES=$DEFINES python3 "$here/../../tools/config_to_cmake.p
 out=$here/build/$env${GAMES:+-${GAMES//,/-}}
 mkdir -p "$out"
 printf '%s\n' "$cfg" > "$out/galagino.cmake"
+python3 "$here/../../tools/overlay.py" generate --out "$out"
 cmake -S "$here" -B "$out" -G Ninja -DGALAGINO_CMAKE="$out/galagino.cmake" "$@"
 cmake --build "$out" -- -k 0

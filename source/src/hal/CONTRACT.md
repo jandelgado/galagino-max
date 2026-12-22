@@ -94,6 +94,8 @@ signature. Portable code includes only `hal/hal.h` (and `hal_attr.h`). Backend s
   only (RP2350 USB). Host: `host::consoleType(text)` feeds it
 - `void consoleInit()`, `void printPlatformInfo()`, `bool imageVerify(bool &supported)`,
   `bool resetWasPanic()`
+- `void loadGameCode(uint8_t machineType)`: before a machine is created, after the previous one is
+  gone. RP2350: copies the game's hot code to the RAM area all games share; elsewhere empty
 
 ## I2C (`i2c.h`)
 - `class I2c { static bool init(int port, int sda, int scl, uint32_t hz); static uint32_t
@@ -154,6 +156,8 @@ Host: no radio; native tests include `wifi.cpp` with a fake `WifiRadio` (`test/t
 - `HAL_HOT_CODE`: RAM where both cores share one flash cache (RP2350), flash elsewhere (ESP32:
   no IRAM cost). For code hot on one core that the other core's flash misses would evict.
   `HAL_HOT_DATA`: its const tables, placed the same way.
+- RP2350: both attributes in a machine source mean the RAM area all games share (`loadGameCode`).
+  Code outside the machine's group must not refer to such a function; the build checks it.
 - RP2350 and host: no retained RAM yet, the retained attribute is empty there, so such a variable
   is zeroed at boot like any other.
 

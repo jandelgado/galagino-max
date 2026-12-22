@@ -281,6 +281,7 @@ static void switchTo(int16_t index) {
       return;
     }
 #endif
+    hal::loadGameCode(machines[index].type);
     Arena::reserve(machines[index].arena);
     currentMachine = machines[index].create();
 #ifdef MASTER_ATTRACT_GAME_TIMEOUT

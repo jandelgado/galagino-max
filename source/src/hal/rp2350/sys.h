@@ -50,6 +50,10 @@ static const uint32_t CRASH_FAULT = 2;  // a = pc, b = lr
 static const uint32_t CRASH_PANIC = 3;  // a = caller of panic(), b = its message
 [[noreturn]] void crashReboot(uint32_t kind, uint32_t a, uint32_t b);
 
+// Machine type whose code is in the overlay area, part of the record: a pc
+// there belongs to that game.
+void crashNoteGame(uint8_t machineType);
+
 // The last reset was a watchdog reset.
 bool resetWasPanic();
 

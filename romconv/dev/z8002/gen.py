@@ -5,7 +5,7 @@ Run: uv run python -m dev.z8002.gen
 Downloads the pinned MAME Z8000 files into dev/z8002/.cache/ (git-ignored), checks their
 sha256, copies them to the core directory and applies z8002.patch. The handler declarations
 (z8000decl.h) are listed from the opcode table; the handlers in hot_ops.txt are declared
-Z8002_FAST (RAM on the device unless Z8002_NO_IRAM). See README.md.
+Z8002_FAST (RAM on the device). See README.md.
 """
 import hashlib
 import re

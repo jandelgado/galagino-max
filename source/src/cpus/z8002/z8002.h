@@ -12,13 +12,8 @@
 
 #include "../../hal/hal_attr.h"
 
-// Run loop and hot handlers in RAM. Z8002_NO_IRAM: in flash (RP2350, where
-// their 8.8 KB of RAM code would take the Arena's heap)
-#ifdef Z8002_NO_IRAM
-#  define Z8002_FAST
-#else
-#  define Z8002_FAST HAL_FAST_CODE
-#endif
+// Run loop and hot handlers in RAM
+#define Z8002_FAST HAL_FAST_CODE
 
 struct Z8002Space {};
 

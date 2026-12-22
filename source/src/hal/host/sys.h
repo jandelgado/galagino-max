@@ -65,6 +65,7 @@ inline bool imageVerify(bool &supported) {
 }
 inline uint32_t random32() { return (uint32_t)rand(); }
 inline bool resetWasPanic() { return false; }
+inline void loadGameCode(uint8_t) {}
 
 } // namespace hal
 

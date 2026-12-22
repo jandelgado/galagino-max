@@ -136,8 +136,9 @@ int consoleRead(char *buf, int len) {
 
 void printPlatformInfo() {
   if ((watchdog_hw->scratch[0] >> 8) == CRASH_MAGIC) {
-    printf("LAST CRASH kind %u a=0x%08x b=0x%08x\n", (unsigned)(watchdog_hw->scratch[0] & 0xFF),
-           (unsigned)watchdog_hw->scratch[1], (unsigned)watchdog_hw->scratch[2]);
+    printf("LAST CRASH kind %u a=0x%08x b=0x%08x type %u\n", (unsigned)(watchdog_hw->scratch[0] & 0xFF),
+           (unsigned)watchdog_hw->scratch[1], (unsigned)watchdog_hw->scratch[2],
+           (unsigned)watchdog_hw->scratch[3]);
     // the message is a format string in flash: valid while the image is the same
     const uint32_t msg = watchdog_hw->scratch[2];
     if ((watchdog_hw->scratch[0] & 0xFF) == CRASH_PANIC && msg >= XIP_BASE &&
@@ -168,6 +169,8 @@ void crashReboot(uint32_t kind, uint32_t a, uint32_t b) {
   for (;;) {
   }
 }
+
+void crashNoteGame(uint8_t machineType) { watchdog_hw->scratch[3] = machineType; }
 
 bool resetWasPanic() { return watchdog_caused_reboot(); }
 

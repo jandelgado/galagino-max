@@ -59,8 +59,16 @@ board has no radio: input is a Nunchuk on I2C1 (GPIO 2 SDA, 3 SCL), `-D GPIO_BUT
 buttons to ground on the 40-pin header instead (pins in the board profile). 16 MB flash. Envs:
 `waveshare_rp2350_pizero-local` (`local_bt` games) and `waveshare_rp2350_pizero-full` (every
 game), both in the `rp2350_dvi_bt` Arena with a 40 KB heap reserve checked at link. The full
-image leaves 3.8 KB: each game's `HAL_HOT_CODE` stays in RAM, so more games need a RAM overlay
-(not built yet). Test image without emulator: `ports/rp2350/dvi_pio_test/build.sh`.
+image leaves 13.9 KB. Test image without emulator: `ports/rp2350/dvi_pio_test/build.sh`.
+
+RP2350 game code overlay (every RP2350 image): the hot code of all games shares one RAM area,
+as large as the largest group. `tools/overlay.py generate` (called by `build.sh`) groups the
+machine directories that include each other, plus the CPU cores only one group uses (`_CORES`:
+Z8002), and writes the section per source file, the linker script and the machine type table.
+`hal::loadGameCode()` copies the group from flash in `switchTo()`. After the link
+`overlay.py check` fails the build if code outside a group refers to its RAM code. The linker
+warnings about undeclared regions `RAM` and `FLASH` are expected. A `LAST CRASH` pc inside the
+area (`__ovl_start`) belongs to the game of the printed machine type.
 
 RP2350 remote mode (Pico 2 W DVI only): env `pico2w_dvi-remote`. WiFi over the same CYW43
 with lwIP (`ports/rp2350/lwipopts.h`, static, ~20 KB). WiFi and server: `GALAGINO_WIFI_SSID/PASS` and `GALAGINO_ASSETS_URL` in

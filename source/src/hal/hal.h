@@ -26,6 +26,7 @@
 #include "rp2350/audio.h"
 #include "rp2350/i2c.h"
 #include "rp2350/sys.h"
+#include "rp2350/game_code.h"
 #elif defined(HAL_HOST)
 #include "host/time.h"
 #include "host/gpio.h"
