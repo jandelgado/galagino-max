@@ -67,6 +67,8 @@ public:
   // Half rate: a screen is rendered in two parts, one per scanout, as on
   // the SPI panel; the scanout stays at 60 Hz.
   void setHalfRate(bool half) { half_rate = half; }
+  // 1.5x rows: blend (true) or repeat. HSTX has the time and always blends.
+  void setRowBlend(bool blend) { row_blend = blend; }
   uint8_t screenParts() const { return half_rate ? 2 : 1; }
 
   // Scan order is top to bottom: a flipY screen renders its last strip first,
@@ -123,6 +125,7 @@ private:
   dvi::Mirror flip_x = dvi::Mirror::OFF;
   dvi::Mirror flip_y = dvi::Mirror::OFF;
   bool half_rate = false;
+  volatile bool row_blend = false;
   uint8_t written = 0;  // strips of the current screen
 };
 

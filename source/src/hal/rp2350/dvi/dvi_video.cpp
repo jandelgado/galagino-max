@@ -225,6 +225,11 @@ DviVideo::Line HAL_FAST_CODE DviVideo::line(uint32_t active) {
 
   uint32_t q = 0;
   const uint32_t row = DVI_SCALE == 1 ? active - PIC_TOP : dvi::scaleRow(active - PIC_TOP, SRC_ROWS, PIC_LINES, &q);
+#ifdef HAL_VIDEO_DVI_PIO
+  if (!self->row_blend) {
+    q = 0;
+  }
+#endif
   l.kind = Line::Kind::PICTURE;
   l.flip = self->flip_x;
   l.width = self->viewport_width;

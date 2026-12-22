@@ -33,6 +33,7 @@ public:
   motorace();
 
   uint8_t machineType()    override { return MCH_MOTORACE; }
+  bool useRowBlend() override { return true; }
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
   signed char useVideoHalfRate() override { return 0; }
   //bool hasOpaqueBG()           override { return true;  } // BG scroll opaco (no memset richiesto)

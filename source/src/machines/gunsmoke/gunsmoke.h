@@ -39,6 +39,7 @@ private:
 public:
   gunsmoke();
   uint8_t machineType() override { return MCH_GUNSMOKE; }
+  bool useRowBlend() override { return true; }
   void renderAudio(int16_t *out, int n) override;
   void reset() override;
   void start() override;

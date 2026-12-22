@@ -121,12 +121,13 @@ static inline HAL_FAST_CODE void clearBorder(LaneBody &out, uint32_t built, uint
   }
 }
 
-// Row `row` (SPI byte order, `width` pixels, even) doubled into the centre
-// of the body. Enc: start() clears the balance, put(pair, l0, l1, l2)
-// writes two words per lane for a native pixel pair (pixel x low).
+// Row `a` (SPI byte order, `width` pixels, even) doubled into the centre of
+// the body, averaged with row `b` if there is one. Enc: start() clears the
+// balance, put(pair, l0, l1, l2) writes two words per lane for a native
+// pixel pair (pixel x low).
 template <class Enc>
-static inline HAL_FAST_CODE void encodeRow(LaneBody &out, const uint16_t *row, uint32_t width,
-                                           dvi::Mirror flip, Enc &enc) {
+static inline HAL_FAST_CODE void encodeRow(LaneBody &out, const uint16_t *a, const uint16_t *b,
+                                           uint32_t width, dvi::Mirror flip, Enc &enc) {
   const uint32_t first = (PIXEL_WORDS - width) / 2;
   uint32_t *l0 = out[0] + first;
   uint32_t *l1 = out[1] + first;
@@ -134,13 +135,22 @@ static inline HAL_FAST_CODE void encodeRow(LaneBody &out, const uint16_t *row, u
   enc.start();
   if (flip == dvi::Mirror::ON) {
     for (uint32_t x = 0; x < width; x += 2) {
-      const uint32_t pair = dvi::pairAt(row, width - 2 - x);
+      uint32_t pair = dvi::pairAt(a, width - 2 - x);
+      if (b) {
+        pair = dvi::avgPair(pair, dvi::pairAt(b, width - 2 - x));
+      }
       enc.put(pair >> 16 | pair << 16, l0, l1, l2);
     }
     return;
   }
+  if (b) {
+    for (uint32_t x = 0; x < width; x += 2) {
+      enc.put(dvi::avgPair(dvi::pairAt(a, x), dvi::pairAt(b, x)), l0, l1, l2);
+    }
+    return;
+  }
   for (uint32_t x = 0; x < width; x += 2) {
-    enc.put(dvi::pairAt(row, x), l0, l1, l2);
+    enc.put(dvi::pairAt(a, x), l0, l1, l2);
   }
 }
 

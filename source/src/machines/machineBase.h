@@ -232,6 +232,9 @@ public:
     virtual signed char videoFlipY() { return 0; } 
     virtual signed char videoFlipX() { return 0; }
     virtual signed char useVideoHalfRate() { return 0; } 
+    // vertical scroll: blend scaled rows (PIO DVI, ~1.5 ms per frame on the
+    // emulation core), else 1 px steps show as 1 or 2 lines
+    virtual bool useRowBlend() { return false; }
 
     virtual const int   renderWidth() { return 224; }
     virtual const int   renderBuffer() { return 224 * 2 * 8; }

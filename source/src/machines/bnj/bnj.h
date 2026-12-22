@@ -67,6 +67,7 @@ public:
   bnj();
 
   uint8_t machineType() override { return MCH_BNJ; }
+  bool useRowBlend() override { return true; }
   void start() override;
   void reset() override;
 

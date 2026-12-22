@@ -20,6 +20,7 @@ protected:
 public:
   vanguard();
   uint8_t machineType() override { return MCH_VANGUARD; }
+  bool useRowBlend() override { return true; }
   void start() override;
   void reset() override;
   void run_frame() override;

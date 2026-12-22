@@ -27,6 +27,7 @@ public:
 	starforce();
 
 	uint8_t machineType() override { return MCH_STARFORCE; }
+	bool useRowBlend() override { return true; }
 	void renderAudio(int16_t *out, int n) override { Sn76489::renderBank(sn, out, n); }
 	signed char useVideoHalfRate() override { return 1; }
 

@@ -11,6 +11,7 @@ public:
   regulus();
 
   uint8_t machineType() override { return MCH_REGULUS; }
+  bool useRowBlend() override { return true; }
   static const Logo &logo(void);
 
 #ifdef LED_PIN

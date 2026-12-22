@@ -55,6 +55,7 @@ public:
   zaxxon();
 
   uint8_t machineType() override { return MCH_ZAXXON; }
+  bool useRowBlend() override { return true; }
 
   // Hardware is native landscape 256x224 (MAME ROT90), panel is portrait.
   // render_row()/blit_tile() rotate the fg tilemap 90 deg into the portrait

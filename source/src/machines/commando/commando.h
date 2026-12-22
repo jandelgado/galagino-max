@@ -41,6 +41,7 @@ protected:
 public:
   commando();
   uint8_t machineType() override { return MCH_COMMANDO; }
+  bool useRowBlend() override { return true; }
   void renderAudio(int16_t *out, int n) override;
   void reset() override;
   void start() override;

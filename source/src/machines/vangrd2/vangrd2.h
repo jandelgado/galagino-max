@@ -35,6 +35,7 @@ protected:
 public:
   vangrd2();
   uint8_t machineType() override { return MCH_VANGRD2; }
+  bool useRowBlend() override { return true; }
   void reset() override;
   void start() override;
   void run_frame() override;

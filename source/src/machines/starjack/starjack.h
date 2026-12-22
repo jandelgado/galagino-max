@@ -11,6 +11,7 @@ public:
   starjack();
 
   uint8_t machineType() override { return MCH_STARJACK; }
+  bool useRowBlend() override { return true; }
   static const Logo &logo(void);
 
 #ifdef LED_PIN

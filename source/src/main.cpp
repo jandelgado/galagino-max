@@ -474,6 +474,7 @@ void updateAudioVideo(void) {
 #endif
 
   video.setHalfRate(currentMachine->useVideoHalfRate());
+  video.setRowBlend(currentMachine->useRowBlend());
   const int renderWidth = currentMachine->renderWidth();
   const int renderWrite = renderWidth << 3;
   video.setViewport(renderWidth);

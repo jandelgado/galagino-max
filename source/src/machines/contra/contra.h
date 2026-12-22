@@ -55,6 +55,7 @@ protected:
 public:
   contra();
   uint8_t machineType() override { return MCH_CONTRA; }
+  bool useRowBlend() override { return true; }
   void reset() override;
   void renderAudio(int16_t *out, int n) override;
 

@@ -30,7 +30,7 @@
 #ifndef GALAGINO_CLOCK_KHZ
 #define GALAGINO_CLOCK_KHZ 252000
 #endif
-// 2x wide, rows repeated to 1.5x (PIO: no blend, see pio/scanout_pio.cpp)
+// 2x wide, rows 1.5x: repeated or blended (useRowBlend())
 #ifndef DVI_SCALE
 #define DVI_SCALE       2
 #endif

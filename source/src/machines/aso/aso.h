@@ -31,6 +31,7 @@ protected:
 public:
   aso();
   uint8_t machineType() override { return MCH_ASO; }
+  bool useRowBlend() override { return true; }
   void reset() override;
   void start() override;
   void run_frame() override;

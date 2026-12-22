@@ -31,6 +31,7 @@ protected:
 public:
   tnk3();
   uint8_t machineType() override { return MCH_TNK3; }
+  bool useRowBlend() override { return true; }
   void reset() override;
   void start() override;
   void run_frame() override;

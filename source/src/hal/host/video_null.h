@@ -18,6 +18,7 @@ public:
   void flip(char, char) {}
   void flipReset(char, char) {}
   void setHalfRate(bool half) { half_rate = half; }
+  void setRowBlend(bool) {}
   uint8_t screenParts() const { return half_rate ? 2 : 1; }
   void submit(const uint16_t *, uint32_t pixelCount) {
     submit_count++;

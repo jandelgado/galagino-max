@@ -42,6 +42,7 @@ protected:
 public:
   _1943();
   uint8_t machineType() override { return MCH_1943; }
+  bool useRowBlend() override { return true; }
   void renderAudio(int16_t *out, int n) override;
   void reset() override;
   void start() override;

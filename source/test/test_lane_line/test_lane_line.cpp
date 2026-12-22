@@ -216,7 +216,7 @@ void test_encode_row_roundtrip(void) {
     row[i] = spiPixel(i);
   }
   ModelEncoder enc;
-  encodeRow(body, row, 256, Mirror::OFF, enc);
+  encodeRow(body, row, nullptr, 256, Mirror::OFF, enc);
   checkRow(row, 256, Mirror::OFF);
 }
 
@@ -227,8 +227,27 @@ void test_flip_x(void) {
     row[i] = spiPixel(i);
   }
   ModelEncoder enc;
-  encodeRow(body, row, 240, Mirror::ON, enc);
+  encodeRow(body, row, nullptr, 240, Mirror::ON, enc);
   checkRow(row, 240, Mirror::ON);
+}
+
+// two rows: the picture is their average, both orientations
+void test_encode_row_blends(void) {
+  uint16_t a[240];
+  uint16_t b[240];
+  uint16_t mixed[240];
+  for (uint32_t i = 0; i < 240; i++) {
+    a[i] = spiPixel(i);
+    b[i] = spiPixel(i * 7 + 91);
+    mixed[i] = hal::dvi::swap565(hal::dvi::avg565(hal::dvi::swap565(a[i]), hal::dvi::swap565(b[i])));
+  }
+  ModelEncoder enc;
+  blackBody();
+  encodeRow(body, a, b, 240, Mirror::OFF, enc);
+  checkRow(mixed, 240, Mirror::OFF);
+  blackBody();
+  encodeRow(body, a, b, 240, Mirror::ON, enc);
+  checkRow(mixed, 240, Mirror::ON);
 }
 
 // 256 then 224 wide: the words outside 224 are black again
@@ -239,9 +258,9 @@ void test_lane_line_clears_border(void) {
     row[i] = hal::dvi::swap565(0xffff);
   }
   ModelEncoder enc;
-  encodeRow(body, row, 256, Mirror::OFF, enc);
+  encodeRow(body, row, nullptr, 256, Mirror::OFF, enc);
   clearBorder(body, 256, 224);
-  encodeRow(body, row, 224, Mirror::OFF, enc);
+  encodeRow(body, row, nullptr, 224, Mirror::OFF, enc);
 
   const uint32_t first = (PIXEL_WORDS - 224) / 2;
   for (uint32_t lane = 0; lane < LANES; lane++) {
@@ -335,6 +354,7 @@ int main(int, char **) {
   RUN_TEST(test_island_at_clock_24);
   RUN_TEST(test_encode_row_roundtrip);
   RUN_TEST(test_flip_x);
+  RUN_TEST(test_encode_row_blends);
   RUN_TEST(test_lane_line_clears_border);
   RUN_TEST(test_lane_line_clears_full_border);
   RUN_TEST(test_lane_line_clears_to_zero_width);

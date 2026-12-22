@@ -11,6 +11,7 @@ public:
   pitfall2();
 
   uint8_t machineType() override { return MCH_PITFALL2; }
+  bool useRowBlend() override { return true; }
   static const Logo &logo(void);
 
 #ifdef LED_PIN

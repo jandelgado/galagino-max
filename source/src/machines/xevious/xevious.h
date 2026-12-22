@@ -85,6 +85,7 @@ public:
   xevious();
 
   uint8_t machineType() override { return MCH_XEVIOUS; }
+  bool useRowBlend() override { return true; }
 
   void start(void) override;
   void run_frame(void) override;

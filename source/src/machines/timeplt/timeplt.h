@@ -53,6 +53,7 @@ public:
   timeplt();
 
   uint8_t machineType() override { return MCH_TIMEPLT; }
+  bool useRowBlend() override { return true; }
   void renderAudio(int16_t *out, int n) override { sound.render(out, n); }
   void start(void) override;
 

@@ -28,6 +28,7 @@ public:
 
   // The machine's preference; VIDEO_HALF_RATE builds are always half rate.
   void setHalfRate(bool half);
+  void setRowBlend(bool) {}  // rows are not scaled
   // Parts a screen is sent in per frame: 1 (full rate) or 2 (half rate).
   uint8_t screenParts() const;
 

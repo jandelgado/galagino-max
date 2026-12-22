@@ -72,6 +72,7 @@ public:
   void start(void) override;
 
   uint8_t machineType()      override { return MCH_ROADFIGHTER; }
+  bool useRowBlend() override { return true; }
   // SN76489A plus the 8-bit R2R DAC (engine/crash), latched per sample
   void renderAudio(int16_t *out, int n) override {
     Sn76489::renderBank(sn, out, n);

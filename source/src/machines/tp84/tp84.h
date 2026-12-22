@@ -53,6 +53,7 @@ protected:
 public:
   tp84();
   uint8_t machineType() override { return MCH_TP84; }
+  bool useRowBlend() override { return true; }
   void renderAudio(int16_t *out, int n) override { Sn76489::renderBank(sn, out, n); }
   void reset() override;
   void start() override;

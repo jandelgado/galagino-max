@@ -64,6 +64,8 @@ signature. Portable code includes only `hal/hal.h` (and `hal_attr.h`). Backend s
   `MAX_WIDTH`, every frame),
   `void flip(char flipY, char flipX)`, `void flipReset(char flipY, char flipX)`
 - `void setHalfRate(bool)`: the machine's preference, called every frame before `screenParts()`.
+- `void setRowBlend(bool)`: the machine's preference, every frame. Backends that scale rows
+  without blending (PIO DVI) blend them; no-op elsewhere.
 - `uint8_t screenParts() const`: 1, or 2 when a screen takes two emulation frames.
 - `void submit(const uint16_t *strip, uint32_t pixels)`: may block. A screen is 36 strips, then
   `endFrame()`: DVI drops strips past 36 until it.

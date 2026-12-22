@@ -14,9 +14,8 @@
 // from the encoded picture or one repeated word (blank, black lines): 13 KB
 // instead of 38 KB of whole lines. When lane 0's body finishes, its IRQ
 // requeues the finished pair of every lane to the line two ahead: a whole
-// line (8000 cycles) of slack. Rows of the 1.5x picture repeat (no blend):
-// the test image measured 5.2 ms of IRQ time a frame at 256 wide, blending
-// 7.8 ms.
+// line (8000 cycles) of slack. Rows of the 1.5x picture repeat, or blend
+// for machines with useRowBlend() (~1.5 ms more IRQ time a frame).
 #ifdef HAL_RP2350
 #include "../../../config.h"  // the board profile selects the backend
 #ifdef HAL_VIDEO_DVI_PIO
@@ -188,7 +187,7 @@ HAL_FAST_CODE LineSource buildLine(uint32_t line, uint32_t c) {
   pio::clearBorder(line_buf[c], built_width[c], l.width);
   built_width[c] = l.width;
   SioEncoder enc;
-  pio::encodeRow(line_buf[c], l.a, l.width, l.flip, enc);
+  pio::encodeRow(line_buf[c], l.a, l.q ? l.b : nullptr, l.width, l.flip, enc);
   DviVideo::lineDone(l, active);
   return {&active_hdr[c], &line_buf[c], nullptr};
 }
