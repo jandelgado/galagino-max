@@ -46,12 +46,12 @@ static const uint16_t SUB_ROM = 0xE000;
 static const uint16_t SUB_ROM_SIZE = 0x2000;
 
 // One frame: 256 scanlines of 6 slices; a slice runs 3 main Z80
-// instructions and 4 cycles of the 6809 (as tuned by the original port).
+// instructions and 4 of the 6809 (as tuned by the original port).
 static const int SLICES = 1536;
 static const int SLICES_PER_LINE = 6;
 static const int LINES = SLICES / SLICES_PER_LINE;
 static const int MAIN_STEPS = 3;
-static const int SUB_CYCLES = 4;
+static const int SUB_STEPS = 4;
 
 // audio Z80 at 14.318181 MHz / 4: 59659 cycles a frame, about 8 per
 // instruction (estimate, StepZ80 counts no cycles)
@@ -331,6 +331,38 @@ uint8_t gyruss::audioTimer() const {
 // Frame execution
 // ============================================================
 
+// i8039 main loop, left by an interrupt only:
+//   0019 NOP / 001a JMP 0019
+// One sample's steps are whole passes (3 cycles each), so the CPU state
+// stays and only the timer advances. False: the loop has to be stepped
+// (not in it, IRQ due, or the timer overflows).
+static const uint16_t DRUM_IDLE_FIRST = 0x0019, DRUM_IDLE_LAST = 0x001A;
+static const int DRUM_IDLE_PASS_STEPS = 2, DRUM_IDLE_PASS_CYCLES = 3;
+static const int DRUM_TIMER_PRESCALE = 32;
+
+bool gyruss::drumIdle() {
+  static_assert(DRUM_STEPS % DRUM_IDLE_PASS_STEPS == 0, "a sample must run whole idle passes");
+  static const int CYCLES = DRUM_STEPS / DRUM_IDLE_PASS_STEPS * DRUM_IDLE_PASS_CYCLES;
+  static_assert(CYCLES < DRUM_TIMER_PRESCALE, "at most one timer count per sample");
+  i8048_state_S &c = i8039_cpu;
+  if (c.PC < DRUM_IDLE_FIRST || c.PC > DRUM_IDLE_LAST || !c.notINT) {
+    return false;
+  }
+  if (c.timerRunning) {
+    // the core counts when cyclesUntilCount reaches a multiple of 32
+    const int left = (c.cyclesUntilCount - 1) & (DRUM_TIMER_PRESCALE - 1);
+    if (left < CYCLES) {
+      if (c.T == 0xFF) {
+        return false;
+      }
+      c.T++;
+    }
+    c.cyclesUntilCount -= CYCLES;
+  }
+  c.cycles += CYCLES;
+  return true;
+}
+
 // Drum samples into the ring, ahead of the consumer: the 8039 runs
 // DRUM_STEPS instructions per 24 kHz sample, so the pitch holds even when
 // production comes in bursts (dkong transfer buffer style).
@@ -340,8 +372,10 @@ void gyruss::produceDrumSamples(void) {
       i8039_cpu.notINT = false;
       i8039_irq = false;
     }
-    for (int k = 0; k < DRUM_STEPS; k++) {
-      i8048_step(&i8039_cpu);
+    if (!drumIdle()) {
+      for (int k = 0; k < DRUM_STEPS; k++) {
+        i8048_step(&i8039_cpu);
+      }
     }
     drum_ring[drum_wr] = i8039_dac;
     drum_wr = (drum_wr + 1) & (DRUM_RING - 1);
@@ -402,6 +436,10 @@ bool gyruss::mainIdle() {
   return rdZ80(slot) & QUEUE_SLOT_EMPTY;
 }
 
+// Sub CPU main loop, left by the vblank IRQ only: f0b6 BRA f0b6, 40-65 %
+// of its instructions
+static const uint16_t SUB_IDLE_PC = 0xF0B6;
+
 void gyruss::run_frame(void) {
   multiplexUsed = 0;
   multiplexUsedPart1 = 0;
@@ -424,7 +462,9 @@ void gyruss::run_frame(void) {
         StepZ80(&cpu[CPU_MAIN]);
       }
     }
-    m6809_step(&sub_cpu, SUB_CYCLES);
+    if (sub_cpu.PC != SUB_IDLE_PC) {
+      m6809_step(&sub_cpu, SUB_STEPS);
+    }
 
     if (multiplexUsed && !multiplexUsedPart1) {
       multiplexUsedPart1 = 1;

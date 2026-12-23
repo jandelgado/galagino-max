@@ -110,6 +110,7 @@ private:
   void runAudio(int steps);
   uint8_t audioTimer() const;
   bool mainIdle();
+  bool drumIdle();
   void prepareSprites(const unsigned char *sr);
   void produceDrumSamples();
 

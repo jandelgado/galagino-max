@@ -4,9 +4,9 @@
 #include <unity.h>
 
 // Boots Gyruss on the host through the machine class (main Z80, sub 6809,
-// audio Z80, 8039 drums) and checks that the main
-// CPU's task queue wait loop is skipped, not stepped. ROM headers come
-// from romconv (./convert.sh gyruss); without them the test is skipped.
+// audio Z80, 8039 drums) and checks that the wait loops of the main CPU
+// (task queue), the sub CPU (vblank) and the 8039 are skipped, not stepped.
+// ROM headers come from romconv (./convert.sh gyruss); without them the test is skipped.
 #if __has_include("../../src/machines/gyruss/gyruss_rom_main.h")
 #define HAVE_ROM 1
 #define ENABLE_GYRUSS
@@ -97,12 +97,68 @@ static void test_idle_loop_skipped(void) {
   TEST_ASSERT_LESS_THAN_UINT32(10 * FRAMES, idleFetches);
   TEST_ASSERT_GREATER_THAN_UINT32(100, vram);
 }
+
+// at its loop the sub CPU executes nothing until the vblank IRQ
+static void test_sub_idle(void) {
+  m6809_state &c = machine->sub_cpu;
+  c.PC = SUB_IDLE_PC;
+  c.CC &= ~M6809_CC_I;
+  const int cycles = c.total_cycles;
+  machine->run_frame();
+  TEST_ASSERT_EQUAL_INT(cycles, c.total_cycles);
+  TEST_ASSERT_NOT_EQUAL_HEX16(SUB_IDLE_PC, c.PC);
+}
+
+// a skipped 8039 sample leaves the state of the stepped one, for each timer
+// phase and count; an IRQ or a timer overflow is stepped
+static void test_drum_idle(void) {
+  i8048_state_S &c = machine->i8039_cpu;
+  const i8048_state_S saved = c;
+  uint32_t skipped = 0, stepped = 0;
+  for (int running = 0; running < 2; running++) {
+    for (int t = 0; t < 0x100; t++) {
+      for (int phase = 0; phase < 64; phase++) {
+        i8048_state_S before = saved;
+        before.PC = DRUM_IDLE_FIRST + (phase & 1);
+        before.notINT = true;
+        before.inInterrupt = false;
+        before.timerInterruptRequested = false;
+        before.timerRunning = running;
+        before.T = t;
+        before.cyclesUntilCount = phase - 32;
+        c = before;
+        const bool idle = machine->drumIdle();
+        const i8048_state_S skip = c;
+        c = before;
+        if (idle) {
+          for (int k = 0; k < gyruss::DRUM_STEPS; k++) {
+            i8048_step(&c);
+          }
+          skipped++;
+        } else {
+          stepped++;
+        }
+        TEST_ASSERT_EQUAL_MEMORY(&c, &skip, sizeof(c));
+      }
+    }
+  }
+  // 15 of 32 phases overflow at T = ff
+  TEST_ASSERT_EQUAL_UINT32(30, stepped);
+  TEST_ASSERT_EQUAL_UINT32(2 * 256 * 64 - 30, skipped);
+  c = saved;
+  c.PC = DRUM_IDLE_FIRST;
+  c.notINT = false;
+  TEST_ASSERT_FALSE(machine->drumIdle());
+  c = saved;
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_idle_loop_skipped);
+  RUN_TEST(test_sub_idle);
+  RUN_TEST(test_drum_idle);
 #endif
   return UNITY_END();
 }
