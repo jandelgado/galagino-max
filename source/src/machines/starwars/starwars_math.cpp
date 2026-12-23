@@ -1,4 +1,5 @@
 #include "starwars_math.h"
+#include "../../hal/hal_attr.h"
 
 // microcode strobes, PROM bits 15-8
 enum : uint8_t {
@@ -30,7 +31,7 @@ void StarWarsMath::reset() {
   prng = 1;
 }
 
-void StarWarsMath::run() {
+void HAL_HOT_CODE StarWarsMath::run() {
   for (uint32_t step = 0; step < MAX_STEPS; step++) {
     const uint16_t ip = prom[mpa];
     const uint8_t strobe = ip >> 8;
@@ -79,7 +80,7 @@ void StarWarsMath::run() {
 
 // restoring division as on the schematics, with the hardware's wrong
 // results for divisor < 2 * dividend or divisor > 0x8000
-void StarWarsMath::divide() {
+void HAL_HOT_CODE StarWarsMath::divide() {
   for (uint8_t i = 1; i < 16; i++) {
     quotient <<= 1;
     const uint32_t diff = (uint32_t)dvd_shift + (divisor ^ 0xffff) + 1;
@@ -92,7 +93,7 @@ void StarWarsMath::divide() {
   }
 }
 
-void StarWarsMath::write(uint8_t offset, uint8_t v) {
+void HAL_HOT_CODE StarWarsMath::write(uint8_t offset, uint8_t v) {
   switch (offset) {
     case MW0:
       mpa = v << 2;
@@ -123,7 +124,7 @@ void StarWarsMath::write(uint8_t offset, uint8_t v) {
 }
 
 // MAME uses its own PRNG too; xorshift32
-uint8_t StarWarsMath::random() {
+uint8_t HAL_HOT_CODE StarWarsMath::random() {
   prng ^= prng << 13;
   prng ^= prng >> 17;
   prng ^= prng << 5;

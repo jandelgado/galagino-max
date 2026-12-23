@@ -127,7 +127,7 @@ static AVG_INLINE uint8_t line_color(const Memory &m, const State &s, uint8_t z)
 }
 
 // MAME avg_strobe2 STAT (color), bzone_strobe2, starwars_strobe2 and tempest_strobe2 variants
-static void AVG_HOT_CODE stat(const Memory &m, State &s, uint16_t dvy) {
+static AVG_INLINE void stat(const Memory &m, State &s, uint16_t dvy) {
   if (m.variant == MHAVOC) {
     // MAME mhavoc_strobe2; the sparkle seed's bits 6-4 come from the alpha
     // CPU address bus in hardware, random in MAME
@@ -297,7 +297,7 @@ static uint16_t AVG_HOT_CODE sparkle_split(const Memory &mem, State &s, int32_t 
 #define AVG_COORD(v) int16_t((v) >> 16)
 #endif
 
-uint16_t AVG_HOT_CODE decode(const Memory &mem, State &s, vec2d::Line *out, uint16_t max) {
+static AVG_INLINE uint16_t run(const Memory &mem, State &s, vec2d::Line *out, uint16_t max) {
 #ifdef HAL_VIDEO_NATIVE
   const uint8_t shift = 16 - mem.frac_bits;
   const int16_t far = WINDOW_FAR << mem.frac_bits;
@@ -461,5 +461,32 @@ uint16_t AVG_HOT_CODE decode(const Memory &mem, State &s, vec2d::Line *out, uint
 }
 
 #undef AVG_COORD
+
+#ifndef HAL_ESP
+// run() compiled for one variant, registers in locals, a fifth faster: a
+// Star Wars text screen takes 5000 steps for 1700 lines per GO. Not on the
+// ESP32: no flash left for the copies.
+template <Variant V>
+static uint16_t AVG_HOT_CODE __attribute__((noinline)) runVariant(const Memory &mem, State &s,
+                                                                  vec2d::Line *out, uint16_t max) {
+  Memory m = mem;
+  m.variant = V;
+  State local = s;
+  const uint16_t n = run(m, local, out, max);
+  s = local;
+  return n;
+}
+#endif
+
+uint16_t decode(const Memory &mem, State &s, vec2d::Line *out, uint16_t max) {
+#ifndef HAL_ESP
+  switch (mem.variant) {
+    case STARWARS: return runVariant<STARWARS>(mem, s, out, max);
+    case MHAVOC: return runVariant<MHAVOC>(mem, s, out, max);
+    default: break;
+  }
+#endif
+  return run(mem, s, out, max);
+}
 
 } // namespace avg

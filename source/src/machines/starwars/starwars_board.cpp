@@ -125,10 +125,10 @@ static_assert((NATIVE_X1 * NATIVE_MUL) >> NATIVE_SHIFT == NATIVE_WIDTH - 1,
               "right edge on the last column");
 static_assert(NATIVE_WIDTH % 2 == 0 && NATIVE_WIDTH <= hal::VIDEO_NATIVE_W, "even, fits");
 
-static int16_t to_native(int16_t v) { return (v * NATIVE_MUL) >> NATIVE_SHIFT; }
+static inline int16_t to_native(int16_t v) { return (v * NATIVE_MUL) >> NATIVE_SHIFT; }
 
 // map_lines() for native: clip and one scale, no border
-static uint16_t map_native(vec2d::Line *lines, uint16_t count) {
+static uint16_t HAL_HOT_CODE map_native(vec2d::Line *lines, uint16_t count) {
   uint16_t kept = 0;
   for (uint16_t i = 0; i < count; i++) {
     vec2d::Line l = lines[i];
@@ -279,7 +279,7 @@ void starwarsBoard::reset_sound_cpu() {
   riot.edge_detect(riot_pa_in());
 }
 
-uint8_t starwarsBoard::in0() const {
+uint8_t HAL_HOT_CODE starwarsBoard::in0() const {
   const unsigned int k = input->buttons_get();
   uint8_t v = IN0_IDLE;
   if (k & BUTTON_COIN) {
@@ -291,17 +291,17 @@ uint8_t starwarsBoard::in0() const {
   return v;
 }
 
-uint8_t starwarsBoard::in1() const {
+uint8_t HAL_HOT_CODE starwarsBoard::in1() const {
   return IN1_IDLE | IN1_VG_HALT; // MATH_RUN (bit 7) low: runs are instant
 }
 
-uint8_t starwarsBoard::riot_pa_in() {
+uint8_t HAL_HOT_CODE starwarsBoard::riot_pa_in() {
   return PA_NO_SELFTEST | (tms.readyq_r(sound_cycles) ? PA_TMS_READYQ : 0) |
          (main_pending ? PA_MAIN_PENDING : 0) | (sound_pending ? PA_SOUND_PENDING : 0);
 }
 
 // RIOT pins -> TMS5220 (MAME pa_wr/pb_wr callbacks, /WS before /RS)
-void starwarsBoard::speech_pins() {
+void HAL_HOT_CODE starwarsBoard::speech_pins() {
   const uint8_t pa = riot.pa_output();
   tms.data_w(riot.pb_output());
   tms.wsq_w(pa & PA_TMS_WSQ, sound_cycles);
@@ -319,7 +319,7 @@ void starwarsBoard::frame_input() {
   yoke_y.step(dy);
 }
 
-void starwarsBoard::outlatch_write(uint8_t bit, bool v) {
+void HAL_HOT_CODE starwarsBoard::outlatch_write(uint8_t bit, bool v) {
   outlatch = (outlatch & ~(1 << bit)) | (v << bit);
   if (bit == OUT_BANK) {
     map_main_rom(v);
@@ -359,7 +359,7 @@ void GAME_IRAM __attribute__((noinline)) starwarsBoard::go() {
 }
 
 // I/O and NVRAM: RAM and ROM are in the map
-uint8_t starwarsBoard::main_read(uint16_t a) {
+uint8_t HAL_HOT_CODE starwarsBoard::main_read(uint16_t a) {
   if ((a & 0xff00) == NVRAM) {
     return nvram[a & 0xff] & 0x0f;
   }
@@ -387,7 +387,7 @@ uint8_t starwarsBoard::main_read(uint16_t a) {
   return 0;
 }
 
-void starwarsBoard::main_write(uint16_t a, uint8_t v) {
+void HAL_HOT_CODE starwarsBoard::main_write(uint16_t a, uint8_t v) {
   if ((a & 0xff00) == NVRAM) {
     nvram[a & 0xff] = v & 0x0f;
     return;
@@ -429,7 +429,7 @@ void starwarsBoard::main_write(uint16_t a, uint8_t v) {
 }
 
 // latch, RIOT: RAM and ROM are in the map
-uint8_t starwarsBoard::sound_read(uint16_t a) {
+uint8_t HAL_HOT_CODE starwarsBoard::sound_read(uint16_t a) {
   if (a >= S_LATCH_R && a < S_RIOT_RAM) {
     sound_pending = false;
     riot.edge_detect(riot_pa_in());
@@ -444,7 +444,7 @@ uint8_t starwarsBoard::sound_read(uint16_t a) {
   return 0;
 }
 
-void starwarsBoard::sound_write(uint16_t a, uint8_t v) {
+void HAL_HOT_CODE starwarsBoard::sound_write(uint16_t a, uint8_t v) {
   if (a < S_LATCH_R) {
     main_latch = v;
     main_pending = true;
@@ -490,7 +490,7 @@ unsigned char GAME_IRAM starwarsBoard::m6809_read_opcode(m6809_state *s, uint16_
 }
 
 // main CPU in an idle loop, waiting for the next IRQ
-bool starwarsBoard::main_idle() const {
+bool HAL_HOT_CODE starwarsBoard::main_idle() const {
   const IdleLoops &idle = board.idle;
   if (idle.bank0 && (outlatch & (1 << OUT_BANK))) {
     return false;
@@ -510,7 +510,7 @@ bool starwarsBoard::main_idle() const {
 // Sound CPU at IdleLoops::sound_pc: skips whole idle loop iterations up to
 // cycle until or the RIOT timer IRQ, keeping the timeout counter X above
 // 0. Returns false if nothing was skipped.
-bool starwarsBoard::sound_idle(uint32_t until) {
+bool HAL_HOT_CODE starwarsBoard::sound_idle(uint32_t until) {
   if (sound_cpu.DP != SOUND_IDLE_DP ||
       riot.ram_read(SOUND_IDLE_CHECK) != SOUND_IDLE_MAGIC || riot.ram_read(SOUND_IDLE_FLAG)) {
     return false;
@@ -534,7 +534,7 @@ bool starwarsBoard::sound_idle(uint32_t until) {
 
 // Sound CPU catches up to cycle until. The IRQ line is a level, asserted
 // while the RIOT raises it.
-void starwarsBoard::run_sound(uint32_t until) {
+void HAL_HOT_CODE starwarsBoard::run_sound(uint32_t until) {
   while ((int32_t)(sound_cycles - until) < 0) {
     if (riot.irq(sound_cycles)) {
       m6809_irq(&sound_cpu);
@@ -553,7 +553,7 @@ void starwarsBoard::run_sound(uint32_t until) {
 // CPU syncs it before each latch access (MAME: perfect quantum after a
 // latch write). The main IRQ holds until IRQ_ACK. In its idle loop the
 // main CPU skips ahead to the next IRQ.
-void starwarsBoard::run_frame() {
+void HAL_HOT_CODE starwarsBoard::run_frame() {
   frame_input();
 
   const uint32_t end = main_cycles + CYCLES_PER_FRAME;
