@@ -4,6 +4,9 @@
  */
 
 #include "m6809.h"
+#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
 
 /* ============================================================
  * Helper macros
@@ -17,25 +20,24 @@
 
 const MemPages m6809_no_map = {{0}};
 
-/* M6809_SMALL (RP2350, code in scarce RAM): data accesses as one copy each
-   instead of inlined at ~165 call sites (~4 KB) */
-#ifdef M6809_SMALL
+/* The step and its helpers, in RAM. The helpers are one copy each: one
+   call site per addressing mode and operation keeps the core near 6 KB. */
 #ifdef M6809_NO_IRAM
-#define M6809_DATA __attribute__((noinline))
+#define M6809_CODE
+#define M6809_TABLE
 #else
-#define M6809_DATA HAL_FAST_CODE __attribute__((noinline))
+#define M6809_CODE HAL_FAST_CODE
+#define M6809_TABLE HAL_FAST_DATA
 #endif
-#else
-#define M6809_DATA M6809_INLINE
-#endif
+#define M6809_HELPER static M6809_CODE __attribute__((noinline))
 
 /* data access: mapped page, else the machine's callback */
-static M6809_DATA uint8_t rd8(m6809_state *s, uint16_t a) {
+static M6809_INLINE uint8_t rd8(m6809_state *s, uint16_t a) {
     const uint8_t *page = s->map->read[a >> MEM_PAGE_SHIFT];
     return page ? page[a & MEM_PAGE_MASK] : m6809_read(s, a);
 }
 
-static M6809_DATA void wr8(m6809_state *s, uint16_t a, uint8_t v) {
+M6809_HELPER void wr8(m6809_state *s, uint16_t a, uint8_t v) {
     uint8_t *page = s->map->write[a >> MEM_PAGE_SHIFT];
     if (page) {
         page[a & MEM_PAGE_MASK] = v;
@@ -44,13 +46,36 @@ static M6809_DATA void wr8(m6809_state *s, uint16_t a, uint8_t v) {
     m6809_write(s, a, v);
 }
 
+/* high byte first; both bytes from one page lookup unless they are split */
+M6809_HELPER uint16_t rd16(m6809_state *s, uint16_t a) {
+    const uint8_t *page = s->map->read[a >> MEM_PAGE_SHIFT];
+    const uint16_t ofs = a & MEM_PAGE_MASK;
+    if (page && ofs != MEM_PAGE_MASK) {
+        return (uint16_t)(page[ofs] << 8) | page[ofs + 1];
+    }
+
+    const uint8_t hi = rd8(s, a);
+    return (uint16_t)(hi << 8) | rd8(s, (uint16_t)(a + 1));
+}
+
+static M6809_INLINE void wr16(m6809_state *s, uint16_t a, uint16_t v) {
+    wr8(s, a, (uint8_t)(v >> 8));
+    wr8(s, (uint16_t)(a + 1), (uint8_t)v);
+}
+
 /* operand bytes: data reads at PC */
-static M6809_INLINE uint8_t fetch8(m6809_state *s) {
+M6809_HELPER uint8_t fetch8(m6809_state *s) {
     return rd8(s, s->PC++);
 }
 
+static M6809_INLINE uint16_t fetch16(m6809_state *s) {
+    const uint16_t a = s->PC;
+    s->PC += 2;
+    return rd16(s, a);
+}
+
 /* KONAMI-1 opcode XOR, keyed by address bits A1/A3: index (A3<<1)|A1 */
-static const uint8_t konami1_xor[4] = { 0x22, 0x82, 0x28, 0x88 };
+static const uint8_t HAL_HOT_DATA konami1_xor[4] = { 0x22, 0x82, 0x28, 0x88 };
 
 /* opcodes: the fetch page, else the machine's opcode callback */
 static M6809_INLINE uint8_t fetch_op(m6809_state *s) {
@@ -66,76 +91,38 @@ static M6809_INLINE uint8_t fetch_op(m6809_state *s) {
     return op;
 }
 
-#define FETCH8(s)   fetch8(s)
-#define FETCH_OP(s) fetch_op(s)
-
-static inline uint16_t FETCH16(m6809_state *s) {
-    uint8_t hi = fetch8(s);
-    uint8_t lo = fetch8(s);
-    return ((uint16_t)hi << 8) | lo;
+static M6809_INLINE void push16(m6809_state *s, uint16_t v) {
+    wr8(s, --s->S, (uint8_t)v);
+    wr8(s, --s->S, (uint8_t)(v >> 8));
 }
 
-#define READ8(s,a)    rd8(s, a)
+enum { CC_NZ = M6809_CC_N | M6809_CC_Z, CC_NZV = CC_NZ | M6809_CC_V, CC_NZVC = CC_NZV | M6809_CC_C };
 
-static inline uint16_t READ16(m6809_state *s, uint16_t a) {
-    uint8_t hi = rd8(s, a);
-    uint8_t lo = rd8(s, (uint16_t)(a + 1));
-    return ((uint16_t)hi << 8) | lo;
+/* N and Z of a result; flags are computed without branches and CC is
+   written once */
+static M6809_INLINE uint8_t nz8(uint8_t v) {
+    return ((v >> 4) & M6809_CC_N) | (v ? 0 : M6809_CC_Z);
 }
 
-#define WRITE8(s,a,v) wr8(s, a, v)
-#define WRITE16(s,a,v) do { wr8(s,a,(uint8_t)((v)>>8)); wr8(s,(uint16_t)((a)+1),(uint8_t)(v)); } while(0)
-
-#define PUSH8(s,v)  do { (s)->S--; WRITE8(s, (s)->S, v); } while(0)
-#define PUSH16(s,v) do { PUSH8(s, (uint8_t)(v)); PUSH8(s, (uint8_t)((v)>>8)); } while(0)
-#define PULL8(s)    rd8(s, (s)->S++)
-
-static inline uint16_t PULL16(m6809_state *s) {
-    uint8_t hi = rd8(s, s->S++);
-    uint8_t lo = rd8(s, s->S++);
-    return ((uint16_t)hi << 8) | lo;
+static M6809_INLINE uint8_t nz16(uint16_t v) {
+    return ((v >> 12) & M6809_CC_N) | (v ? 0 : M6809_CC_Z);
 }
 
-#define PUSHU8(s,v)  do { (s)->U--; WRITE8(s, (s)->U, v); } while(0)
-#define PUSHU16(s,v) do { PUSHU8(s, (uint8_t)(v)); PUSHU8(s, (uint8_t)((v)>>8)); } while(0)
-#define PULLU8(s)    rd8(s, (s)->U++)
-
-static inline uint16_t PULLU16(m6809_state *s) {
-    uint8_t hi = rd8(s, s->U++);
-    uint8_t lo = rd8(s, s->U++);
-    return ((uint16_t)hi << 8) | lo;
-}
-
-/* CC flag helpers */
-#define SET_Z8(s,v)   do { if(!(uint8_t)(v)) (s)->CC |= M6809_CC_Z; else (s)->CC &= ~M6809_CC_Z; } while(0)
-#define SET_Z16(s,v)  do { if(!(uint16_t)(v)) (s)->CC |= M6809_CC_Z; else (s)->CC &= ~M6809_CC_Z; } while(0)
-#define SET_N8(s,v)   do { if((v)&0x80) (s)->CC |= M6809_CC_N; else (s)->CC &= ~M6809_CC_N; } while(0)
-#define SET_N16(s,v)  do { if((v)&0x8000) (s)->CC |= M6809_CC_N; else (s)->CC &= ~M6809_CC_N; } while(0)
-
-static void set_nz8(m6809_state *s, uint8_t v) {
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z);
-    if (!v) s->CC |= M6809_CC_Z;
-    if (v & 0x80) s->CC |= M6809_CC_N;
-}
-
-static void set_nz16(m6809_state *s, uint16_t v) {
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z);
-    if (!v) s->CC |= M6809_CC_Z;
-    if (v & 0x8000) s->CC |= M6809_CC_N;
+static M6809_INLINE void set_cc(m6809_state *s, uint8_t clear, uint8_t set) {
+    s->CC = (s->CC & ~clear) | set;
 }
 
 /* ============================================================
  * Indexed addressing mode
  * ============================================================ */
 
-static uint16_t *get_index_reg(m6809_state *s, uint8_t postbyte) {
-    switch ((postbyte >> 5) & 3) {
-        case 0: return &s->X;
-        case 1: return &s->Y;
-        case 2: return &s->U;
-        case 3: return &s->S;
-    }
-    return &s->X;
+/* X, Y, U, S follow each other: postbyte bits 5-6 */
+static_assert(offsetof(m6809_state, Y) == offsetof(m6809_state, X) + 2 &&
+              offsetof(m6809_state, U) == offsetof(m6809_state, X) + 4 &&
+              offsetof(m6809_state, S) == offsetof(m6809_state, X) + 6, "index registers in order");
+
+static M6809_INLINE uint16_t *index_reg(m6809_state *s, uint8_t postbyte) {
+    return (uint16_t *)((uint8_t *)s + offsetof(m6809_state, X)) + ((postbyte >> 5) & 3);
 }
 
 /* Dummy bus cycles of the indexed modes (MAME m6809.lst INDEXED): reads
@@ -154,9 +141,9 @@ static void index_dummies(m6809_state *s, uint8_t pc_reads, uint8_t vma) {
 static const uint8_t INDEX_PC_READS[16] = {1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 2, 0, 0, 0, 0};
 static const uint8_t INDEX_VMA[16] = {2, 3, 2, 3, 0, 1, 1, 0, 0, 3, 0, 3, 1, 4, 0, 1};
 
-static uint16_t indexed_addr(m6809_state *s) {
-    uint8_t postbyte = FETCH8(s);
-    uint16_t *reg = get_index_reg(s, postbyte);
+M6809_HELPER uint16_t indexed_addr(m6809_state *s) {
+    uint8_t postbyte = rd8(s, s->PC++);
+    uint16_t *reg = index_reg(s, postbyte);
     uint16_t ea;
     int16_t offset;
 
@@ -176,11 +163,11 @@ static uint16_t indexed_addr(m6809_state *s) {
 
     /* Special case: mode 0x0F + indirect = [n16] extended indirect */
     if (mode == 0x0F && indirect) {
-        ea = FETCH16(s); s->cycles += 5;
+        ea = fetch16(s); s->cycles += 5;
         if (s->dummy_reads) {
             index_dummies(s, 0, 1);
         }
-        ea = READ16(s, ea);
+        ea = rd16(s, ea);
         if (s->dummy_reads) {
             index_dummies(s, 0, 1);
         }
@@ -203,18 +190,18 @@ static uint16_t indexed_addr(m6809_state *s) {
         case 0x06: /* A,R */
             ea = *reg + (int16_t)(int8_t)s->A; s->cycles += 1; break;
         case 0x08: /* n8,R */
-            offset = (int16_t)(int8_t)FETCH8(s);
+            offset = (int16_t)(int8_t)fetch8(s);
             ea = *reg + offset; s->cycles += 1; break;
         case 0x09: /* n16,R */
-            offset = (int16_t)FETCH16(s);
+            offset = (int16_t)fetch16(s);
             ea = *reg + offset; s->cycles += 4; break;
         case 0x0B: /* D,R */
             ea = *reg + (int16_t)REG_D(s); s->cycles += 4; break;
         case 0x0C: /* n8,PC */
-            offset = (int16_t)(int8_t)FETCH8(s);
+            offset = (int16_t)(int8_t)fetch8(s);
             ea = s->PC + offset; s->cycles += 1; break;
         case 0x0D: /* n16,PC */
-            offset = (int16_t)FETCH16(s);
+            offset = (int16_t)fetch16(s);
             ea = s->PC + offset; s->cycles += 5; break;
         default:
             ea = 0; break;
@@ -226,7 +213,7 @@ static uint16_t indexed_addr(m6809_state *s) {
 
     /* Indirect: dereference the computed effective address */
     if (indirect) {
-        ea = READ16(s, ea);
+        ea = rd16(s, ea);
         if (s->dummy_reads) {
             index_dummies(s, 0, 1);
         }
@@ -237,235 +224,62 @@ static uint16_t indexed_addr(m6809_state *s) {
 }
 
 /* ============================================================
- * Addressing mode helpers
+ * Operations: the result, its flags in CC
  * ============================================================ */
 
-static uint16_t direct_addr(m6809_state *s) {
-    return ((uint16_t)s->DP << 8) | FETCH8(s);
-}
-
-static uint16_t extended_addr(m6809_state *s) {
-    return FETCH16(s);
-}
-
-/* ============================================================
- * ALU operations - 8 bit
- * ============================================================ */
-
-static uint8_t op_add8(m6809_state *s, uint8_t a, uint8_t b) {
-    uint16_t r = a + b;
-    s->CC &= ~(M6809_CC_H | M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C);
-    if (((a ^ b ^ r) & 0x10)) s->CC |= M6809_CC_H;
-    if (r & 0x80) s->CC |= M6809_CC_N;
-    if (!(r & 0xFF)) s->CC |= M6809_CC_Z;
-    if (((a ^ b ^ 0xFF) & (a ^ r)) & 0x80) s->CC |= M6809_CC_V;
-    if (r & 0x100) s->CC |= M6809_CC_C;
+/* a - b - borrow; also the compares */
+M6809_HELPER uint8_t sub8(m6809_state *s, uint8_t a, uint8_t b, uint8_t borrow) {
+    const uint32_t r = (uint32_t)a - b - borrow;
+    set_cc(s, CC_NZVC, nz8((uint8_t)r) | ((((a ^ b) & (a ^ r)) >> 6) & M6809_CC_V) |
+                       ((r >> 8) & M6809_CC_C));
     return (uint8_t)r;
 }
 
-static uint8_t op_adc8(m6809_state *s, uint8_t a, uint8_t b) {
-    uint16_t r = a + b + (s->CC & M6809_CC_C ? 1 : 0);
-    s->CC &= ~(M6809_CC_H | M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C);
-    if (((a ^ b ^ r) & 0x10)) s->CC |= M6809_CC_H;
-    if (r & 0x80) s->CC |= M6809_CC_N;
-    if (!(r & 0xFF)) s->CC |= M6809_CC_Z;
-    if (((a ^ b ^ 0xFF) & (a ^ r)) & 0x80) s->CC |= M6809_CC_V;
-    if (r & 0x100) s->CC |= M6809_CC_C;
+M6809_HELPER uint8_t add8(m6809_state *s, uint8_t a, uint8_t b, uint8_t carry) {
+    const uint32_t r = (uint32_t)a + b + carry;
+    set_cc(s, CC_NZVC | M6809_CC_H,
+           nz8((uint8_t)r) | (((a ^ b ^ r) << 1) & M6809_CC_H) |
+           (((~(a ^ b) & (a ^ r)) >> 6) & M6809_CC_V) | ((r >> 8) & M6809_CC_C));
     return (uint8_t)r;
 }
 
-static uint8_t op_sub8(m6809_state *s, uint8_t a, uint8_t b) {
-    uint16_t r = a - b;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C);
-    if (r & 0x80) s->CC |= M6809_CC_N;
-    if (!(r & 0xFF)) s->CC |= M6809_CC_Z;
-    if (((a ^ b) & (a ^ r)) & 0x80) s->CC |= M6809_CC_V;
-    if (r & 0x100) s->CC |= M6809_CC_C;
-    return (uint8_t)r;
-}
-
-static uint8_t op_sbc8(m6809_state *s, uint8_t a, uint8_t b) {
-    uint16_t r = a - b - (s->CC & M6809_CC_C ? 1 : 0);
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C);
-    if (r & 0x80) s->CC |= M6809_CC_N;
-    if (!(r & 0xFF)) s->CC |= M6809_CC_Z;
-    if (((a ^ b) & (a ^ r)) & 0x80) s->CC |= M6809_CC_V;
-    if (r & 0x100) s->CC |= M6809_CC_C;
-    return (uint8_t)r;
-}
-
-static void op_cmp8(m6809_state *s, uint8_t a, uint8_t b) {
-    op_sub8(s, a, b); /* discard result */
-}
-
-static uint8_t op_and8(m6809_state *s, uint8_t a, uint8_t b) {
-    uint8_t r = a & b;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V);
-    set_nz8(s, r);
-    return r;
-}
-
-static uint8_t op_or8(m6809_state *s, uint8_t a, uint8_t b) {
-    uint8_t r = a | b;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V);
-    set_nz8(s, r);
-    return r;
-}
-
-static uint8_t op_eor8(m6809_state *s, uint8_t a, uint8_t b) {
-    uint8_t r = a ^ b;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V);
-    set_nz8(s, r);
-    return r;
-}
-
-static void op_bit8(m6809_state *s, uint8_t a, uint8_t b) {
-    op_and8(s, a, b); /* discard result */
-}
-
-static void op_tst8(m6809_state *s, uint8_t v) {
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V);
-    set_nz8(s, v);
-}
-
-/* ALU operations - 16 bit */
-
-static uint16_t op_add16(m6809_state *s, uint16_t a, uint16_t b) {
-    uint32_t r = (uint32_t)a + b;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C);
-    if (r & 0x8000) s->CC |= M6809_CC_N;
-    if (!(r & 0xFFFF)) s->CC |= M6809_CC_Z;
-    if (((a ^ b ^ 0xFFFF) & (a ^ r)) & 0x8000) s->CC |= M6809_CC_V;
-    if (r & 0x10000) s->CC |= M6809_CC_C;
+M6809_HELPER uint16_t sub16(m6809_state *s, uint16_t a, uint16_t b) {
+    const uint32_t r = (uint32_t)a - b;
+    set_cc(s, CC_NZVC, nz16((uint16_t)r) | ((((a ^ b) & (a ^ r)) >> 14) & M6809_CC_V) |
+                       ((r >> 16) & M6809_CC_C));
     return (uint16_t)r;
 }
 
-static uint16_t op_sub16(m6809_state *s, uint16_t a, uint16_t b) {
-    uint32_t r = (uint32_t)a - b;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C);
-    if (r & 0x8000) s->CC |= M6809_CC_N;
-    if (!(r & 0xFFFF)) s->CC |= M6809_CC_Z;
-    if (((a ^ b) & (a ^ r)) & 0x8000) s->CC |= M6809_CC_V;
-    if (r & 0x10000) s->CC |= M6809_CC_C;
+static M6809_INLINE uint16_t add16(m6809_state *s, uint16_t a, uint16_t b) {
+    const uint32_t r = (uint32_t)a + b;
+    set_cc(s, CC_NZVC, nz16((uint16_t)r) | (((~(a ^ b) & (a ^ r)) >> 14) & M6809_CC_V) |
+                       ((r >> 16) & M6809_CC_C));
     return (uint16_t)r;
 }
 
-static void op_cmp16(m6809_state *s, uint16_t a, uint16_t b) {
-    op_sub16(s, a, b);
+/* load, store, AND, OR, EOR, BIT, TST */
+static M6809_INLINE uint8_t logic8(m6809_state *s, uint8_t v) {
+    set_cc(s, CC_NZV, nz8(v));
+    return v;
 }
 
-/* Shift/Rotate operations */
-
-static uint8_t op_asl8(m6809_state *s, uint8_t v) {
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C);
-    if (v & 0x80) s->CC |= M6809_CC_C;
-    uint8_t r = v << 1;
-    set_nz8(s, r);
-    if (((v ^ r) & 0x80)) s->CC |= M6809_CC_V;
-    return r;
+static M6809_INLINE uint16_t logic16(m6809_state *s, uint16_t v) {
+    set_cc(s, CC_NZV, nz16(v));
+    return v;
 }
 
-static uint8_t op_asr8(m6809_state *s, uint8_t v) {
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_C);
-    if (v & 0x01) s->CC |= M6809_CC_C;
-    uint8_t r = (v >> 1) | (v & 0x80);
-    set_nz8(s, r);
-    return r;
-}
+/* Taken branches: bit = condition (opcode bits 0-3), entry = CC bits 0-3 (NZVC) */
+static const uint16_t M6809_TABLE BRANCH_TAKEN[16] = {
+    0x5555, 0x5569, 0xa655, 0xa669, 0x9599, 0x95a9, 0xa699, 0xa6a9,
+    0xa955, 0xa969, 0x5a55, 0x5a69, 0xa999, 0xa9a9, 0x9a99, 0x9aa9,
+};
 
-static uint8_t op_lsr8(m6809_state *s, uint8_t v) {
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_C);
-    if (v & 0x01) s->CC |= M6809_CC_C;
-    uint8_t r = v >> 1;
-    set_nz8(s, r);
-    return r;
-}
-
-static uint8_t op_rol8(m6809_state *s, uint8_t v) {
-    uint8_t c = s->CC & M6809_CC_C ? 1 : 0;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C);
-    if (v & 0x80) s->CC |= M6809_CC_C;
-    uint8_t r = (v << 1) | c;
-    set_nz8(s, r);
-    if (((v ^ r) & 0x80)) s->CC |= M6809_CC_V;
-    return r;
-}
-
-static uint8_t op_ror8(m6809_state *s, uint8_t v) {
-    uint8_t c = s->CC & M6809_CC_C ? 0x80 : 0;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_C);
-    if (v & 0x01) s->CC |= M6809_CC_C;
-    uint8_t r = (v >> 1) | c;
-    set_nz8(s, r);
-    return r;
-}
-
-static uint8_t op_neg8(m6809_state *s, uint8_t v) {
-    uint8_t r = (uint8_t)(0 - v);
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V | M6809_CC_C);
-    set_nz8(s, r);
-    if (v == 0x80) s->CC |= M6809_CC_V;
-    if (r) s->CC |= M6809_CC_C;
-    return r;
-}
-
-static uint8_t op_com8(m6809_state *s, uint8_t v) {
-    uint8_t r = ~v;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V);
-    s->CC |= M6809_CC_C;
-    set_nz8(s, r);
-    return r;
-}
-
-static uint8_t op_inc8(m6809_state *s, uint8_t v) {
-    uint8_t r = v + 1;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V);
-    set_nz8(s, r);
-    if (v == 0x7F) s->CC |= M6809_CC_V;
-    return r;
-}
-
-static uint8_t op_dec8(m6809_state *s, uint8_t v) {
-    uint8_t r = v - 1;
-    s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V);
-    set_nz8(s, r);
-    if (v == 0x80) s->CC |= M6809_CC_V;
-    return r;
-}
-
-static uint8_t op_clr8(m6809_state *s) {
-    s->CC &= ~(M6809_CC_N | M6809_CC_V | M6809_CC_C);
-    s->CC |= M6809_CC_Z;
-    return 0;
-}
-
-/* Branch condition check */
-static int branch_cond(m6809_state *s, uint8_t cond) {
-    switch (cond & 0x0F) {
-        case 0x0: return 1;                                         /* BRA */
-        case 0x1: return 0;                                         /* BRN */
-        case 0x2: return !(s->CC & (M6809_CC_C | M6809_CC_Z));     /* BHI */
-        case 0x3: return  (s->CC & (M6809_CC_C | M6809_CC_Z)) != 0;/* BLS */
-        case 0x4: return !(s->CC & M6809_CC_C);                    /* BCC/BHS */
-        case 0x5: return  (s->CC & M6809_CC_C) != 0;               /* BCS/BLO */
-        case 0x6: return !(s->CC & M6809_CC_Z);                    /* BNE */
-        case 0x7: return  (s->CC & M6809_CC_Z) != 0;               /* BEQ */
-        case 0x8: return !(s->CC & M6809_CC_V);                    /* BVC */
-        case 0x9: return  (s->CC & M6809_CC_V) != 0;               /* BVS */
-        case 0xA: return !(s->CC & M6809_CC_N);                    /* BPL */
-        case 0xB: return  (s->CC & M6809_CC_N) != 0;               /* BMI */
-        case 0xC: return !((s->CC & M6809_CC_N) != 0) == !((s->CC & M6809_CC_V) != 0); /* BGE */
-        case 0xD: return  ((s->CC & M6809_CC_N) != 0) != ((s->CC & M6809_CC_V) != 0);  /* BLT */
-        case 0xE: return !(s->CC & M6809_CC_Z) &&                  /* BGT */
-                         (!!(s->CC & M6809_CC_N) == !!(s->CC & M6809_CC_V));
-        case 0xF: return  (s->CC & M6809_CC_Z) ||                  /* BLE */
-                         (!!(s->CC & M6809_CC_N) != !!(s->CC & M6809_CC_V));
-    }
-    return 0;
+static M6809_INLINE bool branch_taken(const m6809_state *s, uint8_t op) {
+    return (BRANCH_TAKEN[s->CC & CC_NZVC] >> (op & 0x0f)) & 1;
 }
 
 /* Register access by post-byte encoding (TFR/EXG) */
-static uint16_t get_reg(m6809_state *s, uint8_t code) {
+M6809_HELPER uint16_t get_reg(m6809_state *s, uint8_t code) {
     switch (code & 0x0F) {
         case 0x0: return REG_D(s);
         case 0x1: return s->X;
@@ -481,7 +295,7 @@ static uint16_t get_reg(m6809_state *s, uint8_t code) {
     }
 }
 
-static void set_reg(m6809_state *s, uint8_t code, uint16_t val) {
+M6809_HELPER void set_reg(m6809_state *s, uint8_t code, uint16_t val) {
     switch (code & 0x0F) {
         case 0x0: SET_D(s, val); break;
         case 0x1: s->X = val; break;
@@ -497,33 +311,71 @@ static void set_reg(m6809_state *s, uint8_t code, uint16_t val) {
 }
 
 /* ============================================================
- * Push/Pull entire state for interrupts
+ * Push/Pull registers: PSHS, PULS, PSHU, PULU, RTI, interrupts
  * ============================================================ */
+
+/* postbyte bits */
+enum { REGS_CC = 0x01, REGS_A = 0x02, REGS_B = 0x04, REGS_DP = 0x08,
+       REGS_X = 0x10, REGS_Y = 0x20, REGS_US = 0x40, REGS_PC = 0x80, REGS_ALL = 0xff };
+
+/* *sp: S or U, us: the other one. Returns the bytes moved. */
+M6809_HELPER uint8_t push_regs(m6809_state *s, uint16_t *sp, uint16_t us, uint8_t regs) {
+    const uint16_t top = *sp;
+    const uint16_t wide[4] = {s->X, s->Y, us, s->PC};
+    for (int8_t i = 3; i >= 0; i--) {
+        if (regs & (REGS_X << i)) {
+            wr8(s, --*sp, (uint8_t)wide[i]);
+            wr8(s, --*sp, (uint8_t)(wide[i] >> 8));
+        }
+    }
+
+    if (regs & REGS_DP) { wr8(s, --*sp, s->DP); }
+    if (regs & REGS_B) { wr8(s, --*sp, s->B); }
+    if (regs & REGS_A) { wr8(s, --*sp, s->A); }
+    if (regs & REGS_CC) { wr8(s, --*sp, s->CC); }
+    return (uint8_t)(top - *sp);
+}
+
+/* counterpart, *us: the other stack pointer */
+M6809_HELPER uint8_t pull_regs(m6809_state *s, uint16_t *sp, uint16_t *us, uint8_t regs) {
+    uint8_t bytes = 0;
+    uint8_t *const narrow[4] = {&s->CC, &s->A, &s->B, &s->DP};
+    for (uint8_t i = 0; i < 4; i++) {
+        if (regs & (REGS_CC << i)) {
+            *narrow[i] = rd8(s, (*sp)++);
+            bytes++;
+        }
+    }
+
+    uint16_t *const wide[4] = {&s->X, &s->Y, us, &s->PC};
+    for (uint8_t i = 0; i < 4; i++) {
+        if (regs & (REGS_X << i)) {
+            const uint16_t a = *sp;
+            *sp += 2;
+            *wide[i] = rd16(s, a);
+            bytes += 2;
+        }
+    }
+    return bytes;
+}
 
 static void push_entire_state(m6809_state *s) {
     s->CC |= M6809_CC_E;
-    PUSH16(s, s->PC);
-    PUSH16(s, s->U);
-    PUSH16(s, s->Y);
-    PUSH16(s, s->X);
-    PUSH8(s, s->DP);
-    PUSH8(s, s->B);
-    PUSH8(s, s->A);
-    PUSH8(s, s->CC);
+    push_regs(s, &s->S, s->U, REGS_ALL);
 }
 
 /* ============================================================
  * Interrupt handling
  * ============================================================ */
 
-static void check_interrupts(m6809_state *s) {
+static __attribute__((noinline)) void check_interrupts(m6809_state *s) {
     if (s->nmi_pending && s->nmi_armed) {
         s->nmi_pending = 0;
         /* CWAI (halted==2) already pushed state; skip re-push */
         if (s->halted != 2) push_entire_state(s);
         s->halted = 0;
         s->CC |= M6809_CC_I | M6809_CC_F;
-        s->PC = READ16(s, 0xFFFC);
+        s->PC = rd16(s, 0xFFFC);
         s->cycles += 19;
         return;
     }
@@ -533,13 +385,13 @@ static void check_interrupts(m6809_state *s) {
         if (s->halted != 2) {
             /* Normal FIRQ: push CC and PC only */
             s->CC &= ~M6809_CC_E;
-            PUSH16(s, s->PC);
-            PUSH8(s, s->CC);
+            push16(s, s->PC);
+            wr8(s, --s->S, s->CC);
         }
         /* CWAI already pushed entire state (E=1), just vector */
         s->halted = 0;
         s->CC |= M6809_CC_I | M6809_CC_F;
-        s->PC = READ16(s, 0xFFF6);
+        s->PC = rd16(s, 0xFFF6);
         s->cycles += 10;
         return;
     }
@@ -550,7 +402,7 @@ static void check_interrupts(m6809_state *s) {
         if (s->halted != 2) push_entire_state(s);
         s->halted = 0;
         s->CC |= M6809_CC_I;
-        s->PC = READ16(s, 0xFFF8);
+        s->PC = rd16(s, 0xFFF8);
         s->cycles += 19;
         return;
     }
@@ -581,11 +433,16 @@ void m6809_reset_map(m6809_state *s, const MemPages *map) {
     s->cycles = 0;
     s->total_cycles = 0;
     s->konami1 = 0;
-    s->PC = READ16(s, 0xFFFE);
+    s->PC = rd16(s, 0xFFFE);
 }
 
-void m6809_irq(m6809_state *s) {
+/* In RAM: machines call it before every step while the line is held, mostly
+   masked by the handler that runs */
+void M6809_CODE m6809_irq(m6809_state *s) {
     s->irq_pending = 1;
+    if ((s->CC & M6809_CC_I) && !(s->halted | s->nmi_pending | s->firq_pending)) {
+        return;
+    }
     check_interrupts(s);
 
     if (s->halted) {
@@ -607,39 +464,223 @@ void m6809_nmi(m6809_state *s) {
 
 /* ============================================================
  * Main execute step
- * ============================================================ */
+ * ============================================================
+ *
+ * Opcodes 80-ff (and their 10xx / 11xx variants) and the read-modify-write
+ * columns 0x, 4x-7x are regular: bits 4-5 (4-6) select the operand, bits
+ * 0-3 the operation. The operand is resolved once, then one switch runs
+ * the operation.
+ */
 
-int m6809_step(m6809_state *s, char count) {
-  uint8_t op, val8, postbyte;
-  uint16_t ea, val16;
-  int16_t offset;
-  int sum = 0;
+enum { CYCLES_NOP = 2, OP_BSR = 0x8d };
 
-  for (int i=0; i < count; i++) {
-    /* cycles of this instruction only: indexed modes add to it */
-    s->cycles = 0;
+/* operations in opcode bits 0-3; RMW_ in 0x, 4x-7x, ALU_ in 80-ff */
+enum { RMW_NEG = 0x0, RMW_COM = 0x3, RMW_LSR = 0x4, RMW_ROR = 0x6, RMW_ASR = 0x7, RMW_ASL = 0x8,
+       RMW_ROL = 0x9, RMW_DEC = 0xa, RMW_INC = 0xc, RMW_TST = 0xd, RMW_JMP = 0xe, RMW_CLR = 0xf };
+enum { ALU_SUB = 0x0, ALU_CMP = 0x1, ALU_SBC = 0x2, ALU_SUBD = 0x3, ALU_AND = 0x4, ALU_BIT = 0x5,
+       ALU_LD = 0x6, ALU_ST = 0x7, ALU_EOR = 0x8, ALU_ADC = 0x9, ALU_OR = 0xa, ALU_ADD = 0xb,
+       ALU_CMPX = 0xc, ALU_JSR = 0xd, ALU_LDX = 0xe, ALU_STX = 0xf };
+enum { OPERAND_IMM, OPERAND_DIRECT, OPERAND_INDEXED, OPERAND_EXTENDED };
 
-    /* CWAI (halted==2): CPU is stopped with its state already pushed, waiting
-       for an interrupt — do not fetch. check_interrupts() clears halted and
-       vectors when the IRQ arrives. Executing past CWAI re-pushes 12 bytes per
-       loop pass and makes the eventual RTI pop a misaligned frame (wild PC).
-       SYNC (halted==1) deliberately keeps falling through as before. */
-    if (s->halted == 2) {
-        s->total_cycles += 1;
-        sum += 1;
-        continue;
+/* cycles of 0x and 4x-ff, without those of the indexed mode; 0: undefined
+   or not in these columns */
+static const uint8_t M6809_TABLE M6809_CYCLES[256] = {
+/*        0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f */
+/* 0x */  6, 0, 0, 6, 6, 0, 6, 6, 6, 6, 6, 0, 6, 6, 3, 6,
+/* 1x */  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+/* 2x */  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+/* 3x */  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+/* 4x */  2, 0, 0, 2, 2, 0, 2, 2, 2, 2, 2, 0, 2, 2, 0, 2,
+/* 5x */  2, 0, 0, 2, 2, 0, 2, 2, 2, 2, 2, 0, 2, 2, 0, 2,
+/* 6x */  6, 0, 0, 6, 6, 0, 6, 6, 6, 6, 6, 0, 6, 6, 3, 6,
+/* 7x */  7, 0, 0, 7, 7, 0, 7, 7, 7, 7, 7, 0, 7, 7, 4, 7,
+/* 8x */  2, 2, 2, 4, 2, 2, 2, 0, 2, 2, 2, 2, 4, 7, 3, 0,
+/* 9x */  4, 4, 4, 6, 4, 4, 4, 4, 4, 4, 4, 4, 6, 7, 5, 5,
+/* ax */  4, 4, 4, 6, 4, 4, 4, 4, 4, 4, 4, 4, 6, 7, 5, 5,
+/* bx */  5, 5, 5, 7, 5, 5, 5, 5, 5, 5, 5, 5, 7, 8, 6, 6,
+/* cx */  2, 2, 2, 4, 2, 2, 2, 0, 2, 2, 2, 2, 3, 0, 3, 0,
+/* dx */  4, 4, 4, 6, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5,
+/* ex */  4, 4, 4, 6, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5,
+/* fx */  5, 5, 5, 7, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6,
+};
+
+static M6809_INLINE uint16_t direct_addr(m6809_state *s) {
+    return (uint16_t)(s->DP << 8) | rd8(s, s->PC++);
+}
+
+/* result of the read-modify-write operation fn on v, flags set */
+static M6809_INLINE uint8_t rmw_result(m6809_state *s, uint8_t fn, uint8_t v) {
+    const uint8_t carry = s->CC & M6809_CC_C;
+    uint8_t r;
+    switch (fn) {
+        case RMW_NEG:
+            return sub8(s, 0, v, 0);
+        case RMW_COM:
+            r = ~v;
+            set_cc(s, CC_NZVC, nz8(r) | M6809_CC_C);
+            return r;
+        case RMW_LSR:
+            r = v >> 1;
+            set_cc(s, CC_NZ | M6809_CC_C, nz8(r) | (v & 1));
+            return r;
+        case RMW_ROR:
+            r = (v >> 1) | (carry << 7);
+            set_cc(s, CC_NZ | M6809_CC_C, nz8(r) | (v & 1));
+            return r;
+        case RMW_ASR:
+            r = (v >> 1) | (v & 0x80);
+            set_cc(s, CC_NZ | M6809_CC_C, nz8(r) | (v & 1));
+            return r;
+        case RMW_ASL:
+        case RMW_ROL:
+            r = (v << 1) | (fn == RMW_ROL ? carry : 0);
+            set_cc(s, CC_NZVC, nz8(r) | (((v ^ r) >> 6) & M6809_CC_V) | (v >> 7));
+            return r;
+        case RMW_DEC:
+            r = v - 1;
+            set_cc(s, CC_NZV, nz8(r) | (v == 0x80 ? M6809_CC_V : 0));
+            return r;
+        case RMW_INC:
+            r = v + 1;
+            set_cc(s, CC_NZV, nz8(r) | (v == 0x7f ? M6809_CC_V : 0));
+            return r;
+        case RMW_CLR:
+            set_cc(s, CC_NZVC, M6809_CC_Z);
+            return 0;
+        default: /* RMW_TST */
+            return logic8(s, v);
+    }
+}
+
+/* columns 0x (direct), 4x (A), 5x (B), 6x (indexed), 7x (extended) */
+static M6809_INLINE void rmw(m6809_state *s, uint8_t op) {
+    const uint8_t fn = op & 0x0f;
+    uint16_t ea;
+    switch (op >> 4) {
+        case 0x4: s->A = rmw_result(s, fn, s->A); return;
+        case 0x5: s->B = rmw_result(s, fn, s->B); return;
+        case 0x0: ea = direct_addr(s); break;
+        case 0x6: ea = indexed_addr(s); break;
+        default: ea = fetch16(s); break;
     }
 
-    op = FETCH_OP(s);
+    if (fn == RMW_JMP) {
+        s->PC = ea;
+        return;
+    }
+    const uint8_t r = rmw_result(s, fn, fn == RMW_CLR ? 0 : rd8(s, ea));
+    if (fn != RMW_TST) {
+        wr8(s, ea, r);
+    }
+}
 
+/* address of the operand of 80-ff */
+static M6809_INLINE uint16_t operand_addr(m6809_state *s, uint8_t op) {
+    enum { WIDE = 1 << ALU_SUBD | 1 << ALU_CMPX | 1 << ALU_LDX }; /* 16 bit immediate */
+    switch ((op >> 4) & 3) {
+        case OPERAND_IMM: {
+            const uint16_t ea = s->PC;
+            s->PC = ea + 1 + ((WIDE >> (op & 0x0f)) & 1);
+            return ea;
+        }
+        case OPERAND_DIRECT: return direct_addr(s);
+        case OPERAND_INDEXED: return indexed_addr(s);
+        default: return fetch16(s);
+    }
+}
+
+static_assert(offsetof(m6809_state, B) == offsetof(m6809_state, A) + 1, "A, B in order");
+
+/* 80-ff: bit 6 selects B, D, U instead of A, X */
+static M6809_INLINE void alu(m6809_state *s, uint8_t op) {
+    uint16_t ea = operand_addr(s, op);
+    const uint8_t high = (op >> 6) & 1;
+    uint8_t *const acc = &s->A + high; /* B follows A */
+
+    switch (op & 0x0f) {
+        case ALU_SUB: *acc = sub8(s, *acc, rd8(s, ea), 0); return;
+        case ALU_CMP: sub8(s, *acc, rd8(s, ea), 0); return;
+        case ALU_SBC: *acc = sub8(s, *acc, rd8(s, ea), s->CC & M6809_CC_C); return;
+        case ALU_AND: *acc = logic8(s, *acc & rd8(s, ea)); return;
+        case ALU_BIT: logic8(s, *acc & rd8(s, ea)); return;
+        case ALU_LD:  *acc = logic8(s, rd8(s, ea)); return;
+        case ALU_EOR: *acc = logic8(s, *acc ^ rd8(s, ea)); return;
+        case ALU_ADC: *acc = add8(s, *acc, rd8(s, ea), s->CC & M6809_CC_C); return;
+        case ALU_OR:  *acc = logic8(s, *acc | rd8(s, ea)); return;
+        case ALU_ADD: *acc = add8(s, *acc, rd8(s, ea), 0); return;
+
+        case ALU_ST: {
+            const uint8_t v = *acc;
+            wr8(s, ea, v);
+            logic8(s, v);
+            return;
+        }
+
+        case ALU_SUBD: { /* SUBD, ADDD */
+            const uint16_t m = rd16(s, ea), d = REG_D(s);
+            const uint16_t r = high ? add16(s, d, m) : sub16(s, d, m);
+            SET_D(s, r);
+            return;
+        }
+
+        case ALU_CMPX: { /* CMPX, LDD */
+            const uint16_t m = rd16(s, ea);
+            if (high) {
+                SET_D(s, m);
+                logic16(s, m);
+                return;
+            }
+            sub16(s, s->X, m);
+            return;
+        }
+
+        case ALU_JSR: /* BSR, JSR, STD */
+            if (high) {
+                const uint16_t d = REG_D(s);
+                wr16(s, ea, d);
+                logic16(s, d);
+                return;
+            }
+            if (op == OP_BSR) {
+                ea = s->PC + (int8_t)rd8(s, ea);
+            }
+            push16(s, s->PC);
+            s->PC = ea;
+            return;
+
+        case ALU_LDX: /* LDX, LDU */
+            *(high ? &s->U : &s->X) = logic16(s, rd16(s, ea));
+            return;
+
+        case ALU_STX: { /* STX, STU */
+            const uint16_t v = high ? s->U : s->X;
+            wr16(s, ea, v);
+            logic16(s, v);
+            return;
+        }
+    }
+}
+
+/* 1x and 3x without 10, 11: transfers, stacks, LEA, returns; undefined
+   opcodes of every column */
+static M6809_INLINE void control(m6809_state *s, uint8_t op) {
+    uint8_t postbyte;
+    uint16_t val16;
     switch (op) {
-        /* ======== Page 0 inherent ======== */
-        case 0x12: /* NOP */
-            s->cycles = 2; break;
-
         case 0x13: /* SYNC - halt until any interrupt (halted=1) */
             s->halted = 1;
             s->cycles = 4; break;
+
+        case 0x16: /* LBRA */
+            val16 = fetch16(s);
+            s->PC += val16;
+            s->cycles = 5; break;
+
+        case 0x17: /* LBSR */
+            val16 = fetch16(s);
+            push16(s, s->PC);
+            s->PC += val16;
+            s->cycles = 9; break;
 
         case 0x19: /* DAA */
         {
@@ -651,141 +692,83 @@ int m6809_step(m6809_state *s, char count) {
             if (msn > 0x80 && lsn > 9) { cf |= 0x60; }
             if (msn > 0x90 || (s->CC & M6809_CC_C)) { cf |= 0x60; }
             t += cf;
-            s->CC &= ~(M6809_CC_N | M6809_CC_Z | M6809_CC_V);
-            if (t & 0x100) s->CC |= M6809_CC_C;
             s->A = (uint8_t)t;
-            set_nz8(s, s->A);
+            set_cc(s, CC_NZV, nz8(s->A) | ((t >> 8) & M6809_CC_C));
             s->cycles = 2;
             break;
         }
 
         case 0x1A: /* ORCC #imm */
-            s->CC |= FETCH8(s);
+            postbyte = fetch8(s);
+            s->CC |= postbyte;
             s->cycles = 3; break;
 
         case 0x1C: /* ANDCC #imm */
-            s->CC &= FETCH8(s);
+            postbyte = fetch8(s);
+            s->CC &= postbyte;
             s->cycles = 3; break;
 
         case 0x1D: /* SEX */
             s->A = (s->B & 0x80) ? 0xFF : 0x00;
-            s->CC &= ~(M6809_CC_N | M6809_CC_Z);
-            set_nz16(s, REG_D(s));
+            set_cc(s, CC_NZ, nz16(REG_D(s)));
             s->cycles = 2; break;
 
         case 0x1E: /* EXG r,r */
-            postbyte = FETCH8(s);
-            val16 = get_reg(s, postbyte >> 4);
-            ea = get_reg(s, postbyte & 0x0F);
-            set_reg(s, postbyte >> 4, ea);
-            set_reg(s, postbyte & 0x0F, val16);
+        {
+            postbyte = fetch8(s);
+            const uint16_t first = get_reg(s, postbyte >> 4), second = get_reg(s, postbyte);
+            set_reg(s, postbyte >> 4, second);
+            set_reg(s, postbyte, first);
             s->cycles = 8; break;
+        }
 
         case 0x1F: /* TFR r,r */
-            postbyte = FETCH8(s);
-            val16 = get_reg(s, postbyte >> 4);
-            set_reg(s, postbyte & 0x0F, val16);
+            postbyte = fetch8(s);
+            set_reg(s, postbyte, get_reg(s, postbyte >> 4));
             s->cycles = 6; break;
 
-        case 0x16: /* LBRA - long branch always (unconditional, page 0) */
-            offset = (int16_t)FETCH16(s);
-            s->PC += offset;
-            s->cycles = 5; break;
-
-        case 0x17: /* LBSR - long branch to subroutine */
-            offset = (int16_t)FETCH16(s);
-            PUSH16(s, s->PC);
-            s->PC += offset;
-            s->cycles = 9; break;
-
-        /* ======== Branches (short) ======== */
-        case 0x20: case 0x21: case 0x22: case 0x23:
-        case 0x24: case 0x25: case 0x26: case 0x27:
-        case 0x28: case 0x29: case 0x2A: case 0x2B:
-        case 0x2C: case 0x2D: case 0x2E: case 0x2F:
-            offset = (int16_t)(int8_t)FETCH8(s);
-            if (branch_cond(s, op))
-                s->PC += offset;
-            s->cycles = 3;
-            break;
-
-        /* ======== LEA ======== */
         case 0x30: /* LEAX */
-            s->X = indexed_addr(s);
-            s->CC &= ~M6809_CC_Z;
-            if (!s->X) s->CC |= M6809_CC_Z;
-            s->cycles += 4; break;
-
         case 0x31: /* LEAY */
-            s->Y = indexed_addr(s);
-            s->CC &= ~M6809_CC_Z;
-            if (!s->Y) s->CC |= M6809_CC_Z;
+            val16 = indexed_addr(s);
+            *(op == 0x30 ? &s->X : &s->Y) = val16;
+            set_cc(s, M6809_CC_Z, val16 ? 0 : M6809_CC_Z);
             s->cycles += 4; break;
 
         case 0x32: /* LEAS */
-            s->S = indexed_addr(s);
+            val16 = indexed_addr(s);
+            s->S = val16;
             s->nmi_armed = 1;
             s->cycles += 4; break;
 
         case 0x33: /* LEAU */
-            s->U = indexed_addr(s);
+            val16 = indexed_addr(s);
+            s->U = val16;
             s->cycles += 4; break;
 
-        /* ======== PSHS/PULS/PSHU/PULU ======== */
         case 0x34: /* PSHS */
-            postbyte = FETCH8(s);
-            s->cycles = 5;
-            if (postbyte & 0x80) { PUSH16(s, s->PC); s->cycles += 2; }
-            if (postbyte & 0x40) { PUSH16(s, s->U); s->cycles += 2; }
-            if (postbyte & 0x20) { PUSH16(s, s->Y); s->cycles += 2; }
-            if (postbyte & 0x10) { PUSH16(s, s->X); s->cycles += 2; }
-            if (postbyte & 0x08) { PUSH8(s, s->DP); s->cycles += 1; }
-            if (postbyte & 0x04) { PUSH8(s, s->B); s->cycles += 1; }
-            if (postbyte & 0x02) { PUSH8(s, s->A); s->cycles += 1; }
-            if (postbyte & 0x01) { PUSH8(s, s->CC); s->cycles += 1; }
-            break;
+            postbyte = fetch8(s);
+            s->cycles = 5 + push_regs(s, &s->S, s->U, postbyte); break;
 
         case 0x35: /* PULS */
-            postbyte = FETCH8(s);
-            s->cycles = 5;
-            if (postbyte & 0x01) { s->CC = PULL8(s); s->cycles += 1; }
-            if (postbyte & 0x02) { s->A = PULL8(s); s->cycles += 1; }
-            if (postbyte & 0x04) { s->B = PULL8(s); s->cycles += 1; }
-            if (postbyte & 0x08) { s->DP = PULL8(s); s->cycles += 1; }
-            if (postbyte & 0x10) { s->X = PULL16(s); s->cycles += 2; }
-            if (postbyte & 0x20) { s->Y = PULL16(s); s->cycles += 2; }
-            if (postbyte & 0x40) { s->U = PULL16(s); s->cycles += 2; }
-            if (postbyte & 0x80) { s->PC = PULL16(s); s->cycles += 2; }
-            break;
+            postbyte = fetch8(s);
+            s->cycles = 5 + pull_regs(s, &s->S, &s->U, postbyte); break;
 
         case 0x36: /* PSHU */
-            postbyte = FETCH8(s);
-            s->cycles = 5;
-            if (postbyte & 0x80) { PUSHU16(s, s->PC); s->cycles += 2; }
-            if (postbyte & 0x40) { PUSHU16(s, s->S); s->cycles += 2; }
-            if (postbyte & 0x20) { PUSHU16(s, s->Y); s->cycles += 2; }
-            if (postbyte & 0x10) { PUSHU16(s, s->X); s->cycles += 2; }
-            if (postbyte & 0x08) { PUSHU8(s, s->DP); s->cycles += 1; }
-            if (postbyte & 0x04) { PUSHU8(s, s->B); s->cycles += 1; }
-            if (postbyte & 0x02) { PUSHU8(s, s->A); s->cycles += 1; }
-            if (postbyte & 0x01) { PUSHU8(s, s->CC); s->cycles += 1; }
-            break;
+            postbyte = fetch8(s);
+            s->cycles = 5 + push_regs(s, &s->U, s->S, postbyte); break;
 
         case 0x37: /* PULU */
-            postbyte = FETCH8(s);
-            s->cycles = 5;
-            if (postbyte & 0x01) { s->CC = PULLU8(s); s->cycles += 1; }
-            if (postbyte & 0x02) { s->A = PULLU8(s); s->cycles += 1; }
-            if (postbyte & 0x04) { s->B = PULLU8(s); s->cycles += 1; }
-            if (postbyte & 0x08) { s->DP = PULLU8(s); s->cycles += 1; }
-            if (postbyte & 0x10) { s->X = PULLU16(s); s->cycles += 2; }
-            if (postbyte & 0x20) { s->Y = PULLU16(s); s->cycles += 2; }
-            if (postbyte & 0x40) { s->S = PULLU16(s); s->cycles += 2; s->nmi_armed = 1; }
-            if (postbyte & 0x80) { s->PC = PULLU16(s); s->cycles += 2; }
+            postbyte = fetch8(s);
+            s->cycles = 5 + pull_regs(s, &s->U, &s->S, postbyte);
+            if (postbyte & REGS_US) {
+                s->nmi_armed = 1;
+            }
             break;
 
         case 0x39: /* RTS */
-            s->PC = PULL16(s);
+            val16 = s->S;
+            s->S += 2;
+            s->PC = rd16(s, val16);
             s->cycles = 5; break;
 
         case 0x3A: /* ABX */
@@ -793,22 +776,13 @@ int m6809_step(m6809_state *s, char count) {
             s->cycles = 3; break;
 
         case 0x3B: /* RTI */
-            s->CC = PULL8(s);
-            s->cycles = 6;
-            if (s->CC & M6809_CC_E) {
-                s->A = PULL8(s);
-                s->B = PULL8(s);
-                s->DP = PULL8(s);
-                s->X = PULL16(s);
-                s->Y = PULL16(s);
-                s->U = PULL16(s);
-                s->cycles += 9;
-            }
-            s->PC = PULL16(s);
+            pull_regs(s, &s->S, &s->U, REGS_CC);
+            s->cycles = 4 + pull_regs(s, &s->S, &s->U, s->CC & M6809_CC_E ? REGS_ALL & ~REGS_CC : REGS_PC);
             break;
 
         case 0x3C: /* CWAI - pre-push state, then halt (halted=2) */
-            s->CC &= FETCH8(s);
+            postbyte = fetch8(s);
+            s->CC &= postbyte;
             push_entire_state(s);
             s->halted = 2;
             s->cycles = 20; break;
@@ -816,322 +790,120 @@ int m6809_step(m6809_state *s, char count) {
         case 0x3D: /* MUL */
             val16 = (uint16_t)s->A * (uint16_t)s->B;
             SET_D(s, val16);
-            s->CC &= ~(M6809_CC_Z | M6809_CC_C);
-            if (!val16) s->CC |= M6809_CC_Z;
-            if (s->B & 0x80) s->CC |= M6809_CC_C;
+            set_cc(s, M6809_CC_Z | M6809_CC_C, (val16 ? 0 : M6809_CC_Z) | (s->B >> 7));
             s->cycles = 11; break;
 
         case 0x3F: /* SWI */
             push_entire_state(s);
             s->CC |= M6809_CC_I | M6809_CC_F;
-            s->PC = READ16(s, 0xFFFA);
+            s->PC = rd16(s, 0xFFFA);
             s->cycles = 19; break;
 
-        /* ======== Direct page 8-bit operations ======== */
-        case 0x00: ea = direct_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_neg8(s, val8)); s->cycles = 6; break;
-        case 0x03: ea = direct_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_com8(s, val8)); s->cycles = 6; break;
-        case 0x04: ea = direct_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_lsr8(s, val8)); s->cycles = 6; break;
-        case 0x06: ea = direct_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_ror8(s, val8)); s->cycles = 6; break;
-        case 0x07: ea = direct_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_asr8(s, val8)); s->cycles = 6; break;
-        case 0x08: ea = direct_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_asl8(s, val8)); s->cycles = 6; break;
-        case 0x09: ea = direct_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_rol8(s, val8)); s->cycles = 6; break;
-        case 0x0A: ea = direct_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_dec8(s, val8)); s->cycles = 6; break;
-        case 0x0C: ea = direct_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_inc8(s, val8)); s->cycles = 6; break;
-        case 0x0D: ea = direct_addr(s); val8 = READ8(s, ea); op_tst8(s, val8); s->cycles = 6; break;
-        case 0x0E: ea = direct_addr(s); s->PC = ea; s->cycles = 3; break; /* JMP direct */
-        case 0x0F: ea = direct_addr(s); WRITE8(s, ea, op_clr8(s)); s->cycles = 6; break;
-
-        /* ======== Inherent register operations ======== */
-        case 0x40: s->A = op_neg8(s, s->A); s->cycles = 2; break;
-        case 0x43: s->A = op_com8(s, s->A); s->cycles = 2; break;
-        case 0x44: s->A = op_lsr8(s, s->A); s->cycles = 2; break;
-        case 0x46: s->A = op_ror8(s, s->A); s->cycles = 2; break;
-        case 0x47: s->A = op_asr8(s, s->A); s->cycles = 2; break;
-        case 0x48: s->A = op_asl8(s, s->A); s->cycles = 2; break;
-        case 0x49: s->A = op_rol8(s, s->A); s->cycles = 2; break;
-        case 0x4A: s->A = op_dec8(s, s->A); s->cycles = 2; break;
-        case 0x4C: s->A = op_inc8(s, s->A); s->cycles = 2; break;
-        case 0x4D: op_tst8(s, s->A); s->cycles = 2; break;
-        case 0x4F: s->A = op_clr8(s); s->cycles = 2; break;
-
-        case 0x50: s->B = op_neg8(s, s->B); s->cycles = 2; break;
-        case 0x53: s->B = op_com8(s, s->B); s->cycles = 2; break;
-        case 0x54: s->B = op_lsr8(s, s->B); s->cycles = 2; break;
-        case 0x56: s->B = op_ror8(s, s->B); s->cycles = 2; break;
-        case 0x57: s->B = op_asr8(s, s->B); s->cycles = 2; break;
-        case 0x58: s->B = op_asl8(s, s->B); s->cycles = 2; break;
-        case 0x59: s->B = op_rol8(s, s->B); s->cycles = 2; break;
-        case 0x5A: s->B = op_dec8(s, s->B); s->cycles = 2; break;
-        case 0x5C: s->B = op_inc8(s, s->B); s->cycles = 2; break;
-        case 0x5D: op_tst8(s, s->B); s->cycles = 2; break;
-        case 0x5F: s->B = op_clr8(s); s->cycles = 2; break;
-
-        /* ======== Indexed operations ======== */
-        case 0x60: ea = indexed_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_neg8(s, val8)); s->cycles += 6; break;
-        case 0x63: ea = indexed_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_com8(s, val8)); s->cycles += 6; break;
-        case 0x64: ea = indexed_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_lsr8(s, val8)); s->cycles += 6; break;
-        case 0x66: ea = indexed_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_ror8(s, val8)); s->cycles += 6; break;
-        case 0x67: ea = indexed_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_asr8(s, val8)); s->cycles += 6; break;
-        case 0x68: ea = indexed_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_asl8(s, val8)); s->cycles += 6; break;
-        case 0x69: ea = indexed_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_rol8(s, val8)); s->cycles += 6; break;
-        case 0x6A: ea = indexed_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_dec8(s, val8)); s->cycles += 6; break;
-        case 0x6C: ea = indexed_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_inc8(s, val8)); s->cycles += 6; break;
-        case 0x6D: ea = indexed_addr(s); val8 = READ8(s, ea); op_tst8(s, val8); s->cycles += 6; break;
-        case 0x6E: ea = indexed_addr(s); s->PC = ea; s->cycles += 3; break; /* JMP indexed */
-        case 0x6F: ea = indexed_addr(s); WRITE8(s, ea, op_clr8(s)); s->cycles += 6; break;
-
-        /* ======== Extended operations ======== */
-        case 0x70: ea = extended_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_neg8(s, val8)); s->cycles = 7; break;
-        case 0x73: ea = extended_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_com8(s, val8)); s->cycles = 7; break;
-        case 0x74: ea = extended_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_lsr8(s, val8)); s->cycles = 7; break;
-        case 0x76: ea = extended_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_ror8(s, val8)); s->cycles = 7; break;
-        case 0x77: ea = extended_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_asr8(s, val8)); s->cycles = 7; break;
-        case 0x78: ea = extended_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_asl8(s, val8)); s->cycles = 7; break;
-        case 0x79: ea = extended_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_rol8(s, val8)); s->cycles = 7; break;
-        case 0x7A: ea = extended_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_dec8(s, val8)); s->cycles = 7; break;
-        case 0x7C: ea = extended_addr(s); val8 = READ8(s, ea); WRITE8(s, ea, op_inc8(s, val8)); s->cycles = 7; break;
-        case 0x7D: ea = extended_addr(s); val8 = READ8(s, ea); op_tst8(s, val8); s->cycles = 7; break;
-        case 0x7E: ea = extended_addr(s); s->PC = ea; s->cycles = 4; break; /* JMP extended */
-        case 0x7F: ea = extended_addr(s); WRITE8(s, ea, op_clr8(s)); s->cycles = 7; break;
-
-        /* ======== A register ALU - immediate ======== */
-        case 0x80: s->A = op_sub8(s, s->A, FETCH8(s)); s->cycles = 2; break;
-        case 0x81: op_cmp8(s, s->A, FETCH8(s)); s->cycles = 2; break;
-        case 0x82: s->A = op_sbc8(s, s->A, FETCH8(s)); s->cycles = 2; break;
-        case 0x83: val16 = FETCH16(s); { uint16_t d = REG_D(s); SET_D(s, op_sub16(s, d, val16)); } s->cycles = 4; break; /* SUBD imm */
-        case 0x84: s->A = op_and8(s, s->A, FETCH8(s)); s->cycles = 2; break;
-        case 0x85: op_bit8(s, s->A, FETCH8(s)); s->cycles = 2; break;
-        case 0x86: s->A = FETCH8(s); set_nz8(s, s->A); s->CC &= ~M6809_CC_V; s->cycles = 2; break; /* LDA */
-        case 0x88: s->A = op_eor8(s, s->A, FETCH8(s)); s->cycles = 2; break;
-        case 0x89: s->A = op_adc8(s, s->A, FETCH8(s)); s->cycles = 2; break;
-        case 0x8A: s->A = op_or8(s, s->A, FETCH8(s)); s->cycles = 2; break;
-        case 0x8B: s->A = op_add8(s, s->A, FETCH8(s)); s->cycles = 2; break;
-        case 0x8C: val16 = FETCH16(s); op_cmp16(s, s->X, val16); s->cycles = 4; break; /* CMPX imm */
-        case 0x8D: /* BSR */
-            offset = (int16_t)(int8_t)FETCH8(s);
-            PUSH16(s, s->PC);
-            s->PC += offset;
-            s->cycles = 7; break;
-        case 0x8E: s->X = FETCH16(s); set_nz16(s, s->X); s->CC &= ~M6809_CC_V; s->cycles = 3; break; /* LDX imm */
-
-        /* ======== A register ALU - direct ======== */
-        case 0x90: ea = direct_addr(s); s->A = op_sub8(s, s->A, READ8(s, ea)); s->cycles = 4; break;
-        case 0x91: ea = direct_addr(s); op_cmp8(s, s->A, READ8(s, ea)); s->cycles = 4; break;
-        case 0x92: ea = direct_addr(s); s->A = op_sbc8(s, s->A, READ8(s, ea)); s->cycles = 4; break;
-        case 0x93: ea = direct_addr(s); { uint16_t d = REG_D(s); uint16_t m = READ16(s,ea); SET_D(s, op_sub16(s,d,m)); } s->cycles = 6; break;
-        case 0x94: ea = direct_addr(s); s->A = op_and8(s, s->A, READ8(s, ea)); s->cycles = 4; break;
-        case 0x95: ea = direct_addr(s); op_bit8(s, s->A, READ8(s, ea)); s->cycles = 4; break;
-        case 0x96: ea = direct_addr(s); s->A = READ8(s, ea); set_nz8(s, s->A); s->CC &= ~M6809_CC_V; s->cycles = 4; break;
-        case 0x97: ea = direct_addr(s); WRITE8(s, ea, s->A); set_nz8(s, s->A); s->CC &= ~M6809_CC_V; s->cycles = 4; break; /* STA */
-        case 0x98: ea = direct_addr(s); s->A = op_eor8(s, s->A, READ8(s, ea)); s->cycles = 4; break;
-        case 0x99: ea = direct_addr(s); s->A = op_adc8(s, s->A, READ8(s, ea)); s->cycles = 4; break;
-        case 0x9A: ea = direct_addr(s); s->A = op_or8(s, s->A, READ8(s, ea)); s->cycles = 4; break;
-        case 0x9B: ea = direct_addr(s); s->A = op_add8(s, s->A, READ8(s, ea)); s->cycles = 4; break;
-        case 0x9C: ea = direct_addr(s); op_cmp16(s, s->X, READ16(s, ea)); s->cycles = 6; break;
-        case 0x9D: ea = direct_addr(s); PUSH16(s, s->PC); s->PC = ea; s->cycles = 7; break; /* JSR direct */
-        case 0x9E: ea = direct_addr(s); s->X = READ16(s, ea); set_nz16(s, s->X); s->CC &= ~M6809_CC_V; s->cycles = 5; break;
-        case 0x9F: ea = direct_addr(s); WRITE16(s, ea, s->X); set_nz16(s, s->X); s->CC &= ~M6809_CC_V; s->cycles = 5; break; /* STX */
-
-        /* ======== A register ALU - indexed ======== */
-        case 0xA0: ea = indexed_addr(s); s->A = op_sub8(s, s->A, READ8(s, ea)); s->cycles += 4; break;
-        case 0xA1: ea = indexed_addr(s); op_cmp8(s, s->A, READ8(s, ea)); s->cycles += 4; break;
-        case 0xA2: ea = indexed_addr(s); s->A = op_sbc8(s, s->A, READ8(s, ea)); s->cycles += 4; break;
-        case 0xA3: ea = indexed_addr(s); { uint16_t d = REG_D(s); uint16_t m = READ16(s,ea); SET_D(s, op_sub16(s,d,m)); } s->cycles += 6; break;
-        case 0xA4: ea = indexed_addr(s); s->A = op_and8(s, s->A, READ8(s, ea)); s->cycles += 4; break;
-        case 0xA5: ea = indexed_addr(s); op_bit8(s, s->A, READ8(s, ea)); s->cycles += 4; break;
-        case 0xA6: ea = indexed_addr(s); s->A = READ8(s, ea); set_nz8(s, s->A); s->CC &= ~M6809_CC_V; s->cycles += 4; break;
-        case 0xA7: ea = indexed_addr(s); WRITE8(s, ea, s->A); set_nz8(s, s->A); s->CC &= ~M6809_CC_V; s->cycles += 4; break;
-        case 0xA8: ea = indexed_addr(s); s->A = op_eor8(s, s->A, READ8(s, ea)); s->cycles += 4; break;
-        case 0xA9: ea = indexed_addr(s); s->A = op_adc8(s, s->A, READ8(s, ea)); s->cycles += 4; break;
-        case 0xAA: ea = indexed_addr(s); s->A = op_or8(s, s->A, READ8(s, ea)); s->cycles += 4; break;
-        case 0xAB: ea = indexed_addr(s); s->A = op_add8(s, s->A, READ8(s, ea)); s->cycles += 4; break;
-        case 0xAC: ea = indexed_addr(s); op_cmp16(s, s->X, READ16(s, ea)); s->cycles += 6; break;
-        case 0xAD: ea = indexed_addr(s); PUSH16(s, s->PC); s->PC = ea; s->cycles += 7; break; /* JSR indexed */
-        case 0xAE: ea = indexed_addr(s); s->X = READ16(s, ea); set_nz16(s, s->X); s->CC &= ~M6809_CC_V; s->cycles += 5; break;
-        case 0xAF: ea = indexed_addr(s); WRITE16(s, ea, s->X); set_nz16(s, s->X); s->CC &= ~M6809_CC_V; s->cycles += 5; break;
-
-        /* ======== A register ALU - extended ======== */
-        case 0xB0: ea = extended_addr(s); s->A = op_sub8(s, s->A, READ8(s, ea)); s->cycles = 5; break;
-        case 0xB1: ea = extended_addr(s); op_cmp8(s, s->A, READ8(s, ea)); s->cycles = 5; break;
-        case 0xB2: ea = extended_addr(s); s->A = op_sbc8(s, s->A, READ8(s, ea)); s->cycles = 5; break;
-        case 0xB3: ea = extended_addr(s); { uint16_t d = REG_D(s); uint16_t m = READ16(s,ea); SET_D(s, op_sub16(s,d,m)); } s->cycles = 7; break;
-        case 0xB4: ea = extended_addr(s); s->A = op_and8(s, s->A, READ8(s, ea)); s->cycles = 5; break;
-        case 0xB5: ea = extended_addr(s); op_bit8(s, s->A, READ8(s, ea)); s->cycles = 5; break;
-        case 0xB6: ea = extended_addr(s); s->A = READ8(s, ea); set_nz8(s, s->A); s->CC &= ~M6809_CC_V; s->cycles = 5; break;
-        case 0xB7: ea = extended_addr(s); WRITE8(s, ea, s->A); set_nz8(s, s->A); s->CC &= ~M6809_CC_V; s->cycles = 5; break;
-        case 0xB8: ea = extended_addr(s); s->A = op_eor8(s, s->A, READ8(s, ea)); s->cycles = 5; break;
-        case 0xB9: ea = extended_addr(s); s->A = op_adc8(s, s->A, READ8(s, ea)); s->cycles = 5; break;
-        case 0xBA: ea = extended_addr(s); s->A = op_or8(s, s->A, READ8(s, ea)); s->cycles = 5; break;
-        case 0xBB: ea = extended_addr(s); s->A = op_add8(s, s->A, READ8(s, ea)); s->cycles = 5; break;
-        case 0xBC: ea = extended_addr(s); op_cmp16(s, s->X, READ16(s, ea)); s->cycles = 7; break;
-        case 0xBD: ea = extended_addr(s); PUSH16(s, s->PC); s->PC = ea; s->cycles = 8; break; /* JSR extended */
-        case 0xBE: ea = extended_addr(s); s->X = READ16(s, ea); set_nz16(s, s->X); s->CC &= ~M6809_CC_V; s->cycles = 6; break;
-        case 0xBF: ea = extended_addr(s); WRITE16(s, ea, s->X); set_nz16(s, s->X); s->CC &= ~M6809_CC_V; s->cycles = 6; break;
-
-        /* ======== B register ALU - immediate ======== */
-        case 0xC0: s->B = op_sub8(s, s->B, FETCH8(s)); s->cycles = 2; break;
-        case 0xC1: op_cmp8(s, s->B, FETCH8(s)); s->cycles = 2; break;
-        case 0xC2: s->B = op_sbc8(s, s->B, FETCH8(s)); s->cycles = 2; break;
-        case 0xC3: { uint16_t d = REG_D(s); uint16_t m = FETCH16(s); SET_D(s, op_add16(s,d,m)); } s->cycles = 4; break; /* ADDD imm */
-        case 0xC4: s->B = op_and8(s, s->B, FETCH8(s)); s->cycles = 2; break;
-        case 0xC5: op_bit8(s, s->B, FETCH8(s)); s->cycles = 2; break;
-        case 0xC6: s->B = FETCH8(s); set_nz8(s, s->B); s->CC &= ~M6809_CC_V; s->cycles = 2; break;
-        case 0xC8: s->B = op_eor8(s, s->B, FETCH8(s)); s->cycles = 2; break;
-        case 0xC9: s->B = op_adc8(s, s->B, FETCH8(s)); s->cycles = 2; break;
-        case 0xCA: s->B = op_or8(s, s->B, FETCH8(s)); s->cycles = 2; break;
-        case 0xCB: s->B = op_add8(s, s->B, FETCH8(s)); s->cycles = 2; break;
-        case 0xCC: { uint16_t v = FETCH16(s); SET_D(s, v); set_nz16(s, v); s->CC &= ~M6809_CC_V; } s->cycles = 3; break; /* LDD imm */
-        case 0xCE: s->U = FETCH16(s); set_nz16(s, s->U); s->CC &= ~M6809_CC_V; s->cycles = 3; break; /* LDU imm */
-
-        /* ======== B register ALU - direct ======== */
-        case 0xD0: ea = direct_addr(s); s->B = op_sub8(s, s->B, READ8(s, ea)); s->cycles = 4; break;
-        case 0xD1: ea = direct_addr(s); op_cmp8(s, s->B, READ8(s, ea)); s->cycles = 4; break;
-        case 0xD2: ea = direct_addr(s); s->B = op_sbc8(s, s->B, READ8(s, ea)); s->cycles = 4; break;
-        case 0xD3: ea = direct_addr(s); { uint16_t d = REG_D(s); uint16_t m = READ16(s,ea); SET_D(s, op_add16(s,d,m)); } s->cycles = 6; break;
-        case 0xD4: ea = direct_addr(s); s->B = op_and8(s, s->B, READ8(s, ea)); s->cycles = 4; break;
-        case 0xD5: ea = direct_addr(s); op_bit8(s, s->B, READ8(s, ea)); s->cycles = 4; break;
-        case 0xD6: ea = direct_addr(s); s->B = READ8(s, ea); set_nz8(s, s->B); s->CC &= ~M6809_CC_V; s->cycles = 4; break;
-        case 0xD7: ea = direct_addr(s); WRITE8(s, ea, s->B); set_nz8(s, s->B); s->CC &= ~M6809_CC_V; s->cycles = 4; break;
-        case 0xD8: ea = direct_addr(s); s->B = op_eor8(s, s->B, READ8(s, ea)); s->cycles = 4; break;
-        case 0xD9: ea = direct_addr(s); s->B = op_adc8(s, s->B, READ8(s, ea)); s->cycles = 4; break;
-        case 0xDA: ea = direct_addr(s); s->B = op_or8(s, s->B, READ8(s, ea)); s->cycles = 4; break;
-        case 0xDB: ea = direct_addr(s); s->B = op_add8(s, s->B, READ8(s, ea)); s->cycles = 4; break;
-        case 0xDC: ea = direct_addr(s); { uint16_t v = READ16(s,ea); SET_D(s,v); set_nz16(s,v); s->CC &= ~M6809_CC_V; } s->cycles = 5; break;
-        case 0xDD: ea = direct_addr(s); { uint16_t v = REG_D(s); WRITE16(s,ea,v); set_nz16(s,v); s->CC &= ~M6809_CC_V; } s->cycles = 5; break;
-        case 0xDE: ea = direct_addr(s); s->U = READ16(s, ea); set_nz16(s, s->U); s->CC &= ~M6809_CC_V; s->cycles = 5; break;
-        case 0xDF: ea = direct_addr(s); WRITE16(s, ea, s->U); set_nz16(s, s->U); s->CC &= ~M6809_CC_V; s->cycles = 5; break;
-
-        /* ======== B register ALU - indexed ======== */
-        case 0xE0: ea = indexed_addr(s); s->B = op_sub8(s, s->B, READ8(s, ea)); s->cycles += 4; break;
-        case 0xE1: ea = indexed_addr(s); op_cmp8(s, s->B, READ8(s, ea)); s->cycles += 4; break;
-        case 0xE2: ea = indexed_addr(s); s->B = op_sbc8(s, s->B, READ8(s, ea)); s->cycles += 4; break;
-        case 0xE3: ea = indexed_addr(s); { uint16_t d = REG_D(s); uint16_t m = READ16(s,ea); SET_D(s, op_add16(s,d,m)); } s->cycles += 6; break;
-        case 0xE4: ea = indexed_addr(s); s->B = op_and8(s, s->B, READ8(s, ea)); s->cycles += 4; break;
-        case 0xE5: ea = indexed_addr(s); op_bit8(s, s->B, READ8(s, ea)); s->cycles += 4; break;
-        case 0xE6: ea = indexed_addr(s); s->B = READ8(s, ea); set_nz8(s, s->B); s->CC &= ~M6809_CC_V; s->cycles += 4; break;
-        case 0xE7: ea = indexed_addr(s); WRITE8(s, ea, s->B); set_nz8(s, s->B); s->CC &= ~M6809_CC_V; s->cycles += 4; break;
-        case 0xE8: ea = indexed_addr(s); s->B = op_eor8(s, s->B, READ8(s, ea)); s->cycles += 4; break;
-        case 0xE9: ea = indexed_addr(s); s->B = op_adc8(s, s->B, READ8(s, ea)); s->cycles += 4; break;
-        case 0xEA: ea = indexed_addr(s); s->B = op_or8(s, s->B, READ8(s, ea)); s->cycles += 4; break;
-        case 0xEB: ea = indexed_addr(s); s->B = op_add8(s, s->B, READ8(s, ea)); s->cycles += 4; break;
-        case 0xEC: ea = indexed_addr(s); { uint16_t v = READ16(s,ea); SET_D(s,v); set_nz16(s,v); s->CC &= ~M6809_CC_V; } s->cycles += 5; break;
-        case 0xED: ea = indexed_addr(s); { uint16_t v = REG_D(s); WRITE16(s,ea,v); set_nz16(s,v); s->CC &= ~M6809_CC_V; } s->cycles += 5; break;
-        case 0xEE: ea = indexed_addr(s); s->U = READ16(s, ea); set_nz16(s, s->U); s->CC &= ~M6809_CC_V; s->cycles += 5; break;
-        case 0xEF: ea = indexed_addr(s); WRITE16(s, ea, s->U); set_nz16(s, s->U); s->CC &= ~M6809_CC_V; s->cycles += 5; break;
-
-        /* ======== B register ALU - extended ======== */
-        case 0xF0: ea = extended_addr(s); s->B = op_sub8(s, s->B, READ8(s, ea)); s->cycles = 5; break;
-        case 0xF1: ea = extended_addr(s); op_cmp8(s, s->B, READ8(s, ea)); s->cycles = 5; break;
-        case 0xF2: ea = extended_addr(s); s->B = op_sbc8(s, s->B, READ8(s, ea)); s->cycles = 5; break;
-        case 0xF3: ea = extended_addr(s); { uint16_t d = REG_D(s); uint16_t m = READ16(s,ea); SET_D(s, op_add16(s,d,m)); } s->cycles = 7; break;
-        case 0xF4: ea = extended_addr(s); s->B = op_and8(s, s->B, READ8(s, ea)); s->cycles = 5; break;
-        case 0xF5: ea = extended_addr(s); op_bit8(s, s->B, READ8(s, ea)); s->cycles = 5; break;
-        case 0xF6: ea = extended_addr(s); s->B = READ8(s, ea); set_nz8(s, s->B); s->CC &= ~M6809_CC_V; s->cycles = 5; break;
-        case 0xF7: ea = extended_addr(s); WRITE8(s, ea, s->B); set_nz8(s, s->B); s->CC &= ~M6809_CC_V; s->cycles = 5; break;
-        case 0xF8: ea = extended_addr(s); s->B = op_eor8(s, s->B, READ8(s, ea)); s->cycles = 5; break;
-        case 0xF9: ea = extended_addr(s); s->B = op_adc8(s, s->B, READ8(s, ea)); s->cycles = 5; break;
-        case 0xFA: ea = extended_addr(s); s->B = op_or8(s, s->B, READ8(s, ea)); s->cycles = 5; break;
-        case 0xFB: ea = extended_addr(s); s->B = op_add8(s, s->B, READ8(s, ea)); s->cycles = 5; break;
-        case 0xFC: ea = extended_addr(s); { uint16_t v = READ16(s,ea); SET_D(s,v); set_nz16(s,v); s->CC &= ~M6809_CC_V; } s->cycles = 6; break;
-        case 0xFD: ea = extended_addr(s); { uint16_t v = REG_D(s); WRITE16(s,ea,v); set_nz16(s,v); s->CC &= ~M6809_CC_V; } s->cycles = 6; break;
-        case 0xFE: ea = extended_addr(s); s->U = READ16(s, ea); set_nz16(s, s->U); s->CC &= ~M6809_CC_V; s->cycles = 6; break;
-        case 0xFF: ea = extended_addr(s); WRITE16(s, ea, s->U); set_nz16(s, s->U); s->CC &= ~M6809_CC_V; s->cycles = 6; break;
-
-        /* ======== Page 2 prefix (0x10) ======== */
-        case 0x10:
-            op = FETCH_OP(s);
-            switch (op) {
-                /* Long branches */
-                case 0x20: case 0x21: case 0x22: case 0x23:
-                case 0x24: case 0x25: case 0x26: case 0x27:
-                case 0x28: case 0x29: case 0x2A: case 0x2B:
-                case 0x2C: case 0x2D: case 0x2E: case 0x2F:
-                    offset = (int16_t)FETCH16(s);
-                    if (branch_cond(s, op))
-                        s->PC += offset;
-                    s->cycles = 5;
-                    break;
-
-                case 0x3F: /* SWI2 */
-                    push_entire_state(s);
-                    s->PC = READ16(s, 0xFFF4);
-                    s->cycles = 20; break;
-
-                /* CMPD */
-                case 0x83: val16 = FETCH16(s); op_cmp16(s, REG_D(s), val16); s->cycles = 5; break;
-                case 0x93: ea = direct_addr(s); op_cmp16(s, REG_D(s), READ16(s,ea)); s->cycles = 7; break;
-                case 0xA3: ea = indexed_addr(s); op_cmp16(s, REG_D(s), READ16(s,ea)); s->cycles += 7; break;
-                case 0xB3: ea = extended_addr(s); op_cmp16(s, REG_D(s), READ16(s,ea)); s->cycles = 8; break;
-
-                /* LDY */
-                case 0x8E: s->Y = FETCH16(s); set_nz16(s, s->Y); s->CC &= ~M6809_CC_V; s->cycles = 4; break;
-                case 0x9E: ea = direct_addr(s); s->Y = READ16(s,ea); set_nz16(s, s->Y); s->CC &= ~M6809_CC_V; s->cycles = 6; break;
-                case 0xAE: ea = indexed_addr(s); s->Y = READ16(s,ea); set_nz16(s, s->Y); s->CC &= ~M6809_CC_V; s->cycles += 6; break;
-                case 0xBE: ea = extended_addr(s); s->Y = READ16(s,ea); set_nz16(s, s->Y); s->CC &= ~M6809_CC_V; s->cycles = 7; break;
-
-                /* STY */
-                case 0x9F: ea = direct_addr(s); WRITE16(s,ea,s->Y); set_nz16(s, s->Y); s->CC &= ~M6809_CC_V; s->cycles = 6; break;
-                case 0xAF: ea = indexed_addr(s); WRITE16(s,ea,s->Y); set_nz16(s, s->Y); s->CC &= ~M6809_CC_V; s->cycles += 6; break;
-                case 0xBF: ea = extended_addr(s); WRITE16(s,ea,s->Y); set_nz16(s, s->Y); s->CC &= ~M6809_CC_V; s->cycles = 7; break;
-
-                /* CMPY */
-                case 0x8C: val16 = FETCH16(s); op_cmp16(s, s->Y, val16); s->cycles = 5; break;
-                case 0x9C: ea = direct_addr(s); op_cmp16(s, s->Y, READ16(s,ea)); s->cycles = 7; break;
-                case 0xAC: ea = indexed_addr(s); op_cmp16(s, s->Y, READ16(s,ea)); s->cycles += 7; break;
-                case 0xBC: ea = extended_addr(s); op_cmp16(s, s->Y, READ16(s,ea)); s->cycles = 8; break;
-
-                /* LDS */
-                case 0xCE: s->S = FETCH16(s); set_nz16(s, s->S); s->CC &= ~M6809_CC_V; s->nmi_armed = 1; s->cycles = 4; break;
-                case 0xDE: ea = direct_addr(s); s->S = READ16(s,ea); set_nz16(s, s->S); s->CC &= ~M6809_CC_V; s->nmi_armed = 1; s->cycles = 6; break;
-                case 0xEE: ea = indexed_addr(s); s->S = READ16(s,ea); set_nz16(s, s->S); s->CC &= ~M6809_CC_V; s->nmi_armed = 1; s->cycles += 6; break;
-                case 0xFE: ea = extended_addr(s); s->S = READ16(s,ea); set_nz16(s, s->S); s->CC &= ~M6809_CC_V; s->nmi_armed = 1; s->cycles = 7; break;
-
-                /* STS */
-                case 0xDF: ea = direct_addr(s); WRITE16(s,ea,s->S); set_nz16(s, s->S); s->CC &= ~M6809_CC_V; s->cycles = 6; break;
-                case 0xEF: ea = indexed_addr(s); WRITE16(s,ea,s->S); set_nz16(s, s->S); s->CC &= ~M6809_CC_V; s->cycles += 6; break;
-                case 0xFF: ea = extended_addr(s); WRITE16(s,ea,s->S); set_nz16(s, s->S); s->CC &= ~M6809_CC_V; s->cycles = 7; break;
-
-                default:
-                    /* Unknown page 2 opcode - treat as NOP */
-                    s->cycles = 2; break;
-            }
-            break;
-
-        /* ======== Page 3 prefix (0x11) ======== */
-        case 0x11:
-            op = FETCH_OP(s);
-            switch (op) {
-                case 0x3F: /* SWI3 */
-                    push_entire_state(s);
-                    s->PC = READ16(s, 0xFFF2);
-                    s->cycles = 20; break;
-
-                /* CMPU */
-                case 0x83: val16 = FETCH16(s); op_cmp16(s, s->U, val16); s->cycles = 5; break;
-                case 0x93: ea = direct_addr(s); op_cmp16(s, s->U, READ16(s,ea)); s->cycles = 7; break;
-                case 0xA3: ea = indexed_addr(s); op_cmp16(s, s->U, READ16(s,ea)); s->cycles += 7; break;
-                case 0xB3: ea = extended_addr(s); op_cmp16(s, s->U, READ16(s,ea)); s->cycles = 8; break;
-
-                /* CMPS */
-                case 0x8C: val16 = FETCH16(s); op_cmp16(s, s->S, val16); s->cycles = 5; break;
-                case 0x9C: ea = direct_addr(s); op_cmp16(s, s->S, READ16(s,ea)); s->cycles = 7; break;
-                case 0xAC: ea = indexed_addr(s); op_cmp16(s, s->S, READ16(s,ea)); s->cycles += 7; break;
-                case 0xBC: ea = extended_addr(s); op_cmp16(s, s->S, READ16(s,ea)); s->cycles = 8; break;
-
-                default:
-                    /* Unknown page 3 opcode - treat as NOP */
-                    s->cycles = 2; break;
-            }
-            break;
-
-        default:
-            /* Unknown opcode - treat as NOP */
-            s->cycles = 2;
+        default: /* NOP, undefined */
+            s->cycles = CYCLES_NOP;
             break;
     }
+}
 
-    s->total_cycles += s->cycles;
-    sum += s->cycles;
-  }
-  return sum;
+/* page 2 (10xx, page 1 here) and page 3 (11xx, 2) */
+M6809_HELPER void prefixed(m6809_state *s, uint8_t page) {
+    const uint8_t op = fetch_op(s);
+    if (page == 1 && (op & 0xf0) == 0x20) { /* long branches */
+        const uint16_t offset = fetch16(s);
+        if (branch_taken(s, op)) {
+            s->PC += offset;
+        }
+        s->cycles = 5;
+        return;
+    }
+    if (op == 0x3f) { /* SWI2, SWI3 */
+        push_entire_state(s);
+        s->PC = rd16(s, page == 1 ? 0xFFF4 : 0xFFF2);
+        s->cycles = 20;
+        return;
+    }
+
+    /* the 16 bit operations: other registers, one cycle longer */
+    const uint8_t fn = op & 0x0f;
+    const bool high = op & 0x40;
+    const bool load = fn == ALU_LDX, store = fn == ALU_STX;
+    const bool compare = !high && (fn == ALU_SUBD || fn == ALU_CMPX);
+    if (op < 0x80 || !M6809_CYCLES[op] || !(compare || (page == 1 && (load || store)))) {
+        s->cycles = CYCLES_NOP;
+        return;
+    }
+
+    const uint16_t ea = operand_addr(s, op);
+    uint16_t *const reg = high ? &s->S : &s->Y;
+    if (compare) { /* CMPD, CMPY; CMPU, CMPS */
+        const uint16_t m = rd16(s, ea);
+        const uint16_t v = fn == ALU_CMPX ? (page == 1 ? s->Y : s->S) : (page == 1 ? REG_D(s) : s->U);
+        sub16(s, v, m);
+    } else if (load) { /* LDY, LDS */
+        *reg = logic16(s, rd16(s, ea));
+        if (high) {
+            s->nmi_armed = 1;
+        }
+    } else { /* STY, STS */
+        wr16(s, ea, *reg);
+        logic16(s, *reg);
+    }
+    s->cycles += M6809_CYCLES[op] + 1;
+}
+
+/* One instruction, returns its cycles. Apart from the loop below: it
+   saves fewer registers, a third of the time of a short instruction. */
+M6809_HELPER int step_one(m6809_state *s) {
+    /* cycles of this instruction only: indexed modes add to it */
+    s->cycles = 0;
+
+    /* CWAI (halted==2): CPU is stopped with its state already pushed, waiting
+       for an interrupt, do not fetch. check_interrupts() clears halted and
+       vectors when the IRQ arrives. Executing past CWAI re-pushes 12 bytes per
+       loop pass and makes the eventual RTI pop a misaligned frame (wild PC).
+       SYNC (halted==1) keeps falling through as before. */
+    if (s->halted == 2) {
+        s->total_cycles += 1;
+        return 1;
+    }
+
+    const uint8_t op = fetch_op(s);
+    int cycles = M6809_CYCLES[op];
+    if (cycles) {
+        if (op & 0x80) {
+            alu(s, op);
+        } else {
+            rmw(s, op);
+        }
+        cycles += s->cycles;
+    } else if ((op >> 4) == 0x2) { /* short branches */
+        const uint16_t offset = (int8_t)rd8(s, s->PC++);
+        if (branch_taken(s, op)) {
+            s->PC += offset;
+        }
+        cycles = 3;
+    } else {
+        if ((op & 0xfe) == 0x10) {
+            prefixed(s, 1 + (op & 1));
+        } else {
+            control(s, op);
+        }
+        cycles = s->cycles;
+    }
+
+    s->cycles = cycles;
+    s->total_cycles += cycles;
+    return cycles;
+}
+
+int m6809_step(m6809_state *s, char count) {
+    if (count == 1) {
+        return step_one(s);
+    }
+
+    int sum = 0;
+    for (int i = 0; i < count; i++) {
+        sum += step_one(s);
+    }
+    return sum;
 }

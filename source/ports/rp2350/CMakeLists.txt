@@ -51,11 +51,10 @@ include(${GENERATED}/overlay.cmake)
 add_executable(galagino ${SOURCES} ${GENERATED}/overlay_table.cpp)
 target_include_directories(galagino PRIVATE ${SRC} ${CMAKE_CURRENT_LIST_DIR})
 # BLIT_NO_IRAM: blit (3 KB) in flash, its RAM goes to the Arena. The 6502
-# core (10 KB) is in flash in remote builds only (firmware.toml). M6809_SMALL: 6809 memory accesses not
-# inlined (~4 KB less RAM code)
+# core (10 KB) is in flash in remote builds only (firmware.toml).
 target_compile_definitions(galagino PRIVATE ${GALAGINO_DEFINES}
   PICO_FLASH_SIZE_BYTES=${FLASH_BYTES} PICO_STACK_SIZE=0x1000 PICO_PANIC_FUNCTION=galaginoPanic
-  BLIT_NO_IRAM M6809_SMALL)
+  BLIT_NO_IRAM)
 target_compile_options(galagino PRIVATE -O2 -w)
 target_link_libraries(galagino PRIVATE pico_stdlib pico_rand pico_multicore hardware_i2c
   hardware_dma hardware_watchdog hardware_vreg FreeRTOS-Kernel FreeRTOS-Kernel-Heap4)
