@@ -59,6 +59,10 @@ void GottliebSound::reset() {
   budget = 0;
   pa = 0xff;
   dacValue = 0x80;
+  speechOwed = 0;
+  heldLevel = 0;
+  heldInputs = (uint32_t)dacValue << 16;
+  heldCycles = 0;
   outPhase = 0;
   area = 0;
   wr = rd = 0;
@@ -81,17 +85,19 @@ void GottliebSound::command(uint8_t cmd) {
   riot.edge_detect(pa);
 }
 
-void GottliebSound::run(uint32_t cycles) {
+void HAL_HOT_CODE GottliebSound::run(uint32_t cycles) {
   budget += (int32_t)cycles;
   while (budget > 0) {
     step();
   }
+  advanceSpeech();
+  output();
 }
 
 // The main CPU sends its commands within microseconds, in one frame
 // burst. Spread over the frame: back to back, a pair like "ff f4 ff f5"
 // leaves one PA7 edge and the 6502 reads only the last command.
-void GottliebSound::runFrame(const uint8_t *cmds, int n, uint32_t cycles) {
+void HAL_HOT_CODE GottliebSound::runFrame(const uint8_t *cmds, int n, uint32_t cycles) {
   uint32_t done = 0;
   for (int i = 0; i < n; i++) {
     const uint32_t at = (uint32_t)((uint64_t)cycles * i / n);
@@ -102,37 +108,39 @@ void GottliebSound::runFrame(const uint8_t *cmds, int n, uint32_t cycles) {
   run(cycles - done);
 }
 
-void GottliebSound::step() {
+inline void GottliebSound::step() {
   cpu.irq = riot.irq(now);
-  const uint32_t skipped = skipIdle();
-  if (skipped) {
-    now += skipped;
-    budget -= skipped;
-    for (uint32_t left = skipped; left;) {
-      const uint32_t n = left < ADVANCE_CHUNK ? left : ADVANCE_CHUNK;
-      if (hasSpeech) {
-        speech.advance(n, SOUND_HZ, speechOut);
-      }
-      left -= n;
-    }
-    output(skipped);
-    return;
+  uint32_t cycles = skipIdle();
+  if (!cycles) {
+    cycles = m6502_step(&cpu);
   }
+  now += cycles;
+  budget -= cycles;
 
-  const int c = m6502_step(&cpu);
-  now += c;
-  budget -= c;
   if (hasSpeech) {
-    speech.advance(c, SOUND_HZ, speechOut);
+    speechOwed += cycles;
+    // at rest neither its output nor its request line moves
+    if (speech.busy() || !speech.request()) {
+      advanceSpeech();
+      updateNmi();
+    }
   }
-  updateNmi();
-  output(c);
+  hold(cycles);
+}
+
+// Votrax up to now; before every access that changes its state
+void HAL_HOT_CODE __attribute__((flatten)) GottliebSound::advanceSpeech() {
+  while (speechOwed) {
+    const uint32_t n = speechOwed < ADVANCE_CHUNK ? speechOwed : ADVANCE_CHUNK;
+    speech.advance(n, SOUND_HZ, speechOut);
+    speechOwed -= n;
+  }
 }
 
 // Whole wait loop passes that fit the cycles owed and end before the RIOT
 // timer IRQ, at once. Only with nothing pending: no IRQ or NMI, and the
 // Votrax request high (no phone in flight, so no NMI edge to come). 0: step.
-uint32_t GottliebSound::skipIdle() {
+inline uint32_t GottliebSound::skipIdle() {
   if (!cfg.idlePc || cpu.pc != cfg.idlePc) {
     return 0;
   }
@@ -156,7 +164,7 @@ bool GottliebSound::speechRequest() const {
 }
 
 // input merger "any high": RIOT PB7 inverted, Votrax request; edge triggered
-void GottliebSound::updateNmi() {
+void HAL_HOT_CODE GottliebSound::updateNmi() {
   const bool line = !(riot.pb_output() & PB7) || speechRequest();
   if (line && !nmiLine) {
     cpu.nmi = 1;
@@ -169,11 +177,23 @@ int16_t GottliebSound::level() const {
                    (speechOut.value * SPEECH_FULL) / VotraxSc01::FULL_SCALE);
 }
 
+// the output level of the cycles just run; it rarely changes
+inline void GottliebSound::hold(uint32_t cycles) {
+  const uint32_t inputs = (uint32_t)dacValue << 16 | (uint16_t)speechOut.value;
+  if (inputs != heldInputs) {
+    output();
+    heldInputs = inputs;
+    heldLevel = level();
+  }
+  heldCycles += cycles;
+}
+
 // 24 kHz output: the level averaged over each sample period (the DAC is
 // rewritten at up to ~50 kHz; one value per period would alias)
-void GottliebSound::output(uint32_t cycles) {
-  const int32_t held = level();
-  uint32_t phase = cycles * OUT_HZ;
+void HAL_HOT_CODE GottliebSound::output() {
+  const int32_t held = heldLevel;
+  uint32_t phase = heldCycles * OUT_HZ;
+  heldCycles = 0;
   while (outPhase + phase >= SOUND_HZ) {
     const uint32_t part = SOUND_HZ - outPhase;
     phase -= part;
@@ -186,7 +206,7 @@ void GottliebSound::output(uint32_t cycles) {
   area += held * (int32_t)phase;
 }
 
-void GottliebSound::push(int16_t v) {
+inline void GottliebSound::push(int16_t v) {
   const uint16_t next = (wr + 1) & (RING - 1);
   if (next == rd) {
     return;   // full: drop, the audio core is behind
@@ -208,7 +228,7 @@ uint8_t GottliebSound::pbIn() const {
   return SB1 | (speechRequest() ? PB7 : 0);
 }
 
-uint8_t GottliebSound::read(m6502_t *c, uint16_t addr) {
+uint8_t HAL_HOT_CODE GottliebSound::read(m6502_t *c, uint16_t addr) {
   GottliebSound &s = *(GottliebSound *)c->user;
   addr &= ADDR_MASK;
   if (addr < RIOT_END) {
@@ -220,7 +240,7 @@ uint8_t GottliebSound::read(m6502_t *c, uint16_t addr) {
   return addr >= ROM_BASE ? 0 : 0xff;   // empty ROM socket reads 0, open bus 0xff
 }
 
-void GottliebSound::write(m6502_t *c, uint16_t addr, uint8_t val) {
+void HAL_HOT_CODE GottliebSound::write(m6502_t *c, uint16_t addr, uint8_t val) {
   GottliebSound &s = *(GottliebSound *)c->user;
   addr &= ADDR_MASK;
   if (addr < RIOT_END) {
@@ -248,6 +268,7 @@ void GottliebSound::write(m6502_t *c, uint16_t addr, uint8_t val) {
       if (!s.hasSpeech) {
         break;
       }
+      s.advanceSpeech();
       s.speech.writePhone(~val & 0x3f, val >> 6);
       s.updateNmi();
       break;
@@ -255,6 +276,7 @@ void GottliebSound::write(m6502_t *c, uint16_t addr, uint8_t val) {
       if (!s.hasSpeech) {
         break;
       }
+      s.advanceSpeech();
       s.speech.setClock(speechClock(val));
       break;
   }

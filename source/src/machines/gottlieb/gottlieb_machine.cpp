@@ -37,7 +37,7 @@ void gottliebMachine::reset() {
 
 // ---- 8088 I/O ----
 
-uint8_t gottliebMachine::rdio(uint16_t a) {
+uint8_t HAL_HOT_CODE gottliebMachine::rdio(uint16_t a) {
   if (a >= IO_BASE) {
     switch (a & 7) {
       case IO_DSW:
@@ -61,7 +61,7 @@ uint8_t gottliebMachine::rdio(uint16_t a) {
   return 0;   // sprite RAM and palette are write only
 }
 
-void gottliebMachine::wrio(uint16_t a, uint8_t v) {
+void HAL_HOT_CODE gottliebMachine::wrio(uint16_t a, uint8_t v) {
   if (a < IO_START || a >= IO_END) {
     return;   // ROM and empty sockets
   }
@@ -102,7 +102,7 @@ void gottliebMachine::enterNmi(void) {
   i8086::nmi();
 }
 
-bool gottliebMachine::frameWait(uint16_t ip) const {
+bool HAL_HOT_CODE gottliebMachine::frameWait(uint16_t ip) const {
   if (ip != board.waitIp && ip != board.waitIp2) {
     return false;
   }
@@ -113,7 +113,7 @@ bool gottliebMachine::frameWait(uint16_t ip) const {
 }
 
 // steps the 8088 until it waits for the next frame
-gottliebMachine::CpuExit gottliebMachine::cpuRun(int32_t budget) {
+gottliebMachine::CpuExit HAL_HOT_CODE gottliebMachine::cpuRun(int32_t budget) {
   for (budgetLeft = budget;; budgetLeft--) {
     const uint16_t ip = i8086::IP();
     if (frameWait(ip)) {

@@ -28,6 +28,7 @@
 //   - 8088 shift counts (not masked to 5 bits), logic ops clear AF (as MAME)
 //   - unsupported opcodes set the fault flag, IN reads 0xff, OUT is ignored
 //   - NMI entry, const decode tables, no O3 pragma
+//   - RP2350: in RAM, built for size
 
 
 
@@ -35,6 +36,19 @@
 #include <string.h>
 
 #include "i8086.h"
+#include "../../hal/hal_attr.h"
+
+// RP2350: the core runs from the game code overlay (tools/overlay.py), so it
+// is built for size, with one copy of the writes. ESP32: from flash.
+#ifdef HAL_RP2350
+#define I8086_CODE HAL_HOT_CODE
+#define I8086_WRITE HAL_HOT_CODE __attribute__((noinline))
+#define I8086_SMALL HAL_HOT_CODE __attribute__((optimize("Os")))
+#else
+#define I8086_CODE
+#define I8086_WRITE inline __attribute__((always_inline))
+#define I8086_SMALL
+#endif
 
 
 #pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
@@ -458,7 +472,7 @@ void i8086::setIP(uint16_t value)
 }
 
 
-uint16_t i8086::IP()
+uint16_t I8086_CODE i8086::IP()
 {
   return reg_ip;
 }
@@ -626,7 +640,7 @@ bool i8086::IRQ(uint8_t interrupt_num)
 // straddle two windows.
 
 
-uint8_t i8086::RMEM8(int addr)
+uint8_t I8086_CODE i8086::RMEM8(int addr)
 {
   if (addr >= REGS_BASE) {
     return regs8[addr - REGS_BASE];
@@ -642,13 +656,13 @@ uint8_t i8086::RMEM8(int addr)
 }
 
 
-uint16_t i8086::RMEM16(int addr)
+uint16_t I8086_CODE i8086::RMEM16(int addr)
 {
   return RMEM8(addr) | RMEM8(addr + 1) << 8;
 }
 
 
-inline __attribute__((always_inline)) uint8_t i8086::WMEM8(int addr, uint8_t value)
+I8086_WRITE uint8_t i8086::WMEM8(int addr, uint8_t value)
 {
   if (addr >= REGS_BASE) {
     regs8[addr - REGS_BASE] = value;
@@ -664,7 +678,7 @@ inline __attribute__((always_inline)) uint8_t i8086::WMEM8(int addr, uint8_t val
 }
 
 
-inline __attribute__((always_inline)) uint16_t i8086::WMEM16(int addr, uint16_t value)
+I8086_WRITE uint16_t i8086::WMEM16(int addr, uint16_t value)
 {
   WMEM8(addr, value);
   WMEM8(addr + 1, value >> 8);
@@ -676,7 +690,7 @@ inline __attribute__((always_inline)) uint16_t i8086::WMEM16(int addr, uint16_t 
 
 
 // Set auxiliary and overflow flag after arithmetic operations
-static void set_AF_OF_arith(int32_t op_result)
+static void I8086_CODE set_AF_OF_arith(int32_t op_result)
 {
   FLAG_AF = (bool)((op_source ^= op_dest ^ op_result) & 0x10);
   if (op_result == op_dest)
@@ -715,7 +729,7 @@ void i8086::set_flags(int new_flags)
 
 // Convert raw opcode to translated opcode index. This condenses a large number of different encodings of similar
 // instructions into a much smaller number of distinct functions, which we then execute
-static void set_opcode(uint8_t opcode)
+static void I8086_CODE set_opcode(uint8_t opcode)
 {
   raw_opcode_id  = opcode;
   xlat_opcode_id = xlat_ids[opcode];
@@ -851,7 +865,7 @@ static const uint8_t optcodes[] = {
 };
 
 
-void i8086::step()
+void I8086_CODE i8086::step()
 {
 
   // Interrupts handling
@@ -1079,7 +1093,7 @@ void i8086::step()
 }
 
 
-void i8086::stepEx(uint8_t const * opcode_stream)
+void I8086_SMALL i8086::stepEx(uint8_t const * opcode_stream)
 {
   set_opcode(*opcode_stream);
 

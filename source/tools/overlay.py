@@ -18,7 +18,7 @@ from pathlib import Path
 # machines that stay resident
 _RESIDENT = {"menu", "selftest"}
 # CPU cores of one group: core directory -> a machine directory of the group
-_CORES = {"cpus/z8002": "polepos"}
+_CORES = {"cpus/z8002": "polepos", "cpus/i8086": "gottlieb"}
 _SUFFIXES = {".c", ".cpp", ".h"}
 _INCLUDE = re.compile(r'^\s*#\s*include\s+"(?:\.\./)+(?:machines/)?(\w+)/', re.M)
 _TYPE = re.compile(r"\bmachineType\(\)[^{;]*\{\s*return\s+(MCH_\w+)\s*;")
