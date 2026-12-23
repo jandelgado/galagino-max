@@ -226,7 +226,7 @@ uint8_t poleposBoard::ready() const {
   return r;
 }
 
-unsigned char poleposBoard::ioRead(unsigned short Addr) {
+unsigned char HAL_HOT_CODE poleposBoard::ioRead(unsigned short Addr) {
   if (Addr >= SHARED_Z80 && Addr < SHARED_Z80_END) {
     return memory[(Addr - SHARED_Z80) * 2];   // low byte of the word
   }
@@ -239,7 +239,7 @@ unsigned char poleposBoard::ioRead(unsigned short Addr) {
   return 0x00;   // unmapped (MAME)
 }
 
-void poleposBoard::ioWrite(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE poleposBoard::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr >= SHARED_Z80 && Addr < SHARED_Z80_END) {
     memory[(Addr - SHARED_Z80) * 2] = Value;
     return;
@@ -271,7 +271,7 @@ void poleposBoard::ioWrite(unsigned short Addr, unsigned char Value) {
 }
 
 // ADC0804: a write starts a conversion of the pedal GASEL selects
-void poleposBoard::outZ80(unsigned short Port, unsigned char) {
+void HAL_HOT_CODE poleposBoard::outZ80(unsigned short Port, unsigned char) {
   if ((Port & 0xff) != ADC_PORT) {
     return;
   }
@@ -279,7 +279,7 @@ void poleposBoard::outZ80(unsigned short Port, unsigned char) {
   adcDone = true;
 }
 
-unsigned char poleposBoard::inZ80(unsigned short Port) {
+unsigned char HAL_HOT_CODE poleposBoard::inZ80(unsigned short Port) {
   if ((Port & 0xff) != ADC_PORT) {
     return 0xff;
   }
@@ -310,7 +310,7 @@ bool poleposBoard::z80Idle(const Z80 &z) const {
 // IRQ line stays asserted until the game clears latch b0. A wait loop is
 // skipped up to the next NMI or the slice end: only interrupts (IRQ at a
 // slice start) and the other CPUs (between slices) end it.
-void poleposBoard::runZ80(int32_t cycles) {
+void HAL_HOT_CODE poleposBoard::runZ80(int32_t cycles) {
   int32_t left = cycles - z80Debt;
   selectCpu(0, map);
   Z80 &z = cpu[0];
@@ -340,7 +340,7 @@ void poleposBoard::runZ80(int32_t cycles) {
 }
 
 // A CPU held in reset (latch b4 / b5 low) does not run.
-void poleposBoard::runSub(uint8_t i, int32_t cycles) {
+void HAL_HOT_CODE poleposBoard::runSub(uint8_t i, int32_t cycles) {
   if (!(latch & (1 << (LATCH_RESB + i)))) {
     return;
   }
@@ -353,7 +353,7 @@ void poleposBoard::runSub(uint8_t i, int32_t cycles) {
   subDebt[i] = sub[i].run(left) - left;
 }
 
-void poleposBoard::run_frame(void) {
+void HAL_HOT_CODE poleposBoard::run_frame(void) {
   customs.in = poleposMapInput(input->buttons_get(), controls);
   for (scanline = 0; scanline < LINES; scanline++) {
     if ((scanline == IRQ_LINE_A || scanline == IRQ_LINE_B) && (latch & (1 << LATCH_IRQON))) {

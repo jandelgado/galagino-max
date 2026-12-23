@@ -12,7 +12,7 @@ class Sc1Blitter {
 public:
   void reset() { *this = Sc1Blitter(); }
 
-  template <class Bus> uint32_t write(uint8_t reg, uint8_t val, Bus &bus) {
+  template <class Bus> __attribute__((always_inline)) uint32_t write(uint8_t reg, uint8_t val, Bus &bus) {
     switch (reg & 7) {
       case 0: control = val; return blit(bus);
       case 1: solid = val; break;
@@ -63,8 +63,8 @@ private:
   }
 
   // Robotron clears and draws with up to 20000 bytes per frame: nothing
-  // about the mode is decided per byte.
-  template <class Bus> uint32_t blit(Bus &bus) {
+  // about the mode is decided per byte. Inlined: runs where its caller does.
+  template <class Bus> __attribute__((always_inline)) uint32_t blit(Bus &bus) {
     int w = width ^ SIZE_XOR, h = height ^ SIZE_XOR;
     if (w == 0) {
       w = 1;

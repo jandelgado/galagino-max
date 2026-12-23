@@ -28,15 +28,15 @@ void B1Board::mapRom() {
 }
 
 // 0x0000-0x8fff reads: ROM while selected, else RAM
-void B1Board::mapOverlay() {
+void HAL_HOT_CODE B1Board::mapOverlay() {
   mem.mapRead(0x0000, BANK_END - 1, romSelected ? rom : ram);
 }
 
-uint8_t B1Board::readLow(uint16_t addr) {
+uint8_t HAL_HOT_CODE B1Board::readLow(uint16_t addr) {
   return (romSelected && addr < BANK_END) ? rom[addr] : ram[addr];
 }
 
-uint8_t B1Board::readHigh(uint16_t addr) {
+uint8_t HAL_HOT_CODE B1Board::readHigh(uint16_t addr) {
   if (addr >= map.fixedBase) {
     return rom[FIXED_OFS + addr - map.fixedBase];
   }
@@ -59,7 +59,7 @@ uint8_t B1Board::readHigh(uint16_t addr) {
 }
 
 // 0xcbff watchdog and ROM writes are ignored
-void B1Board::writeHigh(uint16_t addr, uint8_t val) {
+void HAL_HOT_CODE B1Board::writeHigh(uint16_t addr, uint8_t val) {
   if (isSram(addr)) {
     sram[addr - SRAM_BASE] = val;
   } else if ((addr & PAL_MASK) == PAL) {

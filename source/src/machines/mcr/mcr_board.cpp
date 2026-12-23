@@ -42,7 +42,7 @@ void mcrBoard::start() {
   selectCpu(0, maps[0]);
 }
 
-unsigned char mcrBoard::inZ80(unsigned short Port) {
+unsigned char HAL_HOT_CODE mcrBoard::inZ80(unsigned short Port) {
   const uint8_t p = Port & 0xff;
   if ((p & 0xf0) == PORT_CTC) {
     return ctc.read(p & 3);
@@ -57,7 +57,7 @@ unsigned char mcrBoard::inZ80(unsigned short Port) {
 }
 
 // writes 00-07 (SSIO outputs: coin meters, flip, lamps) and e0/e8 are ignored
-void mcrBoard::outZ80(unsigned short Port, unsigned char Value) {
+void HAL_HOT_CODE mcrBoard::outZ80(unsigned short Port, unsigned char Value) {
   const uint8_t p = Port & 0xff;
   if ((p & 0xfc) == PORT_LATCH) {
     ssio.latch(p & 3, Value);
@@ -96,7 +96,7 @@ void mcrBoard::publish_video() {
   });
 }
 
-void mcrBoard::run_frame(void) {
+void HAL_HOT_CODE mcrBoard::run_frame(void) {
   ctc.trigger(CTC_VBLANK);
   if (!odd_field) {
     publish_video();

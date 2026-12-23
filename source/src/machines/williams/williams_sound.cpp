@@ -1,4 +1,5 @@
 #include "williams_sound.h"
+#include "../../hal/hal_attr.h"
 #include <string.h>
 
 WilliamsSound *WilliamsSound::active = nullptr;
@@ -57,7 +58,7 @@ void WilliamsSound::command(uint8_t data) {
 }
 
 // mainCycles * SOUND_HZ overflows int32 above ~2400 cycles: work in chunks
-void WilliamsSound::run(uint32_t mainCycles) {
+void HAL_HOT_CODE WilliamsSound::run(uint32_t mainCycles) {
   static const uint32_t CHUNK = 1024;  // 1024 * 894886 = 916 M < 2^31
   while (mainCycles > 0) {
     const uint32_t n = mainCycles < CHUNK ? mainCycles : CHUNK;
@@ -69,7 +70,7 @@ void WilliamsSound::run(uint32_t mainCycles) {
   }
 }
 
-void WilliamsSound::step() {
+void HAL_HOT_CODE WilliamsSound::step() {
   // level-held PIA IRQ: m6803_irq() also wakes a WAI
   if (pia.irq()) {
     if (!cpu.irq_pending) {
@@ -109,7 +110,7 @@ void WilliamsSound::step() {
 // The delay passes that fit the cycles still owed, at once: the loop only
 // counts A down, the DAC holds. A pass that does not fit is stepped, so the
 // 6808 stops where stepping would and sees PIA changes at the same cycle.
-int WilliamsSound::skipDelay() {
+int HAL_HOT_CODE WilliamsSound::skipDelay() {
   uint32_t passes = cpu.A ? cpu.A : 256;
   const uint32_t fit = (uint32_t)budget / (DELAY_PASS * MAIN_HZ);
   if (passes > fit) {
@@ -138,7 +139,7 @@ int WilliamsSound::skipDelay() {
 // writes or PIA accesses, repeats unchanged until an IRQ (Sinistar's
 // TST/BEQ flag poll, Robotron's BRA *). The IRQ line only moves between
 // run() calls, so the whole passes that fit the budget run at once.
-int WilliamsSound::skipIdle(int32_t owed) {
+int HAL_HOT_CODE WilliamsSound::skipIdle(int32_t owed) {
   const bool same = !touched && cpu.PC == idle.PC && cpu.A == idle.A && cpu.B == idle.B &&
                     cpu.X == idle.X && cpu.SP == idle.SP && cpu.CC == idle.CC &&
                     cpu.wai_state == idle.wai_state;
@@ -153,7 +154,7 @@ int WilliamsSound::skipIdle(int32_t owed) {
   return (int)((uint32_t)owed / MAIN_HZ / pass * pass);
 }
 
-int16_t WilliamsSound::level() const {
+int16_t HAL_HOT_CODE WilliamsSound::level() const {
   int32_t v = (int32_t)dacValue - 0x80;
   if (speech) {
     v += ((int32_t)cvsd.output() * SPEECH_GAIN) >> 15;
@@ -161,7 +162,7 @@ int16_t WilliamsSound::level() const {
   return (int16_t)v;
 }
 
-void WilliamsSound::push(int16_t v) {
+void HAL_HOT_CODE WilliamsSound::push(int16_t v) {
   const uint16_t next = (wr + 1) & (RING - 1);
   if (next == rd) {
     return;  // full: drop, the audio core is behind
@@ -179,7 +180,7 @@ int WilliamsSound::sample() {
   return v;
 }
 
-uint8_t WilliamsSound::read(uint16_t addr) {
+uint8_t HAL_HOT_CODE WilliamsSound::read(uint16_t addr) {
   WilliamsSound &s = *active;
   if (addr < RAM_END) {
     return s.ram[addr];
@@ -194,7 +195,7 @@ uint8_t WilliamsSound::read(uint16_t addr) {
   return 0;  // unpopulated ROM sockets
 }
 
-void WilliamsSound::write(uint16_t addr, uint8_t val) {
+void HAL_HOT_CODE WilliamsSound::write(uint16_t addr, uint8_t val) {
   WilliamsSound &s = *active;
   s.touched = true;
   if (addr < RAM_END) {

@@ -112,13 +112,13 @@ void junofrst::map_bank() {
 
 // opcodes are encrypted at every address, the bank window included: the
 // core decrypts the mapped pages, this the rest
-unsigned char junofrst::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+unsigned char HAL_HOT_CODE junofrst::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   const uint8_t mask = ((addr & 0x02) ? 0x80 : 0x20) | ((addr & 0x08) ? 0x08 : 0x02);
   return junofrst::m6809_read(s, addr) ^ mask;
 }
 
 // I/O page, palette and the unmapped banks: the rest is in the map
-unsigned char junofrst::m6809_read(m6809_state *s, uint16_t addr) {
+unsigned char HAL_HOT_CODE junofrst::m6809_read(m6809_state *s, uint16_t addr) {
   if (addr >= 0x9000) {
     return bank < BANKS ? bank_rom[bank * 0x1000 + (addr - 0x9000)] : 0xff;
   }
@@ -155,7 +155,7 @@ uint8_t junofrst::readInputs(uint16_t addr) {
   return 0xff;   // 801c watchdog, 8028 player 2, unmapped
 }
 
-void junofrst::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
+void HAL_HOT_CODE junofrst::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (addr >= 0x8100 && addr < 0x9000) {
     memory[JUNOFRST_WORKRAM + (addr - 0x8100)] = val;
     return;
@@ -233,7 +233,7 @@ void junofrst::blit(void) {
 
 // ---- Sound Z80 ----
 
-unsigned char junofrst::ioRead(unsigned short Addr) {
+unsigned char HAL_HOT_CODE junofrst::ioRead(unsigned short Addr) {
   if (Addr == 0x3000) {
     return sound_latch;
   }
@@ -243,7 +243,7 @@ unsigned char junofrst::ioRead(unsigned short Addr) {
   return 0xff;
 }
 
-void junofrst::ioWrite(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE junofrst::ioWrite(unsigned short Addr, unsigned char Value) {
   switch (Addr) {
     case 0x4000:
       ay_addr = Value & 0x0f;
@@ -268,7 +268,7 @@ uint8_t junofrst::ayPortA(void) {
 
 // ---- i8039: P1 = DAC, P2 b7 INT clear / b4-6 status, any MOVX = latch2 ----
 
-void junofrst::wrI8048_port(struct i8048_state_S *state, unsigned char port, unsigned char val) {
+void HAL_HOT_CODE junofrst::wrI8048_port(struct i8048_state_S *state, unsigned char port, unsigned char val) {
   if (port == 1) {
     dac.port1(val);
     return;
@@ -282,15 +282,15 @@ void junofrst::wrI8048_port(struct i8048_state_S *state, unsigned char port, uns
   i8039_status = (val & 0x70) >> 4;
 }
 
-unsigned char junofrst::rdI8048_port(struct i8048_state_S *state, unsigned char port) {
+unsigned char HAL_HOT_CODE junofrst::rdI8048_port(struct i8048_state_S *state, unsigned char port) {
   return 0xff;
 }
 
-unsigned char junofrst::rdI8048_xdm(struct i8048_state_S *state, unsigned char addr) {
+unsigned char HAL_HOT_CODE junofrst::rdI8048_xdm(struct i8048_state_S *state, unsigned char addr) {
   return sound_latch2;
 }
 
-unsigned char junofrst::rdI8048_rom(struct i8048_state_S *state, unsigned short addr) {
+unsigned char HAL_HOT_CODE junofrst::rdI8048_rom(struct i8048_state_S *state, unsigned short addr) {
   return i8039_rom[addr & 0x0fff];
 }
 
@@ -299,7 +299,7 @@ unsigned char junofrst::rdI8048_rom(struct i8048_state_S *state, unsigned short 
 // vblank: latch the palette, IRQ to the main CPU every 2nd frame (MAME
 // _30hz_irq), then 256 lines of both CPUs; the i8039 runs along in
 // slices of 16 lines
-void junofrst::run_frame(void) {
+void HAL_HOT_CODE junofrst::run_frame(void) {
   vblank.publish([this](VideoState &v) {
     memcpy(v.palette, &memory[JUNOFRST_PALETTE], sizeof(v.palette));
   });

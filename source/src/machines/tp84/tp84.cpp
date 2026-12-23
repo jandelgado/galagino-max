@@ -175,7 +175,7 @@ uint8_t tp84::sndPolls() {
   return snd_polls;
 }
 
-unsigned char tp84::ioRead(unsigned short Addr) {
+unsigned char HAL_HOT_CODE tp84::ioRead(unsigned short Addr) {
   if (Addr < 0x4000) return 0x00;                        // unpopulated ROM socket
   if ((Addr & 0xE000) == 0x6000) return soundlatch;
   if ((Addr & 0xE000) == 0x8000) {                      // (cycles / 1024) & 0x0F
@@ -185,7 +185,7 @@ unsigned char tp84::ioRead(unsigned short Addr) {
   return 0xFF;
 }
 
-void tp84::ioWrite(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE tp84::ioWrite(unsigned short Addr, unsigned char Value) {
   snd_polls = 0;
   switch (Addr) {
     case 0xC001: sn[0].write(Value); return;
@@ -211,7 +211,7 @@ void tp84::ioWrite(unsigned short Addr, unsigned char Value) {
 // The Z80 timer only changes between lines, so a second timer poll in a
 // line spins to the line end; whole timer loops are dropped, the loop
 // phase is kept (bit-exact).
-void tp84::run_frame(void) {
+void HAL_HOT_CODE tp84::run_frame(void) {
   if (main_irq_enable) m6809_irq(&main_cpu);
   if (sub_irq_mask) m6809_irq(&sub_cpu);
   main_polls = sub_polls = 0;                            // let both CPUs take the IRQ

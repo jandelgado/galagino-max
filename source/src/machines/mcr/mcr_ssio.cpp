@@ -72,7 +72,7 @@ bool McrSsio::findIdleCmpLoop() {
 
 // HL still points at ref inside the loop: an ISR that runs meanwhile
 // restores it before it returns to the loop
-bool McrSsio::idle(const Z80 &cpu) const {
+bool HAL_HOT_CODE McrSsio::idle(const Z80 &cpu) const {
   if (cpu.PC.W != idlePc) {
     return false;
   }
@@ -106,7 +106,7 @@ void McrSsio::tickCounter(int cycles) {
   }
 }
 
-void McrSsio::run(Z80 &cpu, int cycles) {
+void HAL_HOT_CODE McrSsio::run(Z80 &cpu, int cycles) {
   debt += cycles;
   while (debt > 0) {
     if (irqLine && z80IrqReady(cpu)) {
@@ -138,7 +138,7 @@ void McrSsio::mapMemory(Z80Map &map) const {
   }
 }
 
-uint8_t McrSsio::rd(uint16_t a) {
+uint8_t HAL_HOT_CODE McrSsio::rd(uint16_t a) {
   if (a < romSize) {
     return rom[a];
   }
@@ -165,7 +165,7 @@ uint8_t McrSsio::rd(uint16_t a) {
   }
 }
 
-void McrSsio::wr(uint16_t a, uint8_t v) {
+void HAL_HOT_CODE McrSsio::wr(uint16_t a, uint8_t v) {
   switch (a >> 12) {
   case 0x8:
     ram[a & (RAM_SIZE - 1)] = v;

@@ -50,7 +50,7 @@ void mcr91490::start() {
   maps[0].mapWrite(VIDEO_BASE, VIDEO_END - 1, memory + MCR_MEM_VIDEO);
 }
 
-unsigned char mcr91490::ioRead(unsigned short Addr) {
+unsigned char HAL_HOT_CODE mcr91490::ioRead(unsigned short Addr) {
   if (current_cpu == 1) {
     return ssio.rd(Addr);
   }
@@ -60,7 +60,7 @@ unsigned char mcr91490::ioRead(unsigned short Addr) {
   return 0xff;  // ec00-efff unmapped, palette write only
 }
 
-void mcr91490::ioWrite(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE mcr91490::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == 1) {
     ssio.wr(Addr, Value);
     return;

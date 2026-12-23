@@ -101,7 +101,7 @@ void megazone::start() {
 // ---- Main KONAMI-1 ----
 
 // KONAMI-1: opcodes XORed by address bits 1 and 3 (circusc, rocnrope)
-unsigned char megazone::m6809_read_opcode(m6809_state *s, uint16_t addr) {
+unsigned char HAL_HOT_CODE megazone::m6809_read_opcode(m6809_state *s, uint16_t addr) {
   if (addr >= MAIN_ROM_BASE) {
     const uint8_t mask = ((addr & 0x02) ? 0x80 : 0x20) | ((addr & 0x08) ? 0x08 : 0x02);
     return main_rom[addr - MAIN_ROM_BASE] ^ mask;
@@ -110,14 +110,14 @@ unsigned char megazone::m6809_read_opcode(m6809_state *s, uint16_t addr) {
 }
 
 // I/O only: RAM and ROM are in the map
-unsigned char megazone::m6809_read(m6809_state *s, uint16_t addr) {
+unsigned char HAL_HOT_CODE megazone::m6809_read(m6809_state *s, uint16_t addr) {
   if (addr >= 0x2000 && addr < 0x4000) {
     return (addr & 0x1c00) == 0x1400 ? 0 : memory[addr - 0x2000];   // 3400-37ff unmapped
   }
   return 0;   // write-only registers, debug ROM socket 4000-5fff
 }
 
-void megazone::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
+void HAL_HOT_CODE megazone::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
   if (addr < 0x0008) {
     // LS259: Q7 vblank IRQ enable; Q0/Q1 coin counters, Q5 flip (upright): ignored
     if (addr == 7) {
@@ -140,7 +140,7 @@ void megazone::m6809_write(m6809_state *s, uint16_t addr, uint8_t val) {
 
 // ---- Sound Z80 ----
 
-unsigned char megazone::ioRead(unsigned short addr) {
+unsigned char HAL_HOT_CODE megazone::ioRead(unsigned short addr) {
   const unsigned int keys = input->buttons_get();
   uint8_t v = 0xff;
   switch (addr) {
@@ -163,7 +163,7 @@ unsigned char megazone::ioRead(unsigned short addr) {
   return 0xff;   // 0x6002 player 2
 }
 
-void megazone::ioWrite(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE megazone::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr == 0x2000) {
     dac.irq(true);   // ASSERT_LINE until P2 b7 = 0
     return;
@@ -181,14 +181,14 @@ uint8_t megazone::ayPortA(void) {
   return (uint8_t)((((clock / 512) & 0x0f) << 4) | i8039_status);
 }
 
-unsigned char megazone::inZ80(unsigned short Port) {
+unsigned char HAL_HOT_CODE megazone::inZ80(unsigned short Port) {
   if ((Port & 0xff) > 2) {
     return 0xff;
   }
   return ay_addr == AY_PORT_A ? ayPortA() : soundregs[ay_addr];
 }
 
-void megazone::outZ80(unsigned short Port, unsigned char Value) {
+void HAL_HOT_CODE megazone::outZ80(unsigned short Port, unsigned char Value) {
   const uint8_t p = Port & 0xff;
   if (p == 0x00) {
     ay_addr = Value & 0x0f;
@@ -201,7 +201,7 @@ void megazone::outZ80(unsigned short Port, unsigned char Value) {
 
 // ---- i8039: P1 = DAC, P2 b7 INT clear / b4-6 status, any MOVX = latch ----
 
-void megazone::wrI8048_port(struct i8048_state_S *state, unsigned char port, unsigned char val) {
+void HAL_HOT_CODE megazone::wrI8048_port(struct i8048_state_S *state, unsigned char port, unsigned char val) {
   if (port == 1) {
     dac.port1(val);
     return;
@@ -214,15 +214,15 @@ void megazone::wrI8048_port(struct i8048_state_S *state, unsigned char port, uns
   }
 }
 
-unsigned char megazone::rdI8048_port(struct i8048_state_S *state, unsigned char port) {
+unsigned char HAL_HOT_CODE megazone::rdI8048_port(struct i8048_state_S *state, unsigned char port) {
   return 0xff;
 }
 
-unsigned char megazone::rdI8048_xdm(struct i8048_state_S *state, unsigned char addr) {
+unsigned char HAL_HOT_CODE megazone::rdI8048_xdm(struct i8048_state_S *state, unsigned char addr) {
   return sound_latch;
 }
 
-unsigned char megazone::rdI8048_rom(struct i8048_state_S *state, unsigned short addr) {
+unsigned char HAL_HOT_CODE megazone::rdI8048_rom(struct i8048_state_S *state, unsigned short addr) {
   return i8039_rom[addr & 0x0fff];
 }
 
@@ -230,7 +230,7 @@ unsigned char megazone::rdI8048_rom(struct i8048_state_S *state, unsigned short 
 
 // vblank: IRQ to main (if enabled) and Z80 (MAME HOLD_LINE), then 256
 // lines of both CPUs; the i8039 runs along in slices of 16 lines
-void megazone::run_frame(void) {
+void HAL_HOT_CODE megazone::run_frame(void) {
   publishVideo();
   if (irq_mask) {
     m6809_irq(&main_cpu);

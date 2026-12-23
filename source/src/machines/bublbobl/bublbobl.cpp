@@ -131,11 +131,11 @@ void bublbobl::mapBank() {
   maps[MAIN_CPU].mapRead(BANK_ADDR, RAM_BASE - 1, bank_rom + bank * BANK_SIZE);
 }
 
-unsigned char bublbobl::ioRead(unsigned short Addr) {
+unsigned char HAL_HOT_CODE bublbobl::ioRead(unsigned short Addr) {
   return current_cpu == MAIN_CPU ? rdMain(Addr) : 0xff;
 }
 
-void bublbobl::ioWrite(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE bublbobl::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == MAIN_CPU) {
     wrMain(Addr, Value);
   }
@@ -308,18 +308,18 @@ void bublbobl::ic43_b_w(uint8_t offset, uint8_t data) {
   ic43_b = (data >> 4) ^ xorval[offset];
 }
 
-void bublbobl::stepCpu(uint8_t c) {
+void HAL_HOT_CODE bublbobl::stepCpu(uint8_t c) {
   selectCpu(c, maps[c]);
   StepZ80(&cpu[c]); StepZ80(&cpu[c]);
   StepZ80(&cpu[c]); StepZ80(&cpu[c]);
 }
 
 // in its idle loop with interrupts enabled: only an IRQ gets it out
-bool bublbobl::isIdle(uint8_t c, uint16_t idle_pc) const {
+bool HAL_HOT_CODE bublbobl::isIdle(uint8_t c, uint16_t idle_pc) const {
   return cpu[c].PC.W == idle_pc && z80IrqReady(cpu[c]);
 }
 
-void bublbobl::run_frame(void) {
+void HAL_HOT_CODE bublbobl::run_frame(void) {
   for (uint16_t i = 0; i < SLICES; i++) {
     // irq0_line_hold: held until the CPU enables interrupts
     for (uint8_t c = 0; c < CPUS; c++) {

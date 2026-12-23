@@ -169,7 +169,7 @@ unsigned char commando::opPrefixZ80(unsigned short Addr) {
   return opZ80(Addr);
 }
 
-unsigned char commando::ioRead(unsigned short Addr) {
+unsigned char HAL_HOT_CODE commando::ioRead(unsigned short Addr) {
   if (current_cpu) {
     return rdSound(Addr);
   }
@@ -216,7 +216,7 @@ unsigned char commando::ioRead(unsigned short Addr) {
   return 0xff;
 }
 
-void commando::ioWrite(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE commando::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu) {
     wrSound(Addr, Value);
     return;
@@ -280,7 +280,7 @@ void commando::wrSound(unsigned short Addr, unsigned char Value) {
   }
 }
 
-void commando::runSound() {
+void HAL_HOT_CODE commando::runSound() {
   if (sound_reset) {
     return;
   }
@@ -325,7 +325,7 @@ MusicAction commando::decodeMusic(uint8_t command) {
   return cue.action;
 }
 
-void commando::run_frame() {
+void HAL_HOT_CODE commando::run_frame() {
   game_started = 1;
 
   for (int q = 0; q < SOUND_IRQS; q++) {

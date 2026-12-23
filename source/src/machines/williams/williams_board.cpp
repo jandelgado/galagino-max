@@ -43,10 +43,10 @@ m6809_state *WilliamsBoard::cpu() { return &cpu6809; }
 const Scanout &WilliamsBoard::scanout() const { return scan; }
 WilliamsSound &WilliamsBoard::sound() { return snd; }
 uint8_t WilliamsBoard::ramByte(uint16_t addr) const { return ram[addr]; }
-void WilliamsBoard::addStall(uint32_t c) { stall += c; }
+void HAL_HOT_CODE WilliamsBoard::addStall(uint32_t c) { stall += c; }
 
 // One frame in 4-line slices: beam inputs, 6809, 6808, scanout copy
-void WilliamsBoard::runFrame() {
+void HAL_HOT_CODE WilliamsBoard::runFrame() {
   frameInputs();
   for (int line = 0; line < LINES; line += SLICE_LINES) {
     beam(line);
@@ -75,7 +75,7 @@ void WilliamsBoard::beam(int line) {
 
 // The PIA IRQ is a level: m6809_irq() per instruction while it is high
 // (the core only takes an IRQ inside m6809_irq(), masked ones stay pending)
-void WilliamsBoard::runMain(uint32_t until) {
+void HAL_HOT_CODE WilliamsBoard::runMain(uint32_t until) {
   while (cycles < until) {
     if (pia[PIA_SYSTEM].irq()) {
       const uint16_t pc = cpu6809.PC;
@@ -101,7 +101,7 @@ void WilliamsBoard::runMain(uint32_t until) {
 // BNE, Robotron's and Defender's flag polls). The IRQ line only moves at
 // slice boundaries or on PIA accesses, so the whole passes that fit the
 // slice run at once; the cut pass is stepped.
-void WilliamsBoard::skipIdle(uint32_t until) {
+void HAL_HOT_CODE WilliamsBoard::skipIdle(uint32_t until) {
   const m6809_state &c = cpu6809;
   const bool same = !touched && !c.halted && c.PC == idle.PC && c.A == idle.A &&
                     c.B == idle.B && c.X == idle.X && c.Y == idle.Y && c.U == idle.U &&
@@ -119,7 +119,7 @@ void WilliamsBoard::skipIdle(uint32_t until) {
   idleStart = cycles;
 }
 
-uint8_t WilliamsBoard::videoCounter() const {
+uint8_t HAL_HOT_CODE WilliamsBoard::videoCounter() const {
   const uint32_t line = cycles / CYCLES_PER_LINE;
   return line < 0x100 ? (line & 0xfc) : 0xfc;
 }
@@ -136,7 +136,7 @@ uint8_t WilliamsBoard::in2() {
   return v;
 }
 
-uint8_t WilliamsBoard::piaRead(uint8_t index, uint8_t reg) {
+uint8_t HAL_HOT_CODE WilliamsBoard::piaRead(uint8_t index, uint8_t reg) {
   if (index == PIA_INPUTS) {
     pia[index].setInputs(in0(), in1());  // per read: Joust's mux follows CB2
   } else {
@@ -147,7 +147,7 @@ uint8_t WilliamsBoard::piaRead(uint8_t index, uint8_t reg) {
 
 // 6808 catches up with the 6809: a command must reach the sound PIA at
 // its main CPU time, not up to a slice early
-void WilliamsBoard::syncSound() {
+void HAL_HOT_CODE WilliamsBoard::syncSound() {
   if (cycles > soundCycles) {
     snd.run(cycles - soundCycles);
     soundCycles = cycles;
@@ -157,7 +157,7 @@ void WilliamsBoard::syncSound() {
 // Sound command = PIA1 port B pins. A DDR write changes them too: Defender's
 // boot sets DDRB over ORB = 0 (power-up sound), 46 cycles after reset, just
 // after the 6808 enabled its command IRQ.
-void WilliamsBoard::piaWrite(uint8_t index, uint8_t reg, uint8_t val) {
+void HAL_HOT_CODE WilliamsBoard::piaWrite(uint8_t index, uint8_t reg, uint8_t val) {
   const uint8_t pins = pia[PIA_SYSTEM].outB();
   pia[index].write(reg, val);
   if (pia[PIA_SYSTEM].outB() == pins) {
@@ -173,9 +173,9 @@ void WilliamsBoard::cmosWrite(uint16_t addr, uint8_t val) {
   cmos[addr & cfg.cmosMask] = val | CMOS_HIGH_BITS;
 }
 
-uint8_t WilliamsBoard::readLow(uint16_t addr) { return ram[addr]; }
+uint8_t HAL_HOT_CODE WilliamsBoard::readLow(uint16_t addr) { return ram[addr]; }
 
-uint8_t WilliamsBoard::read(uint16_t addr) {
+uint8_t HAL_HOT_CODE WilliamsBoard::read(uint16_t addr) {
   if (addr < RAM_SIZE) {
     return readLow(addr);
   }
@@ -183,7 +183,7 @@ uint8_t WilliamsBoard::read(uint16_t addr) {
   return readHigh(addr);
 }
 
-void WilliamsBoard::write(uint16_t addr, uint8_t val) {
+void HAL_HOT_CODE WilliamsBoard::write(uint16_t addr, uint8_t val) {
   touched = true;
   if (addr < RAM_SIZE) {
     ram[addr] = val;  // ROM overlays never block writes

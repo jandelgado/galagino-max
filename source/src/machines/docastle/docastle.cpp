@@ -343,7 +343,7 @@ int GAME_IRAM docastle::stepSlave() {
   return used + sn_wait;
 }
 
-void docastle::run_frame(void) {
+void HAL_HOT_CODE docastle::run_frame(void) {
   int main_t = main_carry, slave_t = slave_carry;  // cycles into the frame
 
   const bool coin = input->buttons_get() & BUTTON_COIN;
