@@ -39,17 +39,21 @@ private:
   static constexpr uint16_t MIX_MASK = 0x3f;
   static constexpr uint16_t SPR_MASK = 0x3ff;
   static constexpr uint8_t IDLE_BITS = 0x7e;
+  static constexpr int MIX_BANKS = 2;  // of SPRITES latches
   static constexpr int LINE_UNITS = 512;
   static constexpr int LINE_WORDS = LINE_UNITS / 32;
 
-  void drawLine(const Frame &f, const system1_video::Sprite *list, int count, int y);
-  void mixLine(const Frame &f, int y, const uint8_t *const *bgPages, uint16_t by, int scroll,
-               uint16_t pairs);
+  void drawLine(const Frame &f, const system1_video::Sprite *list, uint32_t onLine, int y);
+  void mixLine(const Frame &f, uint32_t onLine, int y, const uint8_t *const *bgPages, uint16_t by,
+               int scroll, const uint8_t (*bgFor)[system1_video::MIX_PRIORITIES]);
+  void addUnits(int n, int x, uint32_t units);
 
   uint8_t mix[MIX_MASK + 1];
   uint8_t spr[SPR_MASK + 1];
   uint8_t mixSummary;
   uint8_t sprSummary;
+  // for one scan, per mix bank: sprites whose hit would change something
+  uint32_t openSprites[MIX_BANKS];
   // line buffer: sprite number per 512 unit, valid where its occupied bit is
   // set; mixLine visits set bits only (SWAT: ~55 of 512 units per line)
   int8_t line[LINE_UNITS];

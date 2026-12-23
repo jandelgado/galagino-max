@@ -179,6 +179,52 @@ static void test_fg_tiles_by_row(void) {
   TEST_ASSERT_TRUE(col.hit());
 }
 
+// a set latch is skipped until the game clears it or the summary bit
+static void test_latch_reopens(void) {
+  sprite(0, 10, 1, 100);
+  vram[FG_PAGE + 2 * (1 * PAGE_COLS + 6)] = 1;
+  col.scan(frame());
+  col.scan(frame());
+  TEST_ASSERT_EQUAL_HEX8(0xff, col.mixRead(0));
+  col.mixReset();
+  col.scan(frame());
+  TEST_ASSERT_EQUAL_HEX8(0xff, col.mixRead(0));
+  col.mixClear(0);
+  TEST_ASSERT_EQUAL_HEX8(0xfe, col.mixRead(0));
+  col.scan(frame());
+  TEST_ASSERT_EQUAL_HEX8(0xff, col.mixRead(0));
+}
+
+// a latch set in one PROM bank leaves the other bank's open
+static void test_latch_banks(void) {
+  const uint8_t FG_PRI2_IDX = 0x18;
+  const uint8_t PRI2 = 2 << 3;
+  prom[FG_PRI2_IDX] = MIX_BANK;
+  sprite(0, 10, 1, 108);  // fg x 54..57: tiles 6 and 7
+  vram[FG_PAGE + 2 * (1 * PAGE_COLS + 6)] = 1;
+  col.scan(frame());
+  TEST_ASSERT_EQUAL_HEX8(0xff, col.mixRead(0));
+  TEST_ASSERT_EQUAL_HEX8(0xfe, col.mixRead(32));
+
+  vram[FG_PAGE + 2 * (1 * PAGE_COLS + 7)] = 1;
+  vram[FG_PAGE + 2 * (1 * PAGE_COLS + 7) + 1] = PRI2;
+  col.scan(frame());
+  TEST_ASSERT_EQUAL_HEX8(0xff, col.mixRead(32));
+}
+
+// the bg tile changes at bgTileEnd and not before, for odd and negative
+// scroll as well
+static void test_bg_tile_end(void) {
+  for (int scroll = -520; scroll <= 520; scroll++) {
+    for (int x = 0; x < 512; x++) {
+      const int end = bgTileEnd(x, scroll);
+      TEST_ASSERT_GREATER_THAN_INT(x, end);
+      TEST_ASSERT_EQUAL_INT(bgMapX(x, scroll) >> 3, bgMapX(end - 1, scroll) >> 3);
+      TEST_ASSERT_NOT_EQUAL_INT(bgMapX(x, scroll) >> 3, bgMapX(end, scroll) >> 3);
+    }
+  }
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_sprite_pair);
@@ -193,5 +239,8 @@ int main(int, char **) {
   RUN_TEST(test_pixel_across_words);
   RUN_TEST(test_fg_priority);
   RUN_TEST(test_fg_tiles_by_row);
+  RUN_TEST(test_latch_reopens);
+  RUN_TEST(test_latch_banks);
+  RUN_TEST(test_bg_tile_end);
   return UNITY_END();
 }
