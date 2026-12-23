@@ -24,6 +24,9 @@
 // Controls: FIRE shoots, FIRE with UP held or B jumps.
 
 class elevator : public mappedZ80 {
+public:
+  struct IdleTask { uint16_t flag; uint8_t mask; };  // RAM offset (8000-based)
+
 protected:
   // Taito SJ games without MCU (MAME nomcu) differ in ROMs, DIPs, idle loops,
   // controls and orientation
@@ -48,6 +51,9 @@ protected:
     Orientation orientation;
     JumpKey jump;
     Collision collision;
+    // loop polls more flags once a mainIdleMask bit is set, idle while these
+    // bits are clear; mask 0 ends the list, nullptr: none
+    const IdleTask *mainIdleTasks;
   };
   elevator(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
            const FlashAsset<unsigned char, COMPRESSED> &soundBlob,
@@ -132,6 +138,7 @@ private:
   void updateNmi(void);
   int stepCpu(uint8_t c);
   bool isIdle(uint8_t c);
+  bool skipSoundDelay(int32_t target);
   void runCpu(uint8_t c, int32_t target);
 
   // render inputs as of the vblank IRQ (seqlock.h); tile RAM with them,

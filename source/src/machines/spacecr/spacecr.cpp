@@ -19,6 +19,10 @@ static constexpr uint8_t SPACECR_IN0_LEFT = 0x01, SPACECR_IN0_RIGHT = 0x02,
 //       to store a command
 static constexpr uint16_t SPACECR_MAIN_IDLE_PC = 0x23c5, SPACECR_MAIN_IDLE_FLAG = 0x043d;
 static constexpr uint8_t SPACECR_MAIN_IDLE_MASK = 0x07;
+// $07ce with a task bit set calls handlers that return at once while these
+// bits are clear: $0861, $086f, $0893 test $843c, $0995 $843d, $0a28 $843e
+static constexpr elevator::IdleTask SPACECR_MAIN_IDLE_TASKS[] = {
+    {0x043c, 0x07}, {0x043d, 0x08}, {0x043e, 0x10}, {0, 0}};
 static constexpr uint16_t SPACECR_SOUND_IDLE_PC = 0x03d7, SPACECR_SOUND_IDLE_FLAG = 0x0009;
 
 // MAME spacecr_prot_r, read at pc 368a and 36a6
@@ -29,7 +33,8 @@ spacecr::spacecr()
              spacecr_draw_order_blob,
              Variant{SPACECR_MAIN_IDLE_PC, SPACECR_MAIN_IDLE_FLAG, SPACECR_MAIN_IDLE_MASK,
                      SPACECR_SOUND_IDLE_PC, SPACECR_SOUND_IDLE_FLAG, 0xff, SPACECR_DSW1,
-                     SPACECR_DSW2, SPACECR_DSW3, ROT90, JUMP_NONE, COLLISION}) { }
+                     SPACECR_DSW2, SPACECR_DSW3, ROT90, JUMP_NONE, COLLISION,
+                     SPACECR_MAIN_IDLE_TASKS}) { }
 
 const Logo &spacecr::logo(void) {
   return spacecr_logo;

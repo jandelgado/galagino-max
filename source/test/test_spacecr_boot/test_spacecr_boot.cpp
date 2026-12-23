@@ -40,10 +40,12 @@ static const uint32_t COIN_FRAME = 599, START_FRAME = 799;
 // opcode fetches at the idle loop entry per CPU
 static const uint16_t IDLE_PC[2] = {0x23c5, 0x03d7};
 static uint32_t idleFetches[2];
+static uint32_t delayFetches;   // dec a of the sound delays
 
 extern "C" {
 unsigned char OpZ80_INL(unsigned short a) {
   idleFetches[machine->current_cpu] += a == IDLE_PC[machine->current_cpu];
+  delayFetches += machine->current_cpu == elevator::SOUND_CPU && (a == 0x0028 || a == 0x050b);
   return machine->opZ80(a);
 }
 unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opZ80(a); }
@@ -210,17 +212,28 @@ static void test_coin_and_start(void) {
   TEST_ASSERT_EQUAL_UINT8(0, memory[elevator::RAM_OFS + CREDITS]);
 }
 // idle loops (main: poll the task bits the vblank IRQ sets, sound: wait
-// for a command) are skipped: a few fetches per frame, not thousands
+// for a command) and sound delays (dec a / jr nz at $0028, $050b) are
+// skipped: a few fetches per frame, not thousands. Over the attract mode,
+// ROM bank 0 and 1.
 static void test_idle_loops_skipped(void) {
   boot();
-  idleFetches[0] = idleFetches[1] = 0;
-  const uint32_t frames = 300;
-  const uint32_t from = frame;
-  runTo(from + frames);
-  printf("idle fetches per frame: main %u, sound %u\n", idleFetches[0] / frames,
-         idleFetches[1] / frames);
+  delete machine;
+  Arena::reset();
+  create();
+  const uint32_t frames = 4800;
+  uint32_t bank1 = 0;
+  idleFetches[0] = idleFetches[1] = delayFetches = 0;
+  for (uint32_t f = 0; f < frames; f++) {
+    machine->run_frame();
+    machine->dac_rd = machine->dac_wr;
+    bank1 += (machine->bank_ctrl & 0x80) != 0;
+  }
+  printf("fetches per frame: main idle %u, sound idle %u, delay %u; bank 1 in %u frames\n",
+         idleFetches[0] / frames, idleFetches[1] / frames, delayFetches / frames, bank1);
+  TEST_ASSERT_GREATER_THAN_UINT32(1000, bank1);
   TEST_ASSERT_LESS_THAN_UINT32(10 * frames, idleFetches[0]);
   TEST_ASSERT_LESS_THAN_UINT32(10 * frames, idleFetches[1]);
+  TEST_ASSERT_LESS_THAN_UINT32(800 * frames, delayFetches);   // 2093 stepped
 }
 
 // skipping changes nothing the game sees: same state as stepping every

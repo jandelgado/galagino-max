@@ -17,6 +17,8 @@ static constexpr uint16_t SLICES = 1666;
 static constexpr int32_t FRAME_CYCLES[2] = {4000000 / 60, 3000000 / 60};
 static constexpr int32_t IRQ_ACK_CYCLES = 13;   // IM 1
 static constexpr int32_t NMI_ACK_CYCLES = 11;
+static constexpr int32_t DEC_CYCLES = 4;
+static constexpr int32_t DELAY_PASS = DEC_CYCLES + 12;   // dec a, jr nz taken
 // sound IRQ 12 MHz / (2*4*16*16*10*16) = 36.62 Hz: every 1.638 frames
 static constexpr uint16_t SOUND_IRQ_SLICES = SLICES * 60 * 10000 / 366211;
 
@@ -179,11 +181,11 @@ void elevator::mapBank() {
 
 // ---- CPUs ----
 
-unsigned char elevator::ioRead(unsigned short Addr) {
+unsigned char HAL_HOT_CODE elevator::ioRead(unsigned short Addr) {
   return current_cpu == MAIN_CPU ? rdMain(Addr) : rdSound(Addr);
 }
 
-void elevator::ioWrite(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE elevator::ioWrite(unsigned short Addr, unsigned char Value) {
   if (current_cpu == MAIN_CPU) {
     wrMain(Addr, Value);
     return;
@@ -191,7 +193,7 @@ void elevator::ioWrite(unsigned short Addr, unsigned char Value) {
   wrSound(Addr, Value);
 }
 
-unsigned char elevator::rdMain(unsigned short Addr) {
+unsigned char HAL_HOT_CODE elevator::rdMain(unsigned short Addr) {
   if (Addr < MAIN_ROM_END) {
     return 0;   // bank 1 without ROM: empty (all other ROM is mapped)
   }
@@ -217,7 +219,7 @@ unsigned char elevator::rdMain(unsigned short Addr) {
 }
 
 // d400-d4ff, mirrored every 16 bytes
-unsigned char elevator::rdIo(uint8_t reg) {
+unsigned char HAL_HOT_CODE elevator::rdIo(uint8_t reg) {
   switch (reg) {
     case 0x0: case 0x1: case 0x2: case 0x3:
       return collision[reg];
@@ -283,7 +285,7 @@ uint8_t elevator::in2(void) {
   return v;
 }
 
-void elevator::wrMain(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE elevator::wrMain(unsigned short Addr, unsigned char Value) {
   if (Addr < 0xd000) {
     return;   // ROM, MCU data / IRQ: no MCU (RAM, character and video RAM are mapped)
   }
@@ -308,7 +310,7 @@ void elevator::wrMain(unsigned short Addr, unsigned char Value) {
 }
 
 // d500-d5ff, mirrored every 16 bytes
-void elevator::wrIo(uint8_t reg, unsigned char Value) {
+void HAL_HOT_CODE elevator::wrIo(uint8_t reg, unsigned char Value) {
   switch (reg) {
     case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5:
       scroll[reg] = Value;
@@ -343,7 +345,7 @@ void elevator::wrIo(uint8_t reg, unsigned char Value) {
 void elevator::wrProtection(uint8_t) {
 }
 
-unsigned char elevator::rdSound(unsigned short Addr) {
+unsigned char HAL_HOT_CODE elevator::rdSound(unsigned short Addr) {
   if (Addr < SOUND_ROM_END) {
     return Addr < sound_rom_size ? sound_rom[Addr] : 0;   // a partly filled last page
   }
@@ -362,7 +364,7 @@ unsigned char elevator::rdSound(unsigned short Addr) {
   return 0;
 }
 
-void elevator::wrSound(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE elevator::wrSound(unsigned short Addr, unsigned char Value) {
   // even address: register select
   if ((Addr & 0xf800) == 0x4800) {
     const uint8_t chip = soundChip(Addr);
@@ -412,7 +414,7 @@ void elevator::updateDac(void) {
 }
 
 // one 24 kHz DAC sample into the ring, dropped when the ring is full
-void elevator::pushDac(void) {
+void HAL_HOT_CODE elevator::pushDac(void) {
   const uint16_t next = (dac_wr + 1) & (DAC_RING - 1);
   if (next == dac_rd) {
     return;
@@ -440,7 +442,7 @@ void elevator::renderAudio(int16_t *out, int n) {
 }
 
 // NMI = (latch full AND AY#3 port B b0 low) OR semaphore 2, rising edge
-void elevator::updateNmi(void) {
+void HAL_HOT_CODE elevator::updateNmi(void) {
   const bool unmasked = !(soundregs[16 * AY_NMI_MASK + AY_PORT_B] & 1);
   const bool line = (latch_full && unmasked) || sema2;
   if (line && !nmi_line) {
@@ -453,20 +455,38 @@ void elevator::updateNmi(void) {
 
 // Idle loops (Variant): skipped while the flag is unchanged and no
 // interrupt is pending: the CPU idles out the slice, as the loop would.
-bool elevator::isIdle(uint8_t c) {
+bool HAL_HOT_CODE elevator::isIdle(uint8_t c) {
   const Z80 &z = cpu[c];
   if (!z80IrqReady(z)) {
     return false;
   }
   if (c == MAIN_CPU) {
-    if (!variant.mainIdlePc || z.PC.W != variant.mainIdlePc || (bank_ctrl & BANK_SEL) || main_irq) {
+    if (!variant.mainIdlePc || z.PC.W != variant.mainIdlePc || main_irq) {
       return false;
+    }
+    if (z.PC.W >= BANK_ADDR && (bank_ctrl & BANK_SEL)) {
+      return false;   // other code there
     }
     if (variant.mainIdleFlag == IRQ_ONLY) {
       return true;
     }
-    const uint8_t flag = memory[RAM_OFS + variant.mainIdleFlag];
-    return variant.mainIdleMask ? !(flag & variant.mainIdleMask) : flag;
+    const uint8_t *ram = &memory[RAM_OFS];
+    const uint8_t flag = ram[variant.mainIdleFlag];
+    if (!variant.mainIdleMask) {
+      return flag;
+    }
+    if (!(flag & variant.mainIdleMask)) {
+      return true;
+    }
+    if (!variant.mainIdleTasks) {
+      return false;
+    }
+    for (const IdleTask *t = variant.mainIdleTasks; t->mask; t++) {
+      if (ram[t->flag] & t->mask) {
+        return false;
+      }
+    }
+    return true;
   }
   return variant.soundIdlePc && z.PC.W == variant.soundIdlePc && !sound_irq && !nmi_pending &&
          !(memory[SND_RAM_OFS + variant.soundIdleFlag] & variant.soundIdleMask);
@@ -474,7 +494,7 @@ bool elevator::isIdle(uint8_t c) {
 
 // one instruction, pending interrupts first (HOLD_LINE: kept until
 // taken); returns its cycles.
-int elevator::stepCpu(uint8_t c) {
+int HAL_HOT_CODE elevator::stepCpu(uint8_t c) {
   selectCpu(c, maps[c]);
   Z80 &z = cpu[c];
   int32_t ack = 0;
@@ -493,18 +513,48 @@ int elevator::stepCpu(uint8_t c) {
   return ack + z80StepCycles(z);
 }
 
+// dec a / jr nz,-3 (sound ROMs: rst $28 and inline): the passes of this
+// slice at once, same cycles, A and flags as stepped. The last pass (A = 1)
+// and a slice end between the two instructions are stepped.
+bool HAL_HOT_CODE elevator::skipSoundDelay(int32_t target) {
+  Z80 &z = cpu[SOUND_CPU];
+  const uint16_t pc = z.PC.W;
+  if (pc + 2 >= sound_rom_size || sound_rom[pc] != 0x3d || sound_rom[pc + 1] != 0x20 ||
+      sound_rom[pc + 2] != 0xfd || nmi_pending || (sound_irq && z80IrqReady(z)) ||
+      (z.IFF & IFF_SHADOW)) {
+    return false;
+  }
+  const int32_t left = (uint8_t)(z.AF.B.h - 1);
+  int32_t passes = (target - cycles_run[SOUND_CPU] + DELAY_PASS - 1 - DEC_CYCLES) / DELAY_PASS;
+  if (passes > left) {
+    passes = left;
+  }
+  if (passes <= 0) {
+    return false;
+  }
+  const uint8_t a = z.AF.B.h - passes;   // >= 1
+  z.AF.B.h = a;
+  z.AF.B.l = (z.AF.B.l & C_FLAG) | N_FLAG | (a & S_FLAG) | (a == 0x7f ? V_FLAG : 0) |
+             ((a & 0x0f) == 0x0f ? H_FLAG : 0);
+  cycles_run[SOUND_CPU] += passes * DELAY_PASS;
+  return true;
+}
+
 // run CPU c up to cycle target of this frame, idle loops end the slice
-void elevator::runCpu(uint8_t c, int32_t target) {
+void HAL_HOT_CODE elevator::runCpu(uint8_t c, int32_t target) {
   while (cycles_run[c] < target) {
     if (isIdle(c)) {
       cycles_run[c] = target;
       return;
     }
+    if (c == SOUND_CPU && skipSoundDelay(target)) {
+      continue;
+    }
     cycles_run[c] += stepCpu(c);
   }
 }
 
-void elevator::run_frame(void) {
+void HAL_HOT_CODE elevator::run_frame(void) {
   for (uint16_t s = 0; s < SLICES; s++) {
     runCpu(MAIN_CPU, FRAME_CYCLES[MAIN_CPU] * (s + 1) / SLICES);
     runCpu(SOUND_CPU, FRAME_CYCLES[SOUND_CPU] * (s + 1) / SLICES);
