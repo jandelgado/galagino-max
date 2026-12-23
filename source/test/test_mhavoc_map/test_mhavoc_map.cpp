@@ -77,6 +77,21 @@ static void boot(void) {
   machine->start();
 }
 
+// alpha RAM in the order the hashes were recorded with: 0000-01ff,
+// 0800-09ff, VRAM, bank 0 and bank 1 (0200-07ff each), the rest
+static uint32_t hashMemory(uint32_t h) {
+  const uint32_t VRAM_END = mhavoc::VRAM_OFS + dvgMachine::MAX_VRAM_SIZE;
+  h = hash(h, memory, 0x200);
+  h = hash(h, memory + mhavoc::RAM_HIGH_OFS, 0x200);
+  h = hash(h, memory + mhavoc::VRAM_OFS, VRAM_END - mhavoc::VRAM_OFS);
+  for (uint8_t bank = 0; bank < 2; bank++) {
+    h = hash(h, memory + (bank == machine->ram_page ? mhavoc::BANK_LOW_OFS : mhavoc::BANK_SPARE_OFS),
+             mhavoc::BANK_LOW_SIZE);
+    h = hash(h, memory + mhavoc::BANK_OFS + bank * mhavoc::BANK_SIZE, mhavoc::BANK_SIZE);
+  }
+  return hash(h, memory + mhavoc::BETA_OFS, sizeof(memory) - mhavoc::BETA_OFS);
+}
+
 // CPUs, RAM, POKEY registers and latch / page state after `frames` frames;
 // play starts games at frame ~500 and ~4700 (alpha 0x00ac credits)
 static uint32_t run(int frames, bool play) {
@@ -98,7 +113,7 @@ static uint32_t run(int frames, bool play) {
 
   uint32_t h = hashCpu(2166136261u, machine->m_cpu);
   h = hashCpu(h, machine->gamma);
-  h = hash(h, memory, sizeof(memory));
+  h = hashMemory(h);
   h = hash(h, machine->soundregs, sizeof(machine->soundregs));
   const uint8_t state[] = {machine->alpha_data, machine->gamma_data, machine->alpha_rcvd,
                            machine->alpha_xmtd, machine->gamma_rcvd, machine->gamma_xmtd,
@@ -118,10 +133,13 @@ static uint32_t check(int frames, bool play, uint32_t expect) {
   return h;
 }
 
+// Recorded with the native loops (ec3a, a0b7), 2026-12-23. Without them, or
+// with a pass only where it fits the slice: 0x8679fa2f, 0x2e08936e,
+// 0x7b69e3a5, as before the memory map.
 static void test_mhavoc(void) {
-  check(6000, false, 0x8679fa2f);
-  const uint32_t attract = check(12000, false, 0x2e08936e);
-  const uint32_t play = check(12000, true, 0x7b69e3a5);
+  check(6000, false, 0x24bbbd13);
+  const uint32_t attract = check(12000, false, 0x09d473a1);
+  const uint32_t play = check(12000, true, 0x949a6138);
   TEST_ASSERT_NOT_EQUAL(attract, play);
 }
 #endif

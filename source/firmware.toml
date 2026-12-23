@@ -379,5 +379,5 @@ max = { games = ["max"], defines = ["GAME_NO_IRAM"] }
 full = { games = ["core", "4mb", "16mb"] }
 # core games + every other catalog game downloaded over WiFi.
 # GALAGINO_WIFI_SSID/PASS and GALAGINO_ASSETS_URL from config_local.h.
-# WiFi takes IRAM: game functions and the 6502 core stay in flash.
-remote = { games = ["core"], defines = ["ASSETS_REMOTE", "GAME_NO_IRAM", "M6502_NO_IRAM"] }
+# WiFi takes IRAM: game functions, the 6502 core and the AVG decoder stay in flash.
+remote = { games = ["core"], defines = ["ASSETS_REMOTE", "GAME_NO_IRAM", "M6502_NO_IRAM", "AVG_NO_IRAM"] }

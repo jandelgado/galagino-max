@@ -2,6 +2,7 @@
 #ifdef GAME_MHAVOC
 
 #include "mhavoc.h"
+#include <algorithm>
 #include "mhavoc_rom.h"
 #include "mhavoc_avgrom.h"
 #include "mhavoc_gamma.h"
@@ -9,9 +10,8 @@
 
 // alpha memory map (MAME mhavoc_state::alpha_map)
 enum : uint16_t {
-  RAM_LOW_END = 0x0200,
-  BANK = 0x0200,      // 0x0200-0x07ff, again at 0x0a00-0x0fff
-  BANK_PAGE = 0x0400, // 0x0400-0x07ff: bank bytes 0x200-0x5ff, a whole map page
+  // paged bank: 0x0200-0x07ff, again at 0x0a00-0x0fff
+  BANK_PAGE = 0x0400, // 0x0400-0x07ff: a whole map page
   RAM_HIGH = 0x0800,  // 0x0800-0x09ff
   BANK2 = 0x0a00,
   BANK2_PAGE = 0x0c00,
@@ -131,7 +131,7 @@ mhavoc::mhavoc()
     mhavoc_avgrom(mhavoc_avgrom_blob),
     mhavoc_gamma(mhavoc_gamma_blob),
     mhavoc_vrom(mhavoc_vrom_blob) {
-  static_assert(RAM_HIGH_OFS + 0x0200 <= VRAM_OFS, "Major Havoc low RAM overlaps VRAM");
+  static_assert(BANK_LOW_OFS + BANK_LOW_SIZE <= VRAM_OFS, "Major Havoc low RAM overlaps VRAM");
   static_assert(MH_VRAM_SIZE <= MAX_VRAM_SIZE, "Major Havoc VRAM exceeds MAX_VRAM_SIZE");
   static_assert(EEPROM_OFS + EEPROM_SIZE <= RAMSIZE, "Major Havoc RAM does not fit");
   // unpack largest first: Arena first fit puts alpha, gamma and vector ROM
@@ -153,9 +153,11 @@ mhavoc::mhavoc()
 }
 
 // Plain RAM and ROM in the two maps, the rest goes to the handlers. Alpha
-// 0000-03ff and 0800-0bff stay unmapped: fixed RAM and the paged bank share
-// each of these pages.
+// 0800-0bff stays unmapped: fixed RAM and the mirror of 0200-03ff share the
+// page.
 void mhavoc::mapMemory() {
+  cpu_map.mapRead(0, BANK_PAGE - 1, memory);
+  cpu_map.mapWrite(0, BANK_PAGE - 1, memory);
   cpu_map.mapRead(BETA, PAGED_ROM - 1, memory + BETA_OFS);
   cpu_map.mapWrite(BETA, PAGED_ROM - 1, memory + BETA_OFS);
   cpu_map.mapRead(MH_VRAM, MH_VRAM + MH_VRAM_SIZE - 1, memory + VRAM_OFS);
@@ -185,11 +187,21 @@ void mhavoc::mapRomPage() {
 
 // the bank's upper 1 KB, at both of its addresses
 void mhavoc::mapRamPage() {
-  uint8_t *upper = memory + BANK_OFS + ram_page * BANK_SIZE + (BANK_PAGE - BANK);
+  uint8_t *upper = memory + BANK_OFS + ram_page * BANK_SIZE;
   cpu_map.mapRead(BANK_PAGE, RAM_HIGH - 1, upper);
   cpu_map.mapWrite(BANK_PAGE, RAM_HIGH - 1, upper);
   cpu_map.mapRead(BANK2_PAGE, RAM_END - 1, upper);
   cpu_map.mapWrite(BANK2_PAGE, RAM_END - 1, upper);
+}
+
+void mhavoc::selectRamPage(uint8_t page) {
+  if (page == ram_page) {
+    return;
+  }
+  ram_page = page;
+  std::swap_ranges(memory + BANK_LOW_OFS, memory + BANK_LOW_OFS + BANK_LOW_SIZE,
+                   memory + BANK_SPARE_OFS);
+  mapRamPage();
 }
 
 void mhavoc::reset() {
@@ -221,7 +233,7 @@ void mhavoc::reset() {
 
 // MAME cpu_irq_clock: alpha IRQ 12 ticks after its ack, gamma IRQ line =
 // counter bit 3
-void mhavoc::tick() {
+void HAL_HOT_CODE mhavoc::tick() {
   if (alpha_irq_enable && (++alpha_irq_clock & ALPHA_IRQ_COUNT) == ALPHA_IRQ_COUNT) {
     m_cpu.irq = 1;
     alpha_irq_enable = false;
@@ -231,7 +243,7 @@ void mhavoc::tick() {
 
 // gamma runs at half the alpha clock: gamma_debt counts alpha cycles it
 // is behind
-void mhavoc::step_gamma(uint32_t alpha_cycles) {
+void HAL_HOT_CODE mhavoc::step_gamma(uint32_t alpha_cycles) {
   gamma_debt += alpha_cycles;
   if (gamma_held) {
     gamma_cycles += gamma_debt / 2;
@@ -250,7 +262,7 @@ void mhavoc::step_gamma(uint32_t alpha_cycles) {
   }
 }
 
-bool mhavoc::gamma_idle() const {
+bool HAL_HOT_CODE mhavoc::gamma_idle() const {
   const uint8_t *ram = memory + GAMMA_RAM_OFS;
   return !irq_due(gamma) && (!alpha_rcvd || ram[GAMMA_OUT_HEAD] == ram[GAMMA_OUT_TAIL]) &&
          ram[GAMMA_CMD_HEAD] == ram[GAMMA_CMD_TAIL];
@@ -278,6 +290,10 @@ bool mhavoc::gamma_idle() const {
 //   b628: drops the object ($0952,x = 0, $08a5 - 1) when out of range
 //   b655: draws the object: an AVG vector from its position and the
 //     scroll at 0900, then four AVG words
+// Loops, one pass per call, left to the interpreter where they end:
+//   ec3a: one character: the AVG word at 546a,x (X = string byte & 7f) to
+//     the VRAM pointer + $11, until a string byte with bit 7
+//   a0b7: one slot X of the object loop with nothing to do
 // Same registers, flags, memory and cycles as the interpreter. A routine
 // runs as one step: the slice may overrun by its length, so a tick and
 // its IRQ can land up to that many cycles later. Returns the cycles taken,
@@ -285,12 +301,88 @@ bool mhavoc::gamma_idle() const {
 static const uint16_t MUL_TABLE = 0x95bc;
 static const uint8_t OBJECT_X_END = 0xae; // 0952,x stays in 0800-09ff
 
-uint32_t mhavoc::native_alpha() {
+// alpha memory as the interpreter accesses it: map page, else the handler
+uint8_t HAL_HOT_CODE mhavoc::alpha_get(uint16_t a) {
+  const uint8_t *page = cpu_map.readPage(a);
+  return page ? page[MemMap::offset(a)] : alpha_read(&m_cpu, a);
+}
+
+void HAL_HOT_CODE mhavoc::alpha_put(uint16_t a, uint8_t v) {
+  uint8_t *page = cpu_map.writePage(a);
+  if (page) {
+    page[MemMap::offset(a)] = v;
+  } else {
+    alpha_write(&m_cpu, a, v);
+  }
+}
+
+// ec3a: lda ($27),y / sta $13 / and #$7f / iny / sty $15 / tax /
+// lda $546a,x / ldy $11 / sta ($01),y / iny / lda $546b,x / sta ($01),y /
+// iny / sty $11 / ldy $15 / bit $13 / bpl ec3a
+uint32_t HAL_HOT_CODE mhavoc::native_text_char() {
+  static const uint16_t FONT = 0x546a;
+  m6502_t &c = m_cpu;
+  uint8_t *zp = memory;
+  const uint32_t n = 56 + (zp[0x27] + c.y > 0xff); // page cross
+  const uint8_t ch = alpha_get((zp[0x27] | (zp[0x28] << 8)) + c.y);
+  zp[0x13] = ch;
+  zp[0x15] = c.y + 1;
+  c.x = ch & 0x7f;
+  uint8_t ofs = zp[0x11];
+  alpha_put((zp[1] | (zp[2] << 8)) + ofs++, alpha_get(FONT + c.x));
+  c.a = alpha_get(FONT + 1 + c.x);
+  alpha_put((zp[1] | (zp[2] << 8)) + ofs++, c.a);
+  zp[0x11] = ofs;
+  c.y = zp[0x15];
+  const uint8_t bits = zp[0x13];
+  c.p = (c.p & ~(M6502_FN | M6502_FV | M6502_FZ)) | (bits & (M6502_FN | M6502_FV)) |
+        (c.a & bits ? 0 : M6502_FZ);
+  const bool last = bits & 0x80;
+  c.pc = last ? 0xec5a : 0xec3a;
+  return n - last; // bpl not taken
+}
+
+// a0b7: stx $0883 / cpx #1 / beq / cpx #$32 / beq a10f / cpx #$4c / bcs a108 /
+// lda $03b5,x / bne a10d / cpx #$33 / bcs a10f; a108: lda $052e,x / beq a10f;
+// a10d: bpl a112 (work) / a10f: jmp a238: dex / beq / jmp a0b7
+uint32_t HAL_HOT_CODE mhavoc::native_idle_slot() {
+  m6502_t &c = m_cpu;
+  const uint8_t x = c.x;
+  if (x <= 1) {
+    return 0;
+  }
+  uint8_t a = c.a;
+  bool carry = true;
+  uint32_t n = 4 + 2 + 2 + 2 + 3 + 2 + 2 + 3;
+  if (x == 0x32) {
+    n += 4;
+  } else if (x >= 0x4c) {
+    a = alpha_get(0x052e + x);
+    if (a && !(a & 0x80)) {
+      return 0;
+    }
+    n += 2 + 2 + 4 + 4 + (a ? 2 + 2 : 3) + (0x2e + x > 0xff);
+  } else {
+    a = alpha_get(0x03b5 + x);
+    if (a ? !(a & 0x80) : x < 0x33) {
+      return 0;
+    }
+    carry = !a;
+    n += 2 + 2 + 2 + 4 + (a ? 4 + 2 : 2 + 2 + 4) + (0xb5 + x > 0xff);
+  }
+  memory[RAM_HIGH_OFS + (0x0883 - RAM_HIGH)] = x;
+  c.a = a;
+  c.x = x - 1;
+  c.p = (c.p & ~(M6502_FN | M6502_FZ | M6502_FC)) | (c.x & M6502_FN) | (carry ? M6502_FC : 0);
+  return n;
+}
+
+uint32_t HAL_HOT_CODE mhavoc::native_alpha() {
   m6502_t &c = m_cpu;
   const uint16_t pc = c.pc;
   switch (pc) {
     case 0x9959: case 0x995d: case 0x9965: case 0x9970: case 0x9979: case 0x997b: case 0x997d:
-    case 0x9998: case 0xc6ec: case 0x949f: case 0xb448:
+    case 0x9998: case 0xc6ec: case 0x949f: case 0xb448: case 0xec3a: case 0xa0b7:
       break;
     case 0xb434: case 0xb628: case 0xb655:
       if (c.x >= OBJECT_X_END) {
@@ -302,6 +394,12 @@ uint32_t mhavoc::native_alpha() {
   }
   if (irq_due(c) || (c.p & M6502_FD)) {
     return 0;
+  }
+  if (pc == 0xec3a) {
+    return native_text_char();
+  }
+  if (pc == 0xa0b7) {
+    return native_idle_slot();
   }
   uint8_t *zp = memory; // alpha 0x0000-0x01ff
   uint8_t *objects = memory + RAM_HIGH_OFS; // alpha 0x0800-0x09ff
@@ -317,15 +415,7 @@ uint32_t mhavoc::native_alpha() {
   };
   uint32_t n = 6; // rts
 
-  // a store as the interpreter does it: map page, else alpha_write
-  auto put = [&](uint16_t a, uint8_t v) {
-    uint8_t *page = cpu_map.writePage(a);
-    if (page) {
-      page[MemMap::offset(a)] = v;
-    } else {
-      alpha_write(&c, a, v);
-    }
-  };
+  auto put = [&](uint16_t a, uint8_t v) { alpha_put(a, v); };
 
   auto php = [&]() {
     zp[0x100 | c.sp--] = c.p | M6502_FB | M6502_FU;
@@ -343,7 +433,7 @@ uint32_t mhavoc::native_alpha() {
     zp[0x100 | uint8_t(c.sp - 1)] = ret;
     n += 6 + 6;
   };
-  auto advance = [&]() { // 9965
+  auto advance = [&]() HAL_HOT_CODE { // 9965
     uint8_t f;
     const uint8_t r = adc(c.y, zp[1], 1, f);
     zp[1] = r;
@@ -358,7 +448,7 @@ uint32_t mhavoc::native_alpha() {
       n += 3;
     }
   };
-  auto vram_word = [&]() { // 995d
+  auto vram_word = [&]() HAL_HOT_CODE { // 995d
     const uint16_t ptr = zp[1] | (zp[2] << 8);
     put(ptr, c.a);
     put(ptr + 1, c.x);
@@ -366,7 +456,7 @@ uint32_t mhavoc::native_alpha() {
     n += 2 + 6 + 2 + 2 + 6;
     advance();
   };
-  auto vector = [&]() { // 9998
+  auto vector = [&]() HAL_HOT_CODE { // 9998
     const uint16_t ptr = zp[1] | (zp[2] << 8);
     put(ptr, zp[0x29]);
     put(ptr + 1, zp[0x2a] & 0x1f);
@@ -377,7 +467,7 @@ uint32_t mhavoc::native_alpha() {
     n += 63;
     advance();
   };
-  auto shift_right = [&]() { // c6ec
+  auto shift_right = [&]() HAL_HOT_CODE { // c6ec
     uint8_t a = c.a, m = zp[0x11], y = c.y, carry;
     for (;;) {
       carry = a >> 7; // cmp #$80
@@ -399,14 +489,14 @@ uint32_t mhavoc::native_alpha() {
     zp[0x11] = m;
     c.p = (c.p & ~NZC) | nz(y) | carry;
   };
-  auto negate = [&]() { // 9056
+  auto negate = [&]() HAL_HOT_CODE { // 9056
     uint8_t f;
     zp[0x11] = adc(0, zp[0x11] ^ 0xff, 1, f);
     c.a = zp[0x12] = adc(0, zp[0x12] ^ 0xff, f & M6502_FC, f);
     c.p = (c.p & ~NZCV) | f | nz(c.a);
     n += 2 + 2 + 3 + 3 + 2 + 3 + 3;
   };
-  auto scale = [&]() { // b44e, after php
+  auto scale = [&]() HAL_HOT_CODE { // b44e, after php
     call(0xb44e);
     shift_right();
     zp[0x12] = c.a;
@@ -636,20 +726,21 @@ static constexpr uint32_t page_bit(uint8_t page, uint8_t w) {
 }
 static constexpr uint32_t trap_pages(uint8_t w) {
   return page_bit(0x82, w) | page_bit(0x91, w) | page_bit(0x94, w) | page_bit(0x99, w) |
-         page_bit(0xb4, w) | page_bit(0xb6, w) | page_bit(0xc6, w);
+         page_bit(0xa0, w) | page_bit(0xb4, w) | page_bit(0xb6, w) | page_bit(0xc6, w) |
+         page_bit(0xec, w);
 }
 static HAL_FAST_DATA const uint32_t TRAP_PAGES[8] = {trap_pages(0), trap_pages(1), trap_pages(2),
                                                  trap_pages(3), trap_pages(4), trap_pages(5),
                                                  trap_pages(6), trap_pages(7)};
 
-static bool trap_page(uint16_t pc) {
+static inline bool trap_page(uint16_t pc) {
   const uint8_t page = pc >> 8;
   return TRAP_PAGES[page >> 5] & (1u << (page & 31));
 }
 
 // native routines (see native_alpha) and alpha idle loops (see
 // ALPHA_WAIT_PC); returns true when the slice is done
-bool mhavoc::skip_alpha(uint32_t slice_end) {
+bool HAL_HOT_CODE mhavoc::skip_alpha(uint32_t slice_end) {
   if (!trap_page(m_cpu.pc)) {
     return false;
   }
@@ -693,7 +784,7 @@ void mhavoc::control_input() {
   start_held = start;
 }
 
-void mhavoc::run_frame() {
+void HAL_HOT_CODE mhavoc::run_frame() {
   control_input();
   const uint32_t end = cycles + ALPHA_CYCLES_PER_FRAME;
   while ((int32_t)(cycles - end) < 0) {
@@ -713,18 +804,15 @@ void mhavoc::run_frame() {
   }
 }
 
-uint8_t *mhavoc::alpha_ram(uint16_t a) {
-  if (a < RAM_LOW_END) {
-    return memory + a;
-  }
-  if (a >= RAM_HIGH && a < BANK2) {
+// 0800-0bff, the RAM page without a map entry
+uint8_t *HAL_HOT_CODE mhavoc::alpha_ram(uint16_t a) {
+  if (a < BANK2) {
     return memory + RAM_HIGH_OFS + (a - RAM_HIGH);
   }
-  const uint16_t ofs = a < RAM_HIGH ? a - BANK : a - BANK2;
-  return memory + BANK_OFS + ram_page * BANK_SIZE + ofs;
+  return memory + BANK_LOW_OFS + (a - BANK2);
 }
 
-uint8_t mhavoc::in0() const {
+uint8_t HAL_HOT_CODE mhavoc::in0() const {
   uint8_t coin = COIN_IDLE;
   if (keys & BUTTON_COIN) {
     coin &= ~COIN_LEFT;
@@ -736,7 +824,7 @@ uint8_t mhavoc::in0() const {
          (gamma_xmtd ? IN0_GAMMA_XMTD : 0) | (gamma_rcvd ? IN0_GAMMA_RCVD : 0);
 }
 
-uint8_t mhavoc::in1() const {
+uint8_t HAL_HOT_CODE mhavoc::in1() const {
   uint8_t v = IN1_IDLE | IN1_SHIELD | IN1_FIRE;
   if ((keys & (BUTTON_FIRE | BUTTON_A)) || (start_timer >= FIRE_FROM && start_timer <= FIRE_TO)) {
     v &= ~IN1_FIRE;
@@ -760,7 +848,7 @@ void mhavoc::out0(uint8_t v) {
   gamma_held = held;
 }
 
-uint8_t mhavoc::alpha_read(m6502_t *cpu, uint16_t a) {
+uint8_t HAL_HOT_CODE mhavoc::alpha_read(m6502_t *cpu, uint16_t a) {
   mhavoc *m = static_cast<mhavoc *>(cpu->user);
   if (a < RAM_END) {
     return *m->alpha_ram(a);
@@ -778,7 +866,7 @@ uint8_t mhavoc::alpha_read(m6502_t *cpu, uint16_t a) {
   return 0;
 }
 
-void mhavoc::alpha_write(m6502_t *cpu, uint16_t a, uint8_t v) {
+void HAL_HOT_CODE mhavoc::alpha_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   mhavoc *m = static_cast<mhavoc *>(cpu->user);
   if (a < RAM_END) {
     *m->alpha_ram(a) = v;
@@ -816,8 +904,7 @@ void mhavoc::alpha_write(m6502_t *cpu, uint16_t a, uint8_t v) {
       m->mapRomPage();
       break;
     case RAM_PAGE:
-      m->ram_page = v & 1;
-      m->mapRamPage();
+      m->selectRamPage(v & 1);
       break;
     case GAMMA_WRITE:
       // MAME delayed_gamma_w: latch and NMI
@@ -829,13 +916,13 @@ void mhavoc::alpha_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   }
 }
 
-bool mhavoc::pokey_running(uint8_t n) const {
+bool HAL_HOT_CODE mhavoc::pokey_running(uint8_t n) const {
   return soundregs[n * Pokey::REG_COUNT + Pokey::REG_SKCTL] & MH_SK_RESET;
 }
 
 // ALLPOT: POKEY 0 reads DSW1 (MAME allpot_r) while running, else the
 // last value; the other POKEYs have no pots
-uint8_t mhavoc::pokey_read(uint8_t n, uint8_t reg) {
+uint8_t HAL_HOT_CODE mhavoc::pokey_read(uint8_t n, uint8_t reg) {
   if (reg == MH_POKEY_ALLPOT) {
     if (n) {
       return 0;
@@ -852,7 +939,7 @@ uint8_t mhavoc::pokey_read(uint8_t n, uint8_t reg) {
   return 0;
 }
 
-void mhavoc::pokey_write(uint8_t n, uint8_t reg, uint8_t v) {
+void HAL_HOT_CODE mhavoc::pokey_write(uint8_t n, uint8_t reg, uint8_t v) {
   uint8_t *regs = soundregs + n * Pokey::REG_COUNT;
   if (reg <= MH_POKEY_AUDCTL) {
     regs[reg] = v;
@@ -868,7 +955,7 @@ void mhavoc::pokey_write(uint8_t n, uint8_t reg, uint8_t v) {
 static uint8_t pokey_chip(uint16_t a) { return (a >> 3) & 3; }
 static uint8_t pokey_reg(uint16_t a) { return (a & 7) | ((a & 0x20) >> 2); }
 
-uint8_t mhavoc::gamma_read(m6502_t *cpu, uint16_t a) {
+uint8_t HAL_HOT_CODE mhavoc::gamma_read(m6502_t *cpu, uint16_t a) {
   mhavoc *m = static_cast<mhavoc *>(cpu->user);
   switch (a & 0xf800) {
     case POKEYS_BASE: return m->pokey_read(pokey_chip(a), pokey_reg(a));
@@ -886,7 +973,7 @@ uint8_t mhavoc::gamma_read(m6502_t *cpu, uint16_t a) {
   return 0;
 }
 
-void mhavoc::gamma_write(m6502_t *cpu, uint16_t a, uint8_t v) {
+void HAL_HOT_CODE mhavoc::gamma_write(m6502_t *cpu, uint16_t a, uint8_t v) {
   mhavoc *m = static_cast<mhavoc *>(cpu->user);
   if ((a & 0xe000) == EEPROM) {
     m->memory[EEPROM_OFS + (a & (EEPROM_SIZE - 1))] = v;
@@ -917,14 +1004,14 @@ avg::Memory mhavoc::avg_memory() const {
   };
 }
 
-uint16_t mhavoc::decode_frame(const uint8_t *) {
+uint16_t HAL_HOT_CODE mhavoc::decode_frame(const uint8_t *) {
   const uint16_t count = avg::decode(avg_memory(), avg_state, work, MAX_LINES);
   avg_done_at = cycles + avg_state.draw_clocks * AVG_CLOCKS_NUM / AVG_CLOCKS_DEN;
   return count;
 }
 
 // small text grows: unreadable on 240 columns at the monitor's size
-uint16_t mhavoc::map_lines(uint16_t count) {
+uint16_t HAL_HOT_CODE mhavoc::map_lines(uint16_t count) {
 #ifdef HAL_VIDEO_NATIVE
   if (native) {
     // text at its own size: only the glyph tag goes

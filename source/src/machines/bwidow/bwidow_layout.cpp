@@ -5,7 +5,7 @@ namespace bwidow_layout {
 
 static const int32_t SCALE_SHIFT = 10;
 
-static void flip_line(const Screen &s, vec2d::Line &l, uint8_t flip) {
+static inline void flip_line(const Screen &s, vec2d::Line &l, uint8_t flip) {
   if (flip & FLIP_X) {
     l.x0 = 2 * s.xcenter - l.x0;
     l.x1 = 2 * s.xcenter - l.x1;
@@ -16,9 +16,9 @@ static void flip_line(const Screen &s, vec2d::Line &l, uint8_t flip) {
   }
 }
 
-static int16_t to_panel(const Screen &s, int16_t v) { return (v * s.scale_mul) >> SCALE_SHIFT; }
+static inline int16_t to_panel(const Screen &s, int16_t v) { return (v * s.scale_mul) >> SCALE_SHIFT; }
 
-uint16_t map(const Screen &screen, vec2d::Line *lines, uint16_t count, uint8_t flip) {
+uint16_t HAL_HOT_CODE map(const Screen &screen, vec2d::Line *lines, uint16_t count, uint8_t flip) {
   uint16_t kept = 0;
   for (uint16_t i = 0; i < count; i++) {
     vec2d::Line l = lines[i];

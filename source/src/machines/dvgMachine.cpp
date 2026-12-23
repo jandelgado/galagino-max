@@ -123,7 +123,7 @@ void dvgMachine::render_row(short row) {
 
 // The DVG draws the list right away; the CPU builds the next one meanwhile.
 // Several GOs per frame: the last complete list wins.
-void dvgMachine::go() {
+void HAL_HOT_CODE dvgMachine::go() {
   const uint16_t count = map_lines(decode_frame(memory + VRAM_OFS));
 
   // packed after mapping: the video core spins while a publish runs

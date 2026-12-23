@@ -1,4 +1,12 @@
 #include "avg.h"
+#include "../hal/hal_attr.h"
+
+// AVG_NO_IRAM: WiFi builds need the RAM
+#ifdef AVG_NO_IRAM
+#define AVG_HOT_CODE
+#else
+#define AVG_HOT_CODE HAL_HOT_CODE
+#endif
 
 namespace avg {
 
@@ -76,7 +84,7 @@ static AVG_INLINE uint8_t bitswap4(uint8_t v, uint8_t b3, uint8_t b2, uint8_t b1
 
 // MAME mhavoc_strobe3: the sparkle LFSR steps once per point (8 cycles);
 // stepped at most once around its 7 bit cycle
-static void sparkle_steps(State &s, uint32_t cycles) {
+static void AVG_HOT_CODE sparkle_steps(State &s, uint32_t cycles) {
   static const uint8_t MAX_STEPS = 127, FULL = 0x7f;
   uint32_t n = cycles / 8;
   for (n = n < MAX_STEPS ? n : MAX_STEPS; n; n--) {
@@ -119,7 +127,7 @@ static AVG_INLINE uint8_t line_color(const Memory &m, const State &s, uint8_t z)
 }
 
 // MAME avg_strobe2 STAT (color), bzone_strobe2, starwars_strobe2 and tempest_strobe2 variants
-static void stat(const Memory &m, State &s, uint16_t dvy) {
+static void AVG_HOT_CODE stat(const Memory &m, State &s, uint16_t dvy) {
   if (m.variant == MHAVOC) {
     // MAME mhavoc_strobe2; the sparkle seed's bits 6-4 come from the alpha
     // CPU address bus in hardware, random in MAME
@@ -185,7 +193,7 @@ static AVG_INLINE uint8_t edge_code(int32_t x, int32_t y, const vec2d::Rect &r) 
 }
 
 // n / d rounded to nearest, d != 0 (vec2d div_round in 64 bit)
-static int32_t div_round(int64_t n, int64_t d) {
+static int32_t AVG_HOT_CODE div_round(int64_t n, int64_t d) {
   if (d < 0) {
     n = -n;
     d = -d;
@@ -196,7 +204,7 @@ static int32_t div_round(int64_t n, int64_t d) {
 // vec2d::clip in 32 bit coordinates with 64 bit products: at frac_bits 4
 // int16 holds only +-2047 beam units, and int32 products of int16
 // coordinates can overflow. Same steps and rounding as vec2d::clip.
-static bool clip_wide(int32_t &x0, int32_t &y0, int32_t &x1, int32_t &y1, const vec2d::Rect &r) {
+static bool AVG_HOT_CODE clip_wide(int32_t &x0, int32_t &y0, int32_t &x1, int32_t &y1, const vec2d::Rect &r) {
   uint8_t c0 = edge_code(x0, y0, r), c1 = edge_code(x1, y1, r);
   for (uint8_t pass = 0;; pass++) {
     if (!(c0 | c1)) {
@@ -248,7 +256,7 @@ static AVG_INLINE bool segment(vec2d::Line &l, int32_t ax, int32_t ay, int32_t b
 // sparkle vector has up to 127 points). Per segment the LFSR steps
 // points / segments times, dropping points % segments: its phase drifts
 // from MAME's, the colors still look random. Returns the new line count.
-static uint16_t sparkle_split(const Memory &mem, State &s, int32_t x0, int32_t y0, uint32_t cycles,
+static uint16_t AVG_HOT_CODE sparkle_split(const Memory &mem, State &s, int32_t x0, int32_t y0, uint32_t cycles,
                               uint8_t int_latch, const vec2d::Rect &window, uint8_t glyph_sp,
                               int16_t run_x, int16_t run_y, vec2d::Line *out, uint16_t n, uint16_t max) {
   static const uint32_t MAX_SEGMENTS = 16;
@@ -289,7 +297,7 @@ static uint16_t sparkle_split(const Memory &mem, State &s, int32_t x0, int32_t y
 #define AVG_COORD(v) int16_t((v) >> 16)
 #endif
 
-uint16_t decode(const Memory &mem, State &s, vec2d::Line *out, uint16_t max) {
+uint16_t AVG_HOT_CODE decode(const Memory &mem, State &s, vec2d::Line *out, uint16_t max) {
 #ifdef HAL_VIDEO_NATIVE
   const uint8_t shift = 16 - mem.frac_bits;
   const int16_t far = WINDOW_FAR << mem.frac_bits;

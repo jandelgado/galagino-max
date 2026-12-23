@@ -52,9 +52,14 @@ without a reply, alpha resets gamma.
 4. **Trap-page filter.** `skip_alpha` used to compare the PC against every native entry and idle
    loop before each alpha instruction. A bitmap of the pages that hold them now rejects all other
    PCs with one lookup (`trap_page`).
-5. **Memory map** (2026-11-15). ROM, VRAM, beta RAM and the upper half of the paged RAM come
-   from the 6502 core's page table, without a call (`mapMemory`). Zero page and stack stay in
-   `alpha_read`: their 1 KB pages mix fixed RAM with the paged bank.
+5. **Memory map** (2026-11-15, page 0 on 2026-12-23). ROM, VRAM, beta RAM, zero page, stack and
+   the paged RAM come from the 6502 core's page table, without a call (`mapMemory`). Page 0
+   mixes fixed RAM with the paged bank: a bank switch swaps the bank's low 512 bytes behind the
+   stack. The game switches at boot only. 0800-0bff stays in `alpha_read`.
+6. **Native loops** (2026-12-23), one pass per call: ec3a (text output) and a0b7 (idle slots of
+   the object loop).
+7. **Hot code in RAM on the RP2350** (2026-12-23): handlers, native routines, AVG decoder
+   (`HAL_HOT_CODE`, no change on the ESP32; remote builds keep the decoder in flash).
 
 ## Rejected
 
@@ -108,6 +113,17 @@ Device: azDelivery, remote build. Gameplay measured over 100 s with the autoplay
 - **Object natives** (b434/b448/b628/b655). On a scripted host run, they cut alpha instructions
   per frame by 18% and frames above 7k instructions from 1638 to 144 (of 3600). On the device
   autoplay path they fire only 2-4 times a frame.
+
+Waveshare RP2350-PiZero (HDMI, full image), 45 s of attract mode, frame time of the emulation
+core including the scanout interrupt:
+
+| Build | p50 | p99 | Frames > 16.67 ms |
+|---|---|---|---|
+| before 2026-12-23 | 15.5 ms | 20.0 ms | 949 of 2591 (57.6 Hz) |
+| + machine code in RAM | 14.5 ms | 19.75 ms | 869 of 2704 (60 Hz) |
+| + page 0 mapped | 14.25 ms | 18.5 ms | 521 |
+| + AVG decoder in RAM | 14.0 ms | 17.75 ms | 305 |
+| + native loops | 13.5 ms | 17.5 ms | 179 |
 
 ## Measuring
 

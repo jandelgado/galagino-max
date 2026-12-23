@@ -45,11 +45,15 @@ public:
 
 private:
   static const uint8_t POKEYS = 4;
-  // placement in dvgMachine::memory: alpha 0000-01ff and 0800-09ff below
-  // VRAM_OFS, VRAM (4 KB), then the rest
-  static const uint16_t RAM_HIGH_OFS = 0x0200;
-  static const uint16_t BANK_OFS = VRAM_OFS + MAX_VRAM_SIZE, BANK_SIZE = 0x0600; // 2 banks
-  static const uint16_t BETA_OFS = BANK_OFS + 2 * BANK_SIZE, BETA_SIZE = 0x0800;
+  // placement in dvgMachine::memory: alpha 0000-03ff as the CPU sees it (one
+  // map page: zero page, stack, 0200-03ff of the selected bank), VRAM (4 KB),
+  // then the rest. A bank switch swaps 0200-03ff with BANK_SPARE_OFS (the
+  // game switches at boot only).
+  static const uint16_t BANK_LOW_OFS = 0x0200, BANK_LOW_SIZE = 0x0200;
+  static const uint16_t BANK_OFS = VRAM_OFS + MAX_VRAM_SIZE, BANK_SIZE = 0x0400; // 0400-07ff, 2 banks
+  static const uint16_t BANK_SPARE_OFS = BANK_OFS + 2 * BANK_SIZE;
+  static const uint16_t RAM_HIGH_OFS = BANK_SPARE_OFS + BANK_LOW_SIZE, RAM_HIGH_SIZE = 0x0200;
+  static const uint16_t BETA_OFS = RAM_HIGH_OFS + RAM_HIGH_SIZE, BETA_SIZE = 0x0800;
   static const uint16_t COLOR_OFS = BETA_OFS + BETA_SIZE, COLOR_SIZE = 0x20;
   static const uint16_t GAMMA_RAM_OFS = COLOR_OFS + COLOR_SIZE, GAMMA_RAM_SIZE = 0x0800;
   static const uint16_t EEPROM_OFS = GAMMA_RAM_OFS + GAMMA_RAM_SIZE, EEPROM_SIZE = 0x0200;
@@ -61,6 +65,7 @@ private:
   void mapMemory();
   void mapRomPage();
   void mapRamPage();
+  void selectRamPage(uint8_t page);
   uint8_t *alpha_ram(uint16_t a);
   uint8_t in0() const;
   uint8_t in1() const;
@@ -70,6 +75,10 @@ private:
   bool gamma_idle() const;
   bool skip_alpha(uint32_t slice_end);
   uint32_t native_alpha();
+  uint32_t native_text_char();
+  uint32_t native_idle_slot();
+  uint8_t alpha_get(uint16_t a);
+  void alpha_put(uint16_t a, uint8_t v);
   avg::Memory avg_memory() const;
   bool pokey_running(uint8_t n) const;
   uint8_t pokey_read(uint8_t n, uint8_t reg);

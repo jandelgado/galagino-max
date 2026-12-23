@@ -15,7 +15,7 @@ static int32_t div_round(int32_t n, int32_t d) {
   return n >= 0 ? (n + d / 2) / d : -((-n + d / 2) / d);
 }
 
-bool clip(Line &l, const Rect &r) {
+bool HAL_HOT_CODE clip(Line &l, const Rect &r) {
   int32_t x0 = l.x0, y0 = l.y0, x1 = l.x1, y1 = l.y1;
   uint8_t c0 = outcode(x0, y0, r), c1 = outcode(x1, y1, r);
   // each pass puts one endpoint on an edge; 4 passes suffice, the bound
