@@ -15,8 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-# machines that stay resident
-_RESIDENT = {"menu", "selftest"}
+# directories that stay resident: the menu, and a loader several groups share
+_RESIDENT = {"menu", "selftest", "namco54"}
 # CPU cores of one group: core directory -> a machine directory of the group
 _CORES = {"cpus/z8002": "polepos", "cpus/i8086": "gottlieb"}
 _SUFFIXES = {".c", ".cpp", ".h"}

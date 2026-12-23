@@ -8,13 +8,14 @@ FILES = {
     "machines/machineBase.h": "enum {\n  MCH_MENU = 0,\n  MCH_A,\n  MCH_B,\n  MCH_C,\n  MCH_SELFTEST,\n};\n",
     "machines/a/a.h": '#include "../board/board.h"\nuint8_t machineType() override { return MCH_A; }\n',
     "machines/a/a.cpp": "",
-    "machines/b/b.h": '#include "../a/a.h"\nuint8_t machineType() override { return MCH_B; }\n',
+    "machines/b/b.h": '#include "../a/a.h"\n#include "../namco54/n.h"\nuint8_t machineType() override { return MCH_B; }\n',
     "machines/b/b.cpp": "",
     "machines/board/board.h": '#include "../../cpus/z80/Z80.h"\n',
     "machines/board/board.cpp": "",
-    "machines/polepos/c.h": '#include "../machineBase.h"\nuint8_t machineType() override { return MCH_C; }\n',
+    "machines/polepos/c.h": '#include "../machineBase.h"\n#include "../namco54/n.h"\nuint8_t machineType() override { return MCH_C; }\n',
     "machines/polepos/c.cpp": "",
     "machines/menu/menu.cpp": '#include "../a/a.h"\n',
+    "machines/namco54/n.h": "const uint8_t *program();\n",
     "machines/shared.cpp": "",
     "cpus/z8002/z8002.cpp": "",
     "cpus/z80/Z80.c": "",
@@ -31,7 +32,7 @@ class Overlay(unittest.TestCase):
             (self.src / name).write_text(text)
         self.groups = o._groups(self.src)
 
-    def test_directories_that_include_each_other_are_one_group(self):
+    def test_directories_that_include_each_other_are_one_group(self):  # a resident one joins none
         self.assertEqual(self.groups, {"a": ["a", "b", "board"], "polepos": ["polepos"]})
 
     def test_hidden_directory_is_no_group(self):

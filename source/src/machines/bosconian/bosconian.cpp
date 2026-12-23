@@ -252,7 +252,7 @@ void bosconian::latchWrite(uint8_t bit, bool on) {
   }
 }
 
-unsigned char bosconian::ioRead(unsigned short Addr) {
+unsigned char HAL_HOT_CODE bosconian::ioRead(unsigned short Addr) {
   if (Addr >= DSW_FIRST && Addr < DSW_END) {
     const uint8_t bit = Addr - DSW_FIRST;
     const uint8_t dswa = BOSCONIAN_DIP_A | (input->demoSoundsOff() ? BOSCONIAN_DIP_DEMO_SOUNDS_OFF : 0);
@@ -273,7 +273,7 @@ unsigned char bosconian::ioRead(unsigned short Addr) {
   return 0x00;   // unmapped, and ROM space past a CPU's ROM (MAME)
 }
 
-void bosconian::ioWrite(unsigned short Addr, unsigned char Value) {
+void HAL_HOT_CODE bosconian::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr < ROM_END) {
     return;
   }
@@ -402,7 +402,7 @@ void bosconian::busCtrl(uint8_t b, uint8_t v) {
 
 // a 06xx after `cycles` of its CPU: the 50xx's time, chip select and R/W
 // at the clock edges, the CPU's NMI
-void bosconian::bus(uint8_t b, int32_t cycles, Z80 &z) {
+void HAL_HOT_CODE bosconian::bus(uint8_t b, int32_t cycles, Z80 &z) {
   busCycle[b] += cycles;
   n50[b].elapse(cycles);
   const uint8_t edges = n06[b].advance(cycles);
@@ -422,7 +422,7 @@ void bosconian::bus(uint8_t b, int32_t cycles, Z80 &z) {
 }
 
 // cycles of the wait loop CPU c is in, 0 when it does work
-uint8_t bosconian::idlePass(uint8_t c, const Z80 &z) const {
+uint8_t HAL_HOT_CODE bosconian::idlePass(uint8_t c, const Z80 &z) const {
   const uint16_t pc = z.PC.W;
   auto ram = [this](uint16_t a) { return memory[VRAM_OFS + a - VRAM_FIRST]; };   // 8000-8fff
   switch (c) {
@@ -466,7 +466,7 @@ uint8_t bosconian::idlePass(uint8_t c, const Z80 &z) const {
 }
 
 // Runs a CPU for a slice; the overshoot goes to the next one.
-void bosconian::runCpu(uint8_t c, int32_t cycles) {
+void HAL_HOT_CODE bosconian::runCpu(uint8_t c, int32_t cycles) {
   int32_t left = cycles - debt[c];
   selectCpu(c, maps[c]);
   Z80 &z = cpu[c];
@@ -503,7 +503,7 @@ void bosconian::runCpu(uint8_t c, int32_t cycles) {
   debt[c] = -left;
 }
 
-void bosconian::run_frame() {
+void HAL_HOT_CODE bosconian::run_frame() {
   // paced from the first frame: the boot test takes 14 s (848 frames); run
   // unpaced it starves the emulation core's idle task past the watchdog
   game_started = 1;
