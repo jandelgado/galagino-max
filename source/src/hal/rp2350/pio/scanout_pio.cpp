@@ -15,7 +15,7 @@
 // instead of 38 KB of whole lines. When lane 0's body finishes, its IRQ
 // requeues the finished pair of every lane to the line two ahead: a whole
 // line (8000 cycles) of slack. Rows of the 1.5x picture repeat, or blend
-// for machines with useRowBlend() (~1.5 ms more IRQ time a frame).
+// for machines with useRowBlend() (~0.6 ms more IRQ time a frame).
 #ifdef HAL_RP2350
 #include "../../../config.h"  // the board profile selects the backend
 #ifdef HAL_VIDEO_DVI_PIO
@@ -70,14 +70,27 @@ struct SioEncoder {
   __attribute__((always_inline)) void start() {
     sio_hw->tmds_ctrl = SIO_RGB565_2X | SIO_TMDS_CTRL_CLEAR_BALANCE_BITS;
   }
+  // Assembly: low registers and store pairs, 30 instead of 70 code bytes.
+  // Code and data share the core's bus to the RAM, so size is time here.
   __attribute__((always_inline)) void put(uint32_t pair, uint32_t *&l0, uint32_t *&l1, uint32_t *&l2) {
-    sio_hw->tmds_wdata = pair;
-    *l0++ = sio_hw->tmds_peek_double_l0;
-    *l1++ = sio_hw->tmds_peek_double_l1;
-    *l2++ = sio_hw->tmds_pop_double_l2;
-    *l0++ = sio_hw->tmds_peek_double_l0;
-    *l1++ = sio_hw->tmds_peek_double_l1;
-    *l2++ = sio_hw->tmds_pop_double_l2;
+    register uint32_t r0 __asm__("r0") = pair;
+    __asm__ volatile(
+        "str   r0, [%[tmds]]\n"
+        "ldr   r0, [%[tmds], %[peek0]]\n"
+        "ldr   r2, [%[tmds], %[peek1]]\n"
+        "ldr   r4, [%[tmds], %[pop2]]\n"  // on to the second pixel, all lanes
+        "ldr   r1, [%[tmds], %[peek0]]\n"
+        "ldr   r3, [%[tmds], %[peek1]]\n"
+        "ldr   r5, [%[tmds], %[pop2]]\n"
+        "stmia %[l0]!, {r0, r1}\n"
+        "stmia %[l1]!, {r2, r3}\n"
+        "stmia %[l2]!, {r4, r5}\n"
+        : "+r"(r0), [l0] "+r"(l0), [l1] "+r"(l1), [l2] "+r"(l2)
+        : [tmds] "l"(&sio_hw->tmds_wdata),
+          [peek0] "I"(SIO_TMDS_PEEK_DOUBLE_L0_OFFSET - SIO_TMDS_WDATA_OFFSET),
+          [peek1] "I"(SIO_TMDS_PEEK_DOUBLE_L1_OFFSET - SIO_TMDS_WDATA_OFFSET),
+          [pop2] "I"(SIO_TMDS_POP_DOUBLE_L2_OFFSET - SIO_TMDS_WDATA_OFFSET)
+        : "r1", "r2", "r3", "r4", "r5", "memory");
   }
 };
 

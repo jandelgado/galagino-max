@@ -345,6 +345,32 @@ void test_put_packet_matches_island(void) {
   }
 }
 
+// lane words of any packet equal the HSTX words split into lanes
+void test_lane_island_matches_hstx(void) {
+  uint32_t rnd = 0x2545f491;
+  for (uint32_t n = 0; n < 2000; n++) {
+    hal::hdmi::Packet p;
+    uint8_t *bytes = (uint8_t *)&p;
+    for (uint32_t i = 0; i < sizeof(p); i++) {
+      rnd ^= rnd << 13;
+      rnd ^= rnd >> 17;
+      rnd ^= rnd << 5;
+      bytes[i] = (uint8_t)rnd;
+    }
+    const VSync v = n % 2 ? VSync::PULSE : VSync::OFF;
+    uint32_t raw[hal::hdmi::ISLAND_WORDS];
+    hal::hdmi::encodeIsland(raw, p, v);
+    LaneIsland want;
+    hal::tmds::splitLanes(raw, hal::hdmi::ISLAND_WORDS, want[0], want[1], want[2]);
+
+    LaneIsland island;
+    laneIsland(island, p, v);
+    for (uint32_t lane = 0; lane < LANES; lane++) {
+      TEST_ASSERT_EQUAL_HEX32_ARRAY(want[lane], island[lane], ISLAND_LANE_WORDS);
+    }
+  }
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_header_matches_line);
@@ -359,6 +385,7 @@ int main(int, char **) {
   RUN_TEST(test_lane_line_clears_full_border);
   RUN_TEST(test_lane_line_clears_to_zero_width);
   RUN_TEST(test_put_packet_matches_island);
+  RUN_TEST(test_lane_island_matches_hstx);
   RUN_TEST(test_finished_buffer_expected);
   RUN_TEST(test_finished_buffer_follows_hardware);
   RUN_TEST(test_finished_buffer_spurious);

@@ -87,6 +87,8 @@ constexpr uint16_t terc4(uint32_t i) { return TERC4[i]; }
 constexpr uint32_t evens(uint32_t i) { return (i & 1) | ((i >> 1) & 2) | ((i >> 2) & 4) | ((i >> 3) & 8); }
 // lanes 1 and 2 of an HSTX word from interleaved bit pairs (see encodeIsland)
 constexpr uint32_t lanes(uint32_t i) { return ((uint32_t)TERC4[evens(i)] << 10) | ((uint32_t)TERC4[evens(i >> 1)] << 20); }
+// two clocks of one lane, the first in the low nibble (PIO lane word)
+constexpr uint32_t lanePair(uint32_t i) { return TERC4[i & 15] | ((uint32_t)TERC4[i >> 4] << 10); }
 
 } // namespace table
 
@@ -100,7 +102,9 @@ static const uint8_t BCH_HI[256] HAL_FAST_DATA = {HDMI_T256(bchHi)};
 // byte 6 of a sample subpacket by C | P << 1: 0x00, 0x44, 0x88, 0xcc
 static const uint8_t BCH_STATUS[4] HAL_FAST_DATA = {table::bchAt(6, 0x00), table::bchAt(6, 0x44),
                                                     table::bchAt(6, 0x88), table::bchAt(6, 0xcc)};
+// one of them per scanout: HSTX words / PIO lane words
 static const uint32_t TERC4_LANES[256] HAL_FAST_DATA = {HDMI_T256(lanes)};
+static const uint32_t TERC4_PAIR[256] HAL_FAST_DATA = {HDMI_T256(lanePair)};
 #undef HDMI_T256
 #undef HDMI_T64
 #undef HDMI_T16
