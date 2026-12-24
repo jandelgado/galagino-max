@@ -235,12 +235,17 @@ void tutankhm::ioWrite(unsigned short Addr, unsigned char Value) {
 }
 
 void tutankhm::run_frame(void) {
-  // Main CPU: M6809E @ 1.5 MHz = ~25000 cycles/frame at 60Hz
+  // Main CPU: M6809E, 1.536 MHz: 96 cycles in each of 264 lines, as MAME
   // Sound CPU: Z80 @ 1.789 MHz
-  static const int FRAME_STEPS = INST_PER_FRAME / 2;
+  static const int32_t MAIN_CYCLES = 264 * 96;
+  static const int32_t FRAME_STEPS = INST_PER_FRAME / 2;
+  int32_t cycles = 0;
   sound.beginFrame(FRAME_STEPS);
-  for (int i = 0; i < FRAME_STEPS; i++) {
-    m6809_step(&main_cpu, 8);
+  for (int32_t i = 1; i <= FRAME_STEPS; i++) {
+    const int32_t due = MAIN_CYCLES * i / FRAME_STEPS;
+    while (cycles < due) {
+      cycles += m6809_step(&main_cpu, 1);
+    }
     sound.run(cpu[0]);
   }
 

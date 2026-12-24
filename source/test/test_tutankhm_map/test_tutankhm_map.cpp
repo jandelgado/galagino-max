@@ -5,8 +5,9 @@
 // Tutankham (sound Z80) with its plain ROM and RAM served by the shared memory map
 // (mappedZ80): each game must do exactly what it did with its own address
 // compare chains. RAM, CPU and sound registers hash to the values recorded
-// with the old handlers, in attract and with coin, start, stick and fire
-// input. ROM headers come from romconv; without them the tests are skipped.
+// with the old handlers (again when the main CPU got MAME's cycles per
+// frame), in attract and with coin, start, stick and fire input. ROM
+// headers come from romconv; without them the tests are skipped.
 #if __has_include("../../src/machines/tutankhm/tutankhm_rom.h")
 #define HAVE_ROM 1
 #define ENABLE_TUTANKHM
@@ -177,8 +178,30 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_tutankhm(void) {
-  check<tutankhm>("tutankhm", nullptr, 6000, false, 0x2796830a);
-  check<tutankhm>("tutankhm", nullptr, 12000, true, 0x15b5700c);
+  check<tutankhm>("tutankhm", nullptr, 6000, false, 0x1e2e0d9a);
+  check<tutankhm>("tutankhm", nullptr, 12000, true, 0x0e68b8de);
+}
+
+// The demo scrolls from the same frames on as in MAME: the main CPU gets as
+// many cycles per frame (fewer: slow frames while a maze loads).
+static void test_demo_timing(void) {
+  static const uint16_t MAME_SCROLL_START[] = {1272, 1320, 1400, 1522, 1684, 1732, 1780, 1876,
+                                               4526, 4574, 4654, 4776}; // two demos
+  static const uint8_t STILL = 8; // frames without a step before a start
+  tutankhm *m = boot<tutankhm>(nullptr);
+  uint8_t last = 0, still = 0, found = 0;
+  for (uint16_t f = 1; f <= MAME_SCROLL_START[11]; f++) {
+    m->run_frame();
+    m->prepare_frame();
+    const bool moved = m->video.scroll != last;
+    if (moved && still >= STILL && (f <= MAME_SCROLL_START[7] || f >= 4500)) {
+      TEST_ASSERT_EQUAL_UINT16(MAME_SCROLL_START[found], f);
+      found++;
+    }
+    still = moved ? 0 : still < STILL ? still + 1 : STILL;
+    last = m->video.scroll;
+  }
+  TEST_ASSERT_EQUAL_UINT8(12, found);
 }
 
 #include "../audio_trace.h"
@@ -186,7 +209,7 @@ static void test_tutankhm(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<tutankhm>(nullptr);
-  checkAudio("tutankhm", machine, keys, 0x4633c2cd);
+  checkAudio("tutankhm", machine, keys, 0xb503e00d);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
@@ -219,6 +242,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_tutankhm);
+  RUN_TEST(test_demo_timing);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
   RUN_TEST(test_audio_in_range);
