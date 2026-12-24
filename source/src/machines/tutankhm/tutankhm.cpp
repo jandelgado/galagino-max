@@ -43,6 +43,7 @@ void tutankhm::reset() {
   m6809_reset_map(&main_cpu, main_map->pages());
 
   videoram = nullptr;  // arena memory, reclaimed by Arena::reset()
+  shown[0] = shown[1] = nullptr;
 }
 
 // Work RAM, the ROM bank and the fixed ROM; video RAM in start(). Opcodes
@@ -65,8 +66,12 @@ void tutankhm::map_bank() {
 void tutankhm::start() {
   // start() runs twice per session; arena has no free, so allocate once.
   if (!videoram) {
-    videoram = Arena::alloc(32768);
-    memset(videoram, 0, 32768);
+    videoram = Arena::alloc(2 * HALF_BYTES);
+    memset(videoram, 0, 2 * HALF_BYTES);
+    for (uint8_t *&half : shown) {
+      half = Arena::alloc(HALF_BYTES);
+      memset(half, 0, HALF_BYTES);
+    }
   }
   // reads; the first write maps the writes (game_started)
   main_map->mapRead(0x0000, 0x7fff, videoram);
@@ -240,6 +245,13 @@ void tutankhm::run_frame(void) {
   static const int32_t MAIN_CYCLES = 264 * 96;
   static const int32_t FRAME_STEPS = INST_PER_FRAME / 2;
   int32_t cycles = 0;
+
+  // The bitmap of the frame that just ended, before the CPU draws on it: the
+  // sprites in it belong to the latched scroll. The video core draws two
+  // blank strips first, longer than the copy takes.
+  memcpy(shown[0], videoram, HALF_BYTES);
+  memcpy(shown[1], videoram + HALF_BYTES, HALF_BYTES);
+
   sound.beginFrame(FRAME_STEPS);
   for (int32_t i = 1; i <= FRAME_STEPS; i++) {
     const int32_t due = MAIN_CYCLES * i / FRAME_STEPS;
@@ -251,7 +263,10 @@ void tutankhm::run_frame(void) {
 
   sound.endFrame();
 
-  vblank.publish([this](VideoState &v) { v.scroll = scroll_reg; });
+  vblank.publish([this](VideoState &v) {
+    v.scroll = scroll_reg;
+    memcpy(v.palette, palette_rgb565, sizeof(v.palette));
+  });
 
   // VBlank IRQ: fires every OTHER frame (toggle flip-flop, per MAME)
   irq_toggle ^= 1;
@@ -275,7 +290,7 @@ void tutankhm::prepare_frame(void) {
 
 void tutankhm::render_row(short row) {
     if (row < 2 || row > 33) return;
-    if (!videoram) return;
+    if (!shown[1]) return;
 
     for (int dy = 0; dy < 8; dy++) {
         int bmp_x = 255 - ((row - 2) * 8 + dy);
@@ -286,25 +301,22 @@ void tutankhm::render_row(short row) {
         int odd_x = bmp_x & 1;          // nibble select: 0=low, 1=high
         int y_base = bmp_x < 192 ? (16 + video.scroll) : 16;  // scroll offset
 
-        // Unrolled inner loop: videoram row is at y*128 + half_x
-        // bmp_y = (sx + y_base) & 0xFF for each sx
-
-
-        const uint8_t *vram_col = videoram + half_x;  // column base
-
+        // bitmap line bmp_y = (sx + y_base) & 0xFF is at bmp_y * 128 + half_x,
+        // lines 0-127 in shown[0], 128-255 in shown[1]
+        const uint8_t *const cols[2] = {shown[0] + half_x, shown[1] + half_x};
 
         if (odd_x) {
             // High nibble path
             for (int sx = 0; sx < 224; sx++) {
                 int bmp_y = (sx + y_base) & 0xFF;
-                dst[sx] = palette_rgb565[vram_col[bmp_y << 7] >> 4];
+                dst[sx] = video.palette[cols[bmp_y >> 7][(bmp_y & 0x7F) << 7] >> 4];
             }
         }
         else {
             // Low nibble path
             for (int sx = 0; sx < 224; sx++) {
                 int bmp_y = (sx + y_base) & 0xFF;
-                dst[sx] = palette_rgb565[vram_col[bmp_y << 7] & 0x0F];
+                dst[sx] = video.palette[cols[bmp_y >> 7][(bmp_y & 0x7F) << 7] & 0x0F];
             }
         }
     }

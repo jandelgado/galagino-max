@@ -69,6 +69,11 @@ private:
     // Video RAM (32KB bitmap, allocated from PSRAM)
     uint8_t *videoram = nullptr;
 
+    // Render copy of the bitmap, see run_frame(). Two halves: a second 32 KB
+    // block does not fit every Arena layout.
+    static const uint16_t HALF_BYTES = 16384;
+    uint8_t *shown[2] = {};
+
     // Palette cache (16 entries, pre-computed RGB565 byte-swapped)
     unsigned short palette_rgb565[16];
 
@@ -92,11 +97,11 @@ private:
     const unsigned char *bank_rom_ptr = nullptr;
     const unsigned char *snd_rom_ptr = nullptr;
 
-    // Scroll register as of the vblank IRQ, handed to the video core via
-    // Seqlock (see seqlock.h), so all rows of a frame share one scroll.
-    // The 32 KB bitmap (CPU-drawn sprites included) stays live.
+    // Scroll register and palette as of the vblank IRQ, handed to the video
+    // core via Seqlock (see seqlock.h), so all rows of a frame share them.
     struct VideoState {
         unsigned char scroll;
+        unsigned short palette[16];
     };
     Seqlock<VideoState> vblank;
     VideoState video = {};

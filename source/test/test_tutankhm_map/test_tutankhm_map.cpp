@@ -204,6 +204,36 @@ static void test_demo_timing(void) {
   TEST_ASSERT_EQUAL_UINT8(12, found);
 }
 
+// The video core draws a frame while the CPU works on the next one: the
+// picture is the bitmap, scroll and palette of the frame that ended.
+static void test_picture_of_one_frame(void) {
+  static const int FIRST = 1260, LAST = 1400;  // a demo that scrolls
+  static const int STRIPS = 32, TOP_STRIP = 2, WIDTH = 224;
+  static uint8_t bitmap[32768];
+  uint16_t palette[16];
+  tutankhm *m = boot<tutankhm>(nullptr);
+  for (int f = 0; f < FIRST; f++) {
+    m->run_frame();
+  }
+  for (int f = FIRST; f < LAST; f++) {
+    m->prepare_frame();
+    memcpy(bitmap, m->videoram, sizeof(bitmap));
+    memcpy(palette, m->palette_rgb565, sizeof(palette));
+    const uint8_t scroll = m->scroll_reg;
+
+    m->run_frame();
+    for (int s = 0; s < STRIPS; s++) {
+      m->render_row(TOP_STRIP + s);
+      for (int i = 0; i < 8 * WIDTH; i++) {
+        const int x = 255 - (s * 8 + i / WIDTH);
+        const uint8_t y = 16 + i % WIDTH + (x < 192 ? scroll : 0);
+        const uint8_t two = bitmap[y * 128 + x / 2];
+        TEST_ASSERT_EQUAL_HEX16(palette[x & 1 ? two >> 4 : two & 0x0f], frame_buffer[i]);
+      }
+    }
+  }
+}
+
 #include "../audio_trace.h"
 
 // rendered audio, recorded before the shared Konami sound board
@@ -243,6 +273,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_tutankhm);
   RUN_TEST(test_demo_timing);
+  RUN_TEST(test_picture_of_one_frame);
   RUN_TEST(test_audio);
   RUN_TEST(test_filters);
   RUN_TEST(test_audio_in_range);
