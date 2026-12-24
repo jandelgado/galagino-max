@@ -34,6 +34,7 @@ static const uint8_t MAIN = 0, SUB = 1, SUB2 = 2;
 //              jp z,0a53 / ld a,(83ae) / and a / jr nz,$0711 /
 //              0711: ld a,(83e0) / cp 3 / jp nc,$06fd   (83ae set: 301d runs, 148)
 //   main 0669, 0769: ld a,(807c) / cp $50 / jr c,$     until 807c = $50
+//   main 08d7, 0935: the same until $20, $a0
 //   main 067a, 05ba: bit n,(hl) / jr nz,$            hl = 8048, until bit n clear
 //   main 067e: ld a,(8a09) / and a / jr nz,$067e     until 8a09 = 0
 //   sub 1d2a:  ld a,(9100) / cp $10 / jr nz,$1d2a  06xx session done
@@ -44,6 +45,7 @@ static const uint16_t MAIN_WAIT_FRAME = 0x3041, MAIN_WAIT_FRAME_PASS = 19;
 static const uint16_t MAIN_WAIT_TICK = 0x3143, MAIN_WAIT_TICK_PASS = 74;
 static const uint16_t MAIN_WAIT_TASKS = 0x06fd, MAIN_WAIT_TASKS_PASS = 108, MAIN_WAIT_TASKS_TICK_PASS = 148;
 static const uint16_t MAIN_WAIT_COUNT_A = 0x0669, MAIN_WAIT_COUNT_B = 0x0769, MAIN_WAIT_COUNT_PASS = 32;
+static const uint16_t MAIN_WAIT_COUNT_C = 0x08d7, MAIN_WAIT_COUNT_D = 0x0935;
 static const uint16_t MAIN_WAIT_BIT2 = 0x067a, MAIN_WAIT_BIT0 = 0x05ba, MAIN_WAIT_BIT_PASS = 24;
 static const uint16_t MAIN_WAIT_CLEAR = 0x067e, MAIN_WAIT_CLEAR_PASS = 29;
 static const uint16_t SUB_WAIT_06XX = 0x1d2a, SUB_WAIT_06XX_PASS = 32;
@@ -53,8 +55,14 @@ static const uint16_t SUB2_IDLE = 0x00a6, SUB2_IDLE_PASS = 12;
 static const uint16_t RAM_FRAME = 0x807c, RAM_TICK_GATE = 0x8bc0;
 static const uint16_t RAM_TASKS_A = 0x83ae, RAM_TASKS_B = 0x83e4, RAM_TASKS_COUNT = 0x83e0;
 static const uint16_t RAM_FLAGS = 0x8048, RAM_BUSY = 0x8a09, RAM_START = 0x83e1, SHARE_BUSY = 0x7800;
-static const uint8_t TASKS_LIMIT = 3, COUNT_LIMIT = 0x50, START_WAIT = 0xff;
+static const uint8_t TASKS_LIMIT = 3, COUNT_LIMIT = 0x50, COUNT_LIMIT_C = 0x20, COUNT_LIMIT_D = 0xa0, START_WAIT = 0xff;
 static const uint8_t N06_DONE = 0x10;
+
+// The sub's main loop scans 16 object slots (8800, 4 bytes each) ~56 times a
+// frame, most of them empty; an empty slot is a pass:
+//   sub 12c9: ld a,(hl) / and a / jr z,$12e7 / ... / 12e7: 4 x inc hl / djnz $12c9
+static const uint16_t SUB_SCAN = 0x12c9, SUB_SCAN_PASS = 60;
+static const uint8_t SLOTS_PAGE = 0x88, SLOT_BYTES = 4;
 static const uint16_t ROM_SIZE[3] = {0x4000, 0x2000, 0x1000};
 
 // address map
@@ -445,6 +453,10 @@ uint8_t HAL_HOT_CODE bosconian::idlePass(uint8_t c, const Z80 &z) const {
       if ((pc == MAIN_WAIT_COUNT_A || pc == MAIN_WAIT_COUNT_B) && ram(RAM_FRAME) < COUNT_LIMIT) {
         return MAIN_WAIT_COUNT_PASS;
       }
+      if ((pc == MAIN_WAIT_COUNT_C && ram(RAM_FRAME) < COUNT_LIMIT_C) ||
+          (pc == MAIN_WAIT_COUNT_D && ram(RAM_FRAME) < COUNT_LIMIT_D)) {
+        return MAIN_WAIT_COUNT_PASS;
+      }
       if (pc == MAIN_WAIT_BIT2 && z.HL.W == RAM_FLAGS && (ram(RAM_FLAGS) & 0x04)) {
         return MAIN_WAIT_BIT_PASS;
       }
@@ -456,6 +468,9 @@ uint8_t HAL_HOT_CODE bosconian::idlePass(uint8_t c, const Z80 &z) const {
       }
       return 0;
     case SUB:
+      if (pc == SUB_SCAN && z.BC.B.h > 1 && z.HL.B.h == SLOTS_PAGE && !ram(z.HL.W)) {
+        return SUB_SCAN_PASS;
+      }
       if (pc == SUB_WAIT_06XX && ctrl06[SUB] != N06_DONE) {
         return SUB_WAIT_06XX_PASS;
       }
@@ -466,6 +481,24 @@ uint8_t HAL_HOT_CODE bosconian::idlePass(uint8_t c, const Z80 &z) const {
     default:
       return pc == SUB2_IDLE ? SUB2_IDLE_PASS : 0;
   }
+}
+
+// Moves the sub's scan over up to `limit` empty slots, all but the last one
+// (its djnz falls through); returns how many
+int32_t HAL_HOT_CODE bosconian::skipSlots(Z80 &z, int32_t limit) const {
+  const uint8_t *slot = memory + VRAM_OFS + z.HL.W - VRAM_FIRST;
+  if (limit > z.BC.B.h - 1) {
+    limit = z.BC.B.h - 1;
+  }
+  int32_t n = 0;
+  while (n < limit && !slot[n * SLOT_BYTES]) {
+    n++;
+  }
+  z.HL.W += n * SLOT_BYTES;
+  z.BC.B.h -= n;
+  z.AF.B.h = 0;   // ld a,(hl) / and a
+  z.AF.B.l = Z_FLAG | H_FLAG | P_FLAG;
+  return n;
 }
 
 // Runs a CPU for a slice; the overshoot goes to the next one.
@@ -489,8 +522,11 @@ void HAL_HOT_CODE bosconian::runCpu(uint8_t c, int32_t cycles) {
     const int32_t pass = jumpedBack ? idlePass(c, z) : 0;
     if (pass) {
       const int32_t edge = c != SUB2 ? n06[c].cyclesToEdge(left + 1) : left + 1;
-      const int32_t passes = (edge - 1) / pass;
+      int32_t passes = (edge - 1) / pass;
       if (passes > 0) {
+        if (z.PC.W == SUB_SCAN && c == SUB) {
+          passes = skipSlots(z, passes);
+        }
         left -= passes * pass;
         z80EndShadow(z);
         if (c != SUB2) {

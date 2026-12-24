@@ -62,12 +62,13 @@ static void tally(int k, unsigned short a) {
 extern "C" {
 // opcode fetches at the skipped wait loops in test_idle_skip's run, at most
 // a quarter of those stepped (the old loops: ~2000 per frame stepped)
-static const uint32_t IDLE_FRAMES = 6000;
+static const uint32_t IDLE_FRAMES = 24000;
 static const struct { int cpu; unsigned short pc; uint32_t max; } IDLE[] = {
-    {0, 0x3143, 200 * IDLE_FRAMES}, {0, 0x0669, 666444 / 4}, {0, 0x0769, 445328 / 4},
-    {0, 0x067a, 49820 / 4},         {0, 0x067e, 998572 / 4}, {0, 0x05ba, 11284 / 4},
-    {0, 0x06fd, 0xffffffff},
+    {0, 0x3143, 200 * IDLE_FRAMES}, {0, 0x0669, 2667398 / 4}, {0, 0x0769, 1781080 / 4},
+    {0, 0x067a, 199334 / 4},         {0, 0x067e, 3988186 / 4}, {0, 0x05ba, 50350 / 4},
+    {0, 0x06fd, 0xffffffff},        {0, 0x0935, 1762750 / 4}, {0, 0x08d7, 354850 / 4},
     {1, 0x1d2a, 200 * IDLE_FRAMES}, {1, 0x035c, 453316 / 4}, {1, 0x0363, 0xffffffff},
+    {1, 0x12c9, 7587904 / 2},  // the last slot of a scan and full ones are stepped
     {2, 0x00a6, 200 * IDLE_FRAMES}};
 static const int IDLES = sizeof(IDLE) / sizeof(IDLE[0]);
 static uint32_t idleFetches[IDLES];
@@ -199,7 +200,7 @@ static void test_idle_skip(void) {
 // Hashes recorded with idlePass() returning 0.
 static void test_idle_skip_same_ram(void) {
   static const struct { int frames; bool play; uint32_t ram; } RUNS[] = {
-    {3000, false, 0x205d4672}, {6000, true, 0xc4caee62}};
+    {3000, false, 0x205d4672}, {6000, true, 0xc4caee62}, {24000, true, 0xa7479ca2}};
   for (const auto &r : RUNS) {
     run<bosconian>(&bosconian_arena_plan, r.frames, r.play);
     uint32_t h = hash(2166136261u, memory, sizeof(memory));
