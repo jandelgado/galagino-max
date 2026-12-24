@@ -82,13 +82,14 @@ void Ym3526Fm::reset() {
     op[n].env = EG_MAX;
     op[n].state = EG_RELEASE;
   }
-  env_counter = 0;
+  ticks = 0;
   noise_lfsr = 1;
   lfo_am_counter = 0;
   lfo_pm_counter = 0;
   lfo_am = 0;
   lfo_pm = 0;
   active = (1 << CHANNELS) - 1;
+  with_feedback = 0;
   eg_any = 0;
   resting = false;
   modified = true;
@@ -182,10 +183,10 @@ void YM3526_HOT Ym3526Fm::render(int32_t *out, int n, uint32_t out_rate) {
 
   for (int i = 0; i < n; i++) {
     tick_frac += step;
-    const uint32_t ticks = tick_frac >> 16;
+    const uint32_t count = tick_frac >> 16;
     tick_frac &= 0xffff;
-    if (ticks) {
-      advance(ticks);
+    if (count) {
+      advance(count);
       last = mix();
     }
     out[i] += last;
@@ -214,6 +215,12 @@ void YM3526_HOT Ym3526Fm::applyWrite(uint8_t reg, uint8_t value) {
     return;
   }
 
+  const uint8_t f = reg - REG_FB_CONN;
+  if (f < CHANNELS) {
+    with_feedback = (with_feedback & ~(1 << f)) | ((bits(value, 1, 3) != 0) << f);
+    return;
+  }
+
   const uint8_t c = reg - REG_KEY_BLOCK;
   if (c < CHANNELS) {
     keyon(c, bits(value, 5, 1) ? 3 : 0, KEYON_NORMAL);
@@ -234,6 +241,17 @@ uint32_t YM3526_HOT Ym3526Fm::phaseStep(uint8_t c, const Op &o, int32_t pm) cons
   return (step * o.multiple) >> 1;
 }
 
+// new step from the current tick on, the phase itself stays
+inline __attribute__((always_inline)) void Ym3526Fm::setStep(Op &o, uint32_t step) const {
+  o.phase += (o.phase_step - step) * ticks;
+  o.phase_step = step;
+}
+
+// 10-bit phase (bits above it: not masked) at the current tick
+inline __attribute__((always_inline)) uint32_t Ym3526Fm::phaseOf(const Op &o) const {
+  return (o.phase + o.phase_step * ticks) >> 10;
+}
+
 // opl_registers_base::cache_operator_data
 void YM3526_HOT Ym3526Fm::cacheOp(uint8_t c, Op &o) {
   const uint32_t block_freq = blockFreq(c);
@@ -251,7 +269,7 @@ void YM3526_HOT Ym3526Fm::cacheOp(uint8_t c, Op &o) {
     o.multiple = 1;
   }
   o.lfo = r20 & (LFO_AM | LFO_PM);
-  o.phase_step = phaseStep(c, o, (o.lfo & LFO_PM) ? lfo_pm : 0);
+  setStep(o, phaseStep(c, o, (o.lfo & LFO_PM) ? lfo_pm : 0));
 
   // total level plus key scale level (KSL bits swapped: 1.5, 3, 6 dB/oct)
   const uint8_t r40 = reg(0x40, o);
@@ -294,7 +312,7 @@ void YM3526_HOT Ym3526Fm::keystate(Op &o, uint8_t on) {
     return;
   }
   o.state = EG_ATTACK;
-  o.phase = 0;
+  o.phase = 0 - o.phase_step * ticks; // phase 0 now
   if (o.rate[EG_ATTACK] >= 62) {
     o.env = 0;
   }
@@ -398,22 +416,22 @@ inline __attribute__((always_inline)) int32_t Ym3526Fm::modulator(uint8_t c) {
   if (feedback != 0) {
     opmod = (chan.feedback[0] + chan.feedback[1]) >> (10 - feedback);
   }
-  chan.feedback_in = volume(mod, (mod.phase >> 10) + opmod);
+  chan.feedback_in = volume(mod, phaseOf(mod) + opmod);
   return chan.feedback_in;
 }
 
 // fm_channel::output_2op, rshift 1; the carrier is modulated by the
 // modulator's previous output (MODULATOR_DELAY)
-int32_t YM3526_HOT Ym3526Fm::output(uint8_t c) {
+inline __attribute__((always_inline)) int32_t Ym3526Fm::output(uint8_t c) {
   modulator(c);
   const Channel &chan = ch[c];
   const Op &car = op[opIndex(c, 1)];
 
   // connection 0: modulator -> carrier; 1: modulator + carrier
   if (!bits(regs[REG_FB_CONN + c], 0, 1)) {
-    return volume(car, (car.phase >> 10) + (chan.feedback[1] >> 1)) >> 1;
+    return volume(car, phaseOf(car) + (chan.feedback[1] >> 1)) >> 1;
   }
-  const int32_t result = (chan.feedback[1] >> 1) + (volume(car, car.phase >> 10) >> 1);
+  const int32_t result = (chan.feedback[1] >> 1) + (volume(car, phaseOf(car)) >> 1);
   return clampOut(result, CLIP_MIN, CLIP_MAX);
 }
 
@@ -426,12 +444,12 @@ int32_t YM3526_HOT Ym3526Fm::rhythm(uint8_t c) {
   if (c == CH_BD) {
     const int32_t out1 = modulator(c);
     const int32_t opmod = bits(regs[REG_FB_CONN + c], 0, 1) ? 0 : out1 >> 1;
-    return (volume(op2, (op2.phase >> 10) + opmod) >> 1) * 2;
+    return (volume(op2, phaseOf(op2) + opmod) >> 1) * 2;
   }
 
   // phase select from the high hat and top cymbal operator phases
-  const uint32_t p13 = op[OP_HH].phase >> 10;
-  const uint32_t p17 = op[OP_TC].phase >> 10;
+  const uint32_t p13 = phaseOf(op[OP_HH]);
+  const uint32_t p17 = phaseOf(op[OP_TC]);
   const uint32_t select = (bits(p13, 2, 1) ^ bits(p13, 7, 1)) | bits(p13, 3, 1) |
                           (bits(p17, 5, 1) ^ bits(p17, 3, 1));
 
@@ -442,7 +460,7 @@ int32_t YM3526_HOT Ym3526Fm::rhythm(uint8_t c) {
     const uint32_t sd = (0x100 << bits(p13, 8, 1)) ^ (noise << 8);
     result = (volume(op1, hh) >> 1) + (volume(op2, sd) >> 1);
   } else {
-    result = (volume(op1, op1.phase >> 10) >> 1) + (volume(op2, 0x100 | (select << 9)) >> 1);
+    result = (volume(op1, phaseOf(op1)) >> 1) + (volume(op2, 0x100 | (select << 9)) >> 1);
   }
   return clampOut(result, CLIP_MIN, CLIP_MAX) * 2;
 }
@@ -451,6 +469,17 @@ int32_t YM3526_HOT Ym3526Fm::rhythm(uint8_t c) {
 int16_t YM3526_HOT Ym3526Fm::clock() {
   advance(1);
   return mix();
+}
+
+// new PM value: steps of the operators that follow it
+void YM3526_HOT Ym3526Fm::refreshPm(int32_t pm) {
+  lfo_pm = pm;
+  for (uint8_t i = 0; i < OPS; i++) {
+    Op &o = op[i];
+    if (o.lfo & LFO_PM) {
+      setStep(o, phaseStep(i >> 1, o, pm));
+    }
+  }
 }
 
 // fm_engine_base::clock for one native tick: prepare after writes,
@@ -464,7 +493,6 @@ void YM3526_HOT Ym3526Fm::tick() {
     prepare();
     prepare_count = 0;
   }
-  env_counter++;
 
   noise_lfsr <<= 1;
   noise_lfsr |= bits(noise_lfsr, 23, 1) ^ bits(noise_lfsr, 9, 1) ^ bits(noise_lfsr, 8, 1) ^
@@ -480,31 +508,23 @@ void YM3526_HOT Ym3526Fm::tick() {
   // PM changes every 1024 ticks: refresh the PM operators' steps then
   const int32_t pm = pmValue(lfo_pm_counter++, bits(regs[REG_RHYTHM], 6, 1));
   if (pm != lfo_pm) {
-    lfo_pm = pm;
-    for (uint8_t c = 0; c < CHANNELS; c++) {
-      for (uint8_t n = 0; n < 2; n++) {
-        Op &o = op[opIndex(c, n)];
-        if (o.lfo & LFO_PM) {
-          o.phase_step = phaseStep(c, o, pm);
-        }
-      }
-    }
+    refreshPm(pm);
   }
 
+#pragma GCC unroll 9
   for (uint8_t c = 0; c < CHANNELS; c++) {
     Channel &chan = ch[c];
     chan.feedback[0] = chan.feedback[1];
     chan.feedback[1] = chan.feedback_in;
   }
+
+  // every phase advances with it, silent ones too: in rhythm mode HH and TC
+  // read the phase of other operators
+  ticks++;
   // most ticks step no envelope: eg_mask of every rate is 2^k - 1, so the
   // AND of all masks is the smallest, and no operator steps while it hits
-  if (!(env_counter & eg_any)) {
+  if (!(ticks & eg_any)) {
     envelopes();
-  }
-  // every phase advances, silent ones too: in rhythm mode HH and TC read
-  // the phase of other operators
-  for (uint8_t i = 0; i < OPS; i++) {
-    op[i].phase += op[i].phase_step;
   }
 }
 
@@ -517,7 +537,7 @@ void YM3526_HOT Ym3526Fm::envelopes() {
     if (o.state == EG_RELEASE && o.env == EG_MAX) {
       continue;
     }
-    envelope(o, env_counter);
+    envelope(o, ticks);
     any &= o.eg_mask;
     rest = false;
   }
@@ -525,27 +545,26 @@ void YM3526_HOT Ym3526Fm::envelopes() {
   resting = rest;
 }
 
-// `ticks` tick() calls of a resting chip without pending writes, same state
+// `count` tick() calls of a resting chip without pending writes, same state
 // after: no envelope steps and prepare() changes nothing, so only the
 // counters, the noise, the LFOs and the phases move. Silent phases count:
 // a key on resets its own operators only, and rhythm mode reads the HH and
 // TC phases.
-void YM3526_HOT Ym3526Fm::skip(uint32_t ticks) {
-  if (!ticks) {
+void YM3526_HOT Ym3526Fm::skip(uint32_t count) {
+  if (!count) {
     return;
   }
-  env_counter += ticks;
   eg_any = EG_MASK_NONE; // what the next envelopes() call would set
-  prepare_count = (prepare_count + ticks) % (PREPARE_PERIOD + 1);
+  prepare_count = (prepare_count + count) % (PREPARE_PERIOD + 1);
 
-  for (uint32_t t = 0; t < ticks; t++) {
+  for (uint32_t t = 0; t < count; t++) {
     noise_lfsr <<= 1;
     noise_lfsr |= bits(noise_lfsr, 23, 1) ^ bits(noise_lfsr, 9, 1) ^ bits(noise_lfsr, 8, 1) ^
                   bits(noise_lfsr, 1, 1);
   }
 
   // AM: value of the last tick
-  const uint32_t am = (lfo_am_counter + ticks - 1) % AM_PERIOD;
+  const uint32_t am = (lfo_am_counter + count - 1) % AM_PERIOD;
   lfo_am_counter = (am + 1) % AM_PERIOD;
   const uint32_t am_shift = 9 - 2 * bits(regs[REG_RHYTHM], 7, 1);
   lfo_am = (am < AM_HALF ? am : (AM_PERIOD + 63 - am)) >> am_shift;
@@ -553,46 +572,35 @@ void YM3526_HOT Ym3526Fm::skip(uint32_t ticks) {
   // the modulators do not run: their last output moves through the history
   for (uint8_t c = 0; c < CHANNELS; c++) {
     Channel &chan = ch[c];
-    chan.feedback[0] = ticks > 1 ? chan.feedback_in : chan.feedback[1];
+    chan.feedback[0] = count > 1 ? chan.feedback_in : chan.feedback[1];
     chan.feedback[1] = chan.feedback_in;
   }
 
   // phases: one stretch per PM chunk, PM is constant inside
   const uint32_t depth = bits(regs[REG_RHYTHM], 6, 1);
-  while (ticks) {
+  while (count) {
     const uint32_t left = PM_CHUNK - (lfo_pm_counter % PM_CHUNK);
-    const uint32_t run = ticks < left ? ticks : left;
+    const uint32_t run = count < left ? count : left;
     const int32_t pm = pmValue(lfo_pm_counter, depth);
-    const bool pm_changed = pm != lfo_pm;
-    lfo_pm = pm;
-    for (uint8_t i = 0; i < OPS; i++) {
-      Op &o = op[i];
-      if (pm_changed && (o.lfo & LFO_PM)) {
-        o.phase_step = phaseStep(i >> 1, o, pm);
-      }
-      o.phase += o.phase_step * run;
+    if (pm != lfo_pm) {
+      refreshPm(pm);
     }
+    ticks += run;
     lfo_pm_counter += run;
-    ticks -= run;
+    count -= run;
   }
 }
 
-// ticks native ticks; mix() after the last tick gives exactly the native
+// count native ticks; mix() after the last tick gives exactly the native
 // sample of that tick. Carriers feed nothing back. A modulator output is
 // read by its own feedback on the next two ticks and by the carrier on the
 // next tick: ticks before the last run the modulators with feedback, the
 // others only on the tick before the last (mix() runs all on the last).
-void YM3526_HOT Ym3526Fm::advance(uint32_t ticks) {
+void YM3526_HOT Ym3526Fm::advance(uint32_t count) {
   const bool rhythm_mode = bits(regs[REG_RHYTHM], 5, 1);
-  uint16_t feedback = 0; // channel bits
-  for (uint8_t c = 0; c < CHANNELS; c++) {
-    if (bits(regs[REG_FB_CONN + c], 1, 3) != 0) {
-      feedback |= 1 << c;
-    }
-  }
-  for (uint32_t t = 1; t < ticks; t++) {
+  for (uint32_t t = 1; t < count; t++) {
     tick();
-    uint16_t run = t == ticks - 1 ? active : (active & feedback);
+    uint16_t run = t == count - 1 ? active : (active & with_feedback);
     if (rhythm_mode) {
       run &= (1 << (CH_BD + 1)) - 1;
     }

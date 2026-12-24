@@ -67,7 +67,7 @@ private:
   enum EgState : uint8_t { EG_ATTACK = 1, EG_DECAY, EG_SUSTAIN, EG_RELEASE };
 
   struct Op {
-    uint32_t phase;      // 10.10
+    uint32_t phase;      // 10.10, less phase_step * ticks: moves only when the step changes
     uint32_t phase_step; // cached, with the current PM value
     uint16_t env;        // attenuation 0..0x3ff
     uint16_t total_level; // TL << 3 plus key scale level
@@ -91,13 +91,14 @@ private:
   uint8_t regs[256];
   Op op[OPS];
   Channel ch[CHANNELS];
-  uint32_t env_counter;
+  uint32_t ticks; // native ticks run: envelope counter and phase time
   uint32_t noise_lfsr;
   uint16_t lfo_am_counter;
   uint16_t lfo_pm_counter;
   uint8_t lfo_am;
   int8_t lfo_pm;    // PM value the PM operators' phase_step holds
   uint16_t active;  // channel bit set: some operator still sounds
+  uint16_t with_feedback; // channel bit set: feedback level not 0
   uint16_t eg_any;  // AND of the eg_mask of the sounding operators
   bool resting;     // every operator released and at full attenuation
   bool modified;    // a register changed since the last prepare()
@@ -117,8 +118,8 @@ private:
   void push(uint16_t entry);
   void drain();
   void tick();
-  void advance(uint32_t ticks);
-  void skip(uint32_t ticks);
+  void advance(uint32_t count);
+  void skip(uint32_t count);
   int16_t mix();
   void keyon(uint8_t c, uint8_t ops, uint8_t type);
   uint8_t reg(uint8_t base, const Op &o) const { return regs[base + o.offset]; }
@@ -130,6 +131,9 @@ private:
   void envelope(Op &o, uint32_t counter);
   void envelopes();
   uint32_t phaseStep(uint8_t c, const Op &o, int32_t pm) const;
+  void refreshPm(int32_t pm);
+  void setStep(Op &o, uint32_t step) const;
+  uint32_t phaseOf(const Op &o) const;
   int32_t volume(const Op &o, uint32_t phase) const;
   int32_t modulator(uint8_t c);
   int32_t output(uint8_t c);
