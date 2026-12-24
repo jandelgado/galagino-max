@@ -33,9 +33,7 @@ pico2w_dvi-local_bt = { platform = "rp2350", board = "pico2w_dvi", mode = "local
 pico2w_dvi-remote = { platform = "rp2350", board = "pico2w_dvi", mode = "remote", layout = "rp2350_dvi_remote" }
 feather_rp2350-local = { platform = "rp2350", board = "feather_rp2350", mode = "local", layout = "rp2350_dvi" }
 # PiZero (16 MB flash, no radio): the PIO scanout buffers (13 KB) leave the
-# rp2350_dvi Arena too little heap: rp2350_dvi_bt. The full image fits with
-# 3.8 KB to spare (2026-12-21); every game's HAL_HOT_CODE stays in RAM, so
-# more games need the RAM overlay
+# rp2350_dvi Arena too little heap: rp2350_dvi_bt
 waveshare_rp2350_pizero-local = { platform = "rp2350", board = "waveshare_rp2350_pizero", mode = "local_bt", layout = "rp2350_dvi_bt" }
 waveshare_rp2350_pizero-full = { platform = "rp2350", board = "waveshare_rp2350_pizero", mode = "full", layout = "rp2350_dvi_bt" }
 # host unit tests (pio test -e native): no board, no mode

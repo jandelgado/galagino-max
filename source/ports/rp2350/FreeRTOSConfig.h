@@ -44,10 +44,13 @@
 // remote: 23.5 KB stayed free at 40 KB with WiFi and Bluetooth up; the 256
 // column DVI framebuffer took 9.5 KB from malloc, 8 KB come back from here
 #define configTOTAL_HEAP_SIZE                   (32 * 1024)
-#else
+#elif defined(LIB_PICO_CYW43_ARCH)
 // local: 9.6 KB stayed free (marble, gng, defender, gyruss on DVI); the 256
 // column DVI framebuffer took the rest from malloc
 #define configTOTAL_HEAP_SIZE                   (36 * 1024)
+#else
+// no radio, so none of its tasks
+#define configTOTAL_HEAP_SIZE                   (24 * 1024)
 #endif
 #define configAPPLICATION_ALLOCATED_HEAP        0
 
