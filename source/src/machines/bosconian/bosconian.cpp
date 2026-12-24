@@ -400,15 +400,18 @@ void bosconian::busCtrl(uint8_t b, uint8_t v) {
   }
 }
 
-// a 06xx after `cycles` of its CPU: the 50xx's time, chip select and R/W
-// at the clock edges, the CPU's NMI
-void HAL_HOT_CODE bosconian::bus(uint8_t b, int32_t cycles, Z80 &z) {
+// a 06xx after `cycles` of its CPU, after every instruction: edges are rare
+inline __attribute__((always_inline)) void bosconian::bus(uint8_t b, int32_t cycles, Z80 &z) {
   busCycle[b] += cycles;
   n50[b].elapse(cycles);
   const uint8_t edges = n06[b].advance(cycles);
-  if (!edges) {
-    return;
+  if (edges) {
+    busEdges(b, edges, z);
   }
+}
+
+// chip select and R/W of the 50xx at the 06xx clock edges, the CPU's NMI
+void HAL_HOT_CODE bosconian::busEdges(uint8_t b, uint8_t edges, Z80 &z) {
   if (edges & Namco06Timer::FALL) {
     n50[b].setRw((ctrl06[b] & N06_READ) ? Namco50::READ : Namco50::WRITE);
     n50[b].select(ctrl06[b] & CS_50[b]);
@@ -470,6 +473,9 @@ void HAL_HOT_CODE bosconian::runCpu(uint8_t c, int32_t cycles) {
   int32_t left = cycles - debt[c];
   selectCpu(c, maps[c]);
   Z80 &z = cpu[c];
+  // the program enters the head of a wait loop by a jump back only; after an
+  // interrupt's return to it one pass is stepped
+  bool jumpedBack = true;
 
   while (left > 0) {
     if (c != SUB2 && irqLine[c] && z80IrqReady(z)) {
@@ -480,7 +486,7 @@ void HAL_HOT_CODE bosconian::runCpu(uint8_t c, int32_t cycles) {
     // a wait loop: the whole passes that end before the slice end and the
     // next 06xx edge; the pass that crosses either is stepped, so the CPU
     // stops and takes its NMI at the cycle it would
-    const int32_t pass = idlePass(c, z);
+    const int32_t pass = jumpedBack ? idlePass(c, z) : 0;
     if (pass) {
       const int32_t edge = c != SUB2 ? n06[c].cyclesToEdge(left + 1) : left + 1;
       const int32_t passes = (edge - 1) / pass;
@@ -494,7 +500,9 @@ void HAL_HOT_CODE bosconian::runCpu(uint8_t c, int32_t cycles) {
       }
     }
 
+    const uint16_t pc = z.PC.W;
     const int used = z80StepCycles(z);
+    jumpedBack = z.PC.W <= pc;
     left -= used;
     if (c != SUB2) {
       bus(c, used, z);

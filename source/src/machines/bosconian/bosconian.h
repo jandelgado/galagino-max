@@ -110,6 +110,7 @@ private:
   void runCpu(uint8_t c, int32_t cycles);
   uint8_t idlePass(uint8_t c, const Z80 &z) const;
   void bus(uint8_t b, int32_t cycles, Z80 &z);
+  void busEdges(uint8_t b, uint8_t edges, Z80 &z);
   uint8_t busRead(uint8_t b);
   void busWrite(uint8_t b, uint8_t v);
   void busCtrl(uint8_t b, uint8_t v);
