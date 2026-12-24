@@ -291,6 +291,17 @@ static void test_render_frame(void) {
   printf("frame %u written to %s, %u non-black px\n", frame, path, lit);
   TEST_ASSERT_GREATER_THAN_UINT32(1000, lit);
 }
+
+// The video core reads right after run_frame() returned: a palette published
+// later, at the start of the next frame, is a race (frames shown twice).
+static void test_published_at_frame_end(void) {
+  boot();
+  for (uint32_t f = 0; f < 600; f++) {
+    machine->run_frame();
+    machine->prepare_frame();
+    TEST_ASSERT_EQUAL_MEMORY(&memory[JUNOFRST_PALETTE], machine->video.palette, sizeof(machine->video.palette));
+  }
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -307,6 +318,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_coin_and_start);
   RUN_TEST(test_sound_runs);
   RUN_TEST(test_render_frame);
+  RUN_TEST(test_published_at_frame_end);
 #endif
   return UNITY_END();
 }

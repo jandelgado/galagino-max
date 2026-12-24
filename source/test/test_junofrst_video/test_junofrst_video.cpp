@@ -117,9 +117,7 @@ static void test_render_matches_mame(void) {
   boot();
   for (const MameFrame &m : MAME_FRAMES) {
     unpackVram(m);
-    memcpy(&memory[JUNOFRST_PALETTE], m.pal, sizeof(m.pal));
-    machine->run_frame();   // publishes the palette
-    unpackVram(m);          // undo what the CPU drew meanwhile
+    machine->vblank.publish([&m](junofrst::VideoState &v) { memcpy(v.palette, m.pal, sizeof(v.palette)); });
     machine->prepare_frame();
     for (int row = 0; row < 36; row++) {
       memset(frame_buffer, 0, sizeof(frame_buffer));

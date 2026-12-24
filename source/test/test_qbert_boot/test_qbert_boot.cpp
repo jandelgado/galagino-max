@@ -233,6 +233,20 @@ static void test_lockstep_game1(void) {
 static void test_lockstep_game2(void) {
   lockstep("game2", MAME_SP_GAME2, MAME_RAM_GAME2, 7200, GAME2, 6);
 }
+
+// The video core reads right after run_frame() returned: a state published
+// later, at the start of the next frame, is a race (frames shown twice).
+static void test_published_at_frame_end(void) {
+  qbert *m = boot();
+  for (uint32_t f = 0; f < 600; f++) {
+    m->run_frame();
+    m->prepare_frame();
+    GottliebVideoInput now;
+    m->latchVideo(now);
+    TEST_ASSERT_EQUAL_MEMORY(now.vram, m->video->vram, sizeof(now.vram));
+    TEST_ASSERT_EQUAL_MEMORY(now.spr, m->video->spr, sizeof(now.spr));
+  }
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -245,6 +259,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_lockstep_attract);
   RUN_TEST(test_lockstep_game1);
   RUN_TEST(test_lockstep_game2);
+  RUN_TEST(test_published_at_frame_end);
 #endif
   return UNITY_END();
 }

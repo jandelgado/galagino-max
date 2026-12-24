@@ -146,7 +146,6 @@ void gottliebMachine::runCpu(void) {
 void gottliebMachine::run_frame(void) {
   pollInputs();
   if (booted) {
-    publishVideo();
     enterNmi();
   }
   // from the first frame on: attract with demo sounds off sends no sound
@@ -154,11 +153,13 @@ void gottliebMachine::run_frame(void) {
   booted = true;
   game_started = 1;
   runCpu();
+  // not at the start of the next frame: the video core reads then
+  publishVideo();
   runSound();
 }
 
-// at the vblank NMI, before its handler copies the next sprite list and
-// palette in: what the board shows for the frame that just ended
+// as the vblank NMI is due, before its handler copies the next sprite list
+// and palette in: what the board shows for the frame that just ended
 void gottliebMachine::latchVideo(GottliebVideoInput &v) const {
   const uint8_t *video = ram + board.ramEnd;
   memcpy(v.vram, video + VRAM_OFS, sizeof(v.vram));

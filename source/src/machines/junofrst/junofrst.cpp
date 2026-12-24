@@ -296,13 +296,10 @@ unsigned char HAL_HOT_CODE junofrst::rdI8048_rom(struct i8048_state_S *state, un
 
 // ---- Frame ----
 
-// vblank: latch the palette, IRQ to the main CPU every 2nd frame (MAME
-// _30hz_irq), then 256 lines of both CPUs; the i8039 runs along in
-// slices of 16 lines
+// vblank: IRQ to the main CPU every 2nd frame (MAME _30hz_irq), then 256
+// lines of both CPUs, the i8039 along in slices of 16 lines, and the
+// palette latched for the next vblank
 void HAL_HOT_CODE junofrst::run_frame(void) {
-  vblank.publish([this](VideoState &v) {
-    memcpy(v.palette, &memory[JUNOFRST_PALETTE], sizeof(v.palette));
-  });
   irq_toggle ^= 1;
   if (irq_toggle && irq_enable) {
     m6809_irq(&main_cpu);
@@ -330,6 +327,11 @@ void HAL_HOT_CODE junofrst::run_frame(void) {
       dac.run(I8039_HZ / 60 / (LINES / I8039_SLICE));
     }
   }
+
+  // not at the start of the next frame: the video core reads then
+  vblank.publish([this](VideoState &v) {
+    memcpy(v.palette, &memory[JUNOFRST_PALETTE], sizeof(v.palette));
+  });
 }
 
 // ---- Audio ----
