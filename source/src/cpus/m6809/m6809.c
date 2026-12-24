@@ -8,6 +8,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* the ESP32 framework builds with -Os */
+#pragma GCC optimize ("O2")
+
 /* ============================================================
  * Helper macros
  * ============================================================ */
@@ -851,9 +854,19 @@ M6809_HELPER void prefixed(m6809_state *s, uint8_t page) {
     s->cycles += M6809_CYCLES[op] + 1;
 }
 
-/* One instruction, returns its cycles. Apart from the loop below: it
-   saves fewer registers, a third of the time of a short instruction. */
-M6809_HELPER int step_one(m6809_state *s) {
+/* One instruction, returns its cycles. On Cortex-M apart from the loop
+   below: it saves fewer registers, a third of the time of a short
+   instruction. The Xtensa's register windows save none, only the second
+   call costs time there. */
+#ifdef __XTENSA__
+#define STEP_ONE static M6809_INLINE
+#define STEP_ONE_DIRECT 0
+#else
+#define STEP_ONE M6809_HELPER
+#define STEP_ONE_DIRECT 1
+#endif
+
+STEP_ONE int step_one(m6809_state *s) {
     /* cycles of this instruction only: indexed modes add to it */
     s->cycles = 0;
 
@@ -897,7 +910,7 @@ M6809_HELPER int step_one(m6809_state *s) {
 }
 
 int m6809_step(m6809_state *s, char count) {
-    if (count == 1) {
+    if (STEP_ONE_DIRECT && count == 1) {
         return step_one(s);
     }
 
