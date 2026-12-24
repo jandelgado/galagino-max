@@ -365,9 +365,14 @@ bool HAL_HOT_CODE gyruss::drumIdle() {
 
 // Drum samples into the ring, ahead of the consumer: the 8039 runs
 // DRUM_STEPS instructions per 24 kHz sample, so the pitch holds even when
-// production comes in bursts (dkong transfer buffer style).
+// production comes in bursts (dkong transfer buffer style). The audio drains
+// the ring meanwhile: the count is fixed first, else a long frame also makes
+// the samples of the next one.
 void HAL_HOT_CODE gyruss::produceDrumSamples(void) {
-  while (((uint16_t)(drum_wr - drum_rd) & (DRUM_RING - 1)) < DRUM_FILL) {
+  const uint16_t level = (uint16_t)(drum_wr - drum_rd) & (DRUM_RING - 1);
+  const uint16_t missing = level < DRUM_FILL ? DRUM_FILL - level : 0;
+  const uint16_t count = missing < DRUM_BURST ? missing : DRUM_BURST;
+  for (uint16_t n = 0; n < count; n++) {
     if (i8039_irq) {
       i8039_cpu.notINT = false;
       i8039_irq = false;

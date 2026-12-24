@@ -100,6 +100,8 @@ private:
   // single consumer (drumSample, video core): indices masked, no lock
   static const uint16_t DRUM_RING = 1024;  // power of 2
   static const uint16_t DRUM_FILL = 768;   // ~32 ms ahead at 24 kHz
+  // most samples per frame (the audio takes 400): spreads a refill
+  static const uint16_t DRUM_BURST = 512;
   static const int DRUM_VOLUME = 2;
   // 8039 instructions per 24 kHz sample: drum tempo and pitch
   static const int DRUM_STEPS = 10;

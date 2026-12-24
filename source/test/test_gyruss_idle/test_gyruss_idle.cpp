@@ -151,6 +151,23 @@ static void test_drum_idle(void) {
   TEST_ASSERT_FALSE(machine->drumIdle());
   c = saved;
 }
+
+static uint16_t drumLevel() { return (machine->drum_wr - machine->drum_rd) & (gyruss::DRUM_RING - 1); }
+
+// an empty ring refills over some frames, not in one long frame, while the
+// audio takes its samples
+static void test_drum_burst_bounded(void) {
+  static const uint16_t FRAME_SAMPLES = 400, BURST = 512;
+  machine->drum_rd = machine->drum_wr;
+  uint16_t level = 0;
+  for (int f = 0; f < 8; f++) {
+    machine->run_frame();
+    TEST_ASSERT_LESS_OR_EQUAL_UINT16(level + BURST, drumLevel());
+    machine->drum_rd = (machine->drum_rd + FRAME_SAMPLES) & (gyruss::DRUM_RING - 1);
+    level = drumLevel();
+  }
+  TEST_ASSERT_EQUAL_UINT16(gyruss::DRUM_FILL - FRAME_SAMPLES, level);
+}
 #endif
 
 int main(int, char **) {
@@ -159,6 +176,7 @@ int main(int, char **) {
   RUN_TEST(test_idle_loop_skipped);
   RUN_TEST(test_sub_idle);
   RUN_TEST(test_drum_idle);
+  RUN_TEST(test_drum_burst_bounded);
 #endif
   return UNITY_END();
 }
