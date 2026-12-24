@@ -440,6 +440,19 @@ uint8_t GAME_IRAM HAL_HOT_CODE ikari::bgIndex(int x, int u) const {
   return color + ((line[i >> 3] >> ((i & 7) << 2)) & 15);
 }
 
+// 8 pens of a tile word, pen 0 in the low nibble
+__attribute__((always_inline)) static inline void blitPens(uint16_t *dst, uint32_t p,
+                                                           const unsigned short *colors) {
+  dst[0] = colors[p & 15];
+  dst[1] = colors[(p >> 4) & 15];
+  dst[2] = colors[(p >> 8) & 15];
+  dst[3] = colors[(p >> 12) & 15];
+  dst[4] = colors[(p >> 16) & 15];
+  dst[5] = colors[(p >> 20) & 15];
+  dst[6] = colors[(p >> 24) & 15];
+  dst[7] = colors[p >> 28];
+}
+
 // One panel line = native column x of the 512 x 512 bg plane, walked along
 // native y, a word (8 pens) at a time
 __attribute__((optimize("O2"))) void GAME_IRAM HAL_HOT_CODE ikari::blitBgLine(uint16_t *dst, int x) {
@@ -453,6 +466,12 @@ __attribute__((optimize("O2"))) void GAME_IRAM HAL_HOT_CODE ikari::blitBgLine(ui
     const int to = i + WIDTH - u < 16 ? i + WIDTH - u : 16;
     u += to - i;
     while (i < to) {
+      if (!(i & 7) && to - i >= 8) {
+        blitPens(dst, line[i >> 3], colors);
+        dst += 8;
+        i += 8;
+        continue;
+      }
       const int end = (i | 7) + 1 < to ? (i | 7) + 1 : to;
       uint32_t p = line[i >> 3] >> ((i & 7) << 2);
       for (; i < end; i++, p >>= 4) {
