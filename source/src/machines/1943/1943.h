@@ -133,6 +133,7 @@ private:
   unsigned char rdInput(unsigned short Addr);
   void mapBank();
   void runSound();
+  uint16_t skipScan(uint16_t left) const;
   void latchVideo();
   static int vxOfLine(int p) { return 255 - (p - 8 * FIRST_ROW); }  // native column
   enum BgLayer { BG1, BG2 };

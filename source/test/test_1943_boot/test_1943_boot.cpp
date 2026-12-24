@@ -37,9 +37,10 @@ unsigned int Input::buttons_get(void) { return keys; }
 static _1943 *machine;
 
 extern "C" {
-uint32_t sound_fetches;
+uint32_t sound_fetches, scan_fetches;  // scan: 1943.cpp SCAN_PC
 unsigned char OpZ80_INL(unsigned short a) {
   sound_fetches += machine->current_cpu == 1;
+  scan_fetches += machine->current_cpu == 0 && a == 0x00b6;
   return machine->opZ80(a);
 }
 unsigned char OpPrefixZ80_INL(unsigned short a) { return machine->opPrefixZ80(a); }
@@ -144,6 +145,21 @@ static void test_sound_idle_skipped(void) {
   TEST_ASSERT_LESS_THAN_UINT32(5000, sound_fetches / frames);
 }
 
+// The main CPU's task scan with nothing to run is skipped: ~44 passes a
+// frame stepped, at most 3 per slice skipped
+static void test_task_scan_skipped(void) {
+  boot();
+  while (frame < 600) {
+    runFrame();
+  }
+  scan_fetches = 0;
+  const uint32_t frames = 300;
+  for (uint32_t f = 0; f < frames; f++) {
+    runFrame();
+  }
+  TEST_ASSERT_LESS_THAN_UINT32(12 + 4, scan_fetches / frames);
+}
+
 // main Z80 ROM in three planned chunks: 0000-7fff fixed, 8000-bfff one of
 // 8 pages selected by c804 bits 4-2 (pages 0-3 in p03, 4-7 in p47)
 static void test_rom_pages_follow_c804(void) {
@@ -171,6 +187,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_fm_music_after_coin);
   RUN_TEST(test_rom_pages_follow_c804);
   RUN_TEST(test_sound_idle_skipped);
+  RUN_TEST(test_task_scan_skipped);
 #endif
   return UNITY_END();
 }

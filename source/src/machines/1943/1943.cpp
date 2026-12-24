@@ -34,6 +34,18 @@ static const uint16_t SOUND_ROM_END = 0x8000;
 static const uint16_t SOUND_IRQS = 4;
 static const uint16_t SOUND_STEPS = 12500 / 4; // 3 MHz / 240 Hz, >= 4 cycles each
 static const uint16_t SOUND_IDLE_PC = 0x007c;
+
+// The main program's scheduler scans 16 task slots until one is due:
+//   00b6: xor a / ld ($ef86),a / ld hl,$ef80 / ld de,8 / ld bc,$1000
+//   00c3: di / ld a,($ef86) / or a / jr nz,$00b6 / ld a,(hl) / cp 4 /
+//         jr nc,$00d6 / ei / add hl,de / inc c / djnz $00c3 / jr $00b6
+// With no slot at 4 or more only the vblank IRQ changes that: 79 % of all
+// instructions. Whole passes are skipped, so the IRQ lands on the same one.
+static const uint16_t SCAN_PC = 0x00b6;
+static const uint16_t TASKS = 0x0f80, TASK_BYTES = 8, TASK_COUNT = 16; // in work RAM
+static const uint16_t TASKS_END = 0xe000 + TASKS + TASK_COUNT * TASK_BYTES;
+static const uint8_t TASK_DUE = 4;
+static const uint16_t SCAN_PASS = 5 + 11 * TASK_COUNT + 1; // instructions
 static const uint32_t FM_RATE = 24000;         // audio.cpp I2S rate
 static const int FM_SHIFT = 9; // full-scale chip -> 64, an SSG channel peaks at 75
 
@@ -264,7 +276,7 @@ void HAL_HOT_CODE _1943::wrSound(unsigned short Addr, unsigned char Value) {
   ym[chip].writeData(Value);
 }
 
-void _1943::runSound() {
+void HAL_HOT_CODE _1943::runSound() {
   if (sound_reset) {
     return;
   }
@@ -280,10 +292,31 @@ void _1943::runSound() {
   selectCpu(0, maps[0]);
 }
 
-void _1943::run_frame() {
+// Instructions of the whole scan passes that fit `left`, 0 when a task is
+// due. Only after a complete pass: its registers are those of the next one.
+uint16_t HAL_HOT_CODE _1943::skipScan(uint16_t left) const {
+  const uint8_t *tasks = memory + RAM + TASKS;
+  if (irq_pending || cpu[0].BC.B.h || cpu[0].HL.W != TASKS_END) {
+    return 0;
+  }
+  for (uint8_t t = 0; t < TASK_COUNT; t++) {
+    if (tasks[t * TASK_BYTES] >= TASK_DUE) {
+      return 0;
+    }
+  }
+  return left / SCAN_PASS * SCAN_PASS;
+}
+
+void HAL_HOT_CODE _1943::run_frame() {
   for (int q = 0; q < SOUND_IRQS; q++) {
     selectCpu(0, maps[0]);
     for (int i = 0; i < MAIN_STEPS; i++) {
+      if (cpu[0].PC.W == SCAN_PC) {
+        i += skipScan(MAIN_STEPS - i);
+        if (i >= MAIN_STEPS) {
+          break;
+        }
+      }
       // irq0_line_hold: the main loop runs with DI and only briefly EI
       if (irq_pending && z80IrqReady(cpu[0])) {
         IntZ80(&cpu[0], INT_RST38);
