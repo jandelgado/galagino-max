@@ -109,9 +109,11 @@ string(REGEX MATCH "ARENA_B_SIZE=([0-9]+)" _ "${GALAGINO_DEFINES}")
 math(EXPR ARENA_BYTES "${ARENA_A} + ${CMAKE_MATCH_1}")
 target_link_options(galagino PRIVATE -Wl,--defsym=GALAGINO_ARENA_BYTES=${ARENA_BYTES}
   -Wl,--defsym=GALAGINO_HEAP_RESERVE=${HEAP_RESERVE} -Wl,--defsym=GALAGINO_FLASH_END=${FLASH_END}
-  ${CMAKE_CURRENT_LIST_DIR}/ram_check.ld -Wl,-T,${GENERATED}/overlay.ld)
+  ${CMAKE_CURRENT_LIST_DIR}/ram_check.ld -Wl,-T,${CMAKE_CURRENT_LIST_DIR}/libgcc_flash.ld
+  -Wl,-T,${GENERATED}/overlay.ld)
 # INSERT only works in front of the sdk's script, so ld warns that RAM and FLASH are not declared yet
-set_property(TARGET galagino APPEND PROPERTY LINK_DEPENDS ${GENERATED}/overlay.ld)
+set_property(TARGET galagino APPEND PROPERTY LINK_DEPENDS ${GENERATED}/overlay.ld
+  ${CMAKE_CURRENT_LIST_DIR}/libgcc_flash.ld)
 add_custom_command(TARGET galagino POST_BUILD VERBATIM
   COMMAND python3 ${CMAKE_CURRENT_LIST_DIR}/../../tools/overlay.py check --objdump ${CMAKE_OBJDUMP}
     --elf $<TARGET_FILE:galagino> --objs ${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/galagino.dir)
