@@ -20,8 +20,9 @@ static const int ROAD_VALUES = 64;
 static const int ROAD_BITS1 = 0x2000, ROAD_BITS2 = 0x4000;
 static const int ROAD_CHUNKS = NATIVE_WIDTH / 8 + 1;
 static const uint16_t ROAD_OFF = 0x200;     // road ROMs disabled: pen 0
-static const int SCREEN_X = 0x100, X_WRAP = 0x3ff, Y_WRAP = 0x1ff;
-static const int ZOOM_CARRY = 0x40, ZOOM_MASK = 0x3f;
+static const int X_WRAP = 0x3ff, Y_WRAP = 0x1ff;
+static const int ZOOM_BITS = 6, ZOOM_MASK = 0x3f;
+static const uint32_t BLANK_ROW[4] = {};    // sprite code without a ROM: pen 0
 static const int SCALE_ROW = 64;
 
 // gear box: alpha chars and colours of the HUD's "LAP" (green) and "TOP" (pink)
@@ -29,8 +30,6 @@ static const uint8_t GEAR_CHAR[] = {0, 0x15, 0x11};   // -, L, H (font: A = 0x0a
 static const uint8_t GEAR_COLOR[] = {0, 0x04, 0x05};
 static const int GEAR_PAD = (GEAR_BOX - 8) / 2;
 static const uint16_t BLACK = 0;
-
-static inline uint8_t pen4(const uint32_t *row, int px) { return row[px >> 3] >> ((px & 7) * 4) & 15; }
 
 // output column of native x
 static inline void put(uint16_t *dst, int x, uint16_t c) {
@@ -125,9 +124,12 @@ void Renderer::road(uint16_t *dst, int line, const VideoState &v) const {
   }
 }
 
-// MAME zoom_sprite, one line: each source pixel is offered twice, the
-// zoom counter advances the screen x on its carry
+// MAME zoom_sprite, one line: each source pixel is offered twice, the zoom
+// counter advances the screen x on its carry. Transparent pixels and words
+// only advance it.
 void Renderer::sprites(uint16_t *dst, int line) const {
+  static const int WORD_PIXELS = 8;
+
   for (const Sprite &s : list) {
     const int y = (line - s.sy) & Y_WRAP;
     if (y > s.sizey) {
@@ -139,21 +141,26 @@ void Renderer::sprites(uint16_t *dst, int line) const {
     if (!s.big) {
       dy >>= 1;
     }
-    const uint32_t *row = s.cells ? s.cells + dy * words : nullptr;
-    const int offers = words * 16;
+    const uint32_t *row = s.cells ? s.cells + dy * words : BLANK_ROW;
+    const uint8_t flipWord = s.flip >> 3, flipPixel = s.flip & 7;
+    const uint32_t opaque = s.opaque, step = 1 + s.sizex;
+    const bool blankOpaque = opaque & 1;
 
-    int xx = s.sx & X_WRAP, siz = 0;
-    for (int offs = 0; offs < offers; offs++) {
-      if (xx < SCREEN_X) {
-        const uint8_t pen = row ? pen4(row, (offs >> 1) ^ s.flip) : 0;
-        if (s.opaque >> pen & 1) {
-          put(dst, xx, s.colors[pen]);
-        }
+    uint32_t x = (uint32_t)(s.sx & X_WRAP) << ZOOM_BITS;   // zoom counter in the low bits
+    for (int w = 0; w < words; w++) {
+      const uint32_t pens = row[w ^ flipWord];
+      if (!pens && !blankOpaque) {
+        x += 2 * WORD_PIXELS * step;
+        continue;
       }
-      siz += 1 + s.sizex;
-      if (siz & ZOOM_CARRY) {
-        siz &= ZOOM_MASK;
-        xx = (xx + 1) & X_WRAP;
+      for (int px = 0; px < WORD_PIXELS; px++) {
+        const uint8_t pen = pens >> ((px ^ flipPixel) * 4) & 15;
+        if (opaque >> pen & 1) {
+          const uint16_t c = s.colors[pen];
+          put(dst, (x >> ZOOM_BITS) & X_WRAP, c);
+          put(dst, ((x + step) >> ZOOM_BITS) & X_WRAP, c);
+        }
+        x += 2 * step;
       }
     }
   }
