@@ -240,9 +240,15 @@ static M6502_INLINE uint16_t operand(m6502_t *cpu, uint16_t pc, uint8_t info) {
         return operand_slow(cpu, pc + 1, info);
     }
 
-    uint16_t v;
-    memcpy(&v, page + ofs + 1, sizeof(v));
+    page += ofs + 1;
+#ifdef __ARM_FEATURE_UNALIGNED
+    uint16_t v;   // one load, GCC does not merge the byte loads
+    memcpy(&v, page, sizeof(v));
     return v;
+#else
+    // the Xtensa has no unaligned load, GCC would call memcpy
+    return (uint16_t)(page[0] | (page[1] << 8));
+#endif
 }
 
 static M6502_INLINE int branch(m6502_t *cpu, int8_t offset) {
