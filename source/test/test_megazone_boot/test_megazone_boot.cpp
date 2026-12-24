@@ -176,6 +176,20 @@ static void test_render_frame(void) {
   printf("frame %u written to %s, %u non-black px\n", frame, path, lit);
   TEST_ASSERT_GREATER_THAN_UINT32(1000, lit);
 }
+
+// The video core reads right after run_frame() returned: a state published
+// later, at the start of the next frame, is a race (frames shown twice).
+static void test_published_at_frame_end(void) {
+  boot();
+  for (const uint32_t end = frame + 600; frame < end;) {
+    runTo(frame + 1);
+    machine->prepare_frame();
+    TEST_ASSERT_EQUAL_MEMORY(&memory[MEGAZONE_VRAM0], machine->video.vram0, sizeof(machine->video.vram0));
+    TEST_ASSERT_EQUAL_MEMORY(&memory[MEGAZONE_SPRITES], machine->video.sprites, sizeof(machine->video.sprites));
+    TEST_ASSERT_EQUAL_UINT8(machine->scroll_x, machine->video.scroll_x);
+    TEST_ASSERT_EQUAL_UINT8(machine->scroll_y, machine->video.scroll_y);
+  }
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -185,6 +199,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_coin_and_start);
   RUN_TEST(test_drums_on_dac);
   RUN_TEST(test_render_frame);
+  RUN_TEST(test_published_at_frame_end);
 #endif
   return UNITY_END();
 }

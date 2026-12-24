@@ -170,7 +170,7 @@ static void test_tapper(void) {
 // rendered frames, recorded before the cells / blit change
 static void test_frames(void) {
   boot<tapper>(&tapper_arena_plan);
-  checkFrames("tapper", machine, frame_buffer, keys, 0x50096d0b);
+  checkFrames("tapper", machine, frame_buffer, keys, 0xcca17441);
 }
 
 #ifdef LED_PIN

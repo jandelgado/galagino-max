@@ -183,7 +183,7 @@ static void test_megazone(void) {
 // rendered frames, recorded before the cells / blit change
 static void test_frames(void) {
   boot<megazone>(nullptr);
-  checkFrames("megazone", machine, frame_buffer, keys, 0xab949c13);
+  checkFrames("megazone", machine, frame_buffer, keys, 0xf39cf466);
 }
 
 // native Y scroll (scroll_x), 0 in the frames above: a new value per
@@ -194,7 +194,7 @@ static void forceScroll(machineBase *m, int n) {
 
 static void test_frames_scroll(void) {
   boot<megazone>(nullptr);
-  checkFrames("megazone scroll", machine, frame_buffer, keys, 0x4ffa717a, forceScroll);
+  checkFrames("megazone scroll", machine, frame_buffer, keys, 0x86d28fa8, forceScroll);
 }
 
 #ifdef LED_PIN

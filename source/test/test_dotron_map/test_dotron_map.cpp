@@ -171,7 +171,7 @@ static void test_dotron(void) {
 // rendered frames, recorded before the cells / blit change
 static void test_frames(void) {
   boot<dotron>(nullptr);
-  checkFrames("dotron", machine, frame_buffer, keys, 0xef8fedd1);
+  checkFrames("dotron", machine, frame_buffer, keys, 0x7671f5fa);
 }
 
 #ifdef LED_PIN

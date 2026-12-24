@@ -18,10 +18,12 @@
 #define Z80_TABLES_INCLUDED
 #include "../../src/emulation/z80_step.cpp"
 #include "../../src/emulation/ay8910.cpp"
+#define protected public
 #include "../../src/machines/mcr/mcr_ssio.cpp"
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/mcr/mcr_board.cpp"
 #include "../../src/machines/tron/tron.cpp"
+#undef protected
 #endif
 
 void setUp(void) {}
@@ -177,6 +179,23 @@ static void test_render_frame(void) {
   printf("frame %u written to %s, %u non-black px\n", frame, path, lit);
   TEST_ASSERT_GREATER_THAN_UINT32(1000, lit);
 }
+
+// The video core reads right after run_frame() returned: a state published
+// later, at the start of the next frame, is a race (frames shown twice).
+// The board draws every 2nd frame.
+static void test_published_at_frame_end(void) {
+  boot();
+  for (const uint32_t end = frame + 600; frame < end;) {
+    runFrame();
+    if (frame & 1) {
+      continue;
+    }
+    machine->prepare_frame();
+    const mcrBoard::VideoState &v = machine->video;
+    TEST_ASSERT_EQUAL_MEMORY(&memory[MCR_MEM_VIDEO], v.tiles, sizeof(v.tiles));
+    TEST_ASSERT_EQUAL_MEMORY(&memory[MCR_MEM_SPRITES], v.sprites, sizeof(v.sprites));
+  }
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -185,6 +204,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_attract_runs);
   RUN_TEST(test_stick_not_rotated);
   RUN_TEST(test_render_frame);
+  RUN_TEST(test_published_at_frame_end);
 #endif
   return UNITY_END();
 }

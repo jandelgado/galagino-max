@@ -85,7 +85,7 @@ static uint16_t rgb565(uint16_t c9) {
 }
 
 // Latch what render reads where MAME draws (VIDEO_UPDATE_BEFORE_VBLANK of
-// the 30 Hz frame, right before trg3).
+// the 30 Hz frame, as trg3 is due).
 void mcrBoard::publish_video() {
   vblank.publish([this](VideoState &s) {
     memcpy(s.tiles, memory + MCR_MEM_VIDEO, sizeof(s.tiles));
@@ -99,7 +99,6 @@ void mcrBoard::publish_video() {
 void HAL_HOT_CODE mcrBoard::run_frame(void) {
   ctc.trigger(CTC_VBLANK);
   if (!odd_field) {
-    publish_video();
     ctc.trigger(CTC_FRAME);
   }
   odd_field = !odd_field;
@@ -146,6 +145,11 @@ void HAL_HOT_CODE mcrBoard::run_frame(void) {
     ssio.run(cpu[1], (slice + 1) * SOUND_CYCLES / SLICES - slice * SOUND_CYCLES / SLICES);
   }
   selectCpu(0, maps[0]);
+
+  // not at the start of the next frame: the video core reads then
+  if (!odd_field) {
+    publish_video();
+  }
 }
 
 // ── video core ──

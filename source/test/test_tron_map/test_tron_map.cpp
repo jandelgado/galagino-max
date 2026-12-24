@@ -183,12 +183,12 @@ static void test_shollow(void) {
 // rendered frames, recorded before the cells / blit change
 static void test_frames_tron(void) {
   boot<tron>(nullptr);
-  checkFrames("tron", machine, frame_buffer, keys, 0x87598ab9);
+  checkFrames("tron", machine, frame_buffer, keys, 0x1a0165b6);
 }
 
 static void test_frames_shollow(void) {
   boot<shollow>(nullptr);
-  checkFrames("shollow", machine, frame_buffer, keys, 0x3ef924b3);
+  checkFrames("shollow", machine, frame_buffer, keys, 0x8871bc14);
 }
 
 #ifdef LED_PIN

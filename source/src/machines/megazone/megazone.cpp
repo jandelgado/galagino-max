@@ -229,9 +229,9 @@ unsigned char HAL_HOT_CODE megazone::rdI8048_rom(struct i8048_state_S *state, un
 // ---- Frame ----
 
 // vblank: IRQ to main (if enabled) and Z80 (MAME HOLD_LINE), then 256
-// lines of both CPUs; the i8039 runs along in slices of 16 lines
+// lines of both CPUs, the i8039 along in slices of 16 lines, and the
+// video state latched for the next vblank
 void HAL_HOT_CODE megazone::run_frame(void) {
-  publishVideo();
   if (irq_mask) {
     m6809_irq(&main_cpu);
   }
@@ -258,6 +258,9 @@ void HAL_HOT_CODE megazone::run_frame(void) {
       dac.run(I8039_HZ / 60 / (LINES / 16));
     }
   }
+
+  // not at the start of the next frame: the video core reads then
+  publishVideo();
 }
 
 // Latch what render reads, where MAME raises vblank.
