@@ -103,7 +103,7 @@ static uint32_t run(const char *game, int frames, bool play) {
                            board.riot.irq_timer, board.riot.ie_timer, board.riot.irq_edge,
                            board.riot.ie_edge, board.riot.pa7, board.riot.pa7_dir};
   h = hash(h, riot, sizeof(riot));
-  const uint32_t state[] = {board.now, (uint32_t)board.budget, board.pa, board.dacValue, board.nmiLine,
+  const uint32_t state[] = {board.now, board.until - board.now, board.pa, board.dacValue, board.nmiLine,
                             board.outPhase, (uint32_t)board.area};
   return hash(h, state, sizeof(state));
 }

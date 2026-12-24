@@ -66,8 +66,8 @@ private:
   bool speechRequest() const;
   void updateNmi();
   void advanceSpeech();
-  void hold(uint32_t cycles);
-  void output();
+  void hold(uint32_t start);
+  void output(uint32_t end);
   int16_t level() const;
   void push(int16_t v);
   uint8_t paIn() const { return pa; }
@@ -83,16 +83,16 @@ private:
   Config cfg = {};
   bool hasSpeech = false;
   uint32_t now = 0;           // 6502 cycles since reset (RIOT time base)
-  int32_t budget = 0;         // 6502 cycles owed
+  uint32_t until = 0;         // run() steps up to here
   uint8_t pa = 0xff;          // RIOT port A inputs (command lines)
   uint8_t dacValue = 0x80;
   bool nmiLine = false;
-  uint32_t speechOwed = 0;    // cycles the Votrax is behind, only while it is at rest
-  // output level, the DAC and speech values it comes from, and the cycles
-  // it has been held for that output() has not integrated yet
+  uint32_t speechAt = 0;      // the Votrax's time, behind only while it is at rest
+  // output level, the DAC and speech values it comes from, and the cycle
+  // output() has integrated it up to
   int16_t heldLevel = 0;
   uint32_t heldInputs = 0;
-  uint32_t heldCycles = 0;
+  uint32_t heldAt = 0;
   uint32_t outPhase = 0;      // 24 kHz sample clock, in 1 / SOUND_HZ units
   int32_t area = 0;           // output level x outPhase units since the last sample
   volatile int16_t ring[RING];

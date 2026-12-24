@@ -56,13 +56,13 @@ void GottliebSound::reset() {
   }
   speechOut = Hold();
   now = 0;
-  budget = 0;
+  until = 0;
   pa = 0xff;
   dacValue = 0x80;
-  speechOwed = 0;
+  speechAt = 0;
   heldLevel = 0;
   heldInputs = (uint32_t)dacValue << 16;
-  heldCycles = 0;
+  heldAt = 0;
   outPhase = 0;
   area = 0;
   wr = rd = 0;
@@ -86,12 +86,12 @@ void GottliebSound::command(uint8_t cmd) {
 }
 
 void HAL_HOT_CODE GottliebSound::run(uint32_t cycles) {
-  budget += (int32_t)cycles;
-  while (budget > 0) {
+  until += cycles;
+  while ((int32_t)(until - now) > 0) {
     step();
   }
   advanceSpeech();
-  output();
+  output(now);
 }
 
 // The main CPU sends its commands within microseconds, in one frame
@@ -114,26 +114,27 @@ inline void GottliebSound::step() {
   if (!cycles) {
     cycles = m6502_step(&cpu);
   }
+  const uint32_t before = now;
   now += cycles;
-  budget -= cycles;
 
-  if (hasSpeech) {
-    speechOwed += cycles;
-    // at rest neither its output nor its request line moves
-    if (speech.busy() || !speech.request()) {
-      advanceSpeech();
-      updateNmi();
-    }
+  // at rest neither its output nor its request line moves
+  if (hasSpeech && (speech.busy() || !speech.request())) {
+    advanceSpeech();
+    updateNmi();
   }
-  hold(cycles);
+  hold(before);
 }
 
 // Votrax up to now; before every access that changes its state
 void HAL_HOT_CODE __attribute__((flatten)) GottliebSound::advanceSpeech() {
-  while (speechOwed) {
-    const uint32_t n = speechOwed < ADVANCE_CHUNK ? speechOwed : ADVANCE_CHUNK;
+  if (!hasSpeech) {
+    return;
+  }
+  while (speechAt != now) {
+    const uint32_t owed = now - speechAt;
+    const uint32_t n = owed < ADVANCE_CHUNK ? owed : ADVANCE_CHUNK;
     speech.advance(n, SOUND_HZ, speechOut);
-    speechOwed -= n;
+    speechAt += n;
   }
 }
 
@@ -144,6 +145,7 @@ inline uint32_t GottliebSound::skipIdle() {
   if (!cfg.idlePc || cpu.pc != cfg.idlePc) {
     return 0;
   }
+  const int32_t budget = (int32_t)(until - now);
   const bool settled = cpu.a == 0 && (cpu.p & M6502_FI) && riot.ram_read(cfg.idleZero1) == 0 &&
                        riot.ram_read(cfg.idleZero2) == 0;
   if (!settled || riot.ram_read(cfg.idleFlag) || cpu.irq || cpu.nmi ||
@@ -177,23 +179,22 @@ int16_t GottliebSound::level() const {
                    (speechOut.value * SPEECH_FULL) / VotraxSc01::FULL_SCALE);
 }
 
-// the output level of the cycles just run; it rarely changes
-inline void GottliebSound::hold(uint32_t cycles) {
+// the output level from cycle `start` on; it rarely changes
+inline void GottliebSound::hold(uint32_t start) {
   const uint32_t inputs = (uint32_t)dacValue << 16 | (uint16_t)speechOut.value;
   if (inputs != heldInputs) {
-    output();
+    output(start);
     heldInputs = inputs;
     heldLevel = level();
   }
-  heldCycles += cycles;
 }
 
-// 24 kHz output: the level averaged over each sample period (the DAC is
+// 24 kHz output up to cycle `end`: the level averaged over each sample period (the DAC is
 // rewritten at up to ~50 kHz; one value per period would alias)
-void HAL_HOT_CODE GottliebSound::output() {
+void HAL_HOT_CODE GottliebSound::output(uint32_t end) {
   const int32_t held = heldLevel;
-  uint32_t phase = heldCycles * OUT_HZ;
-  heldCycles = 0;
+  uint32_t phase = (end - heldAt) * OUT_HZ;
+  heldAt = end;
   while (outPhase + phase >= SOUND_HZ) {
     const uint32_t part = SOUND_HZ - outPhase;
     phase -= part;
