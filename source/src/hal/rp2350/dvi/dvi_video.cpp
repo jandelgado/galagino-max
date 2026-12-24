@@ -56,7 +56,7 @@ uint32_t native_frame_start_us, native_frame_max_us;
 // (about 160 frames/s, no picture). At that priority it may not call
 // FreeRTOS, so it pends wake_irq, a low priority IRQ that gives the semaphore.
 DviVideo *self;
-SemaphoreHandle_t wake;          // given as the beam reads strip 0 and the last row
+SemaphoreHandle_t wake;          // given as the beam reads strip 0
 int wake_irq;
 volatile uint32_t scan_frames;   // vblanks so far
 
@@ -133,7 +133,7 @@ void DviVideo::submit(const uint16_t *strip, uint32_t pixels) {
   written++;
 }
 
-void DviVideo::endFrame(uint8_t part, uint32_t) {
+void DviVideo::endFrame(uint8_t, uint32_t) {
   // native: nativeStrip() paces the screens
   if (native_mode) {
 #ifdef DEBUG_TIMING
@@ -151,13 +151,8 @@ void DviVideo::endFrame(uint8_t part, uint32_t) {
     return;
   }
 
-  // Next screen: once the pass after the screen's last one read the first
-  // strip. Half rate, second part: once the first part's pass read every
-  // row; the second half then has to beat the next pass to row 144.
-  const uint8_t parts = screenParts();
-  const bool last = part + 1 >= parts;
-  const uint32_t target = last ? render_base + parts * PASS_SPAN + STRIP_ROWS
-                               : render_base + SRC_ROWS;
+  // next screen: once the pass after this screen's one read the first strip
+  const uint32_t target = render_base + PASS_SPAN + STRIP_ROWS;
   const uint32_t start = time_us_32();
   while ((int32_t)(beam - target) < 0) {
     if (time_us_32() - start > STALL_MS * 1000) {
@@ -168,9 +163,7 @@ void DviVideo::endFrame(uint8_t part, uint32_t) {
   }
 
   checkScanRate();
-  if (last) {
-    written = 0;
-  }
+  written = 0;
 }
 
 // over-rate: the stream lost its framing (see wake_irq). The window grows
@@ -258,12 +251,12 @@ void HAL_FAST_CODE DviVideo::lineDone(const Line &l, uint32_t active) {
   }
 
   // rows this pass no longer reads (2x: the next line may read `row` again);
-  // endFrame waits for the first strip and for the last row
+  // endFrame waits for the first strip
   const uint32_t done = active == PIC_TOP + PIC_LINES - 1 ? SRC_ROWS : (DVI_SCALE == 1 ? l.row + 1u : l.row);
   const bool firstStrip = pass_rows < STRIP_ROWS && done >= STRIP_ROWS;
   pass_rows = done;
   beam = pass_base + done;
-  if (firstStrip || done == SRC_ROWS) {
+  if (firstStrip) {
     signalWake();
   }
   if (done == SRC_ROWS) {
