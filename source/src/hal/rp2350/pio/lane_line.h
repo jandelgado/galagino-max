@@ -193,6 +193,43 @@ static inline HAL_FAST_CODE void encodeRow(LaneBody &out, const uint16_t *a, con
   }
 }
 
+// Which of the two picture buffers a line sends. A line that repeats the row
+// above sends that line's buffer again instead of encoding the same pixels:
+//
+//   line     n     n+1   n+2   n+3
+//   row      A     A     B     C        encoded once each
+//   buffer   0     0     1     0
+//
+// A new row goes to the buffer the line before does not use: that line is
+// still on air while this one is built.
+class PictureBuffers {
+public:
+  // Moves on to picture line `line` showing row `a` (`weight` != 0: blended
+  // with the next one, never repeated). True: encode it into index().
+  __attribute__((always_inline)) bool next(uint32_t line, const uint16_t *a, uint32_t weight, uint32_t width,
+                                           dvi::Mirror flip) {
+    const bool repeats = weight == 0 && a == row && line == last + 1 && width == row_width && flip == row_flip;
+    last = line;
+    if (repeats) {
+      return false;
+    }
+    row = weight ? nullptr : a;
+    row_width = width;
+    row_flip = flip;
+    buffer ^= 1u;
+    return true;
+  }
+
+  __attribute__((always_inline)) uint32_t index() const { return buffer; }
+
+private:
+  const uint16_t *row = nullptr; // in the buffer, nullptr: none or blended
+  uint32_t last = 0;             // line of the last call
+  uint32_t row_width = 0;
+  uint32_t buffer = 0;
+  dvi::Mirror row_flip = dvi::Mirror::OFF;
+};
+
 const uint32_t NO_BUFFER = 2;
 
 // Buffer (0 ping, 1 pong) whose lane 0 transfer finished, from the DMA
