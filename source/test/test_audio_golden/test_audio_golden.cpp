@@ -49,10 +49,10 @@ static const uint32_t GOLDEN_AY_BOMBJACK = 0x57043160;  // 2026-12-25: AY envelo
 static const uint32_t GOLDEN_AY_GYRUSS = 0xfe9ef87b;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_MOTORACE = 0x50c6fdcd;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_FM_1943 = 0x4ea23ccd;  // 2026-12-25: AY envelope restarts on every shape write
-static const uint32_t GOLDEN_SN_MRDO = 0x83e4db94;  // 2026-12-25: noise restarts on every write
-static const uint32_t GOLDEN_SN_TP84 = 0x44dca0ba;  // 2026-12-25: noise restarts on every write
-static const uint32_t GOLDEN_SN_REGULUS = 0x1c675258;  // 2026-12-25: noise restarts on every write
-static const uint32_t GOLDEN_SN_GBERET = 0x3b2380cc;  // 2026-12-25: noise restarts on every write
+static const uint32_t GOLDEN_SN_MRDO = 0x6b35da26;  // 2026-12-25: noise after the whole tone 2 period
+static const uint32_t GOLDEN_SN_TP84 = 0xd809ac99;  // 2026-12-25: noise after the whole tone 2 period
+static const uint32_t GOLDEN_SN_REGULUS = 0x7c2602c0;  // 2026-12-25: noise after the whole tone 2 period
+static const uint32_t GOLDEN_SN_GBERET = 0xfe3382f6;  // 2026-12-25: noise after the whole tone 2 period
 static const uint32_t GOLDEN_NAMCO_PACMAN = 0x3807797a;
 static const uint32_t GOLDEN_NAMCO15XX_MAPPY = 0xdd0ba59e;
 static const uint32_t GOLDEN_POKEY_CENTIPEDE = 0xb61a23c4;
@@ -930,6 +930,26 @@ static void test_sn_noise_white(void) {
   }
 }
 
+// rate 3: the noise shifts every 2 * tone 2 period ticks. Periodic noise, one
+// pulse per 15 shifts, so the pitch shows the exact period
+static void noiseAfterTone2(int period, int ticks) {
+  static const int CHUNKS = 400;
+  Sn76489 sn(Sn76489::INC_4MHZ);
+  sn.write(snLatch(2, false, period & 0x0f));
+  sn.write(period >> 4);
+  sn.write(snLatch(3, false, 3));
+  sn.write(snLatch(3, true, 0));
+  const double want = 2.0 * CHUNKS * AUDIO_CHUNK * Sn76489::INC_4MHZ / Sn76489::FRAC / ticks / 15;
+  TEST_ASSERT_INT_WITHIN(2 + (int)(want * 0.005), (int)(want + 0.5), toggles(sn, CHUNKS));
+}
+
+static void test_sn_noise_tone2_period(void) {
+  static const int PERIODS[] = {20, 21, 22, 23, 47, 103};
+  for (int p : PERIODS) {
+    noiseAfterTone2(p, 2 * p);
+  }
+}
+
 // every write of the noise register restarts the shift register, also with
 // the same value
 static void test_sn_noise_restart(void) {
@@ -1024,6 +1044,7 @@ int main(int, char **) {
   RUN_TEST(test_sn_write_noise_rates);
   RUN_TEST(test_sn_noise_periodic);
   RUN_TEST(test_sn_noise_white);
+  RUN_TEST(test_sn_noise_tone2_period);
   RUN_TEST(test_sn_noise_restart);
   RUN_TEST(test_sn_write_hold);
   RUN_TEST(test_sn_pitch_1789khz);

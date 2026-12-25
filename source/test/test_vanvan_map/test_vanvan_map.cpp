@@ -153,8 +153,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_vanvan(void) {
-  check<vanvan>("vanvan", nullptr, 6000, false, 0xda2cd131);
-  check<vanvan>("vanvan", nullptr, 12000, true, 0xf2484843);
+  check<vanvan>("vanvan", nullptr, 6000, false, 0xeb282cd9);
+  check<vanvan>("vanvan", nullptr, 12000, true, 0xd571e27a);
 }
 
 #include "../frame_trace.h"

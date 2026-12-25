@@ -135,11 +135,11 @@ static void check(const char *game, const ArenaPlan *plan, uint32_t expectHash, 
   TEST_ASSERT_LESS_THAN_UINT32(maxPerFrame, perFrame);
 }
 
-void test_swat(void) { check<swat>("swat", &swat_arena_plan, 0x86ee3731, 9000); }
-void test_starjack(void) { check<starjack>("starjack", &starjack_arena_plan, 0xd1934027, 9000); }
+void test_swat(void) { check<swat>("swat", &swat_arena_plan, 0x49e36f4c, 9000); }
+void test_starjack(void) { check<starjack>("starjack", &starjack_arena_plan, 0x81bef67c, 9000); }
 void test_wboy(void) { check<wboy>("wboy", &wboy_arena_plan, 0x5c08989a, 9000); }
-void test_choplift(void) { check<choplift>("choplift", &choplift_arena_plan, 0x851b6f4f, 9000); }
-void test_regulus(void) { check<regulus>("regulus", &regulus_arena_plan, 0x1c1591db, 9000); }
+void test_choplift(void) { check<choplift>("choplift", &choplift_arena_plan, 0xcdef1214, 9000); }
+void test_regulus(void) { check<regulus>("regulus", &regulus_arena_plan, 0xd09424b3, 9000); }
 void test_pitfall2(void) { check<pitfall2>("pitfall2", &pitfall2_arena_plan, 0x6e50f69f, 9000); }
 #endif
 

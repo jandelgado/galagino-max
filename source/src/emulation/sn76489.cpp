@@ -49,8 +49,8 @@ void Sn76489::setVolume(int ch, int vol) {
 // periods, MAME sn76496)
 void Sn76489::updateNoisePeriod(void) {
   const int rate = noise_reg & 0x03;
-  const int p = rate == FOLLOW_TONE2 ? (period[TONE2] >> 2) : (NOISE_BASE << rate);
-  period[NOISE] = p > 0 ? p : 1;
+  const int p = rate == FOLLOW_TONE2 ? 2 * period[TONE2] : (NOISE_BASE << rate);
+  period[NOISE] = p > 0 ? p : NOISE_TONE2_OFF;
 }
 
 void Sn76489::render(int16_t *out, int n) {
@@ -88,13 +88,12 @@ void Sn76489::render(int16_t *out, int n) {
       }
       counter[c] -= inc;
       while (counter[c] <= 0) {
+        counter[c] += p * FRAC;
         if (c == NOISE) {
           const uint32_t feedback = (noise_lfsr ^ (noise_lfsr >> 1 & white)) & 0x01;
           noise_lfsr = (noise_lfsr >> 1) | (feedback << 14);
           toggle[c] = (noise_lfsr & 0x01) ? 1 : -1;
-          counter[c] += (p << 3) * FRAC;  // noise slowed down
         } else {
-          counter[c] += p * FRAC;
           toggle[c] = -toggle[c];
         }
       }

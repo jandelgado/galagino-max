@@ -46,7 +46,8 @@ public:
 private:
   static const uint8_t LATCH = 0x80;
   static const int TONE2 = 2;
-  static const int NOISE_BASE = 4;    // N/512 in render() noise units
+  static const int NOISE_BASE = 32;       // N/512: 32 ticks of clock / 16
+  static const int NOISE_TONE2_OFF = 8;   // shift period while tone 2 has none
   static const int FOLLOW_TONE2 = 3;  // noise rate: tone 2 output
   static const uint8_t WHITE = 0x04;  // noise_reg: white, else periodic
   static const uint32_t LFSR_START = 0x4000;

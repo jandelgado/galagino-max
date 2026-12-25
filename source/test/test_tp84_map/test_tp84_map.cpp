@@ -169,8 +169,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_tp84(void) {
-  check<tp84>("tp84", nullptr, 6000, false, 0x0e8a6ef1);
-  check<tp84>("tp84", nullptr, 12000, true, 0x44d4eba0);
+  check<tp84>("tp84", nullptr, 6000, false, 0x7041dbab);
+  check<tp84>("tp84", nullptr, 12000, true, 0x48efb0d5);
 }
 
 #include "../frame_trace.h"
