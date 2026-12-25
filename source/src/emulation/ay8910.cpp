@@ -22,9 +22,6 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
   for (int c = 0; c < TONES; c++) {
     period[c] = (uint32_t)(regs[2 * c] + 256 * (regs[2 * c + 1] & 0x0f)) << FRAC;  // 12 bit
     enable[c] = (((regs[7] >> c) & 1) | ((regs[7] >> (c + 2)) & 2)) ^ 3;
-    if (flags & NO_NOISE) {
-      enable[c] &= 1;
-    }
     volume[c] = regs[8 + c];
     noiseHeard |= (enable[c] & 2) && volume[c];
     envelope[c] = ((volume[c] & 0x10) == 0x10) && !(flags & NO_PERIOD0_ENV);

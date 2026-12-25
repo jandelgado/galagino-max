@@ -47,7 +47,7 @@ static const uint32_t SAMPLE_NIBBLES = 400;  // < 2 * (SAMPLE_BYTES - 2)
 static const uint32_t GOLDEN_AY_FROGGER = 0x8ca48263;  // 2026-12-25: AY counters and clock as MAME
 static const uint32_t GOLDEN_AY_BOMBJACK = 0xf9700a44;  // 2026-12-25: AY counters and clock as MAME
 static const uint32_t GOLDEN_AY_GYRUSS = 0xd871ffdc;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_MOTORACE = 0xd0e462c9;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_MOTORACE = 0xd2ce5084;  // 2026-12-25: AY counters and clock as MAME
 static const uint32_t GOLDEN_AY_FM_1943 = 0x20fed21e;  // 2026-12-25: AY counters and clock as MAME
 static const uint32_t GOLDEN_SN_MRDO = 0x9b140038;    // 2026-10-16: exact 4 MHz
 static const uint32_t GOLDEN_SN_TP84 = 0xc7c6d55f;    // 2026-10-16: exact 2 MHz
@@ -306,7 +306,7 @@ public:
 class AyMotorace : public machineBase {
 public:
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
-  Ay8910 ay[2] = {Ay8910(894886, 5, Ay8910::NO_NOISE), Ay8910(894886, 5, Ay8910::NO_NOISE)};
+  Ay8910 ay[2] = {Ay8910(894886, 5), Ay8910(894886, 5)};
 };
 
 // as 1943: YM2203 FM part plus SSG, clipped

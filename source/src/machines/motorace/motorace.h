@@ -137,7 +137,7 @@ private:
 private:
   static const uint32_t AY_CLOCK = 894886;
   static const uint8_t AY_GAIN = 5;
-  Ay8910 ay[2] = {Ay8910(AY_CLOCK, AY_GAIN, Ay8910::NO_NOISE), Ay8910(AY_CLOCK, AY_GAIN, Ay8910::NO_NOISE)};
+  Ay8910 ay[2] = {Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN)};
 };
 
 // Global pointer per callback M6803
