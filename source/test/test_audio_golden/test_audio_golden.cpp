@@ -49,10 +49,10 @@ static const uint32_t GOLDEN_AY_BOMBJACK = 0x57043160;  // 2026-12-25: AY envelo
 static const uint32_t GOLDEN_AY_GYRUSS = 0xfe9ef87b;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_MOTORACE = 0x50c6fdcd;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_FM_1943 = 0x4ea23ccd;  // 2026-12-25: AY envelope restarts on every shape write
-static const uint32_t GOLDEN_SN_MRDO = 0x6b35da26;  // 2026-12-25: noise after the whole tone 2 period
-static const uint32_t GOLDEN_SN_TP84 = 0xd809ac99;  // 2026-12-25: noise after the whole tone 2 period
-static const uint32_t GOLDEN_SN_REGULUS = 0x7c2602c0;  // 2026-12-25: noise after the whole tone 2 period
-static const uint32_t GOLDEN_SN_GBERET = 0xfe3382f6;  // 2026-12-25: noise after the whole tone 2 period
+static const uint32_t GOLDEN_SN_MRDO = 0xdaf4fa8d;  // 2026-12-25: no tones above 12 kHz
+static const uint32_t GOLDEN_SN_TP84 = 0xe561c361;  // 2026-12-25: no tones above 12 kHz
+static const uint32_t GOLDEN_SN_REGULUS = 0x2d961160;  // 2026-12-25: no tones above 12 kHz
+static const uint32_t GOLDEN_SN_GBERET = 0xba7b960a;  // 2026-12-25: no tones above 12 kHz
 static const uint32_t GOLDEN_NAMCO_PACMAN = 0x3807797a;
 static const uint32_t GOLDEN_NAMCO15XX_MAPPY = 0xdd0ba59e;
 static const uint32_t GOLDEN_POKEY_CENTIPEDE = 0xb61a23c4;
@@ -841,6 +841,26 @@ static void test_sn_pitch_2500khz(void) { snPitch(Sn76489::INC_2500KHZ, 2500000.
 static void test_sn_pitch_2mhz(void) { snPitch(Sn76489::INC_2MHZ, 2000000.0); }
 static void test_sn_pitch_1250khz(void) { snPitch(Sn76489::INC_1250KHZ, 1250000.0); }
 
+// a tone above 12 kHz cannot be heard on the board and would alias at 24 kHz:
+// silent. 4 MHz / 32 / 10 = 12.5 kHz, / 11 = 11.4 kHz. The noise is no tone
+static void test_sn_ultrasonic(void) {
+  static const struct {
+    uint8_t period;
+    int16_t want;
+  } TONES[] = {{1, 0}, {10, 0}, {11, 15 * 6}};
+  for (const auto &t : TONES) {
+    Sn76489 sn(Sn76489::INC_4MHZ);
+    sn.write(snLatch(2, false, t.period));
+    sn.write(0);
+    sn.write(snLatch(2, true, 0));
+    TEST_ASSERT_EQUAL_INT16(t.want, peak(sn));
+    sn.write(snLatch(2, true, 15));
+    sn.write(snLatch(3, false, 7));  // white noise, rate from tone 2
+    sn.write(snLatch(3, true, 0));
+    TEST_ASSERT_EQUAL_INT16(15 * 6, peak(sn));
+  }
+}
+
 // volume: latch sets it; a data byte after a volume latch sets it too (MAME)
 static void test_sn_write_volume(void) {
   Sn76489 sn(Sn76489::INC_4MHZ);
@@ -1076,6 +1096,7 @@ int main(int, char **) {
   RUN_TEST(test_sn_pitch_2mhz);
   RUN_TEST(test_sn_pitch_1250khz);
   RUN_TEST(test_sn_write_tone);
+  RUN_TEST(test_sn_ultrasonic);
   RUN_TEST(test_sn_write_volume);
   RUN_TEST(test_sn_write_noise_follows_tone2);
   RUN_TEST(test_sn_write_noise_rates);

@@ -69,6 +69,9 @@ void Sn76489::render(int16_t *out, int n) {
     if (hold[c] == 0) {
       min_volume[c] = OFF;
     }
+    if (c != NOISE && period[c] * FRAC < inc) {
+      vol[c] = OFF;  // above half the sample rate: inaudible, would alias
+    }
   }
 
   // a write of the noise register restarts the noise (MAME write(), case 6);
