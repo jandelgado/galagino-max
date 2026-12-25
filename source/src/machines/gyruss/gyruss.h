@@ -102,7 +102,8 @@ private:
   static const uint16_t DRUM_FILL = 768;   // ~32 ms ahead at 24 kHz
   // most samples per frame (the audio takes 400): spreads a refill
   static const uint16_t DRUM_BURST = 512;
-  static const int DRUM_VOLUME = 2;
+  // 3 / 2: with AY_GAIN 2 the mix rarely reaches AUDIO_MAX
+  static const int DRUM_VOLUME_HALVES = 3;
   // 8039 instructions per 24 kHz sample: drum tempo and pitch
   static const int DRUM_STEPS = 10;
   static const uint8_t DAC_CENTER = 128;
@@ -124,7 +125,7 @@ private:
       drum_last = drum_ring[drum_rd];
       drum_rd = (drum_rd + 1) & (DRUM_RING - 1);
     }
-    return ((int)drum_last - DAC_CENTER) * DRUM_VOLUME;
+    return ((int)drum_last - DAC_CENTER) * DRUM_VOLUME_HALVES / 2;
 #else
     return 0;
 #endif
@@ -183,7 +184,7 @@ private:
   VideoState video = {};
 
   static const uint32_t AY_CLOCK = 1789772;
-  static const uint8_t AY_GAIN = 3;
+  static const uint8_t AY_GAIN = 2;
   Ay8910 ay[5] = {Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN),
                   Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN),
                   Ay8910(AY_CLOCK, AY_GAIN)};
