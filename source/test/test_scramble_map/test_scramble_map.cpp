@@ -211,13 +211,13 @@ static void test_frames(void) {
 static void test_audio(void) {
   static const int BOOT_FRAMES = 1000;
   boot<scramble>();
-  checkAudio("scramble", machine, keys, 0x43a2fbe2, BOOT_FRAMES);
+  checkAudio("scramble", machine, keys, 0x3c96b31f, BOOT_FRAMES);
   boot<supercobra>();
-  checkAudio("supercobra", machine, keys, 0xae544f19, BOOT_FRAMES);
+  checkAudio("supercobra", machine, keys, 0xcf73293e, BOOT_FRAMES);
   boot<turtles>();
-  checkAudio("turtles", machine, keys, 0xff82b082, BOOT_FRAMES);
+  checkAudio("turtles", machine, keys, 0x27232dd0, BOOT_FRAMES);
   boot<amidar>();
-  checkAudio("amidar", machine, keys, 0xa3b2cdd8, BOOT_FRAMES);
+  checkAudio("amidar", machine, keys, 0x993affea, BOOT_FRAMES);
 }
 
 // The sound CPU's RC filter select (0x9000) reaches the renderer: after the audio

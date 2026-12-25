@@ -197,7 +197,7 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<rocnrope>(nullptr);
-  checkAudio("rocnrope", machine, keys, 0xf21aa47d);
+  checkAudio("rocnrope", machine, keys, 0x5477b39d);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio

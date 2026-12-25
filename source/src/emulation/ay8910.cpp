@@ -24,6 +24,9 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
     envelope[c] = ((volume[c] & 0x10) == 0x10) && !(flags & NO_PERIOD0_ENV);
   }
   period[NOISE] = regs[6] & 0x1f;  // 5 bit
+  if (!period[NOISE]) {
+    period[NOISE] = 1;  // as the chip
+  }
   env_period = regs[11] + 256 * regs[12];
 
   // a new shape (R13) restarts the envelope (MAME envelope_t::set_shape);
@@ -43,16 +46,14 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
     int16_t value = 0;
     stepEnvelope();
 
-    if (period[NOISE]) {
-      cnt[NOISE] += inc;
-      if (cnt[NOISE] > period[NOISE]) {
-        cnt[NOISE] -= period[NOISE];
-        // the shift register advances every second period, like a tone toggles
-        noise_half = !noise_half;
-        if (!noise_half) {
-          noise_rng ^= (((noise_rng & 1) ^ ((noise_rng >> 3) & 1)) << 17);
-          noise_rng >>= 1;
-        }
+    cnt[NOISE] += inc;
+    while (cnt[NOISE] >= period[NOISE]) {
+      cnt[NOISE] -= period[NOISE];
+      // the shift register advances every second period, like a tone toggles
+      noise_half = !noise_half;
+      if (!noise_half) {
+        noise_rng ^= (((noise_rng & 1) ^ ((noise_rng >> 3) & 1)) << 17);
+        noise_rng >>= 1;
       }
     }
 
@@ -80,10 +81,12 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
           }
           sample = bit * amplitude(c, level);
         }
-        cnt[c] += inc;
-        if (cnt[c] > period[c]) {
-          cnt[c] -= period[c];
-          toggle[c] = -toggle[c];
+        if (toneAudible) {
+          cnt[c] += inc;
+          while (cnt[c] >= period[c]) {
+            cnt[c] -= period[c];
+            toggle[c] = -toggle[c];
+          }
         }
       }
 

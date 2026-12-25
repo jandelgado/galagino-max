@@ -164,8 +164,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_commando(void) {
-  check<commando>("commando", &commando_arena_plan, 6000, false, 0x6c44802e);
-  check<commando>("commando", &commando_arena_plan, 12000, true, 0x3db84f4f);
+  check<commando>("commando", &commando_arena_plan, 6000, false, 0x6da2127a);
+  check<commando>("commando", &commando_arena_plan, 12000, true, 0x4c47e4cb);
 }
 
 #include "../frame_trace.h"

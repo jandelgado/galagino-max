@@ -68,8 +68,8 @@ private:
   int enable[TONES] = {0, 0, 0};  // bit 0 tone, bit 1 noise
   bool envelope[TONES] = {false, false, false};
   int toggle[TONES] = {1, 1, 1};
-  int cnt[TONES + 1] = {1, 1, 1, 1};
-  int period[TONES + 1] = {0, 0, 0, 0};
+  int cnt[TONES + 1] = {0, 0, 0, 0};
+  int period[TONES + 1] = {0, 0, 0, 1};
   uint32_t noise_rng = 1;
   bool noise_half = false;
   int env_period = 0;
