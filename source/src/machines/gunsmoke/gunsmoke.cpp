@@ -272,7 +272,7 @@ unsigned char gunsmoke::rdSound(unsigned short Addr) {
 
 // $E000/$E001 YM2203 #1, $E002/$E003 #2: even = address, odd = data.
 // Both YM2203 ports go to the chip (Ym2203: SSG registers 0-15, FM queue
-// for the rest). The game sets prescaler 1/3: SSG 750 kHz (AY_INC).
+// for the rest). The game sets prescaler 3: SSG at 1.5 MHz.
 void HAL_HOT_CODE gunsmoke::wrSound(unsigned short Addr, unsigned char Value) {
   if (Addr < YM_FIRST || Addr > YM_LAST) {
     return;

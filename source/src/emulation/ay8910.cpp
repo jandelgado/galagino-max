@@ -2,8 +2,9 @@
 #include "../hal/hal_attr.h"
 
 Ay8910::Ay8910(uint32_t clock_hz, uint8_t gain, uint8_t flags)
-    : step(((uint64_t)clock_hz << FRAC) / (8 * SAMPLE_HZ)), gain(gain), flags(flags),
-      chanGain{gain, gain, gain} {}
+    : gain(gain), flags(flags), chanGain{gain, gain, gain} {
+  setClock(clock_hz);
+}
 
 // ymfm ssg_engine s_amplitudes[2 * level + 1], scaled so that level 15 is
 // 15 linear steps, in 1/256 steps

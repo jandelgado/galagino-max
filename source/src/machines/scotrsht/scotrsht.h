@@ -131,7 +131,7 @@ private:
   const uint32_t (*tiles)[8] = nullptr;
   const uint32_t (*sprites)[32] = nullptr;
 
-  static const uint32_t YM_CLOCK = 3072000;
+  static const uint32_t YM_CLOCK = 3072000;  // prescaler 6: SSG 1.536 MHz
   static const uint8_t AY_GAIN = 5;
   Ym2203Fm fm{YM_CLOCK};
   Ym2203 ym = Ym2203(YM_CLOCK, AY_GAIN, &fm);  // after fm, which it points to

@@ -105,6 +105,38 @@ void test_b_divider_phase(void) {
   TEST_ASSERT_EQUAL_UINT32(6912, y.cyclesToTimerB());  // reload: full period
 }
 
+// SSG tone of period 100 over one second, in Hz
+static int toneHz(Ym2203 &y) {
+  wr(y, 0, 100);
+  wr(y, 7, 0x3e);
+  wr(y, 8, 15);
+  int rises = 0;
+  int16_t last = 0;
+  for (int i = 0; i < 24000; i += AUDIO_CHUNK) {
+    int16_t out[AUDIO_CHUNK];
+    y.renderSsg(out, AUDIO_CHUNK);
+    for (int16_t v : out) {
+      rises += v > last;
+      last = v;
+    }
+  }
+  return rises;
+}
+
+// SSG clock (ymfm ssg_effective_clock): prescaler 6 clock / 2, 3 clock,
+// 2 clock * 2. Tone = SSG clock / (16 * period).
+void test_ssg_clock_follows_the_prescaler(void) {
+  Ym2203 y(CLOCK, 1);
+  TEST_ASSERT_INT_WITHIN(2, 469, toneHz(y));   // reset: 6
+  y.writeAddress(0x2d);
+  y.writeAddress(0x2e);
+  TEST_ASSERT_INT_WITHIN(2, 938, toneHz(y));
+  y.writeAddress(0x2f);
+  TEST_ASSERT_INT_WITHIN(2, 1875, toneHz(y));
+  y.reset();
+  TEST_ASSERT_INT_WITHIN(2, 469, toneHz(y));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_timer_b_period);
@@ -116,5 +148,6 @@ int main(void) {
   RUN_TEST(test_prescaler);
   RUN_TEST(test_busy_after_write);
   RUN_TEST(test_b_divider_phase);
+  RUN_TEST(test_ssg_clock_follows_the_prescaler);
   return UNITY_END();
 }

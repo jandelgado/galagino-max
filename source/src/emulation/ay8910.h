@@ -23,6 +23,9 @@ public:
   // gain: output per volume step
   Ay8910(uint32_t clock_hz, uint8_t gain, uint8_t flags = 0);
 
+  // may run on the other core than render(): one aligned write
+  void setClock(uint32_t clock_hz) { step = ((uint64_t)clock_hz << FRAC) / (8 * SAMPLE_HZ); }
+
   void render(const uint8_t *regs, int16_t *out, int n);
 
   // scale voice ch by g / 16 (16 = 1.0), e.g. MCR SSIO duty-cycle volume

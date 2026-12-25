@@ -634,7 +634,7 @@ static void test_ym2203_port(void) {
   rng = SCRIPT_SEED;
   for (int chunk = 0; chunk < 200; chunk++) {
     for (int k = 0; k < 6; k++) {
-      const uint8_t reg = rnd() % 0x30;  // SSG and FM registers
+      const uint8_t reg = rnd() % 0x2d;  // SSG and FM registers, not the prescaler
       const uint8_t value = rnd();
       ym.writeAddress(reg);
       ym.writeData(value);

@@ -4,17 +4,19 @@
 #include "ym2203fm.h"
 
 Ym2203::Ym2203(uint32_t clock_hz, uint8_t ssg_gain, Ym2203Fm *fm, uint8_t ssg_flags)
-    : fm(fm), ssg(clock_hz / 2, ssg_gain, ssg_flags) {}
+    : fm(fm), clock(clock_hz), ssg(clock_hz, ssg_gain, ssg_flags) {
+  setPrescaler(PRESCALER_RESET);
+}
 
 void HAL_HOT_CODE Ym2203::writeAddress(uint8_t a) {
   addr = a;
   // ymfm ym2203::write_address: $2d-$2f select the prescaler
   if (a == 0x2d) {
-    pre = 6;
+    setPrescaler(6);
   } else if (a == 0x2e && pre == 6) {
-    pre = 3;
+    setPrescaler(3);
   } else if (a == 0x2f) {
-    pre = 2;
+    setPrescaler(2);
   }
   if (fm) {
     fm->writeAddress(a);  // prescaler writes ($2d-$2f) are address-only
@@ -53,7 +55,7 @@ void Ym2203::reset(void) {
   memset(ssg_regs, 0, sizeof(ssg_regs));
   a_val = 0;
   b_val = 0;
-  pre = 6;
+  setPrescaler(PRESCALER_RESET);
   mode = 0;
   status = 0;
   a_run = false;

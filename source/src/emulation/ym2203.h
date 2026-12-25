@@ -13,7 +13,7 @@ class Ym2203Fm;
 // into one accumulator, see _1943::renderFm).
 class Ym2203 {
 public:
-  // ssg_flags: Ay8910 flags
+  // clock_hz: chip clock; ssg_flags: Ay8910 flags
   Ym2203(uint32_t clock_hz, uint8_t ssg_gain, Ym2203Fm *fm = nullptr, uint8_t ssg_flags = 0);
 
   // emulation core: the CPU's port writes
@@ -45,6 +45,7 @@ public:
 
 private:
   Ym2203Fm *fm;
+  uint32_t clock;
   uint8_t addr = 0;
   uint8_t ssg_regs[Ay8910::REG_COUNT] = {};
   Ay8910 ssg;
@@ -52,7 +53,7 @@ private:
   // timers, plain members (emulation core only)
   uint16_t a_val = 0;   // 10 bit
   uint8_t b_val = 0;
-  uint8_t pre = 6;      // prescaler 6, 3 or 2
+  uint8_t pre;          // prescaler 6, 3 or 2
   uint8_t mode = 0;     // reg 27
   uint8_t status = 0;
   bool a_run = false;
@@ -68,6 +69,15 @@ private:
   uint32_t periodA() const { return 12u * pre * (1024u - a_val); }
   uint32_t periodB() const { return 192u * pre * (256u - b_val); }
   void writeMode(uint8_t value);
+
+  static const uint8_t PRESCALER_RESET = 6;
+
+  // the SSG runs at clock / 2, clock or clock * 2 for prescaler 6, 3, 2
+  // (ymfm ssg_effective_clock)
+  void setPrescaler(uint8_t p) {
+    pre = p;
+    ssg.setClock(clock * 2 / (p * 2 / 3));
+  }
 };
 
 #endif

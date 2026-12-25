@@ -268,7 +268,7 @@ unsigned char commando::rdSound(unsigned short Addr) {
 
 // $8000/$8001 YM2203 #1, $8002/$8003 #2: even = register select, odd =
 // data. Only the SSG registers 0-15 are kept (AY layout, 16 per chip).
-// The game sets the SSG prescaler to 1/2 (750 kHz AY clock, AY_INC).
+// The game sets prescaler 3: SSG at the chip clock, 1.5 MHz.
 void commando::wrSound(unsigned short Addr, unsigned char Value) {
   if (Addr >= 0x8000 && Addr <= 0x8003) {
     const uint8_t chip = (Addr >> 1) & 1;

@@ -273,7 +273,7 @@ unsigned char gng::ioRead(unsigned short Addr) {
 
 // $E000/$E001 YM2203 #1, $E002/$E003 #2: even = register select, odd =
 // data. Only the SSG registers 0-15 are kept (AY layout, 16 per chip).
-// The game sets the SSG prescaler to 1/2 (750 kHz AY clock, AY_INC).
+// The game sets prescaler 3: SSG at the chip clock, 1.5 MHz.
 void gng::ioWrite(unsigned short Addr, unsigned char Value) {
   if (Addr >= 0xe000 && Addr <= 0xe003) {
     const uint8_t chip = (Addr >> 1) & 1;
