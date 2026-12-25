@@ -144,7 +144,8 @@ void mpatrol::snd_write(uint16_t addr, uint8_t val) {
   if (addr >= 0x1000 && addr < 0x2000) {  // IRQ ack
     if (sound_cmd & 0x80) { snd_cpu.irq_pending = 0; }
   }
-  // 0x0000-0x0fff: MSM5205 data, game only writes silence (not emulated)
+  // 0x0000-0x0fff: MSM5205 data, not emulated: the game holds both chips in
+  // reset (AY 45M port B)
 }
 
 uint8_t mpatrol::snd_port_read(uint8_t port) {

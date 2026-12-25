@@ -24,7 +24,12 @@ public:
   // gain: output per volume step
   Ay8910(uint32_t clock_hz, uint8_t gain, uint8_t flags = 0);
 
-  void write(uint8_t reg, uint8_t value) { regs[reg] = value; }
+  void write(uint8_t reg, uint8_t value) {
+    regs[reg] = value;
+    if (reg == ENV_SHAPE) {
+      shape_writes++;
+    }
+  }
   uint8_t read(uint8_t reg) const { return regs[reg]; }
   // /RESET: all registers 0
   void reset(void) { memset(regs, 0, sizeof(regs)); }
@@ -63,6 +68,7 @@ public:
   }
 
 private:
+  static const uint8_t ENV_SHAPE = 13;  // R13
   static const int TONES = 3;
   static const int NOISE = 3;  // index of the noise generator in cnt/period
   static const int ENV_MAX = 15;
@@ -75,7 +81,10 @@ private:
   int32_t amplitude(int ch, int level) const;
   void stepEnvelope(void);
 
-  uint8_t regs[REG_COUNT] = {};  // written by the emulation core
+  // written by the emulation core. shape_writes: each write of R13 restarts
+  // the envelope, also with the same shape
+  uint8_t regs[REG_COUNT] = {};
+  uint8_t shape_writes = 0;
 
   uint32_t step;  // counter units (clock / 8) per output sample, 18.14
   uint8_t gain;
@@ -94,6 +103,7 @@ private:
   uint32_t env_counter = 0;
   uint32_t env_ticks = 1 << FRAC;  // one envelope step
   uint8_t env_shape = 0xff;   // none yet: the first render sets it
+  uint8_t env_writes = 0;     // shape_writes as of the last restart
   int env_step = 0;           // ENV_MAX down to 0; level = step ^ attack
   int env_attack = 0;         // 0 (decay) or ENV_MAX (attack)
   int env_hold = 0;

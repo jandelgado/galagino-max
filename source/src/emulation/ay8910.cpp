@@ -34,10 +34,13 @@ void HAL_HOT_CODE Ay8910::render(int16_t *out, int n) {
   const uint16_t env_period = regs[11] + 256 * regs[12];
   env_ticks = env_period ? (uint32_t)env_period << (FRAC + 1) : 1 << FRAC;
 
-  // a new shape (R13) restarts the envelope (MAME envelope_t::set_shape);
-  // Continue = 0 maps to the Continue = 1 shape that holds at 0
-  const uint8_t shape = regs[13] & 0x0f;
-  if (shape != env_shape) {
+  // a write of R13 restarts the envelope (MAME envelope_t::set_shape);
+  // Continue = 0 maps to the Continue = 1 shape that holds at 0. The shape
+  // is compared too: the count may arrive before the value.
+  const uint8_t writes = shape_writes;
+  const uint8_t shape = regs[ENV_SHAPE] & 0x0f;
+  if (writes != env_writes || shape != env_shape) {
+    env_writes = writes;
     env_shape = shape;
     env_attack = (shape & 0x04) ? ENV_MAX : 0;
     env_hold = (shape & 0x08) ? (shape & 0x01) : 1;

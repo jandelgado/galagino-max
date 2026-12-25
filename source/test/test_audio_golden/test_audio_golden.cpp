@@ -44,11 +44,11 @@ static const uint32_t SAMPLE_NIBBLES = 400;  // < 2 * (SAMPLE_BYTES - 2)
 
 // recorded 2026-10-15 from the pre-refactoring Audio; the four SN hashes
 // re-recorded when the SN script moved to port bytes (Sn76489::write)
-static const uint32_t GOLDEN_AY_FROGGER = 0x8ca48263;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_BOMBJACK = 0xf9700a44;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_GYRUSS = 0xd871ffdc;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_MOTORACE = 0xd2ce5084;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_FM_1943 = 0x20fed21e;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_FROGGER = 0x40a5f724;  // 2026-12-25: AY envelope restarts on every shape write
+static const uint32_t GOLDEN_AY_BOMBJACK = 0x57043160;  // 2026-12-25: AY envelope restarts on every shape write
+static const uint32_t GOLDEN_AY_GYRUSS = 0xfe9ef87b;  // 2026-12-25: AY envelope restarts on every shape write
+static const uint32_t GOLDEN_AY_MOTORACE = 0x50c6fdcd;  // 2026-12-25: AY envelope restarts on every shape write
+static const uint32_t GOLDEN_AY_FM_1943 = 0x4ea23ccd;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_SN_MRDO = 0x9b140038;    // 2026-10-16: exact 4 MHz
 static const uint32_t GOLDEN_SN_TP84 = 0xc7c6d55f;    // 2026-10-16: exact 2 MHz
 static const uint32_t GOLDEN_SN_REGULUS = 0x422c64d8; // 2026-10-16: exact 2 + 4 MHz
@@ -667,6 +667,22 @@ static void test_ym2203_port(void) {
   }
 }
 
+// a shape written twice restarts the SSG envelope
+static void test_ym2203_envelope_restart(void) {
+  static const uint8_t DECAY[][2] = {{7, 0x3e}, {8, 0x10}, {11, 1}, {12, 0}, {13, 0x09}};
+  Ym2203 ym(YM_CLOCK, 5);
+  int16_t out[AUDIO_CHUNK];
+  for (int round = 0; round < 2; round++) {
+    for (const uint8_t *w : DECAY) {
+      ym.writeAddress(w[0]);
+      ym.writeData(w[1]);
+    }
+    ym.renderSsg(out, AUDIO_CHUNK);
+    TEST_ASSERT_NOT_EQUAL(0, out[0]);
+    TEST_ASSERT_EQUAL_INT16(0, out[AUDIO_CHUNK - 1]);
+  }
+}
+
 // without an FM part, FM writes are dropped (commando, gng)
 static void test_ym2203_no_fm(void) {
   Ym2203 ym(YM_CLOCK, 5);
@@ -916,6 +932,7 @@ int main(int, char **) {
   RUN_TEST(test_zaxxon_init);
   RUN_TEST(test_ay_init);
   RUN_TEST(test_ym2203_port);
+  RUN_TEST(test_ym2203_envelope_restart);
   RUN_TEST(test_ym2203_no_fm);
   RUN_TEST(test_ym2203_init);
   RUN_TEST(test_sn_init);
