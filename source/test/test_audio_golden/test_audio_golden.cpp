@@ -49,10 +49,10 @@ static const uint32_t GOLDEN_AY_BOMBJACK = 0x57043160;  // 2026-12-25: AY envelo
 static const uint32_t GOLDEN_AY_GYRUSS = 0xfe9ef87b;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_MOTORACE = 0x50c6fdcd;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_FM_1943 = 0x4ea23ccd;  // 2026-12-25: AY envelope restarts on every shape write
-static const uint32_t GOLDEN_SN_MRDO = 0x3d712305;  // 2026-12-25: periodic noise
-static const uint32_t GOLDEN_SN_TP84 = 0xa4c0205a;  // 2026-12-25: periodic noise
-static const uint32_t GOLDEN_SN_REGULUS = 0x80af6c51;  // 2026-12-25: periodic noise
-static const uint32_t GOLDEN_SN_GBERET = 0x48f20e9f;  // 2026-12-25: periodic noise
+static const uint32_t GOLDEN_SN_MRDO = 0x83e4db94;  // 2026-12-25: noise restarts on every write
+static const uint32_t GOLDEN_SN_TP84 = 0x44dca0ba;  // 2026-12-25: noise restarts on every write
+static const uint32_t GOLDEN_SN_REGULUS = 0x1c675258;  // 2026-12-25: noise restarts on every write
+static const uint32_t GOLDEN_SN_GBERET = 0x3b2380cc;  // 2026-12-25: noise restarts on every write
 static const uint32_t GOLDEN_NAMCO_PACMAN = 0x3807797a;
 static const uint32_t GOLDEN_NAMCO15XX_MAPPY = 0xdd0ba59e;
 static const uint32_t GOLDEN_POKEY_CENTIPEDE = 0xb61a23c4;
@@ -930,6 +930,30 @@ static void test_sn_noise_white(void) {
   }
 }
 
+// every write of the noise register restarts the shift register, also with
+// the same value
+static void test_sn_noise_restart(void) {
+  static const int SHIFTS = 60;
+  static const uint8_t WHITE_NOISE = snLatch(3, false, 4);
+  Sn76489 sn(Sn76489::INC_4MHZ), once(Sn76489::INC_4MHZ);
+  Sn76489 *chips[2] = {&sn, &once};
+  bool first[SHIFTS], second[SHIFTS], running[SHIFTS];
+  for (int k = 0; k < 2; k++) {
+    chips[k]->write(WHITE_NOISE);
+    chips[k]->write(snLatch(3, true, 0));
+    noiseShifts(*chips[k], first, SHIFTS);
+  }
+  sn.write(WHITE_NOISE);
+  noiseShifts(sn, second, SHIFTS);
+  noiseShifts(once, running, SHIFTS);
+  int pulse = 0;  // the single bit needs 14 shifts to the output
+  while (pulse < SHIFTS && !second[pulse]) {
+    pulse++;
+  }
+  TEST_ASSERT_INT_WITHIN(1, 13, pulse);
+  TEST_ASSERT_TRUE(memcmp(second, running, sizeof(second)) != 0);
+}
+
 // hold: a note switched on and off between two renders still sounds,
 // at its loudest volume, for HOLD_RENDERS renders; without the flag it is lost
 static void test_sn_write_hold(void) {
@@ -1000,6 +1024,7 @@ int main(int, char **) {
   RUN_TEST(test_sn_write_noise_rates);
   RUN_TEST(test_sn_noise_periodic);
   RUN_TEST(test_sn_noise_white);
+  RUN_TEST(test_sn_noise_restart);
   RUN_TEST(test_sn_write_hold);
   RUN_TEST(test_sn_pitch_1789khz);
   RUN_TEST(test_namco_init);

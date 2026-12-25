@@ -154,8 +154,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_cavenger(void) {
-  check<cavenger>("cavenger", nullptr, 6000, false, 0x6cd3f098);
-  check<cavenger>("cavenger", nullptr, 12000, true, 0x73eade7b);
+  check<cavenger>("cavenger", nullptr, 6000, false, 0x1ff25768);
+  check<cavenger>("cavenger", nullptr, 12000, true, 0x2b505de6);
 }
 
 #include "../frame_trace.h"

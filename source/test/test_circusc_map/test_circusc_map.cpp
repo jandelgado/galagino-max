@@ -168,8 +168,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_circusc(void) {
-  check<circusc>("circusc", nullptr, 6000, false, 0x5c2d4901);
-  check<circusc>("circusc", nullptr, 12000, true, 0xa2f8e26f);
+  check<circusc>("circusc", nullptr, 6000, false, 0x299d2160);
+  check<circusc>("circusc", nullptr, 12000, true, 0xc297f7a6);
 }
 
 #include "../frame_trace.h"

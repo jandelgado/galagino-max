@@ -155,8 +155,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_ladybug(void) {
-  check<ladybug>("ladybug", nullptr, 6000, false, 0x7dfe1a12);
-  check<ladybug>("ladybug", nullptr, 12000, true, 0xd4313518);
+  check<ladybug>("ladybug", nullptr, 6000, false, 0x4a655752);
+  check<ladybug>("ladybug", nullptr, 12000, true, 0x8a89e16c);
 }
 
 #include "../frame_trace.h"

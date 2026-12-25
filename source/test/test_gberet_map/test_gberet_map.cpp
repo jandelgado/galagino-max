@@ -158,13 +158,13 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_gberet(void) {
-  check<gberet>("gberet", nullptr, 6000, false, 0xd465c5ec);
-  check<gberet>("gberet", nullptr, 12000, true, 0x763d0f95);
+  check<gberet>("gberet", nullptr, 6000, false, 0x4d5344c0);
+  check<gberet>("gberet", nullptr, 12000, true, 0x420c970c);
 }
 
 static void test_mrgoemon(void) {
-  check<mrgoemon>("mrgoemon", &mrgoemon_arena_plan, 6000, false, 0x830c0a43);
-  check<mrgoemon>("mrgoemon", &mrgoemon_arena_plan, 12000, true, 0xe6bb6006);
+  check<mrgoemon>("mrgoemon", &mrgoemon_arena_plan, 6000, false, 0x2a8e1f13);
+  check<mrgoemon>("mrgoemon", &mrgoemon_arena_plan, 12000, true, 0xd1828a66);
 }
 
 #include "../frame_trace.h"

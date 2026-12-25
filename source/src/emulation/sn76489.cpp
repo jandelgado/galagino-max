@@ -18,6 +18,7 @@ void Sn76489::write(uint8_t data) {
   }
   if (ch == NOISE) {
     noise_reg = data & 0x07;
+    noise_writes++;
     updateNoisePeriod();
     return;
   }
@@ -65,6 +66,14 @@ void Sn76489::render(int16_t *out, int n) {
       vol[c] = volume[c];
       min_volume[c] = volume[c];
     }
+  }
+
+  // a write of the noise register restarts the noise (MAME write(), case 6);
+  // counted, as the write comes from the other core
+  const uint8_t writes = noise_writes;
+  if (writes != noise_restarts) {
+    noise_restarts = writes;
+    noise_lfsr = LFSR_START;
   }
 
   // MAME in_noise_mode(): without the second tap one bit circles

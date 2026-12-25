@@ -49,6 +49,7 @@ private:
   static const int NOISE_BASE = 4;    // N/512 in render() noise units
   static const int FOLLOW_TONE2 = 3;  // noise rate: tone 2 output
   static const uint8_t WHITE = 0x04;  // noise_reg: white, else periodic
+  static const uint32_t LFSR_START = 0x4000;
   static const int HOLD_RENDERS = 6;  // ~16 ms
   static const int OFF = 15;
 
@@ -59,6 +60,7 @@ private:
   uint8_t flags;
   uint8_t latch = 0;      // last latched register: channel * 2 + volume flag
   uint8_t noise_reg = 0;  // bits 0-1 rate, bit 2 WHITE
+  uint8_t noise_writes = 0;
   // register state; volume 15 = off. A channel with hold > 0 plays at
   // min_volume for hold more render() calls (short blips stay audible).
   int period[CHANNELS] = {0, 0, 0, 0};
@@ -67,7 +69,8 @@ private:
   int hold[CHANNELS] = {0, 0, 0, 0};
   int counter[CHANNELS] = {0, 0, 0, 0};
   int toggle[CHANNELS] = {1, 1, 1, 1};
-  uint32_t noise_lfsr = 0x4000;
+  uint8_t noise_restarts = 0;  // noise_writes as of the last restart
+  uint32_t noise_lfsr = LFSR_START;
 };
 
 #endif
