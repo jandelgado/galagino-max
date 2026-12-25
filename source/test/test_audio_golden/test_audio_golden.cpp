@@ -993,6 +993,40 @@ static void test_sn_write_hold(void) {
   TEST_ASSERT_EQUAL_INT16(0, peak(plain));
 }
 
+// hold is only for a note no render() has seen: one that is rewritten in
+// every chunk follows its volume and ends when it is switched off
+static void test_sn_hold_fade(void) {
+  static const uint8_t VOLUMES[] = {0, 5, 10};
+  Sn76489 held(Sn76489::INC_4MHZ, Sn76489::HOLD_SHORT_NOTES), plain(Sn76489::INC_4MHZ);
+  Sn76489 *chips[2] = {&held, &plain};
+  for (int k = 0; k < 2; k++) {
+    chips[k]->write(snLatch(0, false, 0x0f));
+    chips[k]->write(0x02);
+  }
+  for (uint8_t v : VOLUMES) {
+    held.write(snLatch(0, true, v));
+    plain.write(snLatch(0, true, v));
+    const int16_t want = peak(plain);
+    TEST_ASSERT_TRUE(want > 0);
+    TEST_ASSERT_EQUAL_INT16(want, peak(held));
+  }
+  held.write(snLatch(0, true, 15));
+  TEST_ASSERT_EQUAL_INT16(0, peak(held));
+}
+
+// a held note ends after 6 renders
+static void test_sn_hold_ends(void) {
+  Sn76489 sn(Sn76489::INC_4MHZ, Sn76489::HOLD_SHORT_NOTES);
+  sn.write(snLatch(0, false, 0x0f));
+  sn.write(0x02);
+  sn.write(snLatch(0, true, 0));
+  sn.write(snLatch(0, true, 15));
+  for (int i = 0; i < 6; i++) {
+    TEST_ASSERT_TRUE(peak(sn) > 0);
+  }
+  TEST_ASSERT_EQUAL_INT16(0, peak(sn));
+}
+
 // Circus Charlie's SN76489A run at 14.318/8 = 1.79 MHz: a tone period of
 // 466 toggles every 466 * 16 / 1789773 s = 100 samples at 24 kHz
 static void test_sn_pitch_1789khz(void) {
@@ -1051,6 +1085,8 @@ int main(int, char **) {
   RUN_TEST(test_sn_noise_tone2_period_0);
   RUN_TEST(test_sn_noise_restart);
   RUN_TEST(test_sn_write_hold);
+  RUN_TEST(test_sn_hold_fade);
+  RUN_TEST(test_sn_hold_ends);
   RUN_TEST(test_sn_pitch_1789khz);
   RUN_TEST(test_namco_init);
   RUN_TEST(test_pokey_init);

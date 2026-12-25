@@ -22,8 +22,8 @@ public:
   static const int CHANNELS = 4;     // 3 tones + noise
   static const int NOISE = 3;
 
-  // a note shorter than one render() still sounds for HOLD_RENDERS renders
-  // (render reads registers every 2.7 ms)
+  // a note switched on and off between two renders (2.7 ms) still sounds for
+  // HOLD_RENDERS renders
   static const uint8_t HOLD_SHORT_NOTES = 1;
 
   explicit Sn76489(int inc = INC_4MHZ, uint8_t flags = 0);
@@ -62,8 +62,8 @@ private:
   uint8_t latch = 0;      // last latched register: channel * 2 + volume flag
   uint8_t noise_reg = 0;  // bits 0-1 rate, bit 2 WHITE
   uint8_t noise_writes = 0;
-  // register state; volume 15 = off. A channel with hold > 0 plays at
-  // min_volume for hold more render() calls (short blips stay audible).
+  // register state; volume 15 = off. min_volume: loudest since the last
+  // render(); a channel that is off plays at it for hold more renders.
   int period[CHANNELS] = {0, 0, 0, 0};
   int volume[CHANNELS] = {15, 15, 15, 15};
   int min_volume[CHANNELS] = {15, 15, 15, 15};

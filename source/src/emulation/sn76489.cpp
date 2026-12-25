@@ -59,15 +59,15 @@ void Sn76489::updateNoisePeriod(void) {
 void Sn76489::render(int16_t *out, int n) {
   int vol[CHANNELS];
   for (int c = 0; c < CHANNELS; c++) {
-    if (hold[c] > 0) {
+    vol[c] = volume[c];
+    if (vol[c] < OFF) {
+      hold[c] = 0;  // heard, no need to hold it
+    } else if (hold[c] > 0) {
       vol[c] = min_volume[c];
       hold[c]--;
-      if (hold[c] == 0) {
-        min_volume[c] = volume[c];
-      }
-    } else {
-      vol[c] = volume[c];
-      min_volume[c] = volume[c];
+    }
+    if (hold[c] == 0) {
+      min_volume[c] = OFF;
     }
   }
 
