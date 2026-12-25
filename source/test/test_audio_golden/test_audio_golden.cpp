@@ -950,6 +950,9 @@ static void test_sn_noise_tone2_period(void) {
   }
 }
 
+// MAME: tone period 0 counts as 0x400
+static void test_sn_noise_tone2_period_0(void) { noiseAfterTone2(0, 2 * 0x400); }
+
 // every write of the noise register restarts the shift register, also with
 // the same value
 static void test_sn_noise_restart(void) {
@@ -1045,6 +1048,7 @@ int main(int, char **) {
   RUN_TEST(test_sn_noise_periodic);
   RUN_TEST(test_sn_noise_white);
   RUN_TEST(test_sn_noise_tone2_period);
+  RUN_TEST(test_sn_noise_tone2_period_0);
   RUN_TEST(test_sn_noise_restart);
   RUN_TEST(test_sn_write_hold);
   RUN_TEST(test_sn_pitch_1789khz);

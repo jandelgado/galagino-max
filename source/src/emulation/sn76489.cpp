@@ -49,8 +49,11 @@ void Sn76489::setVolume(int ch, int vol) {
 // periods, MAME sn76496)
 void Sn76489::updateNoisePeriod(void) {
   const int rate = noise_reg & 0x03;
-  const int p = rate == FOLLOW_TONE2 ? 2 * period[TONE2] : (NOISE_BASE << rate);
-  period[NOISE] = p > 0 ? p : NOISE_TONE2_OFF;
+  if (rate != FOLLOW_TONE2) {
+    period[NOISE] = NOISE_BASE << rate;
+    return;
+  }
+  period[NOISE] = 2 * (period[TONE2] ? period[TONE2] : PERIOD_0);
 }
 
 void Sn76489::render(int16_t *out, int n) {
