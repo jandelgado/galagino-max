@@ -114,6 +114,18 @@ void ramp(uint8_t from, uint8_t to) {
   fill(to);
 }
 
+// The driver knows the finished buffer only by counting its interrupts. Flash
+// writes (asset download) hold them back, several merge into one and the
+// count stays behind: chunks then land in buffers the DMA is reading. A new
+// start of the ring starts the count over.
+void restart() {
+  dac_continuous_stop_async_writing(dac);
+  // the last buffer's interrupt must not count for the new ring
+  vTaskDelay(pdMS_TO_TICKS(10) + 1);
+  xQueueReset(freeBuffers);
+  dac_continuous_start_async_writing(dac);
+}
+
 } // namespace
 
 void AudioOut::init(const AudioConfig &cfg) {
@@ -178,7 +190,10 @@ void AudioOut::flushSilence() { fill(IDLE_LEVEL); }
 
 void AudioOut::pause() { ramp(IDLE_LEVEL, 0); }
 
-void AudioOut::resume() { ramp(0, IDLE_LEVEL); }
+void AudioOut::resume() {
+  restart();
+  ramp(0, IDLE_LEVEL);
+}
 
 } // namespace hal
 
