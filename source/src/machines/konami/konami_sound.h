@@ -78,6 +78,7 @@ public:
     Timer timer;
     uint32_t ay_clock;   // Hz
     uint8_t ay_gain;
+    uint8_t ay_flags;    // Ay8910 flags, default 0
   };
 
   // what keeps a wait loop of the sound program going

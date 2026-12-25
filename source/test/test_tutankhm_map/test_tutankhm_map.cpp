@@ -239,7 +239,7 @@ static void test_picture_of_one_frame(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<tutankhm>(nullptr);
-  checkAudio("tutankhm", machine, keys, 0x15b98d65);
+  checkAudio("tutankhm", machine, keys, 0x73ebb11c);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer.

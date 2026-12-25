@@ -11,7 +11,7 @@ const KonamiSound::IdleLoops KonamiSound::NO_IDLE = {};
 
 KonamiSound::KonamiSound(const Layout &l, const IdleLoops &loops)
   : layout(l),
-    ay{Ay8910(l.ay_clock, l.ay_gain), Ay8910(l.ay_clock, l.ay_gain)} {
+    ay{Ay8910(l.ay_clock, l.ay_gain, l.ay_flags), Ay8910(l.ay_clock, l.ay_gain, l.ay_flags)} {
   memcpy(idle, loops, sizeof(idle));
 }
 
