@@ -24,7 +24,7 @@ void HAL_HOT_CODE Ay8910::render(int16_t *out, int n) {
     enable[c] = (((regs[7] >> c) & 1) | ((regs[7] >> (c + 2)) & 2)) ^ 3;
     volume[c] = regs[8 + c];
     noiseHeard |= (enable[c] & 2) && volume[c];
-    envelope[c] = ((volume[c] & 0x10) == 0x10) && !(flags & NO_PERIOD0_ENV);
+    envelope[c] = (volume[c] & 0x10) == 0x10;
   }
   // the shift register advances every second period; 0 counts as 1, as on the chip
   const uint8_t noise_period = regs[6] & 0x1f;  // 5 bit

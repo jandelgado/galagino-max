@@ -14,11 +14,9 @@ class Ay8910 {
 public:
   static const int REG_COUNT = 16;
 
-  static const uint8_t NO_PERIOD0_ENV = 1;  // envelope mode does not play period 0 tones (Gyruss)
-
   // Volume steps as on the chip (logarithmic) instead of linear; same peak.
   // Needed where the SSG is mixed with FM.
-  static const uint8_t LOG_VOLUME = 2;
+  static const uint8_t LOG_VOLUME = 1;
 
   // clock_hz: chip clock, tone = clock / (16 * period)
   // gain: output per volume step

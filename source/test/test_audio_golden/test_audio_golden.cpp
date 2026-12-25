@@ -305,9 +305,9 @@ public:
 class AyGyruss : public machineBase {
 public:
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, out, n); }
-  Ay8910 ay[5] = {Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV), Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV),
-                  Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV), Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV),
-                  Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV)};
+  Ay8910 ay[5] = {Ay8910(1789772, 3), Ay8910(1789772, 3),
+                  Ay8910(1789772, 3), Ay8910(1789772, 3),
+                  Ay8910(1789772, 3)};
 };
 
 class AyMotorace : public machineBase {
