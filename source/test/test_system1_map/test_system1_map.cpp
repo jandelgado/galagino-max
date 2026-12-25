@@ -163,8 +163,8 @@ static void check(const char *game, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_starjack(void) {
-  check<starjack>("starjack", &starjack_arena_plan, ATTRACT, false, 0x2cc32b75);
-  check<starjack>("starjack", &starjack_arena_plan, PLAY, true, 0x13af5951);
+  check<starjack>("starjack", &starjack_arena_plan, ATTRACT, false, 0xcf223120);
+  check<starjack>("starjack", &starjack_arena_plan, PLAY, true, 0xe2796bed);
 }
 
 static void test_regulus(void) {
@@ -173,18 +173,18 @@ static void test_regulus(void) {
 }
 
 static void test_upndown(void) {
-  check<upndown>("upndown", &upndown_arena_plan, ATTRACT, false, 0xf0d121ab);
-  check<upndown>("upndown", &upndown_arena_plan, PLAY, true, 0xc9b44652);
+  check<upndown>("upndown", &upndown_arena_plan, ATTRACT, false, 0x27215b9e);
+  check<upndown>("upndown", &upndown_arena_plan, PLAY, true, 0x4cfcfc42);
 }
 
 static void test_raflesia(void) {
-  check<raflesia>("raflesia", &raflesia_arena_plan, ATTRACT, false, 0x0c44c755);
-  check<raflesia>("raflesia", &raflesia_arena_plan, PLAY, true, 0x0ab66741);
+  check<raflesia>("raflesia", &raflesia_arena_plan, ATTRACT, false, 0x0f0e81d7);
+  check<raflesia>("raflesia", &raflesia_arena_plan, PLAY, true, 0xe20bdac8);
 }
 
 static void test_swat(void) {
   check<swat>("swat", &swat_arena_plan, ATTRACT, false, 0x2cc37ade);
-  check<swat>("swat", &swat_arena_plan, PLAY, true, 0xcca857e8);
+  check<swat>("swat", &swat_arena_plan, PLAY, true, 0x57bd17af);
 }
 
 static void test_flicky(void) {
@@ -203,7 +203,7 @@ static void test_mrviking(void) {
 }
 
 static void test_imsorry(void) {
-  check<imsorry>("imsorry", &imsorry_arena_plan, ATTRACT, false, 0x4e221a4b);
+  check<imsorry>("imsorry", &imsorry_arena_plan, ATTRACT, false, 0xa888b7ff);
   check<imsorry>("imsorry", &imsorry_arena_plan, PLAY, true, 0x225ad813);
 }
 

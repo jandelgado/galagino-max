@@ -67,6 +67,9 @@ void Sn76489::render(int16_t *out, int n) {
     }
   }
 
+  // MAME in_noise_mode(): without the second tap one bit circles
+  const uint32_t white = (noise_reg & WHITE) ? 1 : 0;
+
   for (int i = 0; i < n; i++) {
     int16_t sample = 0;
     for (int c = 0; c < CHANNELS; c++) {
@@ -77,7 +80,7 @@ void Sn76489::render(int16_t *out, int n) {
       counter[c] -= inc;
       while (counter[c] <= 0) {
         if (c == NOISE) {
-          const uint32_t feedback = (noise_lfsr & 0x01) ^ ((noise_lfsr & 0x02) >> 1);
+          const uint32_t feedback = (noise_lfsr ^ (noise_lfsr >> 1 & white)) & 0x01;
           noise_lfsr = (noise_lfsr >> 1) | (feedback << 14);
           toggle[c] = (noise_lfsr & 0x01) ? 1 : -1;
           counter[c] += (p << 3) * FRAC;  // noise slowed down

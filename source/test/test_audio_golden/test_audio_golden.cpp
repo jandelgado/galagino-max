@@ -49,10 +49,10 @@ static const uint32_t GOLDEN_AY_BOMBJACK = 0x57043160;  // 2026-12-25: AY envelo
 static const uint32_t GOLDEN_AY_GYRUSS = 0xfe9ef87b;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_MOTORACE = 0x50c6fdcd;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_FM_1943 = 0x4ea23ccd;  // 2026-12-25: AY envelope restarts on every shape write
-static const uint32_t GOLDEN_SN_MRDO = 0x9b140038;    // 2026-10-16: exact 4 MHz
-static const uint32_t GOLDEN_SN_TP84 = 0xc7c6d55f;    // 2026-10-16: exact 2 MHz
-static const uint32_t GOLDEN_SN_REGULUS = 0x422c64d8; // 2026-10-16: exact 2 + 4 MHz
-static const uint32_t GOLDEN_SN_GBERET = 0x85b40557;
+static const uint32_t GOLDEN_SN_MRDO = 0x3d712305;  // 2026-12-25: periodic noise
+static const uint32_t GOLDEN_SN_TP84 = 0xa4c0205a;  // 2026-12-25: periodic noise
+static const uint32_t GOLDEN_SN_REGULUS = 0x80af6c51;  // 2026-12-25: periodic noise
+static const uint32_t GOLDEN_SN_GBERET = 0x48f20e9f;  // 2026-12-25: periodic noise
 static const uint32_t GOLDEN_NAMCO_PACMAN = 0x3807797a;
 static const uint32_t GOLDEN_NAMCO15XX_MAPPY = 0xdd0ba59e;
 static const uint32_t GOLDEN_POKEY_CENTIPEDE = 0xb61a23c4;
@@ -880,6 +880,56 @@ static void test_sn_write_noise_rates(void) {
   TEST_ASSERT_TRUE(t[0] > t[1] && t[1] > t[2]);
 }
 
+// shift register ticks per output sample at 4 MHz: 10.42; rate 0 shifts
+// every 32 ticks = 3.07 samples
+static const double NOISE_SHIFT = 32 * Sn76489::FRAC / (double)Sn76489::INC_4MHZ;
+
+// noise only, at full volume; n shifts of output, one value per shift
+static void noiseShifts(Sn76489 &sn, bool *bits, int n) {
+  int have = 0;
+  for (int i = 0; have < n; i += AUDIO_CHUNK) {
+    int16_t out[AUDIO_CHUNK];
+    sn.render(out, AUDIO_CHUNK);
+    // middle of shift `have`: the first one happens on sample 0
+    for (int at; have < n && (at = (int)((have + 0.5) * NOISE_SHIFT) - i) < AUDIO_CHUNK; have++) {
+      bits[have] = out[at] > 0;
+    }
+  }
+}
+
+// periodic noise (bit 2 clear): one bit circles through the 15 stages, a
+// pulse every 15 shifts (MAME sn76496.cpp in_noise_mode())
+static void test_sn_noise_periodic(void) {
+  static const int SHIFTS = 90;
+  static const int PERIOD = 15;
+  Sn76489 sn(Sn76489::INC_4MHZ);
+  sn.write(snLatch(3, false, 0));
+  sn.write(snLatch(3, true, 0));
+  bool bits[SHIFTS];
+  noiseShifts(sn, bits, SHIFTS);
+  int high = 0;
+  for (int i = 0; i < SHIFTS; i++) {
+    high += bits[i];
+    if (i >= PERIOD) {
+      TEST_ASSERT_EQUAL(bits[i - PERIOD], bits[i]);
+    }
+  }
+  TEST_ASSERT_EQUAL_INT(SHIFTS / PERIOD, high);
+}
+
+// white noise: feedback from stages 0 and 1
+static void test_sn_noise_white(void) {
+  static const int SHIFTS = 90;
+  Sn76489 sn(Sn76489::INC_4MHZ);
+  sn.write(snLatch(3, false, 4));
+  sn.write(snLatch(3, true, 0));
+  bool bits[SHIFTS];
+  noiseShifts(sn, bits, SHIFTS);
+  for (int i = 15; i < SHIFTS; i++) {
+    TEST_ASSERT_EQUAL(bits[i - 15] != bits[i - 14], bits[i]);
+  }
+}
+
 // hold: a note switched on and off between two renders still sounds,
 // at its loudest volume, for HOLD_RENDERS renders; without the flag it is lost
 static void test_sn_write_hold(void) {
@@ -948,6 +998,8 @@ int main(int, char **) {
   RUN_TEST(test_sn_write_volume);
   RUN_TEST(test_sn_write_noise_follows_tone2);
   RUN_TEST(test_sn_write_noise_rates);
+  RUN_TEST(test_sn_noise_periodic);
+  RUN_TEST(test_sn_noise_white);
   RUN_TEST(test_sn_write_hold);
   RUN_TEST(test_sn_pitch_1789khz);
   RUN_TEST(test_namco_init);
