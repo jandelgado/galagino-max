@@ -54,7 +54,11 @@ public:
   burgertime();
 
   uint8_t machineType() override { return MCH_BURGERTIME; }
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, out, n); }
+  // all voices at full volume exceed the range
+  void renderAudio(int16_t *out, int n) override {
+    Ay8910::renderBank(ay, out, n);
+    audioClampAll(out, n, AUDIO_MAX);
+  }
   void start() override;
   void reset() override;
 

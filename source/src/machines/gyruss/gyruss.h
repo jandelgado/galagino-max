@@ -45,7 +45,7 @@ public:
   void renderAudio(int16_t *out, int n) override {
     Ay8910::renderBank(ay, out, n);
     for (int i = 0; i < n; i++) {
-      out[i] += drums.filter(drumSample());
+      out[i] = audioClamp(out[i] + drums.filter(drumSample()), AUDIO_MAX);
     }
   }
   signed char useVideoHalfRate() override { return 1; }

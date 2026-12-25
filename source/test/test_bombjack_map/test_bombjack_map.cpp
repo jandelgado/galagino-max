@@ -21,6 +21,7 @@
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/bombjack/bombjack.cpp"
 #include "../ay_state.h"
+#include "../audio_range.h"
 #undef private
 #undef protected
 #endif
@@ -309,12 +310,18 @@ static void test_leds(void) {
   checkLeds("bombjack", machine, keys, bombjack::MENU_LEDS, 0x779333d1, 0xbfef53b6);
 }
 #endif
+
+static void test_audio_range(void) {
+  bombjack *m = boot<bombjack>(&bombjack_arena_plan);
+  checkAudioRange(m, m->ay);
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_bombjack);
+  RUN_TEST(test_audio_range);
   RUN_TEST(test_frames);
 #ifdef LED_PIN
   RUN_TEST(test_leds);

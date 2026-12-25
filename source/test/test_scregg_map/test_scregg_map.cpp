@@ -20,6 +20,7 @@
 #define protected public
 #include "../../src/machines/scregg/scregg.cpp"
 #include "../ay_state.h"
+#include "../audio_range.h"
 #undef private
 #undef protected
 #endif
@@ -134,12 +135,18 @@ static void test_frames(void) {
   boot();
   checkFrames("scregg", machine, frame_buffer, keys, 0x06f8ec6e);
 }
+
+static void test_audio_range(void) {
+  boot();
+  checkAudioRange(machine, machine->ay);
+}
 #endif
 
 int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_scregg);
+  RUN_TEST(test_audio_range);
   RUN_TEST(test_frames);
 #endif
   return UNITY_END();

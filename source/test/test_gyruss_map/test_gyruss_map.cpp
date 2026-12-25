@@ -240,6 +240,7 @@ static void test_audio_side(void) {
   }
 }
 
+#include "../audio_range.h"
 #include "../frame_trace.h"
 
 // The game flips sprites every way and moves them off the left, right and
@@ -259,6 +260,11 @@ static void test_frames(void) {
   boot();
   checkFrames("gyruss forced", machine, frame_buffer, keys, 0x82179b9d, forceTileFlips);
 }
+
+static void test_audio_range(void) {
+  boot();
+  checkAudioRange(machine, machine->ay);
+}
 #endif
 
 int main(int, char **) {
@@ -266,6 +272,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_main_side);
   RUN_TEST(test_audio_side);
+  RUN_TEST(test_audio_range);
   RUN_TEST(test_frames);
 #endif
   return UNITY_END();

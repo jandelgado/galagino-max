@@ -24,6 +24,7 @@
 #define protected public
 #include "../../src/machines/bnj/bnj.cpp"
 #include "../ay_state.h"
+#include "../audio_range.h"
 #undef private
 #undef protected
 #endif
@@ -165,6 +166,13 @@ static void test_frames(void) {
   boot<bnj>(&bnj_arena_plan);
   checkFrames("bnj", machine, frame_buffer, keys, 0x53fb1126);
 }
+
+static void test_audio_range(void) {
+  boot<burgertime>(&burgertime_arena_plan);
+  checkAudioRange(machine, machine->ay);
+  boot<bnj>(&bnj_arena_plan);
+  checkAudioRange(machine, machine->ay);
+}
 #endif
 
 int main(int, char **) {
@@ -172,6 +180,7 @@ int main(int, char **) {
 #ifdef HAVE_ROM
   RUN_TEST(test_burgertime);
   RUN_TEST(test_bnj);
+  RUN_TEST(test_audio_range);
   RUN_TEST(test_palette_as_mame);
   RUN_TEST(test_frames);
 #endif

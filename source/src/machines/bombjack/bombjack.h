@@ -32,7 +32,11 @@ public:
   void reset() override;
   void start() override;
   uint8_t machineType() override { return MCH_BOMBJACK; }
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, out, n); }
+  // all voices at full volume exceed the range
+  void renderAudio(int16_t *out, int n) override {
+    Ay8910::renderBank(ay, out, n);
+    audioClampAll(out, n, AUDIO_MAX);
+  }
   signed char useVideoHalfRate() override { return 1; }
 
   void outZ80(unsigned short Port, unsigned char Value) override;
