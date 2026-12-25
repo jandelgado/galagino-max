@@ -211,11 +211,11 @@ static void test_frames(void) {
 static void test_audio(void) {
   static const int BOOT_FRAMES = 1000;
   boot<scramble>();
-  checkAudio("scramble", machine, keys, 0x11968a15, BOOT_FRAMES);
+  checkAudio("scramble", machine, keys, 0x15bd2ed2, BOOT_FRAMES);
   boot<supercobra>();
-  checkAudio("supercobra", machine, keys, 0xa2f61328, BOOT_FRAMES);
+  checkAudio("supercobra", machine, keys, 0x1109b0ed, BOOT_FRAMES);
   boot<turtles>();
-  checkAudio("turtles", machine, keys, 0xf4e12535, BOOT_FRAMES);
+  checkAudio("turtles", machine, keys, 0x0d1ad6a1, BOOT_FRAMES);
   boot<amidar>();
   checkAudio("amidar", machine, keys, 0xd9f5aa0f, BOOT_FRAMES);
 }

@@ -16,6 +16,9 @@ inline int32_t Ay8910::amplitude(int ch, int level) const {
 }
 
 void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
+  // Unheard noise stands still: at period 0, the value games leave there
+  // when they use no noise, it costs up to 5 shifts per sample.
+  bool noiseHeard = false;
   for (int c = 0; c < TONES; c++) {
     period[c] = (uint32_t)(regs[2 * c] + 256 * (regs[2 * c + 1] & 0x0f)) << FRAC;  // 12 bit
     enable[c] = (((regs[7] >> c) & 1) | ((regs[7] >> (c + 2)) & 2)) ^ 3;
@@ -23,10 +26,12 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
       enable[c] &= 1;
     }
     volume[c] = regs[8 + c];
+    noiseHeard |= (enable[c] & 2) && volume[c];
     envelope[c] = ((volume[c] & 0x10) == 0x10) && !(flags & NO_PERIOD0_ENV);
   }
+  // the shift register advances every second period; 0 counts as 1, as on the chip
   const uint8_t noise_period = regs[6] & 0x1f;  // 5 bit
-  period[NOISE] = (uint32_t)(noise_period ? noise_period : 1) << FRAC;  // 0 as 1, as the chip
+  period[NOISE] = (uint32_t)(noise_period ? noise_period : 1) << (FRAC + 1);
   // MAME: one step per 2 x period ticks of clock / 8 (AY8910 m_step = 2),
   // every tick for period 0
   const uint16_t env_period = regs[11] + 256 * regs[12];
@@ -49,12 +54,10 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
     int16_t value = 0;
     stepEnvelope();
 
-    cnt[NOISE] += step;
-    while (cnt[NOISE] >= period[NOISE]) {
-      cnt[NOISE] -= period[NOISE];
-      // the shift register advances every second period, like a tone toggles
-      noise_half = !noise_half;
-      if (!noise_half) {
+    if (noiseHeard) {
+      cnt[NOISE] += step;
+      while (cnt[NOISE] >= period[NOISE]) {
+        cnt[NOISE] -= period[NOISE];
         noise_rng ^= (((noise_rng & 1) ^ ((noise_rng >> 3) & 1)) << 17);
         noise_rng >>= 1;
       }

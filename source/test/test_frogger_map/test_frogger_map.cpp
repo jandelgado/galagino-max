@@ -216,7 +216,7 @@ static void test_audio(void) {
   boot<frogger>();
   checkAudio("frogger", machine, keys, 0xbfc2f4fe);
   boot<anteater>();
-  checkAudio("anteater", machine, keys, 0xc5ac4754);
+  checkAudio("anteater", machine, keys, 0xbf8e97de);
 }
 
 // The sound CPU's RC filter select (frogger 0x6000-0x7fff, anteater

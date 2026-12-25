@@ -74,9 +74,8 @@ private:
   int toggle[TONES] = {1, 1, 1};
   // counters and their limits, 18.14
   uint32_t cnt[TONES + 1] = {0, 0, 0, 0};
-  uint32_t period[TONES + 1] = {0, 0, 0, 1 << FRAC};
+  uint32_t period[TONES + 1] = {0, 0, 0, 2 << FRAC};
   uint32_t noise_rng = 1;
-  bool noise_half = false;
   uint32_t env_counter = 0;
   uint32_t env_ticks = 1 << FRAC;  // one envelope step
   uint8_t env_shape = 0xff;   // none yet: the first render sets it

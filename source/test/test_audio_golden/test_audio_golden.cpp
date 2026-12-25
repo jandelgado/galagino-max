@@ -44,11 +44,11 @@ static const uint32_t SAMPLE_NIBBLES = 400;  // < 2 * (SAMPLE_BYTES - 2)
 
 // recorded 2026-10-15 from the pre-refactoring Audio; the four SN hashes
 // re-recorded when the SN script moved to port bytes (Sn76489::write)
-static const uint32_t GOLDEN_AY_FROGGER = 0x0efb4e14;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_BOMBJACK = 0x80595ad5;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_GYRUSS = 0xacfbcdb6;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_FROGGER = 0x8ca48263;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_BOMBJACK = 0xf9700a44;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_GYRUSS = 0xd871ffdc;  // 2026-12-25: AY counters and clock as MAME
 static const uint32_t GOLDEN_AY_MOTORACE = 0xd0e462c9;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_FM_1943 = 0xa0cf6ba7;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_FM_1943 = 0x20fed21e;  // 2026-12-25: AY counters and clock as MAME
 static const uint32_t GOLDEN_SN_MRDO = 0x9b140038;    // 2026-10-16: exact 4 MHz
 static const uint32_t GOLDEN_SN_TP84 = 0xc7c6d55f;    // 2026-10-16: exact 2 MHz
 static const uint32_t GOLDEN_SN_REGULUS = 0x422c64d8; // 2026-10-16: exact 2 + 4 MHz
