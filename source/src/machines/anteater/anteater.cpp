@@ -15,7 +15,7 @@
 static const KonamiSound::Layout ANTEATER_SOUND = {
   KonamiSound::BUS_IO, 2, 0, {{0x40, 0x80}, {0x10, 0x20}},
   0x8000, 0x0400, 0x8fff, 0x9000, 0x9fff, KonamiSound::IRQ_FALLING,
-  KonamiSound::TIMER_GALAXIAN, 9, 5
+  KonamiSound::TIMER_GALAXIAN, 1789772, 5
 };
 
 // The sound program waits for its IRQ handler to set the word at 0x8101:

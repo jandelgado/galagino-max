@@ -9,7 +9,7 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-static const uint8_t INC = 9;
+static const uint8_t INC = 9;   // clock / 8 per output sample
 static const uint8_t GAIN = 2;
 static const int N = 24000;   // one second
 static int16_t out[N];
@@ -22,7 +22,7 @@ static void play(uint8_t shape, uint16_t envPeriod) {
   regs[11] = envPeriod & 0xff;
   regs[12] = envPeriod >> 8;
   regs[13] = shape;
-  Ay8910 ay(INC, GAIN);
+  Ay8910 ay(INC * 8 * N, GAIN);
   for (int i = 0; i < N; i += AUDIO_CHUNK) {
     ay.render(regs, out + i, AUDIO_CHUNK);
   }

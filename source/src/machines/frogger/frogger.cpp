@@ -18,7 +18,7 @@ static const uint8_t FROGGER_TILE_COLORS[8] = {0, 4, 1, 5, 2, 6, 3, 7};
 static const KonamiSound::Layout FROGGER_SOUND = {
   KonamiSound::BUS_IO, 1, 0, {{0x80, 0x40}, {0x00, 0x00}},
   0x4000, 0x0400, 0x5fff, 0x6000, 0x7fff, KonamiSound::IRQ_FALLING,
-  KonamiSound::TIMER_FROGGER, 9, 11
+  KonamiSound::TIMER_FROGGER, 1789772, 11
 };
 
 // Wait loops of the sound program for the next timer tick: port B is read

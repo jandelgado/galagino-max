@@ -78,7 +78,7 @@ public:
     uint16_t filter_end;    // 0 base: ignored
     Irq irq;
     Timer timer;
-    uint8_t ay_inc;
+    uint32_t ay_clock;   // Hz
     uint8_t ay_gain;
   };
 

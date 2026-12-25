@@ -131,12 +131,12 @@ private:
   void drawSprites(const blit::Strip &strip);
   void drawChar(const blit::Strip &strip, int col);
 
-  static const uint8_t AY_INC = 4;
+  static const uint32_t YM_CLOCK = 1500000;
   static const uint8_t AY_GAIN = 5;
   Ym2203Fm fm[2];
   // after fm[2], which it points into
-  Ym2203 ym[2] = {Ym2203(AY_INC, AY_GAIN, &fm[0], Ay8910::LOG_VOLUME),
-                  Ym2203(AY_INC, AY_GAIN, &fm[1], Ay8910::LOG_VOLUME)};
+  Ym2203 ym[2] = {Ym2203(YM_CLOCK, AY_GAIN, &fm[0], Ay8910::LOG_VOLUME),
+                  Ym2203(YM_CLOCK, AY_GAIN, &fm[1], Ay8910::LOG_VOLUME)};
 };
 
 #endif

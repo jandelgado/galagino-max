@@ -67,7 +67,7 @@ private:
   static const uint8_t BG_WIN_ROWS = 28;
 
   static const uint8_t AY_CHIPS = 2;
-  static const uint8_t AY_INC = 10;  // 2 MHz / 8 / 24 kHz
+  static const uint32_t AY_CLOCK = 2000000;
   static const uint8_t AY_GAIN = 5;  // 2 chips x 3 voices x 15 x 5 < AUDIO_MAX
   static_assert(AY_CHIPS * Ay8910::REG_COUNT <= sizeof(soundregs), "AY registers do not fit soundregs");
 
@@ -94,7 +94,7 @@ private:
   bool snd_irq = false;
   uint32_t snd_tick = 0;
   int32_t snd_budget = 0;
-  Ay8910 ay[AY_CHIPS] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
+  Ay8910 ay[AY_CHIPS] = {Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN)};
 
   // render input as of the vblank IRQ (see seqlock.h): sprites, the bg
   // window from tile column bg_col0 / row bg_row0, text RAM, scroll

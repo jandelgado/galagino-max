@@ -182,11 +182,11 @@ private:
   Seqlock<VideoState> vblank;
   VideoState video = {};
 
-  static const uint8_t AY_INC = 9;
+  static const uint32_t AY_CLOCK = 1789772;
   static const uint8_t AY_GAIN = 3;
-  Ay8910 ay[5] = {Ay8910(AY_INC, AY_GAIN, Ay8910::NO_PERIOD0_ENV), Ay8910(AY_INC, AY_GAIN, Ay8910::NO_PERIOD0_ENV),
-                  Ay8910(AY_INC, AY_GAIN, Ay8910::NO_PERIOD0_ENV), Ay8910(AY_INC, AY_GAIN, Ay8910::NO_PERIOD0_ENV),
-                  Ay8910(AY_INC, AY_GAIN, Ay8910::NO_PERIOD0_ENV)};
+  Ay8910 ay[5] = {Ay8910(AY_CLOCK, AY_GAIN, Ay8910::NO_PERIOD0_ENV), Ay8910(AY_CLOCK, AY_GAIN, Ay8910::NO_PERIOD0_ENV),
+                  Ay8910(AY_CLOCK, AY_GAIN, Ay8910::NO_PERIOD0_ENV), Ay8910(AY_CLOCK, AY_GAIN, Ay8910::NO_PERIOD0_ENV),
+                  Ay8910(AY_CLOCK, AY_GAIN, Ay8910::NO_PERIOD0_ENV)};
   DcTrack drums;
 };
 

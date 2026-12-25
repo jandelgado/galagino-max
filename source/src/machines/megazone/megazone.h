@@ -120,9 +120,9 @@ private:
   uint16_t visible[256];           // sprite offsets on screen, draw order
   int visible_count = 0;
 
-  static const uint8_t AY_INC = 9;   // 1.789772 MHz / 8 / 24 kHz
+  static const uint32_t AY_CLOCK = 1789772;
   static const uint8_t AY_GAIN = 6;
-  Ay8910 ay[1] = {Ay8910(AY_INC, AY_GAIN)};
+  Ay8910 ay[1] = {Ay8910(AY_CLOCK, AY_GAIN)};
 };
 
 #endif

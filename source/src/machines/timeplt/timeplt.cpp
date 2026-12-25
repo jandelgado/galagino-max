@@ -12,7 +12,7 @@
 static const KonamiSound::Layout TIMEPLT_SOUND = {
   KonamiSound::BUS_MEMORY, 2, 0, {{0x00, 0x00}, {0x00, 0x00}},
   0x3000, 0x0400, 0x3fff, 0x8000, 0xffff, KonamiSound::IRQ_RISING,
-  KonamiSound::TIMER_TIMEPLT, 9, 5
+  KonamiSound::TIMER_TIMEPLT, 1789772, 5
 };
 
 // Wait loops of the sound program for the next timer tick: port B is read

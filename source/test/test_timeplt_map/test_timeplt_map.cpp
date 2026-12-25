@@ -177,7 +177,7 @@ static void test_timeplt(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<timeplt>(nullptr);
-  checkAudio("timeplt", machine, keys, 0x98354842);
+  checkAudio("timeplt", machine, keys, 0x07a2609e);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio

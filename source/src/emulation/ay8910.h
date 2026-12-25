@@ -19,9 +19,9 @@ public:
   // Needed where the SSG is mixed with FM.
   static const uint8_t LOG_VOLUME = 4;
 
-  // inc: chip clock per output sample in counter units (clock / 8 / 24 kHz)
+  // clock_hz: chip clock, tone = clock / (16 * period)
   // gain: output per volume step
-  Ay8910(uint8_t inc, uint8_t gain, uint8_t flags = 0);
+  Ay8910(uint32_t clock_hz, uint8_t gain, uint8_t flags = 0);
 
   void render(const uint8_t *regs, int16_t *out, int n);
 
@@ -53,12 +53,13 @@ private:
   static const int SAMPLE_HZ = 24000;
   static const int ALPHA_SHIFT = 15;    // low-pass coefficient in Q15
   static const int LOWPASS_SHIFT = 8;   // low-pass state keeps 8 fractional bits
+  static const int FRAC = 14;           // fractional bits; 2 x envelope period needs 17 integer bits
   static const int NOISE_ONLY = 2;  // enable[] with the noise bit set, tone bit clear
 
   int32_t amplitude(int ch, int level) const;
   void stepEnvelope(void);
 
-  uint8_t inc;
+  uint32_t step;  // counter units (clock / 8) per output sample, 18.14
   uint8_t gain;
   uint8_t flags;
   int32_t lowpassAlpha[3] = {0, 0, 0};
@@ -68,13 +69,14 @@ private:
   int enable[TONES] = {0, 0, 0};  // bit 0 tone, bit 1 noise
   bool envelope[TONES] = {false, false, false};
   int toggle[TONES] = {1, 1, 1};
-  int cnt[TONES + 1] = {0, 0, 0, 0};
-  int period[TONES + 1] = {0, 0, 0, 1};
+  // counters and their limits, 18.14
+  uint32_t cnt[TONES + 1] = {0, 0, 0, 0};
+  uint32_t period[TONES + 1] = {0, 0, 0, 1 << FRAC};
   uint32_t noise_rng = 1;
   bool noise_half = false;
-  int env_period = 0;
+  uint32_t env_counter = 0;
+  uint32_t env_ticks = 1 << FRAC;  // one envelope step
   uint8_t env_shape = 0xff;   // none yet: the first render sets it
-  int env_counter = 0;
   int env_step = 0;           // ENV_MAX down to 0; level = step ^ attack
   int env_attack = 0;         // 0 (decay) or ENV_MAX (attack)
   int env_hold = 0;

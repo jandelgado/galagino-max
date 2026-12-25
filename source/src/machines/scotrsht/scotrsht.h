@@ -131,10 +131,10 @@ private:
   const uint32_t (*tiles)[8] = nullptr;
   const uint32_t (*sprites)[32] = nullptr;
 
-  static const uint8_t AY_INC = 4;   // SSG 3.072 MHz / 4 = 768 kHz
+  static const uint32_t YM_CLOCK = 3072000;
   static const uint8_t AY_GAIN = 5;
-  Ym2203Fm fm{3072000};
-  Ym2203 ym = Ym2203(AY_INC, AY_GAIN, &fm);  // after fm, which it points to
+  Ym2203Fm fm{YM_CLOCK};
+  Ym2203 ym = Ym2203(YM_CLOCK, AY_GAIN, &fm);  // after fm, which it points to
 };
 
 #endif // GAME_SCOTRSHT

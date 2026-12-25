@@ -14,7 +14,7 @@ class Ym2203Fm;
 class Ym2203 {
 public:
   // ssg_flags: Ay8910 flags
-  Ym2203(uint8_t ssg_inc, uint8_t ssg_gain, Ym2203Fm *fm = nullptr, uint8_t ssg_flags = 0);
+  Ym2203(uint32_t clock_hz, uint8_t ssg_gain, Ym2203Fm *fm = nullptr, uint8_t ssg_flags = 0);
 
   // emulation core: the CPU's port writes
   void writeAddress(uint8_t addr);

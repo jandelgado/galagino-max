@@ -67,9 +67,9 @@ private:
   bool irqLine = false;
   // gain 80 per step keeps the duty scaling exact (80 * g / 16 = 5 * g);
   // render shifts the sum right by 4: 2 chips * 3 voices * 15 * 5 = 450
-  Ay8910 ay[2] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
+  Ay8910 ay[2] = {Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN)};
 
-  static const uint8_t AY_INC = 10;  // 2 MHz / 8 / 24 kHz
+  static const uint32_t AY_CLOCK = 2000000;
   static const uint8_t AY_GAIN = 80;
   static const int MIX_SHIFT = 4;
 };

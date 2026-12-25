@@ -1,8 +1,9 @@
 #include "ay8910.h"
 #include "../hal/hal_attr.h"
 
-Ay8910::Ay8910(uint8_t inc, uint8_t gain, uint8_t flags)
-    : inc(inc), gain(gain), flags(flags), chanGain{gain, gain, gain} {}
+Ay8910::Ay8910(uint32_t clock_hz, uint8_t gain, uint8_t flags)
+    : step(((uint64_t)clock_hz << FRAC) / (8 * SAMPLE_HZ)), gain(gain), flags(flags),
+      chanGain{gain, gain, gain} {}
 
 // ymfm ssg_engine s_amplitudes[2 * level + 1], scaled so that level 15 is
 // 15 linear steps, in 1/256 steps
@@ -15,7 +16,7 @@ inline int32_t Ay8910::amplitude(int ch, int level) const {
 
 void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
   for (int c = 0; c < TONES; c++) {
-    period[c] = regs[2 * c] + 256 * (regs[2 * c + 1] & 0x0f);  // 12 bit
+    period[c] = (uint32_t)(regs[2 * c] + 256 * (regs[2 * c + 1] & 0x0f)) << FRAC;  // 12 bit
     enable[c] = (((regs[7] >> c) & 1) | ((regs[7] >> (c + 2)) & 2)) ^ 3;
     if (flags & NO_NOISE) {
       enable[c] &= 1;
@@ -23,11 +24,12 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
     volume[c] = regs[8 + c];
     envelope[c] = ((volume[c] & 0x10) == 0x10) && !(flags & NO_PERIOD0_ENV);
   }
-  period[NOISE] = regs[6] & 0x1f;  // 5 bit
-  if (!period[NOISE]) {
-    period[NOISE] = 1;  // as the chip
-  }
-  env_period = regs[11] + 256 * regs[12];
+  const uint8_t noise_period = regs[6] & 0x1f;  // 5 bit
+  period[NOISE] = (uint32_t)(noise_period ? noise_period : 1) << FRAC;  // 0 as 1, as the chip
+  // MAME: one step per 2 x period ticks of clock / 8 (AY8910 m_step = 2),
+  // every tick for period 0
+  const uint16_t env_period = regs[11] + 256 * regs[12];
+  env_ticks = env_period ? (uint32_t)env_period << (FRAC + 1) : 1 << FRAC;
 
   // a new shape (R13) restarts the envelope (MAME envelope_t::set_shape);
   // Continue = 0 maps to the Continue = 1 shape that holds at 0
@@ -46,7 +48,7 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
     int16_t value = 0;
     stepEnvelope();
 
-    cnt[NOISE] += inc;
+    cnt[NOISE] += step;
     while (cnt[NOISE] >= period[NOISE]) {
       cnt[NOISE] -= period[NOISE];
       // the shift register advances every second period, like a tone toggles
@@ -67,7 +69,7 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
         const int level = (volume[c] & 0x10) ? (env_step ^ env_attack) : (volume[c] & 0x0f);
         // a tone above Nyquist averages to its level (MAME resamples it), so
         // the envelope alone shapes the wave (Juno First: period 0, shape 14)
-        const bool toneAudible = period[c] >= inc;
+        const bool toneAudible = period[c] >= step;
         if (level > 0) {
           int16_t bit = 1;
           if ((enable[c] & 1) && toneAudible) {
@@ -82,7 +84,7 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
           sample = bit * amplitude(c, level);
         }
         if (toneAudible) {
-          cnt[c] += inc;
+          cnt[c] += step;
           while (cnt[c] >= period[c]) {
             cnt[c] -= period[c];
             toggle[c] = -toggle[c];
@@ -111,16 +113,13 @@ void Ay8910::setLowpass(int ch, uint16_t hz) {
   lowpassAlpha[ch] = (int32_t)((1 << ALPHA_SHIFT) * x / (1.0f + x));
 }
 
-// MAME: one step per 2 x period ticks of clock / 8 (AY8910 m_step = 2),
-// every tick for period 0
 void HAL_HOT_CODE Ay8910::stepEnvelope(void) {
   if (env_holding) {
     return;
   }
-  const int ticks = env_period ? 2 * env_period : 1;
-  env_counter += inc;
-  while (env_counter >= ticks && !env_holding) {
-    env_counter -= ticks;
+  env_counter += step;
+  while (env_counter >= env_ticks && !env_holding) {
+    env_counter -= env_ticks;
     env_step--;
     if (env_step >= 0) {
       continue;

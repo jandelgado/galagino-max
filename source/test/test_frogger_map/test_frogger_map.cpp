@@ -214,9 +214,9 @@ static void test_sprite_pos(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<frogger>();
-  checkAudio("frogger", machine, keys, 0x0adfdccf);
+  checkAudio("frogger", machine, keys, 0xbfc2f4fe);
   boot<anteater>();
-  checkAudio("anteater", machine, keys, 0xc56e0cfb);
+  checkAudio("anteater", machine, keys, 0xc5ac4754);
 }
 
 // The sound CPU's RC filter select (frogger 0x6000-0x7fff, anteater

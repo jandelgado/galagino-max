@@ -157,9 +157,9 @@ private:
   void drawSprite(const blit::Strip &strip, const sprite_S &spr);
 
 private:
-  static const uint8_t AY_INC = 4;
+  static const uint32_t YM_CLOCK = 1500000;
   static const uint8_t AY_GAIN = 5;
-  Ym2203 ym[2] = {Ym2203(AY_INC, AY_GAIN), Ym2203(AY_INC, AY_GAIN)};
+  Ym2203 ym[2] = {Ym2203(YM_CLOCK, AY_GAIN), Ym2203(YM_CLOCK, AY_GAIN)};
 };
 
 #endif

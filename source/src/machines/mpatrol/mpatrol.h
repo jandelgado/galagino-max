@@ -108,9 +108,9 @@ private:
   const unsigned short (*bgs)[mpatrol_video::BG_HALF_WORDS] = nullptr;  // left, right half per image
 
 private:
-  static const uint8_t AY_INC = 5;
+  static const uint32_t AY_CLOCK = 894886;
   static const uint8_t AY_GAIN = 5;
-  Ay8910 ay[2] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
+  Ay8910 ay[2] = {Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN)};
 };
 
 #endif // GAME_MPATROL

@@ -44,11 +44,11 @@ static const uint32_t SAMPLE_NIBBLES = 400;  // < 2 * (SAMPLE_BYTES - 2)
 
 // recorded 2026-10-15 from the pre-refactoring Audio; the four SN hashes
 // re-recorded when the SN script moved to port bytes (Sn76489::write)
-static const uint32_t GOLDEN_AY_FROGGER = 0x4ad1e48d;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_BOMBJACK = 0x530f0d16;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_GYRUSS = 0xcba58ca8;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_MOTORACE = 0xf7874577;  // 2026-12-25: AY counters and clock as MAME
-static const uint32_t GOLDEN_AY_FM_1943 = 0x096417f8;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_FROGGER = 0x0efb4e14;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_BOMBJACK = 0x80595ad5;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_GYRUSS = 0xacfbcdb6;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_MOTORACE = 0xd0e462c9;  // 2026-12-25: AY counters and clock as MAME
+static const uint32_t GOLDEN_AY_FM_1943 = 0xa0cf6ba7;  // 2026-12-25: AY counters and clock as MAME
 static const uint32_t GOLDEN_SN_MRDO = 0x9b140038;    // 2026-10-16: exact 4 MHz
 static const uint32_t GOLDEN_SN_TP84 = 0xc7c6d55f;    // 2026-10-16: exact 2 MHz
 static const uint32_t GOLDEN_SN_REGULUS = 0x422c64d8; // 2026-10-16: exact 2 + 4 MHz
@@ -282,31 +282,31 @@ void setUp(void) {
 }
 void tearDown(void) {}
 
-// as frogger: 1 chip, 9, 11
+// as frogger: 1 chip
 class AyFrogger : public machineBase {
 public:
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
-  Ay8910 ay[1] = {Ay8910(9, 11)};
+  Ay8910 ay[1] = {Ay8910(1789772, 11)};
 };
 
 class AyBombjack : public machineBase {
 public:
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
-  Ay8910 ay[3] = {Ay8910(8, 4), Ay8910(8, 4), Ay8910(8, 4)};
+  Ay8910 ay[3] = {Ay8910(1500000, 4), Ay8910(1500000, 4), Ay8910(1500000, 4)};
 };
 
 class AyGyruss : public machineBase {
 public:
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
-  Ay8910 ay[5] = {Ay8910(9, 3, Ay8910::NO_PERIOD0_ENV), Ay8910(9, 3, Ay8910::NO_PERIOD0_ENV),
-                  Ay8910(9, 3, Ay8910::NO_PERIOD0_ENV), Ay8910(9, 3, Ay8910::NO_PERIOD0_ENV),
-                  Ay8910(9, 3, Ay8910::NO_PERIOD0_ENV)};
+  Ay8910 ay[5] = {Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV), Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV),
+                  Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV), Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV),
+                  Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV)};
 };
 
 class AyMotorace : public machineBase {
 public:
   void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
-  Ay8910 ay[2] = {Ay8910(5, 5, Ay8910::NO_NOISE), Ay8910(5, 5, Ay8910::NO_NOISE)};
+  Ay8910 ay[2] = {Ay8910(894886, 5, Ay8910::NO_NOISE), Ay8910(894886, 5, Ay8910::NO_NOISE)};
 };
 
 // as 1943: YM2203 FM part plus SSG, clipped
@@ -319,7 +319,7 @@ public:
     audioAdd(out, ssg, n);
     audioClampAll(out, n, AUDIO_MAX);
   }
-  Ay8910 ay[2] = {Ay8910(4, 5, Ay8910::LOG_VOLUME), Ay8910(4, 5, Ay8910::LOG_VOLUME)};
+  Ay8910 ay[2] = {Ay8910(1500000, 5, Ay8910::LOG_VOLUME), Ay8910(1500000, 5, Ay8910::LOG_VOLUME)};
   uint32_t phase = 0;
 };
 
@@ -617,17 +617,19 @@ static void test_zaxxon_init(void) {
 
 static void test_ay_init(void) {
   assertInitIndependent<Ay8910>(
-      [](void *p) { return new (p) Ay8910(8, 7); },
+      [](void *p) { return new (p) Ay8910(1500000, 7); },
       [](Ay8910 &ay, int16_t *out) { ay.render(AY_REGS, out, AUDIO_CHUNK); });
 }
+
+static const uint32_t YM_CLOCK = 1500000;
 
 // a YM2203 driven through its port renders like an Ay8910 given the same
 // registers; data to FM registers ($10 and up) reaches the FM part only
 static void test_ym2203_port(void) {
   static Ym2203Fm fm;  // large: keep off the stack
   fm.reset();
-  Ym2203 ym(4, 5, &fm);
-  Ay8910 ay(4, 5);
+  Ym2203 ym(YM_CLOCK, 5, &fm);
+  Ay8910 ay(YM_CLOCK / 2, 5);
   uint8_t regs[Ay8910::REG_COUNT] = {};
   rng = SCRIPT_SEED;
   for (int chunk = 0; chunk < 200; chunk++) {
@@ -649,7 +651,7 @@ static void test_ym2203_port(void) {
 
 // without an FM part, FM writes are dropped (commando, gng)
 static void test_ym2203_no_fm(void) {
-  Ym2203 ym(4, 5);
+  Ym2203 ym(YM_CLOCK, 5);
   ym.writeAddress(0x28);  // FM key on
   ym.writeData(0xf0);
   int16_t out[AUDIO_CHUNK];
@@ -662,7 +664,7 @@ static void test_ym2203_no_fm(void) {
 static void test_ym2203_init(void) {
   assertInitIndependent<Ym2203>(
       [](void *p) {
-        Ym2203 *y = new (p) Ym2203(4, 5);
+        Ym2203 *y = new (p) Ym2203(YM_CLOCK, 5);
         for (uint8_t r = 0; r < Ay8910::REG_COUNT; r++) {
           y->writeAddress(r);
           y->writeData(AY_REGS[r]);

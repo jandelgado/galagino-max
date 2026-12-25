@@ -75,7 +75,7 @@ private:
   static const uint8_t WIN_ROWS = 28;
 
   static const uint8_t AY_CHIPS = 2;
-  static const uint8_t AY_INC = 10;  // 2 MHz / 8 / 24 kHz
+  static const uint32_t AY_CLOCK = 2000000;
   // MAME mix: AY 0.35 each, wave 0.30. 2 chips x 3 voices x 15 x 4 = 360
   // plus the wave 360 * 0.30 / 0.70 = 154: at most AUDIO_MAX
   static const uint8_t AY_GAIN = 4;
@@ -115,7 +115,7 @@ private:
   bool snd_nmi_line = false;
   uint32_t snd_tick = 0;
   int32_t snd_budget = 0;
-  Ay8910 ay[AY_CHIPS] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
+  Ay8910 ay[AY_CHIPS] = {Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN)};
   SnkWave wave = SnkWave(WAVE_PEAK);
 
   // render input as of the vblank IRQ (see seqlock.h)

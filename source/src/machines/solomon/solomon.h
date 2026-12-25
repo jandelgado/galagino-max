@@ -123,9 +123,9 @@ private:
   const uint32_t (*bg_tiles)[8] = nullptr;
   const uint32_t (*sprites)[32] = nullptr;
 
-  static const uint8_t AY_INC = 8;   // 1.5 MHz, as pbaction
+  static const uint32_t AY_CLOCK = 1500000;
   static const uint8_t AY_GAIN = 4;
-  Ay8910 ay[3] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
+  Ay8910 ay[3] = {Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN)};
 };
 
 #endif

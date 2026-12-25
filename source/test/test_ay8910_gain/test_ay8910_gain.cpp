@@ -7,6 +7,8 @@
 void setUp(void) {}
 void tearDown(void) {}
 
+static const uint32_t CLOCK = 2000000;
+
 // voice 0 square tone, full volume, others silent
 static const uint8_t TONE[16] = {0x40, 0, 0, 0, 0, 0, 0, 0x3e, 0x0f};
 
@@ -23,18 +25,18 @@ static int peak(Ay8910 &ay) {
 }
 
 static void test_default_gain_unchanged(void) {
-  Ay8910 ay(10, 2);
+  Ay8910 ay(CLOCK, 2);
   TEST_ASSERT_EQUAL(2 * 15, peak(ay));
 }
 
 static void test_half_gain_halves_voice(void) {
-  Ay8910 ay(10, 2);
+  Ay8910 ay(CLOCK, 2);
   ay.setChannelGain(0, 8);
   TEST_ASSERT_EQUAL(15, peak(ay));
 }
 
 static void test_other_voice_gain_no_effect(void) {
-  Ay8910 ay(10, 2);
+  Ay8910 ay(CLOCK, 2);
   ay.setChannelGain(1, 0);
   TEST_ASSERT_EQUAL(2 * 15, peak(ay));
 }
@@ -43,7 +45,7 @@ static void test_other_voice_gain_no_effect(void) {
 // period does not matter (Super Cobra helicopter).
 static void test_noise_only_voice_with_zero_period(void) {
   static const uint8_t NOISE[16] = {0, 0, 0, 0, 0, 0, 8, 0x2f, 0, 0x0f};  // voice B, tone off
-  Ay8910 ay(10, 2);
+  Ay8910 ay(CLOCK, 2);
   int16_t out[AUDIO_CHUNK];
   ay.render(NOISE, out, AUDIO_CHUNK);
   int p = 0;
@@ -56,7 +58,7 @@ static void test_noise_only_voice_with_zero_period(void) {
 // 720 Hz low-pass on a 6 kHz square: the voice is mostly gone
 static void test_lowpass_cuts_high_tone(void) {
   static const uint8_t HIGH[16] = {20, 0, 0, 0, 0, 0, 0, 0x3e, 0x0f};  // toggles every 2 samples
-  Ay8910 plain(10, 2), filtered(10, 2);
+  Ay8910 plain(CLOCK, 2), filtered(CLOCK, 2);
   filtered.setLowpass(0, 720);
   int16_t out[AUDIO_CHUNK];
   plain.render(HIGH, out, AUDIO_CHUNK);
@@ -76,7 +78,7 @@ static int peakAt(uint8_t volume, uint8_t flags) {
     regs[r] = TONE[r];
   }
   regs[8] = volume;
-  Ay8910 ay(10, 5, flags);
+  Ay8910 ay(CLOCK, 5, flags);
   int16_t out[AUDIO_CHUNK];
   ay.render(regs, out, AUDIO_CHUNK);
   int p = 0;

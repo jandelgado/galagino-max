@@ -110,9 +110,9 @@ private:
   const uint8_t *i8039_rom = nullptr, *blit_rom = nullptr;
   const uint16_t *pen_rgb = nullptr;
 
-  static const uint8_t AY_INC = 9;   // 1.789772 MHz / 8 / 24 kHz
+  static const uint32_t AY_CLOCK = 1789772;
   static const uint8_t AY_GAIN = 6;
-  Ay8910 ay[1] = {Ay8910(AY_INC, AY_GAIN)};
+  Ay8910 ay[1] = {Ay8910(AY_CLOCK, AY_GAIN)};
 };
 
 #endif

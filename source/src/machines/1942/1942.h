@@ -98,9 +98,9 @@ private:
 	VideoState video = {};
 
 private:
-  static const uint8_t AY_INC = 8;
+  static const uint32_t AY_CLOCK = 1500000;
   static const uint8_t AY_GAIN = 5;
-  Ay8910 ay[2] = {Ay8910(AY_INC, AY_GAIN), Ay8910(AY_INC, AY_GAIN)};
+  Ay8910 ay[2] = {Ay8910(AY_CLOCK, AY_GAIN), Ay8910(AY_CLOCK, AY_GAIN)};
 };
 
 #endif

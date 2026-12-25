@@ -193,7 +193,7 @@ static void test_frames(void) {
 // rendered audio, recorded before the shared Konami sound board
 static void test_audio(void) {
   boot<pooyan>(nullptr);
-  checkAudio("pooyan", machine, keys, 0xe6b257ca);
+  checkAudio("pooyan", machine, keys, 0x6e602c2a);
 }
 
 // The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
