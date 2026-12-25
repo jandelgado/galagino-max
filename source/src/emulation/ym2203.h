@@ -13,7 +13,8 @@ class Ym2203Fm;
 // into one accumulator, see _1943::renderFm).
 class Ym2203 {
 public:
-  Ym2203(uint8_t ssg_inc, uint8_t ssg_gain, Ym2203Fm *fm = nullptr);
+  // ssg_flags: Ay8910 flags
+  Ym2203(uint8_t ssg_inc, uint8_t ssg_gain, Ym2203Fm *fm = nullptr, uint8_t ssg_flags = 0);
 
   // emulation core: the CPU's port writes
   void writeAddress(uint8_t addr);

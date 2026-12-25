@@ -3,8 +3,8 @@
 #include "ym2203.h"
 #include "ym2203fm.h"
 
-Ym2203::Ym2203(uint8_t ssg_inc, uint8_t ssg_gain, Ym2203Fm *fm)
-    : fm(fm), ssg(ssg_inc, ssg_gain) {}
+Ym2203::Ym2203(uint8_t ssg_inc, uint8_t ssg_gain, Ym2203Fm *fm, uint8_t ssg_flags)
+    : fm(fm), ssg(ssg_inc, ssg_gain, ssg_flags) {}
 
 void HAL_HOT_CODE Ym2203::writeAddress(uint8_t a) {
   addr = a;

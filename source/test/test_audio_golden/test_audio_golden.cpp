@@ -48,7 +48,7 @@ static const uint32_t GOLDEN_AY_FROGGER = 0x25013ded;   // 2026-10-25: noise fix
 static const uint32_t GOLDEN_AY_BOMBJACK = 0xaf83f23d;  // 2026-10-25: noise fix, low-pass (#170)
 static const uint32_t GOLDEN_AY_GYRUSS = 0xbe25ca38;    // 2026-10-25: noise fix, low-pass (#170)
 static const uint32_t GOLDEN_AY_MOTORACE = 0xc38ffd2d;  // 2026-10-24: MAME envelope
-static const uint32_t GOLDEN_AY_FM_1943 = 0xc0b885a1;   // 2026-10-25: noise fix, low-pass (#170)
+static const uint32_t GOLDEN_AY_FM_1943 = 0xc8173996;   // 2026-12-25: LOG_VOLUME
 static const uint32_t GOLDEN_SN_MRDO = 0x9b140038;    // 2026-10-16: exact 4 MHz
 static const uint32_t GOLDEN_SN_TP84 = 0xc7c6d55f;    // 2026-10-16: exact 2 MHz
 static const uint32_t GOLDEN_SN_REGULUS = 0x422c64d8; // 2026-10-16: exact 2 + 4 MHz
@@ -319,7 +319,7 @@ public:
     audioAdd(out, ssg, n);
     audioClampAll(out, n, AUDIO_MAX);
   }
-  Ay8910 ay[2] = {Ay8910(4, 5), Ay8910(4, 5)};
+  Ay8910 ay[2] = {Ay8910(4, 5, Ay8910::LOG_VOLUME), Ay8910(4, 5, Ay8910::LOG_VOLUME)};
   uint32_t phase = 0;
 };
 

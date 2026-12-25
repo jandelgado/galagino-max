@@ -135,7 +135,8 @@ private:
   static const uint8_t AY_GAIN = 5;
   Ym2203Fm fm[2];
   // after fm[2], which it points into
-  Ym2203 ym[2] = {Ym2203(AY_INC, AY_GAIN, &fm[0]), Ym2203(AY_INC, AY_GAIN, &fm[1])};
+  Ym2203 ym[2] = {Ym2203(AY_INC, AY_GAIN, &fm[0], Ay8910::LOG_VOLUME),
+                  Ym2203(AY_INC, AY_GAIN, &fm[1], Ay8910::LOG_VOLUME)};
 };
 
 #endif

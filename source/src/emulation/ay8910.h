@@ -15,6 +15,10 @@ public:
   static const uint8_t NO_NOISE = 1;        // noise never reaches the outputs (MotoRace drone)
   static const uint8_t NO_PERIOD0_ENV = 2;  // envelope mode does not play period 0 tones (Gyruss)
 
+  // Volume steps as on the chip (logarithmic) instead of linear; same peak.
+  // Needed where the SSG is mixed with FM.
+  static const uint8_t LOG_VOLUME = 4;
+
   // inc: chip clock per output sample in counter units (clock / 8 / 24 kHz)
   // gain: output per volume step
   Ay8910(uint8_t inc, uint8_t gain, uint8_t flags = 0);
@@ -51,6 +55,7 @@ private:
   static const int LOWPASS_SHIFT = 8;   // low-pass state keeps 8 fractional bits
   static const int NOISE_ONLY = 2;  // enable[] with the noise bit set, tone bit clear
 
+  int32_t amplitude(int ch, int level) const;
   void stepEnvelope(void);
 
   uint8_t inc;

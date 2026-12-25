@@ -70,6 +70,35 @@ static void test_lowpass_cuts_high_tone(void) {
   TEST_ASSERT_LESS_THAN(plain_peak / 2, p);
 }
 
+static int peakAt(uint8_t volume, uint8_t flags) {
+  uint8_t regs[16];
+  for (int r = 0; r < 16; r++) {
+    regs[r] = TONE[r];
+  }
+  regs[8] = volume;
+  Ay8910 ay(10, 5, flags);
+  int16_t out[AUDIO_CHUNK];
+  ay.render(regs, out, AUDIO_CHUNK);
+  int p = 0;
+  for (int i = 0; i < AUDIO_CHUNK; i++) {
+    p = abs(out[i]) > p ? abs(out[i]) : p;
+  }
+  return p;
+}
+
+// LOG_VOLUME: ymfm's amplitudes (level 15 = 16382) at 75 = 15 * gain
+static void test_log_volume_follows_the_chip(void) {
+  TEST_ASSERT_EQUAL(75, peakAt(15, Ay8910::LOG_VOLUME));  // as linear
+  TEST_ASSERT_EQUAL(55, peakAt(14, Ay8910::LOG_VOLUME));  // 11976
+  TEST_ASSERT_EQUAL(14, peakAt(10, Ay8910::LOG_VOLUME));  // 3081
+  TEST_ASSERT_EQUAL(7, peakAt(8, Ay8910::LOG_VOLUME));    // 1595
+  TEST_ASSERT_EQUAL(0, peakAt(0, Ay8910::LOG_VOLUME));
+}
+
+static void test_default_volume_is_linear(void) {
+  TEST_ASSERT_EQUAL(40, peakAt(8, 0));
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_default_gain_unchanged);
@@ -77,5 +106,7 @@ int main(int, char **) {
   RUN_TEST(test_other_voice_gain_no_effect);
   RUN_TEST(test_noise_only_voice_with_zero_period);
   RUN_TEST(test_lowpass_cuts_high_tone);
+  RUN_TEST(test_log_volume_follows_the_chip);
+  RUN_TEST(test_default_volume_is_linear);
   return UNITY_END();
 }

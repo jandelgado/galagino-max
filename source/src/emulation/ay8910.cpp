@@ -4,6 +4,15 @@
 Ay8910::Ay8910(uint8_t inc, uint8_t gain, uint8_t flags)
     : inc(inc), gain(gain), flags(flags), chanGain{gain, gain, gain} {}
 
+// ymfm ssg_engine s_amplitudes[2 * level + 1], scaled so that level 15 is
+// 15 linear steps, in 1/256 steps
+static const uint16_t LOG_STEPS[16] = {0, 33, 52, 72, 103, 137, 196, 261,
+                                       374, 503, 722, 969, 1408, 1912, 2807, 3840};
+
+inline int32_t Ay8910::amplitude(int ch, int level) const {
+  return flags & LOG_VOLUME ? (chanGain[ch] * LOG_STEPS[level] + 128) >> 8 : chanGain[ch] * level;
+}
+
 void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
   for (int c = 0; c < TONES; c++) {
     period[c] = regs[2 * c] + 256 * (regs[2 * c + 1] & 0x0f);  // 12 bit
@@ -69,7 +78,7 @@ void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
           if (bit == 0) {
             bit = -1;
           }
-          sample = chanGain[c] * bit * level;
+          sample = bit * amplitude(c, level);
         }
         cnt[c] += inc;
         if (cnt[c] > period[c]) {

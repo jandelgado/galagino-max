@@ -26,7 +26,9 @@ static const uint16_t SOUND_IRQS = 4;
 static const uint16_t SOUND_STEPS = 12500 / 4; // 3 MHz / 240 Hz, >= 4 cycles each
 static const uint16_t SOUND_IDLE_PC = 0x0070;
 static const uint32_t FM_RATE = 24000;         // audio.cpp I2S rate
-static const int FM_SHIFT = 9; // full-scale chip -> 64, an SSG channel peaks at 75
+// output of a full-scale FM chip beside +-75 of an SSG voice (0..16382 on the
+// chip): MAME routes FM / SSG 0.14 / 0.22
+static const int32_t FM_PEAK = 191;
 static const uint16_t YM_FIRST = 0xe000, YM_LAST = 0xe003;
 static const uint16_t SOUND_LATCH = 0xc800;
 static const uint8_t SND_PLAYER_DIED = 0x09; // sound latch: once per lost life
@@ -491,7 +493,7 @@ void HAL_HOT_CODE gunsmoke::renderFm(int16_t *out, int n) {
     fm[0].render(acc, len, FM_RATE);
     fm[1].render(acc, len, FM_RATE);
     for (int i = 0; i < len; i++) {
-      out[done + i] = (int16_t)(acc[i] >> FM_SHIFT);
+      out[done + i] = (int16_t)((acc[i] * FM_PEAK) >> 15);
     }
   }
 }
