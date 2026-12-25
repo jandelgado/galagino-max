@@ -6,7 +6,7 @@
 
 // TI SN76489: three square tones and a noise LFSR. The machine forwards the
 // CPU's port bytes to write().
-// Output at the chip's scale, up to +-(4 * 15 * 6).
+// Output up to +-(4 * 90).
 class Sn76489 {
 public:
   // counter units per output sample: chip clock / 16 / 24 kHz, in 1/FRAC

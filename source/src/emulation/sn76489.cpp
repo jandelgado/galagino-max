@@ -1,6 +1,7 @@
 #include "sn76489.h"
 
-static const int SN_GAIN = 6;
+// output per volume: 2 dB per step, 15 is off (MAME sn76496 vol_table)
+static const uint8_t LEVELS[16] = {90, 71, 57, 45, 36, 28, 23, 18, 14, 11, 9, 7, 6, 5, 4, 0};
 
 Sn76489::Sn76489(int inc, uint8_t flags) : inc(inc), flags(flags) {}
 
@@ -103,7 +104,7 @@ void Sn76489::render(int16_t *out, int n) {
           toggle[c] = -toggle[c];
         }
       }
-      sample += toggle[c] * (OFF - vol[c]) * SN_GAIN;
+      sample += toggle[c] * LEVELS[vol[c]];
     }
     out[i] = sample;
   }

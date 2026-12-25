@@ -49,10 +49,10 @@ static const uint32_t GOLDEN_AY_BOMBJACK = 0x57043160;  // 2026-12-25: AY envelo
 static const uint32_t GOLDEN_AY_GYRUSS = 0xfe9ef87b;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_MOTORACE = 0x50c6fdcd;  // 2026-12-25: AY envelope restarts on every shape write
 static const uint32_t GOLDEN_AY_FM_1943 = 0x4ea23ccd;  // 2026-12-25: AY envelope restarts on every shape write
-static const uint32_t GOLDEN_SN_MRDO = 0xdaf4fa8d;  // 2026-12-25: no tones above 12 kHz
-static const uint32_t GOLDEN_SN_TP84 = 0xe561c361;  // 2026-12-25: no tones above 12 kHz
-static const uint32_t GOLDEN_SN_REGULUS = 0x2d961160;  // 2026-12-25: no tones above 12 kHz
-static const uint32_t GOLDEN_SN_GBERET = 0xba7b960a;  // 2026-12-25: no tones above 12 kHz
+static const uint32_t GOLDEN_SN_MRDO = 0x1cd1a502;  // 2026-12-25: 2 dB volume steps
+static const uint32_t GOLDEN_SN_TP84 = 0xffc70be3;  // 2026-12-25: 2 dB volume steps
+static const uint32_t GOLDEN_SN_REGULUS = 0x973cb317;  // 2026-12-25: 2 dB volume steps
+static const uint32_t GOLDEN_SN_GBERET = 0x406f5515;  // 2026-12-25: 2 dB volume steps
 static const uint32_t GOLDEN_NAMCO_PACMAN = 0x3807797a;
 static const uint32_t GOLDEN_NAMCO15XX_MAPPY = 0xdd0ba59e;
 static const uint32_t GOLDEN_POKEY_CENTIPEDE = 0xb61a23c4;
@@ -861,6 +861,17 @@ static void test_sn_ultrasonic(void) {
   }
 }
 
+// 2 dB per volume step (MAME sn76496 vol_table), 15 is off
+static void test_sn_volume_steps(void) {
+  for (int v = 0; v < 15; v++) {
+    Sn76489 sn(Sn76489::INC_4MHZ);
+    sn.write(snLatch(1, false, 0x0f));
+    sn.write(0x02);
+    sn.write(snLatch(1, true, v));
+    TEST_ASSERT_EQUAL_INT16(lround(15 * 6 * pow(10, -v / 10.0)), peak(sn));
+  }
+}
+
 // volume: latch sets it; a data byte after a volume latch sets it too (MAME)
 static void test_sn_write_volume(void) {
   Sn76489 sn(Sn76489::INC_4MHZ);
@@ -869,7 +880,7 @@ static void test_sn_write_volume(void) {
   sn.write(snLatch(1, true, 0));
   TEST_ASSERT_EQUAL_INT16(15 * 6, peak(sn));
   sn.write(10);  // data byte: volume 10
-  TEST_ASSERT_EQUAL_INT16(5 * 6, peak(sn));
+  TEST_ASSERT_EQUAL_INT16(9, peak(sn));
   sn.write(snLatch(1, true, 15));
   TEST_ASSERT_EQUAL_INT16(0, peak(sn));
 }
@@ -1098,6 +1109,7 @@ int main(int, char **) {
   RUN_TEST(test_sn_write_tone);
   RUN_TEST(test_sn_ultrasonic);
   RUN_TEST(test_sn_write_volume);
+  RUN_TEST(test_sn_volume_steps);
   RUN_TEST(test_sn_write_noise_follows_tone2);
   RUN_TEST(test_sn_write_noise_rates);
   RUN_TEST(test_sn_noise_periodic);
