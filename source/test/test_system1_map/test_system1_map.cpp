@@ -163,8 +163,8 @@ static void check(const char *game, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_starjack(void) {
-  check<starjack>("starjack", &starjack_arena_plan, ATTRACT, false, 0x9b83ebdc);
-  check<starjack>("starjack", &starjack_arena_plan, PLAY, true, 0xdc2034be);
+  check<starjack>("starjack", &starjack_arena_plan, ATTRACT, false, 0x2cc32b75);
+  check<starjack>("starjack", &starjack_arena_plan, PLAY, true, 0x13af5951);
 }
 
 static void test_regulus(void) {
@@ -173,8 +173,8 @@ static void test_regulus(void) {
 }
 
 static void test_upndown(void) {
-  check<upndown>("upndown", &upndown_arena_plan, ATTRACT, false, 0xdc6bb84e);
-  check<upndown>("upndown", &upndown_arena_plan, PLAY, true, 0xa4c6a81e);
+  check<upndown>("upndown", &upndown_arena_plan, ATTRACT, false, 0xf0d121ab);
+  check<upndown>("upndown", &upndown_arena_plan, PLAY, true, 0xc9b44652);
 }
 
 static void test_raflesia(void) {

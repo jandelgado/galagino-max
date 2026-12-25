@@ -13,7 +13,11 @@
 starjack::starjack() : system1(Roms{
     starjack_main_rom_blob, starjack_sound_rom_blob, starjack_tiles_blob, starjack_tile_map_blob,
     starjack_sprites_blob, starjack_lookup_prom_blob,
-}, Config{system1_video::VISAREA_SCROLL, false}) { }
+}, Config{system1_video::VISAREA_SCROLL, false}) {
+  // MAME 0.289: slower sound clock than the other System 1 games
+  sn[0] = Sn76489(Sn76489::INC_2500KHZ);
+  sn[1] = Sn76489(Sn76489::INC_1250KHZ);
+}
 
 const Logo &starjack::logo(void) {
   return starjack_logo;

@@ -119,7 +119,7 @@ private:
 	VideoState video = {};
 
 protected:
-  Sn76489 sn[3] = {Sn76489(Sn76489::INC_4MHZ), Sn76489(Sn76489::INC_4MHZ), Sn76489(Sn76489::INC_4MHZ)};
+  Sn76489 sn[3] = {Sn76489(Sn76489::INC_2MHZ), Sn76489(Sn76489::INC_2MHZ), Sn76489(Sn76489::INC_2MHZ)};
 };
 
 #endif

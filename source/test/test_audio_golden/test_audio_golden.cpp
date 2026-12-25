@@ -836,7 +836,10 @@ static void snPitch(int inc, double clock) {
 }
 
 static void test_sn_pitch_4mhz(void) { snPitch(Sn76489::INC_4MHZ, 4000000.0); }
+static void test_sn_pitch_4100khz(void) { snPitch(Sn76489::INC_4100KHZ, 4100000.0); }
+static void test_sn_pitch_2500khz(void) { snPitch(Sn76489::INC_2500KHZ, 2500000.0); }
 static void test_sn_pitch_2mhz(void) { snPitch(Sn76489::INC_2MHZ, 2000000.0); }
+static void test_sn_pitch_1250khz(void) { snPitch(Sn76489::INC_1250KHZ, 1250000.0); }
 
 // volume: latch sets it; a data byte after a volume latch sets it too (MAME)
 static void test_sn_write_volume(void) {
@@ -937,7 +940,10 @@ int main(int, char **) {
   RUN_TEST(test_ym2203_init);
   RUN_TEST(test_sn_init);
   RUN_TEST(test_sn_pitch_4mhz);
+  RUN_TEST(test_sn_pitch_4100khz);
+  RUN_TEST(test_sn_pitch_2500khz);
   RUN_TEST(test_sn_pitch_2mhz);
+  RUN_TEST(test_sn_pitch_1250khz);
   RUN_TEST(test_sn_write_tone);
   RUN_TEST(test_sn_write_volume);
   RUN_TEST(test_sn_write_noise_follows_tone2);

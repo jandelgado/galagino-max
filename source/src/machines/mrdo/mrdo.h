@@ -62,7 +62,7 @@ private:
   const unsigned short (*spr_cells)[32] = nullptr;
 
 protected:
-  Sn76489 sn[2] = {Sn76489(Sn76489::INC_4MHZ), Sn76489(Sn76489::INC_4MHZ)};
+  Sn76489 sn[2] = {Sn76489(Sn76489::INC_4100KHZ), Sn76489(Sn76489::INC_4100KHZ)};
 };
 
 #endif

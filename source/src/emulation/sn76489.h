@@ -12,10 +12,13 @@ public:
   // counter units per output sample: chip clock / 16 / 24 kHz, in 1/FRAC
   // steps (a period of p toggles after p * FRAC counted down)
   static const int FRAC = 64;
+  static const int INC_4100KHZ = 683;        // 4.1 MHz: 10.677 * FRAC
   static const int INC_4MHZ = 667;           // 4 MHz: 10.417 * FRAC
+  static const int INC_2500KHZ = 417;        // 2.5 MHz: 6.510 * FRAC
   static const int INC_2MHZ = 333;           // 2 MHz: 5.208 * FRAC
   static const int INC_1789KHZ = 298;        // 14.318 MHz / 8: 4.661 * FRAC
   static const int INC_1536KHZ = 4 * FRAC;
+  static const int INC_1250KHZ = 208;        // 1.25 MHz: 3.255 * FRAC
   static const int CHANNELS = 4;     // 3 tones + noise
   static const int NOISE = 3;
 

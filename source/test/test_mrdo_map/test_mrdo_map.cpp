@@ -158,8 +158,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_mrdo(void) {
-  check<mrdo>("mrdo", nullptr, 6000, false, 0x75dbd190);
-  check<mrdo>("mrdo", nullptr, 12000, true, 0x14a65b7a);
+  check<mrdo>("mrdo", nullptr, 6000, false, 0x5cb9d890);
+  check<mrdo>("mrdo", nullptr, 12000, true, 0x9ac985da);
 }
 
 #include "../frame_trace.h"

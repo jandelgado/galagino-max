@@ -14,7 +14,11 @@
 upndown::upndown() : system1(Roms{
     upndown_main_rom_blob, upndown_sound_rom_blob, upndown_tiles_blob, upndown_tile_map_blob,
     upndown_sprites_blob, upndown_lookup_prom_blob,
-}, Config{system1_video::VISAREA_FULL, false}) { }
+}, Config{system1_video::VISAREA_FULL, false}) {
+  // MAME 0.289: slower sound clock than the other System 1 games
+  sn[0] = Sn76489(Sn76489::INC_2500KHZ);
+  sn[1] = Sn76489(Sn76489::INC_2500KHZ);
+}
 
 const Logo &upndown::logo(void) {
   return upndown_logo;

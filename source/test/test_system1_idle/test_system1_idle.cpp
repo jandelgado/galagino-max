@@ -136,7 +136,7 @@ static void check(const char *game, const ArenaPlan *plan, uint32_t expectHash, 
 }
 
 void test_swat(void) { check<swat>("swat", &swat_arena_plan, 0xe532c260, 9000); }
-void test_starjack(void) { check<starjack>("starjack", &starjack_arena_plan, 0x46bce1cc, 9000); }
+void test_starjack(void) { check<starjack>("starjack", &starjack_arena_plan, 0x659d6da7, 9000); }
 void test_wboy(void) { check<wboy>("wboy", &wboy_arena_plan, 0x5c08989a, 9000); }
 void test_choplift(void) { check<choplift>("choplift", &choplift_arena_plan, 0xf48c7890, 9000); }
 void test_regulus(void) { check<regulus>("regulus", &regulus_arena_plan, 0x5a42ed62, 9000); }
