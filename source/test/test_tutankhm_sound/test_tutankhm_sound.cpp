@@ -52,6 +52,7 @@ static const uint16_t SOUND_LATCH = 0x8700;
 static const uint16_t SOUND_TRIGGER = 0x8600;
 static const int CHUNKS_PER_FRAME = 6;
 static const int AY1_VOLUME_A = 8;
+static const int AY_REGS = 32;
 
 // Counts how often AY1 volume A changes between the register states the
 // audio side renders. Sound 74 (Appear) drives that volume about once per
@@ -66,7 +67,9 @@ static int volume_changes(int cmd, int frames) {
 
   int changes = 0;
   int last = 0;
+  uint8_t regs[AY_REGS] = {};
   int16_t out[AUDIO_CHUNK];
+  const auto apply = [&](uint8_t reg, uint8_t value) { regs[reg] = value; };
   for (int f = 0; f < frames; f++) {
     if (f == 20) {
       machine->m6809_write(&machine->main_cpu, SOUND_LATCH, cmd);
@@ -75,7 +78,7 @@ static int volume_changes(int cmd, int frames) {
     }
     machine->run_frame();
     for (int c = 0; c < CHUNKS_PER_FRAME; c++) {
-      machine->sound.log.play(out, AUDIO_CHUNK, [&](const uint8_t *regs, int16_t *, int) {
+      machine->sound.log.play(out, AUDIO_CHUNK, apply, [&](int16_t *, int) {
         changes += regs[AY1_VOLUME_A] != last;
         last = regs[AY1_VOLUME_A];
       });

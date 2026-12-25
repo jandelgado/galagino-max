@@ -22,6 +22,7 @@
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/megazone/megazone.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -140,7 +141,9 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, &m->i8039_status, sizeof(m->i8039_status));
   h = hash(h, &m->snd_cycles, sizeof(m->snd_cycles));
   (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  uint8_t soundregs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, soundregs, WITH_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>

@@ -28,6 +28,7 @@ public:
   void renderAudio(int16_t *out, int n) override;
   const int renderWidth() override { return 240; }
   const int renderBuffer() override { return 240 * 2 * 8; }
+  void reset() override;
   void start() override;
   void run_frame(void) override;
   void prepare_frame(void) override;

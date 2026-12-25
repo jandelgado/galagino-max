@@ -55,6 +55,7 @@ junofrst::junofrst()
 
 void junofrst::reset() {
   machineBase::reset();   // clears memory[], resets the Z80
+  Ay8910::resetBank(ay);
   videoram = nullptr;     // Arena memory, reclaimed by Arena::reset()
   irq_enable = irq_toggle = 0;
   bank = 0;
@@ -238,7 +239,7 @@ unsigned char HAL_HOT_CODE junofrst::ioRead(unsigned short Addr) {
     return sound_latch;
   }
   if (Addr == 0x4001) {
-    return ay_addr == AY_PORT_A ? ayPortA() : soundregs[ay_addr];
+    return ay_addr == AY_PORT_A ? ayPortA() : ay[0].read(ay_addr);
   }
   return 0xff;
 }
@@ -249,7 +250,7 @@ void HAL_HOT_CODE junofrst::ioWrite(unsigned short Addr, unsigned char Value) {
       ay_addr = Value & 0x0f;
       return;
     case 0x4002:
-      soundregs[ay_addr] = Value;   // port B: RC filter caps, ignored
+      ay[0].write(ay_addr, Value);   // port B: RC filter caps, ignored
       return;
     case 0x5000:
       sound_latch2 = Value;
@@ -337,7 +338,7 @@ void HAL_HOT_CODE junofrst::run_frame(void) {
 // ---- Audio ----
 
 void junofrst::renderAudio(int16_t *out, int n) {
-  Ay8910::renderBank(ay, soundregs, out, n);
+  Ay8910::renderBank(ay, out, n);
   dac.render(out, n);
 }
 

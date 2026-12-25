@@ -171,6 +171,7 @@ vangrd2::vangrd2()
 
 void vangrd2::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   bg_x = fg_x = sp_x = 0;
   bg_y = fg_y = sp_y = 0;
   split = 0;
@@ -380,7 +381,7 @@ void vangrd2::wrSound(uint16_t Addr, uint8_t Value) {
     ay_addr[chip] = Value & (Ay8910::REG_COUNT - 1);
     return;
   }
-  soundregs[chip * Ay8910::REG_COUNT + ay_addr[chip]] = Value;
+  ay[chip].write(ay_addr[chip], Value);
 }
 
 // $09AB natively from the entry to its RET; flags as the ROM code leaves
@@ -493,7 +494,7 @@ void vangrd2::run_frame() {
 }
 
 void SNK_RENDER_HOT vangrd2::renderAudio(int16_t *out, int n) {
-  Ay8910::renderBank(ay, soundregs, out, n);
+  Ay8910::renderBank(ay, out, n);
   wave.render(out, n);
   for (int i = 0; i < n; i++) {
     out[i] = audioClamp(out[i], AUDIO_MAX);

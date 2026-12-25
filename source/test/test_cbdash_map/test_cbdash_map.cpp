@@ -21,6 +21,7 @@
 #define private public
 #define protected public
 #include "../../src/machines/cbdash/cbdash.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -106,7 +107,9 @@ static uint32_t run(int frames, bool play) {
   h = hash(h, m->main_ram, cbdash::MAIN_RAM_SIZE);
   h = hash(h, memory, sizeof(memory));
   h = hash(h, m->palette_ram, sizeof(m->palette_ram));
-  h = hash(h, m->soundregs, sizeof(m->soundregs));
+  uint8_t soundregs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, soundregs, WITH_PORTS);
+  h = hash(h, soundregs, sizeof(soundregs));
   h = hash(h, m->ay_addr, sizeof(m->ay_addr));
   const uint32_t state[] = {m->ccb,         m->sound_latch,      m->sound_latch2,  m->sound_ack,
                             m->audio_nmi_enable, m->audio_reset, m->dongle_latch, m->coin_prev,

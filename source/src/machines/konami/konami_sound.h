@@ -36,12 +36,10 @@ public:
   static const int MAX_AYS = 2;
   static const int AY_REGS = MAX_AYS * Ay8910::REG_COUNT;
 
-  // filter select as three registers behind the chips' in the log
+  // filter select as two registers behind the chips' in the log, set by the
+  // write of FILTER_HI
   static const int FILTER_LO = AY_REGS;
   static const int FILTER_HI = FILTER_LO + 1;
-  static const int FILTER_ON = FILTER_LO + 2;
-  static const int LOG_REGS = FILTER_ON + 1;
-  typedef AyLog<LOG_REGS> Log;
 
   enum Bus : uint8_t {
     BUS_IO,      // AY chips on I/O ports (frogger, scramble)
@@ -151,16 +149,17 @@ private:
   void unpark(Z80 &z);
   void writeReg(int chip, uint8_t v);
   void filterWrite(uint16_t select);
-  void applyFilters(const uint8_t *r);
+  void applyWrite(uint8_t reg, uint8_t v);
+  void applyFilters(uint16_t select);
 
   const Layout layout;
-  Log log;  // AY writes with their time in the frame, plus the filter select
+  AyLog log;  // AY writes with their time in the frame, plus the filter select
   const uint8_t *rom = nullptr;
   uint16_t romSize = 0;
   uint8_t *ram = nullptr;
-  Ay8910 ay[MAX_AYS];
+  Ay8910 ay[MAX_AYS];  // audio core: written from the log
 
-  uint8_t regs[AY_REGS] = {};
+  uint8_t regs[AY_REGS] = {};  // sound CPU: registers as it reads them
   uint8_t addr[MAX_AYS] = {};
   uint8_t latchValue = 0;
   uint8_t irqLast = 0;
@@ -169,8 +168,8 @@ private:
   int32_t debt = 0;          // cycles to run, below 0 when an instruction ran over
   uint32_t pass = 0;         // run() calls in the frame
   uint32_t passes = 1;
-  uint16_t filterSelect = 0;  // audio core: filters as set
-  uint8_t filterOn = 0;
+  uint8_t filterLo = 0;       // audio core: low byte of the next select
+  uint16_t filterSelect = 0;  // audio core: filters as set, 0 = none
 
   IdleLoop idle[MAX_IDLE];
   static const int8_t NOT_PARKED = -1;

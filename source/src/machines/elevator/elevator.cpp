@@ -116,6 +116,7 @@ elevator::elevator(const FlashAsset<unsigned char, COMPRESSED> &mainBlob,
 
 void elevator::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   memset(charram, 0, CHARRAM_SIZE);
   memset(scroll, 0, sizeof(scroll));
   memset(colorbank, 0, sizeof(colorbank));
@@ -233,7 +234,7 @@ unsigned char HAL_HOT_CODE elevator::rdIo(uint8_t reg) {
     case 0xa: return variant.dsw1;
     case 0xb: return in2();
     case 0xc: return in3();
-    case 0xd: return IN4_IDLE | (soundregs[16 * AY_SOUND_STATUS + AY_PORT_A] & 0xf0);
+    case 0xd: return IN4_IDLE | (ay[AY_SOUND_STATUS].read(AY_PORT_A) & 0xf0);
     case 0xf:
       if (ay_addr[0] == AY_PORT_A) {
         return variant.dsw2;
@@ -241,7 +242,7 @@ unsigned char HAL_HOT_CODE elevator::rdIo(uint8_t reg) {
       if (ay_addr[0] == AY_PORT_B) {
         return variant.dsw3;
       }
-      return soundregs[ay_addr[0]];
+      return ay[0].read(ay_addr[0]);
   }
   return 0;
 }
@@ -302,7 +303,7 @@ void HAL_HOT_CODE elevator::wrMain(unsigned short Addr, unsigned char Value) {
     case 0xd300: priority = Value; return;
     case 0xd400:
       if ((Addr & 0x0f) == 0x0e) { ay_addr[0] = Value & 0x0f; }
-      if ((Addr & 0x0f) == 0x0f) { soundregs[ay_addr[0]] = Value; }
+      if ((Addr & 0x0f) == 0x0f) { ay[0].write(ay_addr[0], Value); }
       return;
     case 0xd500: wrIo(Addr & 0x0f, Value); return;
     case 0xd600: video_mode = Value; return;
@@ -351,7 +352,7 @@ unsigned char HAL_HOT_CODE elevator::rdSound(unsigned short Addr) {
   }
   if ((Addr & 0xf800) == 0x4800) {
     const uint8_t chip = soundChip(Addr);
-    return soundregs[16 * chip + ay_addr[chip]];
+    return ay[chip].read(ay_addr[chip]);
   }
   if ((Addr & 0xf800) == 0x5000) {
     if (Addr & 1) {
@@ -372,7 +373,7 @@ void HAL_HOT_CODE elevator::wrSound(unsigned short Addr, unsigned char Value) {
       ay_addr[chip] = Value & 0x0f;
       return;
     }
-    soundregs[16 * chip + ay_addr[chip]] = Value;
+    ay[chip].write(ay_addr[chip], Value);
     if (chip == AY_NMI_MASK && ay_addr[chip] == AY_PORT_B) {
       updateNmi();
     }
@@ -408,9 +409,9 @@ static uint16_t dacVolume(uint8_t portB) {
 
 // DAC 8 bit R2R between -volume and +volume (MAME DAC_INPUT_RANGE_HI/LO)
 void elevator::updateDac(void) {
-  const uint8_t *regs = &soundregs[16 * AY_DAC];
-  const int32_t level = 2 * regs[AY_PORT_A] - 255;
-  dac_sample = (int16_t)(level * dacVolume(regs[AY_PORT_B]) * DAC_FULL / (255 * 256));
+  const Ay8910 &chip = ay[AY_DAC];
+  const int32_t level = 2 * chip.read(AY_PORT_A) - 255;
+  dac_sample = (int16_t)(level * dacVolume(chip.read(AY_PORT_B)) * DAC_FULL / (255 * 256));
 }
 
 // one 24 kHz DAC sample into the ring, dropped when the ring is full
@@ -430,7 +431,7 @@ void elevator::renderAudio(int16_t *out, int n) {
     return;
   }
 
-  Ay8910::renderBank(ay, soundregs, out, n);
+  Ay8910::renderBank(ay, out, n);
   for (int i = 0; i < n; i++) {
     if (dac_rd != dac_wr) {
       dac_last = dac_ring[dac_rd];
@@ -443,7 +444,7 @@ void elevator::renderAudio(int16_t *out, int n) {
 
 // NMI = (latch full AND AY#3 port B b0 low) OR semaphore 2, rising edge
 void HAL_HOT_CODE elevator::updateNmi(void) {
-  const bool unmasked = !(soundregs[16 * AY_NMI_MASK + AY_PORT_B] & 1);
+  const bool unmasked = !(ay[AY_NMI_MASK].read(AY_PORT_B) & 1);
   const bool line = (latch_full && unmasked) || sema2;
   if (line && !nmi_line) {
     nmi_pending = true;

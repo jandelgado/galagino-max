@@ -220,14 +220,11 @@ static void test_audio(void) {
   checkAudio("amidar", machine, keys, 0xd9f5aa0f, BOOT_FRAMES);
 }
 
-// The sound CPU's RC filter select (0x9000) reaches the renderer: after the audio
-// run the filters were set at least once.
+// The sound CPU's RC filter select (0x9000) reaches the renderer.
 static void test_filters(void) {
-  static const int BOOT_FRAMES = 1000;
-  uint32_t audible;
   boot<turtles>();
-  audioHash(machine, keys, BOOT_FRAMES, 3000, audible);
-  TEST_ASSERT_TRUE(static_cast<turtles *>(machine)->sound.filterOn);
+  turtles *g = static_cast<turtles *>(machine);
+  checkFilterSelect(*g, 1, g->maps[1]);
 }
 
 // Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.

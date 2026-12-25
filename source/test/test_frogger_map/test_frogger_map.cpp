@@ -220,16 +220,14 @@ static void test_audio(void) {
 }
 
 // The sound CPU's RC filter select (frogger 0x6000-0x7fff, anteater
-// 0x9000-0x9fff) reaches the renderer:
-// after the audio run the filters were set at least once.
+// 0x9000-0x9fff) reaches the renderer.
 static void test_filters(void) {
-  uint32_t audible;
   boot<frogger>();
-  audioHash(machine, keys, 0, 3000, audible);
-  TEST_ASSERT_TRUE(static_cast<frogger *>(machine)->sound.filterOn);
+  frogger *g = static_cast<frogger *>(machine);
+  checkFilterSelect(*g, 1, g->maps[1]);
   boot<anteater>();
-  audioHash(machine, keys, 0, 3000, audible);
-  TEST_ASSERT_TRUE(static_cast<anteater *>(machine)->sound.filterOn);
+  anteater *a = static_cast<anteater *>(machine);
+  checkFilterSelect(*a, 1, a->maps[1]);
 }
 
 // A machine object comes from heap that held the previous game: no member

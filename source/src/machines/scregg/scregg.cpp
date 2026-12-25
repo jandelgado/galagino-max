@@ -64,6 +64,7 @@ void scregg::mapMemory() {
 
 void scregg::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   work_ram = memory + WORK_RAM_OFFSET;
   video_ram = memory + VIDEO_RAM_OFFSET;
   color_ram = memory + COLOR_RAM_OFFSET;
@@ -132,7 +133,7 @@ void scregg::main_write(m6502_t *cpu, uint16_t addr, uint8_t value) {
   if (addr >= 0x2004 && addr <= 0x2007) {
     int chip = (addr >= 0x2006) ? 1 : 0;
     if ((addr & 1) == 0) s->ay_address[chip] = value & 0x0f;
-    else if (s->ay_address[chip] < 14) s->soundregs[chip * 16 + s->ay_address[chip]] = value;
+    else if (s->ay_address[chip] < 14) s->ay[chip].write(s->ay_address[chip], value);
   }
 }
 

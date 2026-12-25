@@ -104,6 +104,7 @@ void burgertime::mapAudio(const unsigned char *rom) {
 
 void burgertime::reset() {
   machineBase::reset();
+  resetAy();
   work_ram  = memory + WORK_RAM_OFFSET;
   video_ram = memory + VIDEORAM_OFFSET;
   color_ram = memory + COLORRAM_OFFSET;
@@ -216,7 +217,7 @@ uint8_t burgertime::main_fetch(m6502_t *cpu, uint16_t addr) {
 }
 
 // ---------------------------------------------------------------------------
-// Audio CPU (6502 nudo) + 2x AY-3-8910 (soundregs[], mixed in renderAudio())
+// Audio CPU (6502 nudo) + 2x AY-3-8910 (mixed in renderAudio())
 // ---------------------------------------------------------------------------
 uint8_t burgertime::audio_read(m6502_t *cpu, uint16_t addr) {
   burgertime *s = (burgertime*)cpu->user;
@@ -238,9 +239,9 @@ uint8_t burgertime::audio_read(m6502_t *cpu, uint16_t addr) {
 void burgertime::audio_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
   burgertime *s = (burgertime*)cpu->user;
   // RAM: audio_map
-  if (addr >= 0x2000 && addr < 0x4000) { if (s->ay_port[0] < 14) s->soundregs[0x00 + s->ay_port[0]] = val; return; }
+  if (addr >= 0x2000 && addr < 0x4000) { if (s->ay_port[0] < 14) s->ay[0].write(s->ay_port[0], val); return; }
   if (addr >= 0x4000 && addr < 0x6000) { s->ay_port[0] = val & 0x0f; return; }
-  if (addr >= 0x6000 && addr < 0x8000) { if (s->ay_port[1] < 14) s->soundregs[0x10 + s->ay_port[1]] = val; return; }
+  if (addr >= 0x6000 && addr < 0x8000) { if (s->ay_port[1] < 14) s->ay[1].write(s->ay_port[1], val); return; }
   if (addr >= 0x8000 && addr < 0xa000) { s->ay_port[1] = val & 0x0f; return; }
   if (addr >= 0xc000 && addr < 0xe000) { s->audio_nmi_enable = val & 1; return; }
 }

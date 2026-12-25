@@ -304,7 +304,6 @@ void KonamiSound::out(uint8_t port, uint8_t v) {
 void KonamiSound::filterWrite(uint16_t select) {
   log.write(FILTER_LO, select & 0xff);
   log.write(FILTER_HI, select >> 8);
-  log.write(FILTER_ON, 1);
 }
 
 // Cutoff of the RC filter per voice, from the capacitors switched in (a set
@@ -312,21 +311,16 @@ void KonamiSound::filterWrite(uint16_t select) {
 // 3.4 kHz, both 600 Hz, none unfiltered. Two bits per voice; the latch chip
 // on select bits 6-11, the other on 0-5 (MAME konami_sound_filter_w,
 // timeplt_audio filter_w).
-void KonamiSound::applyFilters(const uint8_t *r) {
+void KonamiSound::applyFilters(uint16_t select) {
   static const uint16_t CUTOFF_HZ[4] = {0, 720, 3400, 600};
   static const int VOICES_PER_CHIP = 3;
   static const int BITS_PER_VOICE = 2;
   static const int LATCH_CHIP_BIT = VOICES_PER_CHIP * BITS_PER_VOICE;
 
-  if (!r[FILTER_ON]) {
-    return;
-  }
-  const uint16_t select = r[FILTER_LO] | (r[FILTER_HI] << 8);
-  if (select == filterSelect && filterOn) {
+  if (select == filterSelect) {
     return;
   }
   filterSelect = select;
-  filterOn = 1;
 
   for (int c = 0; c < layout.ays; c++) {
     const int first = c == layout.io_ay ? LATCH_CHIP_BIT : 0;
@@ -337,13 +331,23 @@ void KonamiSound::applyFilters(const uint8_t *r) {
   }
 }
 
+// Audio core: a logged write that is due
+void KonamiSound::applyWrite(uint8_t reg, uint8_t v) {
+  if (reg < AY_REGS) {
+    ay[reg / Ay8910::REG_COUNT].write(reg % Ay8910::REG_COUNT, v);
+  } else if (reg == FILTER_LO) {
+    filterLo = v;
+  } else {
+    applyFilters(filterLo | (v << 8));
+  }
+}
+
 // Two chips at full volume reach 2 * 3 * 15 * ay_gain (scramble: 630):
 // clamped to the audio_mix.h contract instead of wrapping in Audio.
 void KonamiSound::render(int16_t *out, int n) {
-  log.play(out, n, [this](const uint8_t *r, int16_t *slice, int count) {
-    applyFilters(r);
-    Ay8910::renderBank(ay, layout.ays, r, slice, count);
-  });
+  log.play(
+      out, n, [this](uint8_t reg, uint8_t v) { applyWrite(reg, v); },
+      [this](int16_t *slice, int count) { Ay8910::renderBank(ay, layout.ays, slice, count); });
   audioClampAll(out, n, AUDIO_MAX);
 }
 

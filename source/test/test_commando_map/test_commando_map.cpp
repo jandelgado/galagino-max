@@ -18,7 +18,9 @@
 #include "../../src/emulation/sid.cpp"
 #include "../../src/emulation/sidplayer.cpp"
 #include "../../src/emulation/ay8910.cpp"
+#define private public
 #include "../../src/emulation/ym2203.cpp"
+#undef private
 #include "../../src/emulation/fm_common.cpp"
 #include "../../src/emulation/ym2203fm.cpp"
 #include "../../src/machines/tileaddr.cpp"
@@ -125,7 +127,15 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, memory, sizeof(memory));
   h = hash(h, m->scroll, sizeof(m->scroll));
   h = hash(h, m->sprite_buffer, sizeof(m->sprite_buffer));
-  h = hash(h, m->ym, sizeof(m->ym));  // no FM part: its pointer is null
+  for (const Ym2203 &ym : m->ym) {
+    for (int r = 0; r < Ay8910::REG_COUNT; r++) {
+      const uint8_t v = ym.ssg.read(r);
+      h = hash(h, &v, sizeof(v));
+    }
+    const uint32_t timers[] = {ym.addr, ym.a_val, ym.b_val, ym.pre, ym.mode, ym.status, ym.a_run, ym.b_run,
+                               ym.a_left, ym.b_left, ym.busy_left, ym.clocks};
+    h = hash(h, timers, sizeof(timers));
+  }
   const uint32_t state[] = {m->sound_latch, m->sound_reset, m->music_subtune, m->music_request,
                             m->effect_request};
   h = hash(h, state, sizeof(state));
@@ -164,8 +174,8 @@ static void check(const char *name, const ArenaPlan *plan, int frames, bool play
 }
 
 static void test_commando(void) {
-  check<commando>("commando", &commando_arena_plan, 6000, false, 0xb59f7272);
-  check<commando>("commando", &commando_arena_plan, 12000, true, 0x0842f25b);
+  check<commando>("commando", &commando_arena_plan, 6000, false, 0x268502ea);
+  check<commando>("commando", &commando_arena_plan, 12000, true, 0x627a0cab);
 }
 
 #include "../frame_trace.h"

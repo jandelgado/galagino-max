@@ -31,6 +31,7 @@ thepit::thepit()
 // Runs before start(): touches own scalars only.
 void thepit::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   sound_latch = 0;
   ay_addr = 0;
   snd_irq_pending = 0;
@@ -130,7 +131,9 @@ void thepit::latch_w(uint8_t bit, uint8_t on) {
   if (bit == LATCH_SOUND_ENABLE) {
     sound_enabled = on;
     if (!on) {
-      memset(soundregs + AY_VOLUME_A, 0, AY_VOLUME_C - AY_VOLUME_A + 1);
+      for (uint8_t r = AY_VOLUME_A; r <= AY_VOLUME_C; r++) {
+        ay[0].write(r, 0);
+      }
     }
   }
   // 2 coin lockout (unused), 6/7 flip x/y: cocktail only, ignored
@@ -164,7 +167,7 @@ unsigned char thepit::inZ80(unsigned short Port) {
   if (ay_addr == AY_PORT_A) {
     return sound_latch;
   }
-  return ay_addr < AY_PORT_A ? soundregs[ay_addr] : 0xff;
+  return ay_addr < AY_PORT_A ? ay[0].read(ay_addr) : 0xff;
 }
 
 void thepit::outZ80(unsigned short Port, unsigned char Value) {
@@ -183,7 +186,7 @@ void thepit::outZ80(unsigned short Port, unsigned char Value) {
       if (!sound_enabled && ay_addr >= AY_VOLUME_A && ay_addr <= AY_VOLUME_C) {
         Value = 0;
       }
-      soundregs[ay_addr] = Value;
+      ay[0].write(ay_addr, Value);
       return;
   }
 }

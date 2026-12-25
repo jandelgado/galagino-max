@@ -242,13 +242,10 @@ static void test_audio(void) {
   checkAudio("tutankhm", machine, keys, 0x6ae9c281);
 }
 
-// The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
-// run the filters were set at least once.
+// The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer.
 static void test_filters(void) {
-  uint32_t audible;
-  boot<tutankhm>(nullptr);
-  audioHash(machine, keys, 0, 3000, audible);
-  TEST_ASSERT_TRUE(static_cast<tutankhm *>(machine)->sound.filterOn);
+  tutankhm *g = boot<tutankhm>(nullptr);
+  checkFilterSelect(*g, 0, g->map);
 }
 
 // Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.

@@ -54,7 +54,7 @@ public:
   burgertime();
 
   uint8_t machineType() override { return MCH_BURGERTIME; }
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
+  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, out, n); }
   void start() override;
   void reset() override;
 
@@ -124,7 +124,7 @@ protected:
   // per ciascuna sottoclasse, il campo e' condiviso) ---
   m6502_t cpu_main;
 
-  // --- CPU 6502 audio (non cifrata) + 2x AY-3-8910 (soundregs[])
+  // --- CPU 6502 audio (non cifrata) + 2x AY-3-8910
   // -- audio_map IDENTICA byte-per-byte tra btime e bnj (vedi
   // btime.cpp: bnj() eredita m_audiocpu/audio_map da btime() senza
   // sovrascriverli), quindi bnj RIUSA audio_read/audio_write invariati ---
@@ -133,6 +133,7 @@ protected:
   MemMap main_map;
   MemMap audio_map;
   void mapAudio(const unsigned char *rom);
+  void resetAy() { Ay8910::resetBank(ay); }  // bnj resets without burgertime::reset()
   unsigned char ay_port[2] = {0, 0};
   static uint8_t  audio_read (m6502_t *cpu, uint16_t addr);
   static void     audio_write(m6502_t *cpu, uint16_t addr, uint8_t val);

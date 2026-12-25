@@ -185,8 +185,15 @@ static void pokeRegs(uint8_t *regs, int span, const uint8_t *mask, int mask_len,
 
 static const uint8_t AY_MASK[16] = {0xff, 0x0f, 0xff, 0x0f, 0xff, 0x0f, 0x1f, 0x3f,
                                     0x1f, 0x1f, 0x1f, 0xff, 0xff, 0x1f, 0x00, 0x00};
+static Ay8910 *ay_target;  // chips of the running AY scenario
 static int ay_chips;
-static void pokeAy(machineBase *m, int) { pokeRegs(m->soundregs, 16 * ay_chips, AY_MASK, 16, 6); }
+static void pokeAy(machineBase *, int) {
+  for (int k = 0; k < 6; k++) {
+    const int r = rnd() % (Ay8910::REG_COUNT * ay_chips);
+    const int reg = r % Ay8910::REG_COUNT;
+    ay_target[r / Ay8910::REG_COUNT].write(reg, rnd() & AY_MASK[reg]);
+  }
+}
 
 static Sn76489 *sn_target;  // chips of the running SN scenario
 static int sn_chips;
@@ -285,19 +292,19 @@ void tearDown(void) {}
 // as frogger: 1 chip
 class AyFrogger : public machineBase {
 public:
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
+  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, out, n); }
   Ay8910 ay[1] = {Ay8910(1789772, 11)};
 };
 
 class AyBombjack : public machineBase {
 public:
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
+  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, out, n); }
   Ay8910 ay[3] = {Ay8910(1500000, 4), Ay8910(1500000, 4), Ay8910(1500000, 4)};
 };
 
 class AyGyruss : public machineBase {
 public:
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
+  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, out, n); }
   Ay8910 ay[5] = {Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV), Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV),
                   Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV), Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV),
                   Ay8910(1789772, 3, Ay8910::NO_PERIOD0_ENV)};
@@ -305,7 +312,7 @@ public:
 
 class AyMotorace : public machineBase {
 public:
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
+  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, out, n); }
   Ay8910 ay[2] = {Ay8910(894886, 5), Ay8910(894886, 5)};
 };
 
@@ -315,7 +322,7 @@ public:
   void renderAudio(int16_t *out, int n) override {
     int16_t ssg[AUDIO_CHUNK];
     saw(phase, out, n);
-    Ay8910::renderBank(ay, soundregs, ssg, n);
+    Ay8910::renderBank(ay, ssg, n);
     audioAdd(out, ssg, n);
     audioClampAll(out, n, AUDIO_MAX);
   }
@@ -325,30 +332,35 @@ public:
 
 static void test_ay_frogger(void) {
   AyFrogger m;
+  ay_target = m.ay;
   ay_chips = 1;
   TEST_ASSERT_EQUAL_HEX32(GOLDEN_AY_FROGGER, run("ay_frogger", &m, pokeAy));
 }
 
 static void test_ay_bombjack(void) {
   AyBombjack m;
+  ay_target = m.ay;
   ay_chips = 3;
   TEST_ASSERT_EQUAL_HEX32(GOLDEN_AY_BOMBJACK, run("ay_bombjack", &m, pokeAy));
 }
 
 static void test_ay_gyruss(void) {
   AyGyruss m;
+  ay_target = m.ay;
   ay_chips = 5;
   TEST_ASSERT_EQUAL_HEX32(GOLDEN_AY_GYRUSS, run("ay_gyruss", &m, pokeAy));
 }
 
 static void test_ay_motorace(void) {
   AyMotorace m;
+  ay_target = m.ay;
   ay_chips = 2;
   TEST_ASSERT_EQUAL_HEX32(GOLDEN_AY_MOTORACE, run("ay_motorace", &m, pokeAy));
 }
 
 static void test_ay_fm_1943(void) {
   AyFm1943 m;
+  ay_target = m.ay;
   ay_chips = 2;
   TEST_ASSERT_EQUAL_HEX32(GOLDEN_AY_FM_1943, run("ay_fm_1943", &m, pokeAy));
 }
@@ -579,6 +591,7 @@ static void test_menu_silent(void) {
 // mute is applied by the sink for every machine
 static void test_mute(void) {
   AyFrogger m;
+  ay_target = m.ay;
   ay_chips = 1;
   TEST_ASSERT_EQUAL_HEX32(silenceHash(), run("mute", &m, pokeAy, true));
 }
@@ -617,8 +630,14 @@ static void test_zaxxon_init(void) {
 
 static void test_ay_init(void) {
   assertInitIndependent<Ay8910>(
-      [](void *p) { return new (p) Ay8910(1500000, 7); },
-      [](Ay8910 &ay, int16_t *out) { ay.render(AY_REGS, out, AUDIO_CHUNK); });
+      [](void *p) {
+        Ay8910 *ay = new (p) Ay8910(1500000, 7);
+        for (int r = 0; r < Ay8910::REG_COUNT; r++) {
+          ay->write(r, AY_REGS[r]);
+        }
+        return ay;
+      },
+      [](Ay8910 &ay, int16_t *out) { ay.render(out, AUDIO_CHUNK); });
 }
 
 static const uint32_t YM_CLOCK = 1500000;
@@ -630,7 +649,6 @@ static void test_ym2203_port(void) {
   fm.reset();
   Ym2203 ym(YM_CLOCK, 5, &fm);
   Ay8910 ay(YM_CLOCK / 2, 5);
-  uint8_t regs[Ay8910::REG_COUNT] = {};
   rng = SCRIPT_SEED;
   for (int chunk = 0; chunk < 200; chunk++) {
     for (int k = 0; k < 6; k++) {
@@ -639,12 +657,12 @@ static void test_ym2203_port(void) {
       ym.writeAddress(reg);
       ym.writeData(value);
       if (reg < Ay8910::REG_COUNT) {
-        regs[reg] = value;
+        ay.write(reg, value);
       }
     }
     int16_t a[AUDIO_CHUNK], b[AUDIO_CHUNK];
     ym.renderSsg(a, AUDIO_CHUNK);
-    ay.render(regs, b, AUDIO_CHUNK);
+    ay.render(b, AUDIO_CHUNK);
     TEST_ASSERT_EQUAL_INT16_ARRAY(b, a, AUDIO_CHUNK);
   }
 }

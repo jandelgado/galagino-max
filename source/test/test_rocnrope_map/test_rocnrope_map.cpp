@@ -200,13 +200,10 @@ static void test_audio(void) {
   checkAudio("rocnrope", machine, keys, 0xcbe81b11);
 }
 
-// The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
-// run the filters were set at least once.
+// The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer.
 static void test_filters(void) {
-  uint32_t audible;
-  boot<rocnrope>(nullptr);
-  audioHash(machine, keys, 0, 3000, audible);
-  TEST_ASSERT_TRUE(static_cast<rocnrope *>(machine)->sound.filterOn);
+  rocnrope *g = boot<rocnrope>(nullptr);
+  checkFilterSelect(*g, 0, g->map);
 }
 
 // Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.

@@ -84,7 +84,7 @@ bool HAL_HOT_CODE McrSsio::idle(const Z80 &cpu) const {
 
 void McrSsio::reset() {
   memset(latches, 0, sizeof(latches));
-  memset(regs, 0, sizeof(regs));
+  Ay8910::resetBank(ay);
   ayAddr[0] = ayAddr[1] = 0;
   statusByte = 0;
   count14024 = 0;
@@ -152,7 +152,7 @@ uint8_t HAL_HOT_CODE McrSsio::rd(uint16_t a) {
   case 0xb:
     if ((a & 3) == 1) {
       const int chip = (a >> 12) - 0xa;
-      return regs[chip * Ay8910::REG_COUNT + ayAddr[chip]];
+      return ay[chip].read(ayAddr[chip]);
     }
     return 0xff;
   case 0xe:
@@ -176,7 +176,7 @@ void HAL_HOT_CODE McrSsio::wr(uint16_t a, uint8_t v) {
     if ((a & 3) == 0) {
       ayAddr[chip] = v & 0x0f;
     } else if ((a & 3) == 2) {
-      regs[chip * Ay8910::REG_COUNT + ayAddr[chip]] = v;
+      ay[chip].write(ayAddr[chip], v);
     }
     return;
   }
@@ -191,12 +191,11 @@ void HAL_HOT_CODE McrSsio::wr(uint16_t a, uint8_t v) {
 // AY port A: duty of voices 0 (low nibble) and 1, port B: voice 2
 void McrSsio::applyVolumes() {
   enum { PORT_A = 14, PORT_B = 15, MUTE = 0x80 };
-  const bool mute = regs[Ay8910::REG_COUNT + PORT_B] & MUTE;
+  const bool mute = ay[1].read(PORT_B) & MUTE;
 
   for (int chip = 0; chip < 2; chip++) {
-    const uint8_t *r = regs + chip * Ay8910::REG_COUNT;
-    const uint8_t duty[3] = {(uint8_t)(r[PORT_A] & 0x0f), (uint8_t)(r[PORT_A] >> 4),
-                             (uint8_t)(r[PORT_B] & 0x0f)};
+    const uint8_t portA = ay[chip].read(PORT_A), portB = ay[chip].read(PORT_B);
+    const uint8_t duty[3] = {(uint8_t)(portA & 0x0f), (uint8_t)(portA >> 4), (uint8_t)(portB & 0x0f)};
     for (int v = 0; v < 3; v++) {
       ay[chip].setChannelGain(v, mute ? 0 : dutyGain[duty[v]]);
     }
@@ -205,7 +204,7 @@ void McrSsio::applyVolumes() {
 
 void McrSsio::render(int16_t *out, int n) {
   applyVolumes();
-  Ay8910::renderBank(ay, regs, out, n);
+  Ay8910::renderBank(ay, out, n);
   audioShiftRight(out, n, MIX_SHIFT);
 }
 

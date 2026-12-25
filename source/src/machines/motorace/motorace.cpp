@@ -110,6 +110,7 @@ void motorace::init(Input *inp, unsigned short *fb, sprite_S *sb, unsigned char 
 
 void motorace::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   scroll_x_low = 0;
   scroll_x_high = 0;
   flipscreen = 0;
@@ -118,7 +119,6 @@ void motorace::reset() {
   snd_port1 = 0;
   snd_port2 = 0;
   memset(ay_addr, 0, sizeof(ay_addr));
-  memset(ay_regs, 0, sizeof(ay_regs));
 
   g_motorace_instance = this;
   m6803_ext_read_fn   = motorace_snd_read;
@@ -150,10 +150,10 @@ uint8_t motorace::snd_port_read(uint8_t port) {
     if (snd_port2 & 0x08) {
       unsigned char reg = ay_addr[0] & 0x0F;
       if (reg == 14) return sound_cmd;
-      return ay_regs[0][reg];
+      return ay[0].read(reg);
     }
     if (snd_port2 & 0x10)
-      return ay_regs[1][ay_addr[1] & 0x0F];
+      return ay[1].read(ay_addr[1]);
     return 0xFF;
   }
   if (port == 2) return 0x00;
@@ -168,16 +168,8 @@ void motorace::snd_port_write(uint8_t port, uint8_t val) {
         if (snd_port2 & 0x08) ay_addr[0] = snd_port1 & 0x0F;
         if (snd_port2 & 0x10) ay_addr[1] = snd_port1 & 0x0F;
       } else {
-        if (snd_port2 & 0x08) {
-          unsigned char reg = ay_addr[0] & 0x0F;
-          ay_regs[0][reg] = snd_port1;
-          if (reg < 14) soundregs[reg] = snd_port1;
-        }
-        if (snd_port2 & 0x10) {
-          unsigned char reg = ay_addr[1] & 0x0F;
-          ay_regs[1][reg] = snd_port1;
-          if (reg < 14) soundregs[16 + reg] = snd_port1;
-        }
+        if (snd_port2 & 0x08) { ay[0].write(ay_addr[0], snd_port1); }
+        if (snd_port2 & 0x10) { ay[1].write(ay_addr[1], snd_port1); }
       }
       m6803_internal_ram[0x3D] = 1;
     }

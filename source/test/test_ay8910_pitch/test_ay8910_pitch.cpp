@@ -43,8 +43,11 @@ static Regs envelopeRegs(uint8_t shape, uint16_t period) {
 }
 
 static void render(Ay8910 &ay, const Regs &regs, int n) {
+  for (int r = 0; r < Ay8910::REG_COUNT; r++) {
+    ay.write(r, regs.r[r]);
+  }
   for (int i = 0; i < n; i += AUDIO_CHUNK) {
-    ay.render(regs.r, out + i, AUDIO_CHUNK);
+    ay.render(out + i, AUDIO_CHUNK);
   }
 }
 

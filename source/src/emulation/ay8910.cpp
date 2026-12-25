@@ -15,7 +15,7 @@ inline int32_t Ay8910::amplitude(int ch, int level) const {
   return flags & LOG_VOLUME ? (chanGain[ch] * LOG_STEPS[level] + 128) >> 8 : chanGain[ch] * level;
 }
 
-void HAL_HOT_CODE Ay8910::render(const uint8_t *regs, int16_t *out, int n) {
+void HAL_HOT_CODE Ay8910::render(int16_t *out, int n) {
   // Unheard noise stands still: at period 0, the value games leave there
   // when they use no noise, it costs up to 5 shifts per sample.
   bool noiseHeard = false;

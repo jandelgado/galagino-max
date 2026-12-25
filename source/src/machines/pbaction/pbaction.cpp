@@ -74,6 +74,7 @@ pbaction::pbaction()
 
 void pbaction::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   m_scroll = 0;
   m_flip = false;
   m_nmi_mask = false;
@@ -229,7 +230,7 @@ void pbaction::outZ80(unsigned short Port, unsigned char Value) {
   if ((p & 1) == 0)
     ay_address[chip] = Value & 0x0f;
   else
-    soundregs[(chip * 16) + ay_address[chip]] = Value;
+    ay[chip].write(ay_address[chip], Value);
 }
 
 unsigned char pbaction::inZ80(unsigned short Port) {
@@ -237,9 +238,9 @@ unsigned char pbaction::inZ80(unsigned short Port) {
     return 0xff;
 
   unsigned char p = Port & 0xff;
-  if (p == 0x11) return soundregs[0 * 16 + ay_address[0]];
-  if (p == 0x21) return soundregs[1 * 16 + ay_address[1]];
-  if (p == 0x31) return soundregs[2 * 16 + ay_address[2]];
+  if (p == 0x11) return ay[0].read(ay_address[0]);
+  if (p == 0x21) return ay[1].read(ay_address[1]);
+  if (p == 0x31) return ay[2].read(ay_address[2]);
   return 0xff;
 }
 

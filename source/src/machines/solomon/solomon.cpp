@@ -73,6 +73,7 @@ solomon::solomon()
 
 void solomon::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   nmi_mask = false;
   audio_irq = false;
   audio_nmi = false;
@@ -228,7 +229,7 @@ void solomon::outZ80(unsigned short Port, unsigned char Value) {
     return;
   }
   if (p & 1) {
-    soundregs[chip * 16 + ay_address[chip]] = Value;
+    ay[chip].write(ay_address[chip], Value);
   } else {
     ay_address[chip] = Value & 0x0f;
   }

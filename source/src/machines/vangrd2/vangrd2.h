@@ -80,7 +80,6 @@ private:
   // plus the wave 360 * 0.30 / 0.70 = 154: at most AUDIO_MAX
   static const uint8_t AY_GAIN = 4;
   static const int16_t WAVE_PEAK = 154;
-  static_assert(AY_CHIPS * Ay8910::REG_COUNT <= sizeof(soundregs), "AY registers do not fit soundregs");
 
   static uint8_t readIn1(unsigned keys);
 
@@ -108,8 +107,7 @@ private:
   volatile uint8_t led_boom = 0; // frames left, set by the emulation core
 #endif
 
-  // sound board (emulation core): AY registers in machineBase::soundregs,
-  // the address latch of each chip, NMI line (244 Hz timer, acked by a
+  // sound board (emulation core): the address latch of each AY, NMI line (244 Hz timer, acked by a
   // read), cycles towards the next tick (in units of 1 / 244 cycle)
   uint8_t ay_addr[AY_CHIPS] = {};
   bool snd_nmi_line = false;

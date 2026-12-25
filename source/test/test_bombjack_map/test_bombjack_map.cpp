@@ -20,6 +20,7 @@
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/bombjack/bombjack.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -120,7 +121,9 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, m->palette, sizeof(m->palette));
   h = hash(h, m->bombjack_palette, sizeof(m->bombjack_palette));
   (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  uint8_t soundregs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, soundregs, WITH_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>

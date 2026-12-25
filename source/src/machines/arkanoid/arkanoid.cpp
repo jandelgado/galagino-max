@@ -35,6 +35,7 @@ arkanoid::arkanoid()
 
 void arkanoid::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   irq_pending = false;
   ctrl = 0;
   ay_addr = 0;
@@ -63,7 +64,7 @@ unsigned char arkanoid::ioRead(unsigned short Addr) {
     case 0xD001:
       if (ay_addr == AY_PORT_A) { return 0xFF; }
       if (ay_addr == AY_PORT_B) { return ARKANOID_DSW; }
-      return soundregs[ay_addr];
+      return ay[0].read(ay_addr);
     case 0xD008: return 0x00;   // bootleg kludge read, 0 for arkangc
     case 0xD00C: {
       uint8_t v = SYSTEM_IDLE;
@@ -84,7 +85,7 @@ unsigned char arkanoid::ioRead(unsigned short Addr) {
 void arkanoid::ioWrite(unsigned short Addr, unsigned char Value) {
   switch (Addr) {
     case 0xD000: ay_addr = Value & 0x0F; return;
-    case 0xD001: soundregs[ay_addr] = Value; return;
+    case 0xD001: ay[0].write(ay_addr, Value); return;
     // bits 0-1 flip screen: not drawn. Set only by the Flip Screen DIP or in
     // cocktail mode; default DIPs keep them 0 (host run, 30000 frames)
     case 0xD008: ctrl = Value; return;   // flip, banks

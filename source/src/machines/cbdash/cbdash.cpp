@@ -128,6 +128,11 @@ cbdash::cbdash()
   }
 }
 
+void cbdash::reset() {
+  machineBase::reset();
+  Ay8910::resetBank(ay);
+}
+
 void cbdash::start() {
   // start() runs twice; Arena has no free
   if (!main_ram) {
@@ -401,12 +406,12 @@ void cbdash::audio_write(m6502_t *cpu, uint16_t addr, uint8_t val) {
   if (addr < 0x2000) { s->sound_ack &= ~SOUND_ACK_DATA; return; }
 
   if (addr >= 0x2000 && addr < 0x3000) {
-    if (s->ay_addr[0] < AY_REGS) { s->soundregs[0x00 + s->ay_addr[0]] = val; }
+    if (s->ay_addr[0] < AY_REGS) { s->ay[0].write(s->ay_addr[0], val); }
     return;
   }
   if (addr >= 0x4000 && addr < 0x5000) { s->ay_addr[0] = val & 0x0f; return; }
   if (addr >= 0x6000 && addr < 0x7000) {
-    if (s->ay_addr[1] < AY_REGS) { s->soundregs[0x10 + s->ay_addr[1]] = val; }
+    if (s->ay_addr[1] < AY_REGS) { s->ay[1].write(s->ay_addr[1], val); }
     return;
   }
   if (addr >= 0x8000 && addr < 0x9000) { s->ay_addr[1] = val & 0x0f; return; }
@@ -538,7 +543,7 @@ void cbdash::gameLeds(CRGB *leds) {
 void cbdash::renderAudio(int16_t *out, int n) {
   int16_t ssg[AUDIO_CHUNK];
   renderSid(out, n);
-  Ay8910::renderBank(ay, soundregs, ssg, n);
+  Ay8910::renderBank(ay, ssg, n);
   audioAdd(out, ssg, n);
   audioClampAll(out, n, AUDIO_MAX);
 }

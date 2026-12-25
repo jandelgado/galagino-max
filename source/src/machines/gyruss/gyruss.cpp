@@ -174,6 +174,7 @@ void gyruss::reset() {
   sub_cpu.konami1 = 1;
 
   machineBase::reset();
+  Ay8910::resetBank(ay);
   memset(sub_ram, 0, sizeof(sub_ram));
   memset(multiplex, 0, sizeof(multiplex));
   memset(shared_ram, 0, sizeof(shared_ram));
@@ -280,7 +281,6 @@ static const uint8_t PORT_AY_LAST = 0x12;
 static const uint8_t AY_FUNC_ADDRESS = 0;
 static const uint8_t AY_FUNC_READ = 1;
 static const uint8_t AY_FUNC_WRITE = 2;
-static const uint8_t AY_REGS = 16;
 static const uint8_t TIMER_CHIP = 2;   // AY3
 static const uint8_t TIMER_PORT = 14;  // its port A register
 
@@ -303,7 +303,7 @@ void HAL_HOT_CODE gyruss::outZ80(unsigned short Port, unsigned char Value) {
   if (func == AY_FUNC_ADDRESS) {
     ay_address[chip] = Value & 0x0F;
   } else if (func == AY_FUNC_WRITE) {
-    soundregs[chip * AY_REGS + ay_address[chip]] = Value;
+    ay[chip].write(ay_address[chip], Value);
   }
 }
 
@@ -318,7 +318,7 @@ unsigned char HAL_HOT_CODE gyruss::inZ80(unsigned short Port) {
   if (chip == TIMER_CHIP && reg == TIMER_PORT) {
     return audioTimer();
   }
-  return soundregs[chip * AY_REGS + reg];
+  return ay[chip].read(reg);
 }
 
 // AY3 port A: a timer off the audio CPU clock (MAME gyruss_portA_r)

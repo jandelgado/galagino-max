@@ -1,4 +1,3 @@
-#include <string.h>
 #include "../hal/hal_attr.h"
 #include "ym2203.h"
 #include "ym2203fm.h"
@@ -26,7 +25,7 @@ void HAL_HOT_CODE Ym2203::writeAddress(uint8_t a) {
 void HAL_HOT_CODE Ym2203::writeData(uint8_t value) {
   busy_left = 32u * pre;  // ymfm ym2203::write_data
   if (addr < Ay8910::REG_COUNT) {
-    ssg_regs[addr] = value;
+    ssg.write(addr, value);
     return;
   }
   switch (addr) {
@@ -52,7 +51,7 @@ void HAL_HOT_CODE Ym2203::writeData(uint8_t value) {
 
 void Ym2203::reset(void) {
   addr = 0;
-  memset(ssg_regs, 0, sizeof(ssg_regs));
+  ssg.reset();
   a_val = 0;
   b_val = 0;
   setPrescaler(PRESCALER_RESET);
@@ -114,4 +113,4 @@ void HAL_HOT_CODE Ym2203::tick(uint32_t cycles) {
   }
 }
 
-void Ym2203::renderSsg(int16_t *out, int n) { ssg.render(ssg_regs, out, n); }
+void Ym2203::renderSsg(int16_t *out, int n) { ssg.render(out, n); }

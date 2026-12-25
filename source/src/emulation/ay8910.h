@@ -2,12 +2,14 @@
 #define AY8910_H
 
 #include <stdint.h>
+#include <string.h>
 #include "audio_mix.h"
 
 // General Instrument AY-3-8910 PSG, also the SSG part of the YM2203: three
-// square-wave tones, a noise LFSR and one envelope generator. render()
-// reads the 16 register bytes the CPU wrote (R0-R15). Output at the chip's
-// own scale, up to +-(3 * 15 * gain), not clipped.
+// square-wave tones, a noise LFSR and one envelope generator. The CPU's
+// writes go to write() on the emulation core, render() reads the registers
+// (R0-R15) on the audio core. The I/O ports R14 / R15 are plain storage.
+// Output at the chip's own scale, up to +-(3 * 15 * gain), not clipped.
 class Ay8910 {
 public:
   static const int REG_COUNT = 16;
@@ -22,10 +24,22 @@ public:
   // gain: output per volume step
   Ay8910(uint32_t clock_hz, uint8_t gain, uint8_t flags = 0);
 
+  void write(uint8_t reg, uint8_t value) { regs[reg] = value; }
+  uint8_t read(uint8_t reg) const { return regs[reg]; }
+  // /RESET: all registers 0
+  void reset(void) { memset(regs, 0, sizeof(regs)); }
+
+  template <int N>
+  static void resetBank(Ay8910 (&chips)[N]) {
+    for (Ay8910 &chip : chips) {
+      chip.reset();
+    }
+  }
+
   // may run on the other core than render(): one aligned write
   void setClock(uint32_t clock_hz) { step = ((uint64_t)clock_hz << FRAC) / (8 * SAMPLE_HZ); }
 
-  void render(const uint8_t *regs, int16_t *out, int n);
+  void render(int16_t *out, int n);
 
   // scale voice ch by g / 16 (16 = 1.0), e.g. MCR SSIO duty-cycle volume
   void setChannelGain(int ch, uint8_t g) { chanGain[ch] = gain * g / 16; }
@@ -33,19 +47,19 @@ public:
   // one-pole low-pass on voice ch, 0 Hz = off (RC filters of the Konami sound board)
   void setLowpass(int ch, uint16_t hz);
 
-  // sum of count chips, chip c's registers at regs[c * REG_COUNT]
-  static void renderBank(Ay8910 *chips, int count, const uint8_t *regs, int16_t *out, int n) {
-    chips[0].render(regs, out, n);
+  // sum of count chips
+  static void renderBank(Ay8910 *chips, int count, int16_t *out, int n) {
+    chips[0].render(out, n);
     for (int c = 1; c < count; c++) {
       int16_t part[AUDIO_CHUNK];
-      chips[c].render(regs + c * REG_COUNT, part, n);
+      chips[c].render(part, n);
       audioAdd(out, part, n);
     }
   }
 
   template <int N>
-  static void renderBank(Ay8910 (&chips)[N], const uint8_t *regs, int16_t *out, int n) {
-    renderBank(chips, N, regs, out, n);
+  static void renderBank(Ay8910 (&chips)[N], int16_t *out, int n) {
+    renderBank(chips, N, out, n);
   }
 
 private:
@@ -60,6 +74,8 @@ private:
 
   int32_t amplitude(int ch, int level) const;
   void stepEnvelope(void);
+
+  uint8_t regs[REG_COUNT] = {};  // written by the emulation core
 
   uint32_t step;  // counter units (clock / 8) per output sample, 18.14
   uint8_t gain;

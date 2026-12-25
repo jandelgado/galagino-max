@@ -202,7 +202,7 @@ private:
   bool sound_irq = false;
   uint16_t sound_irq_slices = 0;
   int32_t cycles_run[2] = {};   // per CPU, this frame, may run ahead into the next
-  uint8_t ay_addr[4] = {};  // register select per chip, regs in soundregs[16 * chip]
+  uint8_t ay_addr[4] = {};  // register select per chip
 
   // MAME mix: AY#0 0.15, AY#1 0.5, AY#2 0.5, AY#3 1.0 (AY#0 rounded up).
   // All four at full volume would reach 810, renderAudio() clamps; played

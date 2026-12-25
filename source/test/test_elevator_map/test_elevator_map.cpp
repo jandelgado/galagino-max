@@ -26,6 +26,7 @@
 #include "../../src/machines/elevator/elevator.cpp"
 #include "../../src/machines/jungleh/jungleh.cpp"
 #include "../../src/machines/alpine/alpine.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -140,7 +141,9 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, &m->sound_irq_slices, sizeof(m->sound_irq_slices));
   h = hash(h, m->cycles_run, sizeof(m->cycles_run));
   (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  uint8_t soundregs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, soundregs, WITH_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>

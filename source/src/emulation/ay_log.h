@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <atomic>
 #include <stdint.h>
-#include <string.h>
 
 #include "audio_mix.h"
 
@@ -16,10 +15,10 @@
 // every 0.3 ms. The log replays them in the slice they happened in.
 //
 //   emulation core (run_frame)          audio core (renderAudio)
-//     beginFrame(steps)                   play(out, n, render):
+//     beginFrame(steps)                   play(out, n, apply, render):
 //     at(step); write(reg, val) ...         per 8-sample slice:
-//     endFrame()  -- ring of writes -->       apply due writes to regs
-//                                             render(regs, out, 8)
+//     endFrame()  -- ring of writes -->       apply(reg, val) for due writes
+//                                             render(out, 8)
 //
 // One frame is FRAME_SAMPLES long on the audio side. The audio side leaves
 // a frame only at its end marker, so it follows the emulation when that
@@ -32,8 +31,8 @@
 // The ring is single producer, single consumer. A full ring drops writes,
 // never the frame markers.
 //
-// REGS: register count of all chips, reg = chip * 16 + register.
-template <int REGS> class AyLog {
+// reg is the owner's numbering, 0 to 254, e.g. chip * 16 + register.
+class AyLog {
 public:
   static const int FRAME_SAMPLES = 400;  // 24 kHz / 60 Hz
   static const int SLICE_SAMPLES = 8;    // replay granularity, 0.33 ms
@@ -49,7 +48,6 @@ public:
     head.store(0, std::memory_order_relaxed);
     tail.store(0, std::memory_order_relaxed);
     queued.store(0, std::memory_order_relaxed);
-    memset(regs, 0, sizeof(regs));
     cursor = 0;
     step = 0;
     steps = 1;
@@ -81,14 +79,15 @@ public:
 
   // --- audio core ---
 
-  // Fills out[0..n) in slices: render(const uint8_t *regs, int16_t *out, int count)
-  template <typename Render> void play(int16_t *out, int n, Render render) {
+  // Fills out[0..n) in slices: apply(uint8_t reg, uint8_t value) for each
+  // write due, then render(int16_t *out, int count)
+  template <typename Apply, typename Render> void play(int16_t *out, int n, Apply apply, Render render) {
     for (int i = 0; i < n; i += SLICE_SAMPLES) {
-      drain(cursor + SLICE_SAMPLES);
-      render(regs, out + i, SLICE_SAMPLES);
+      drain(cursor + SLICE_SAMPLES, apply);
+      render(out + i, SLICE_SAMPLES);
       cursor += SLICE_SAMPLES;
       if (cursor >= FRAME_SAMPLES) {
-        endOfFrame();
+        endOfFrame(apply);
       }
     }
   }
@@ -120,8 +119,8 @@ private:
   }
 
   // true if the head was an end marker, now consumed
-  bool popMarker(void) {
-    drain(UINT32_MAX);
+  template <typename Apply> bool popMarker(Apply &apply) {
+    drain(UINT32_MAX, apply);
     const uint16_t h = head.load(std::memory_order_relaxed);
     if (h == tail.load(std::memory_order_acquire) || ring[h].reg != MARKER) {
       return false;
@@ -132,24 +131,22 @@ private:
   }
 
   // applies the writes due before sample `limit` of the current frame
-  void drain(uint32_t limit) {
+  template <typename Apply> void drain(uint32_t limit, Apply &apply) {
     uint16_t h = head.load(std::memory_order_relaxed);
     while (h != tail.load(std::memory_order_acquire)) {
       const Entry e = ring[h];
       if (e.reg == MARKER || e.pos >= limit) {
         break;
       }
-      if (e.reg < REGS) {
-        regs[e.reg] = e.value;
-      }
+      apply(e.reg, e.value);
       h = (h + 1) & (CAPACITY - 1);
     }
     head.store(h, std::memory_order_release);
   }
 
   // Next frame once the end marker is there; else wait on the last slice.
-  void endOfFrame(void) {
-    if (!popMarker()) {
+  template <typename Apply> void endOfFrame(Apply &apply) {
+    if (!popMarker(apply)) {
       cursor = FRAME_SAMPLES - SLICE_SAMPLES;
       return;
     }
@@ -157,7 +154,7 @@ private:
 
     // emulation far ahead: catch up by applying whole frames at once
     if (queued.load(std::memory_order_acquire) > MAX_LEAD) {
-      while (queued.load(std::memory_order_acquire) > KEEP_LEAD && popMarker()) {
+      while (queued.load(std::memory_order_acquire) > KEEP_LEAD && popMarker(apply)) {
       }
     }
   }
@@ -166,7 +163,6 @@ private:
   std::atomic<uint16_t> head{0};  // audio core
   std::atomic<uint16_t> tail{0};  // emulation core
   std::atomic<uint16_t> queued{0};  // frames with an end marker in the ring
-  uint8_t regs[REGS] = {};        // audio core: register state being played
   uint32_t cursor = 0;            // audio core: sample inside the frame
   uint32_t step = 0;              // emulation core
   uint32_t steps = 1;

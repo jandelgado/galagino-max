@@ -25,6 +25,11 @@ _1942::_1942()
   _1942_colormap_tiles.data();
 }
 
+void _1942::reset(void) {
+  machineBase::reset();
+  Ay8910::resetBank(ay);
+}
+
 void _1942::start(void) {
   rom_cpu1_ptr = _1942_rom_cpu1.data();
   rom_cpu2_ptr = _1942_rom_cpu2.data();
@@ -172,10 +177,10 @@ void _1942::ioWrite(unsigned short Addr, unsigned char Value) {
   } else {
     // AY's
     if((Addr & 0x8000) == 0x8000) {
-      int ay = (Addr & 0x4000) != 0;
+      int chip = (Addr & 0x4000) != 0;
       
-      if(Addr & 1) soundregs[16 * ay + _1942_ay_addr[ay]] = Value;      
-      else   	   _1942_ay_addr[ay] = Value & 15;
+      if(Addr & 1) ay[chip].write(_1942_ay_addr[chip], Value);
+      else   	   _1942_ay_addr[chip] = Value & 15;
       
       return;
     }

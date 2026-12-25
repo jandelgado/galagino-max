@@ -38,7 +38,8 @@ vulgus::vulgus()
 }
 
 void vulgus::reset() {
-  machineBase::reset();               // clears memory[] and soundregs, resets both Z80s
+  machineBase::reset();               // clears memory[], resets both Z80s
+  Ay8910::resetBank(ay);
   scroll_lo[0] = scroll_lo[1] = scroll_hi[0] = scroll_hi[1] = 0;
   palette_bank = 0;
   soundlatch = 0;
@@ -112,7 +113,7 @@ void vulgus::ioWrite(unsigned short Addr, unsigned char Value) {
     if ((Addr & 0xBFFE) != 0x8000) { return; }           // AY 1 at 0x8000, AY 2 at 0xC000
     const int chip = (Addr & 0x4000) ? 1 : 0;
     if (Addr & 1) {
-      soundregs[16 * chip + ay_addr[chip]] = Value;
+      ay[chip].write(ay_addr[chip], Value);
     } else {
       ay_addr[chip] = Value & 15;
     }

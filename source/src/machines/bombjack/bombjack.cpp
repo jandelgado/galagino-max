@@ -34,6 +34,7 @@ bombjack::bombjack()
 
 void bombjack::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
 }
 
 // Main CPU: ROM (two ranges of one image), RAM, video and color RAM. Video
@@ -240,17 +241,17 @@ void bombjack::outZ80(unsigned short Port, unsigned char Value) {
     ay_address[chip_id] = Value & 0x0F;
   }
   else { // Scrittura ai dati del registro
-    soundregs[(chip_id * 16) + ay_address[chip_id]] = Value;
+    ay[chip_id].write(ay_address[chip_id], Value);
   }
 }
 
 unsigned char bombjack::inZ80(unsigned short Port) {
   if ((Port & 0xFF) == 0x01)
-    return soundregs[ay_address[0]];
+    return ay[0].read(ay_address[0]);
   else if ((Port & 0xFF) == 0x11)
-    return soundregs[(1 * 16) + ay_address[1]];
+    return ay[1].read(ay_address[1]);
   else if ((Port & 0xFF) == 0x81)
-    return soundregs[(2 * 16) + ay_address[2]];
+    return ay[2].read(ay_address[2]);
   else
     return 0xff;
 }

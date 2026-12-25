@@ -1,5 +1,5 @@
 // AyLog: timestamped AY register writes, replayed in 8-sample slices.
-#include <functional>
+#include <algorithm>
 #include <unity.h>
 
 #include "../../src/emulation/ay_log.h"
@@ -7,36 +7,42 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-static const int REGS = 16;
-static const int SLICE = AyLog<REGS>::SLICE_SAMPLES;
-static const int FRAME = AyLog<REGS>::FRAME_SAMPLES;
+static const int SLICE = AyLog::SLICE_SAMPLES;
+static const int FRAME = AyLog::FRAME_SAMPLES;
 
 // records reg 0 as seen by each rendered slice
 struct Capture {
+  uint8_t reg0 = 0;
   uint8_t seen[FRAME * 3 / SLICE];
   uint8_t last = 0;
   int slices = 0;
 
-  void operator()(const uint8_t *regs, int16_t *out, int n) {
+  void apply(uint8_t reg, uint8_t value) {
+    TEST_ASSERT_EQUAL(0, reg);
+    reg0 = value;
+  }
+
+  void render(int n) {
     TEST_ASSERT_EQUAL(SLICE, n);
     if (slices < (int)sizeof(seen)) {
-      seen[slices] = regs[0];
+      seen[slices] = reg0;
     }
-    last = regs[0];
+    last = reg0;
     slices++;
   }
 };
 
-static void playSamples(AyLog<REGS> &log, Capture &cap, int samples) {
+static void playSamples(AyLog &log, Capture &cap, int samples) {
   int16_t out[64];
   for (int done = 0; done < samples; done += 64) {
-    log.play(out, std::min(64, samples - done), std::ref(cap));
+    log.play(out, std::min(64, samples - done), [&](uint8_t reg, uint8_t value) { cap.apply(reg, value); },
+             [&](int16_t *, int n) { cap.render(n); });
   }
 }
 
 // a write 100 samples into the frame is not heard before slice 12
 static void test_write_lands_in_its_slice(void) {
-  AyLog<REGS> log;
+  AyLog log;
   log.beginFrame(1000);
   log.at(250);  // 250 / 1000 * 400 = sample 100
   log.write(0, 7);
@@ -52,7 +58,7 @@ static void test_write_lands_in_its_slice(void) {
 
 // two writes inside one frame are both heard, in order
 static void test_fast_writes_are_not_lost(void) {
-  AyLog<REGS> log;
+  AyLog log;
   log.beginFrame(1000);
   for (int i = 0; i < 40; i++) {
     log.at(i * 25);  // every 10 samples
@@ -71,7 +77,7 @@ static void test_fast_writes_are_not_lost(void) {
 
 // without a published frame the last register values hold, no stall
 static void test_empty_log_holds_registers(void) {
-  AyLog<REGS> log;
+  AyLog log;
   log.beginFrame(1000);
   log.at(0);
   log.write(0, 9);
@@ -84,7 +90,7 @@ static void test_empty_log_holds_registers(void) {
 
 // the next frame is not replayed before the previous one has played out
 static void test_frames_play_in_sequence(void) {
-  AyLog<REGS> log;
+  AyLog log;
   log.beginFrame(1000);
   log.at(0);
   log.write(0, 1);
@@ -102,7 +108,7 @@ static void test_frames_play_in_sequence(void) {
 
 // a full ring drops writes but keeps the frame markers
 static void test_overflow_keeps_frames(void) {
-  AyLog<REGS> log;
+  AyLog log;
   for (int f = 0; f < 4; f++) {
     log.beginFrame(1000);
     for (int i = 0; i < 2000; i++) {
@@ -121,7 +127,7 @@ static void test_overflow_keeps_frames(void) {
 // latency until the ring overflows and silence writes are lost: the audio
 // side skips frames, keeping their register writes.
 static void test_lead_is_bounded(void) {
-  AyLog<REGS> log;
+  AyLog log;
   const int FRAMES = 40;
   for (int f = 0; f < FRAMES; f++) {
     log.beginFrame(1000);
@@ -138,7 +144,7 @@ static void test_lead_is_bounded(void) {
 // the emulation runs 4 frames per 3 played, 100 writes each: the final
 // state arrives and nothing was dropped on the way
 static void test_fast_emulation_keeps_final_state(void) {
-  AyLog<REGS> log;
+  AyLog log;
   Capture cap;
   int produced = 0;
   for (int f = 0; f < 120; f++) {

@@ -23,6 +23,7 @@
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/snk/snk_board.cpp"
 #include "../../src/machines/hal21/hal21.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -128,7 +129,9 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, m->irq_pending, sizeof(m->irq_pending));
   h = hash(h, &m->sound_budget, sizeof(m->sound_budget));
   (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  uint8_t soundregs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, soundregs, WITH_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>

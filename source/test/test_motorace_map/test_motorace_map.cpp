@@ -20,6 +20,7 @@
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/motorace/motorace.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -117,14 +118,18 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
     h = hash(h, &machine->cpu[c], offsetof(Z80, R) + 1);
   }
   h = hash(h, memory, sizeof(memory));
-  h = hash(h, m->ay_regs, sizeof(m->ay_regs));
+  uint8_t ayRegs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, ayRegs, WITH_PORTS);
+  h = hash(h, ayRegs, 2 * Ay8910::REG_COUNT);
   h = hash(h, m->ay_addr, sizeof(m->ay_addr));
   h = hash(h, &m->scroll_x_low, sizeof(m->scroll_x_low));
   h = hash(h, &m->scroll_x_high, sizeof(m->scroll_x_high));
   h = hash(h, &m->flipscreen, sizeof(m->flipscreen));
   h = hash(h, &m->sound_cmd, sizeof(m->sound_cmd));
   (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  uint8_t soundregs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, soundregs, WITHOUT_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>

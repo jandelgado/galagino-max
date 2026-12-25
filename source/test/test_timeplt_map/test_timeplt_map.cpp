@@ -180,13 +180,10 @@ static void test_audio(void) {
   checkAudio("timeplt", machine, keys, 0x07a2609e);
 }
 
-// The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer: after the audio
-// run the filters were set at least once.
+// The sound CPU's RC filter select (0x8000-0xffff) reaches the renderer.
 static void test_filters(void) {
-  uint32_t audible;
-  boot<timeplt>(nullptr);
-  audioHash(machine, keys, 0, 3000, audible);
-  TEST_ASSERT_TRUE(static_cast<timeplt *>(machine)->sound.filterOn);
+  timeplt *g = boot<timeplt>(nullptr);
+  checkFilterSelect(*g, 1, g->maps[1]);
 }
 
 // Gameplay sound (explosions) stays below +-AUDIO_MAX: no sample wraps or clips.

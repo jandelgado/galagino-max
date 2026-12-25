@@ -114,13 +114,13 @@ void mpatrol::init(Input *inp, unsigned short *fb, sprite_S *sb, unsigned char *
 
 void mpatrol::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   scroll = bg1x = bg1y = bg2x = bg2y = bgctl = 0;
   sound_cmd = 0;
   snd_port1 = 0;
   snd_port2 = 0;
   nmi_cycle_cnt = 0;
   memset(ay_addr, 0, sizeof(ay_addr));
-  memset(ay_regs, 0, sizeof(ay_regs));
 
   g_mpatrol_instance = this;
   m6803_ext_read_fn   = mpatrol_snd_read;
@@ -152,9 +152,9 @@ uint8_t mpatrol::snd_port_read(uint8_t port) {
     if (snd_port2 & 0x08) {
       uint8_t reg = ay_addr[0] & 0x0f;
       if (reg == 14) { return sound_cmd; }  // AY 45M port A = command latch
-      return ay_regs[0][reg];
+      return ay[0].read(reg);
     }
-    if (snd_port2 & 0x10) { return ay_regs[1][ay_addr[1] & 0x0f]; }
+    if (snd_port2 & 0x10) { return ay[1].read(ay_addr[1]); }
     return 0xff;
   }
   if (port == 2) { return 0x00; }
@@ -171,16 +171,8 @@ void mpatrol::snd_port_write(uint8_t port, uint8_t val) {
       if (snd_port2 & 0x08) { ay_addr[0] = snd_port1 & 0x0f; }
       if (snd_port2 & 0x10) { ay_addr[1] = snd_port1 & 0x0f; }
     } else {
-      if (snd_port2 & 0x08) {
-        uint8_t reg = ay_addr[0] & 0x0f;
-        ay_regs[0][reg] = snd_port1;
-        if (reg < 14) { soundregs[reg] = snd_port1; }
-      }
-      if (snd_port2 & 0x10) {
-        uint8_t reg = ay_addr[1] & 0x0f;
-        ay_regs[1][reg] = snd_port1;
-        if (reg < 14) { soundregs[16 + reg] = snd_port1; }
-      }
+      if (snd_port2 & 0x08) { ay[0].write(ay_addr[0], snd_port1); }
+      if (snd_port2 & 0x10) { ay[1].write(ay_addr[1], snd_port1); }
     }
   }
   snd_port2 = val;

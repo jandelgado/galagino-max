@@ -47,7 +47,6 @@ private:
   Ym2203Fm *fm;
   uint32_t clock;
   uint8_t addr = 0;
-  uint8_t ssg_regs[Ay8910::REG_COUNT] = {};
   Ay8910 ssg;
 
   // timers, plain members (emulation core only)

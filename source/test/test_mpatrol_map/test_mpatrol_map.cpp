@@ -20,6 +20,7 @@
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/mpatrol/mpatrol.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -120,12 +121,16 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   const m6803_state &c = m->snd_cpu;
   const uint32_t regs[] = {c.A, c.B, c.X, c.SP, c.PC, c.CC, c.irq_pending, c.wai_state, c.timer_counter, c.tcsr};
   h = hash(h, regs, sizeof(regs));
-  h = hash(h, m->ay_regs, sizeof(m->ay_regs));
+  uint8_t ayRegs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, ayRegs, WITH_PORTS);
+  h = hash(h, ayRegs, 2 * Ay8910::REG_COUNT);
   const uint32_t state[] = {m->sound_cmd, m->scroll, m->bg1x, m->bg1y, m->bg2x, m->bg2y, m->bgctl,
                             m->snd_port1, m->snd_port2, (uint32_t)m->nmi_cycle_cnt};
   h = hash(h, state, sizeof(state));
   (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  uint8_t soundregs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, soundregs, WITHOUT_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>

@@ -21,6 +21,7 @@
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/elevator/elevator.cpp"
 #include "../../src/machines/bioatack/bioatack.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -95,7 +96,9 @@ static uint32_t stateHash(void) {
   uint32_t h = fnv(memory, MAIN_STACK);
   h = fnv(memory + MAIN_STACK + STACK_BYTES, SOUND_STACK - MAIN_STACK - STACK_BYTES, h);
   h = fnv(memory + SOUND_STACK + STACK_BYTES, elevator::RAM_END - SOUND_STACK - STACK_BYTES, h);
-  return fnv(machine->soundregs, sizeof(machine->soundregs), h);
+  uint8_t soundregs[SOUNDREGS_SIZE];
+  aySoundregs(machine->ay, soundregs, WITH_PORTS);
+  return fnv(soundregs, sizeof(soundregs), h);
 }
 
 // credit counter (MAME bioatack: $804d 0 -> 1 on a coin, 0 after start)

@@ -16,15 +16,14 @@ static int16_t out[N];
 
 // voice A: tone period 0, tone on, noise off, volume from the envelope
 static void play(uint8_t shape, uint16_t envPeriod) {
-  uint8_t regs[16] = {0};
-  regs[7] = 0x3e;
-  regs[8] = 0x10;
-  regs[11] = envPeriod & 0xff;
-  regs[12] = envPeriod >> 8;
-  regs[13] = shape;
   Ay8910 ay(INC * 8 * N, GAIN);
+  ay.write(7, 0x3e);
+  ay.write(8, 0x10);
+  ay.write(11, envPeriod & 0xff);
+  ay.write(12, envPeriod >> 8);
+  ay.write(13, shape);
   for (int i = 0; i < N; i += AUDIO_CHUNK) {
-    ay.render(regs, out + i, AUDIO_CHUNK);
+    ay.render(out + i, AUDIO_CHUNK);
   }
 }
 

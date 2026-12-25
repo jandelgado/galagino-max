@@ -12,9 +12,16 @@ static const uint32_t CLOCK = 2000000;
 // voice 0 square tone, full volume, others silent
 static const uint8_t TONE[16] = {0x40, 0, 0, 0, 0, 0, 0, 0x3e, 0x0f};
 
+static void load(Ay8910 &ay, const uint8_t *regs) {
+  for (int r = 0; r < Ay8910::REG_COUNT; r++) {
+    ay.write(r, regs[r]);
+  }
+}
+
 static int peak(Ay8910 &ay) {
   int16_t out[AUDIO_CHUNK];
-  ay.render(TONE, out, AUDIO_CHUNK);
+  load(ay, TONE);
+  ay.render(out, AUDIO_CHUNK);
   int p = 0;
   for (int i = 0; i < AUDIO_CHUNK; i++) {
     if (abs(out[i]) > p) {
@@ -47,7 +54,8 @@ static void test_noise_only_voice_with_zero_period(void) {
   static const uint8_t NOISE[16] = {0, 0, 0, 0, 0, 0, 8, 0x2f, 0, 0x0f};  // voice B, tone off
   Ay8910 ay(CLOCK, 2);
   int16_t out[AUDIO_CHUNK];
-  ay.render(NOISE, out, AUDIO_CHUNK);
+  load(ay, NOISE);
+  ay.render(out, AUDIO_CHUNK);
   int p = 0;
   for (int i = 0; i < AUDIO_CHUNK; i++) {
     p = abs(out[i]) > p ? abs(out[i]) : p;
@@ -61,11 +69,13 @@ static void test_lowpass_cuts_high_tone(void) {
   Ay8910 plain(CLOCK, 2), filtered(CLOCK, 2);
   filtered.setLowpass(0, 720);
   int16_t out[AUDIO_CHUNK];
-  plain.render(HIGH, out, AUDIO_CHUNK);
-  filtered.render(HIGH, out, AUDIO_CHUNK);  // settle
+  load(plain, HIGH);
+  load(filtered, HIGH);
+  plain.render(out, AUDIO_CHUNK);
+  filtered.render(out, AUDIO_CHUNK);  // settle
   const int plain_peak = peak(plain);
   int p = 0;
-  filtered.render(HIGH, out, AUDIO_CHUNK);
+  filtered.render(out, AUDIO_CHUNK);
   for (int i = 0; i < AUDIO_CHUNK; i++) {
     p = abs(out[i]) > p ? abs(out[i]) : p;
   }
@@ -80,7 +90,8 @@ static int peakAt(uint8_t volume, uint8_t flags) {
   regs[8] = volume;
   Ay8910 ay(CLOCK, 5, flags);
   int16_t out[AUDIO_CHUNK];
-  ay.render(regs, out, AUDIO_CHUNK);
+  load(ay, regs);
+  ay.render(out, AUDIO_CHUNK);
   int p = 0;
   for (int i = 0; i < AUDIO_CHUNK; i++) {
     p = abs(out[i]) > p ? abs(out[i]) : p;

@@ -161,6 +161,7 @@ hal21::hal21()
 
 void hal21::reset() {
   machineBase::reset();
+  Ay8910::resetBank(ay);
   bg_x = bg_y = 0;
   sp_x = sp_y = 0;
   bg_bank = 0;
@@ -337,7 +338,7 @@ void hal21::wrSound(uint16_t Addr, uint8_t Value) {
     ay_addr[chip] = Value & (Ay8910::REG_COUNT - 1);
     return;
   }
-  soundregs[chip * Ay8910::REG_COUNT + ay_addr[chip]] = Value;
+  ay[chip].write(ay_addr[chip], Value);
 }
 
 uint16_t GAME_IRAM hal21::soundRd16(uint16_t addr) {
@@ -519,7 +520,7 @@ void hal21::run_frame() {
 }
 
 void SNK_RENDER_HOT hal21::renderAudio(int16_t *out, int n) {
-  Ay8910::renderBank(ay, soundregs, out, n);
+  Ay8910::renderBank(ay, out, n);
 }
 
 // the render input as the vblank IRQ sees it: only the visible bg window

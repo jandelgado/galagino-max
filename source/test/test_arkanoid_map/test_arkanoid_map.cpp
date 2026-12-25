@@ -19,6 +19,7 @@
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
 #include "../../src/machines/arkanoid/arkanoid.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -120,7 +121,9 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   h = hash(h, &m->ay_addr, sizeof(m->ay_addr));
   h = hash(h, &m->irq_pending, sizeof(m->irq_pending));
   (void)m;
-  return hash(h, machine->soundregs, sizeof(machine->soundregs));
+  uint8_t soundregs[SOUNDREGS_SIZE];
+  aySoundregs(m->ay, soundregs, WITH_PORTS);
+  return hash(h, soundregs, sizeof(soundregs));
 }
 
 template <class M>

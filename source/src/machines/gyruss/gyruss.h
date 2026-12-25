@@ -43,7 +43,7 @@ public:
   // (~40 Hz high-pass against the 8039 idle offset). Never step the 8039
   // here: stepping it on the video core froze gyruss on the device.
   void renderAudio(int16_t *out, int n) override {
-    Ay8910::renderBank(ay, soundregs, out, n);
+    Ay8910::renderBank(ay, out, n);
     for (int i = 0; i < n; i++) {
       out[i] += drums.filter(drumSample());
     }

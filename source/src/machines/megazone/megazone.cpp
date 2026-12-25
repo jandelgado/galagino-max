@@ -62,6 +62,7 @@ megazone::megazone()
 
 void megazone::reset() {
   machineBase::reset();   // clears memory[], resets the Z80
+  Ay8910::resetBank(ay);
   irq_mask = 0;
   scroll_x = scroll_y = 0;
   sound_latch = ay_addr = 0;
@@ -185,7 +186,7 @@ unsigned char HAL_HOT_CODE megazone::inZ80(unsigned short Port) {
   if ((Port & 0xff) > 2) {
     return 0xff;
   }
-  return ay_addr == AY_PORT_A ? ayPortA() : soundregs[ay_addr];
+  return ay_addr == AY_PORT_A ? ayPortA() : ay[0].read(ay_addr);
 }
 
 void HAL_HOT_CODE megazone::outZ80(unsigned short Port, unsigned char Value) {
@@ -195,7 +196,7 @@ void HAL_HOT_CODE megazone::outZ80(unsigned short Port, unsigned char Value) {
     return;
   }
   if (p == 0x02) {
-    soundregs[ay_addr] = Value;   // port B: RC filter caps, ignored
+    ay[0].write(ay_addr, Value);   // port B: RC filter caps, ignored
   }
 }
 
@@ -281,7 +282,7 @@ void megazone::publishVideo(void) {
 // ---- Audio ----
 
 void megazone::renderAudio(int16_t *out, int n) {
-  Ay8910::renderBank(ay, soundregs, out, n);
+  Ay8910::renderBank(ay, out, n);
   dac.render(out, n);
 }
 

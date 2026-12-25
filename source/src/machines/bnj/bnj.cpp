@@ -93,6 +93,7 @@ void bnj::mapMain() {
 
 void bnj::reset() {
   machineBase::reset();
+  resetAy();
   work_ram  = memory + WORK_RAM_OFFSET;
   video_ram = memory + VIDEORAM_OFFSET;
   color_ram = memory + COLORRAM_OFFSET;

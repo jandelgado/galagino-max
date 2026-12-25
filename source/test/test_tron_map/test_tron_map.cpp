@@ -26,6 +26,7 @@
 #include "../../src/machines/mcr/mcr_board.cpp"
 #include "../../src/machines/tron/tron.cpp"
 #include "../../src/machines/shollow/shollow.cpp"
+#include "../ay_state.h"
 #undef private
 #undef protected
 #endif
@@ -126,7 +127,9 @@ template <class M> static uint32_t run(const ArenaPlan *plan, int frames, bool p
   // SSIO by field: it holds ROM and RAM pointers
   const McrSsio &s = m->ssio;
   h = hash(h, s.latches, sizeof(s.latches));
-  h = hash(h, s.regs, sizeof(s.regs));
+  uint8_t ayRegs[SOUNDREGS_SIZE];
+  aySoundregs(s.ay, ayRegs, WITH_PORTS);
+  h = hash(h, ayRegs, 2 * Ay8910::REG_COUNT);
   const uint32_t ssio[] = {s.statusByte, s.ayAddr[0], s.ayAddr[1], s.count14024, (uint32_t)s.countCycles,
                            (uint32_t)s.debt, s.irqLine};
   h = hash(h, ssio, sizeof(ssio));

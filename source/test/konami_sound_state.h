@@ -4,12 +4,11 @@
 #include <stdint.h>
 #include <string.h>
 
-// The AY registers in the layout the machines kept in machineBase::soundregs
-// before KonamiSound, so state hashes recorded then still compare: every
-// register written (frogger, anteater) or the sound registers R0-R13 only
-// (scramble, time pilot families). Needs KonamiSound's privates public.
-enum PortRegs { WITH_PORTS, WITHOUT_PORTS };
+#include "ay_state.h"
 
+// aySoundregs() of the registers as the sound CPU reads them: every register
+// (frogger, anteater) or R0-R13 (scramble, time pilot families). Needs
+// KonamiSound's privates public.
 template <int N>
 static void oldSoundregs(const KonamiSound &sound, uint8_t (&out)[N], PortRegs ports) {
   static const int PORT_A = 14;
@@ -23,6 +22,18 @@ static void oldSoundregs(const KonamiSound &sound, uint8_t (&out)[N], PortRegs p
   for (int c = 0; c < KonamiSound::MAX_AYS; c++) {
     memset(out + c * Ay8910::REG_COUNT + PORT_A, 0, Ay8910::REG_COUNT - PORT_A);
   }
+}
+
+// A filter select written by the sound CPU reaches the renderer
+template <class M>
+static void checkFilterSelect(M &m, uint8_t cpu, const Z80Map &map) {
+  static const uint16_t SELECT = 0x0555;
+  int16_t chunk[AUDIO_CHUNK];
+
+  m.selectCpu(cpu, map);
+  m.wrZ80(m.sound.layout.filter_base + SELECT, 0);
+  m.renderAudio(chunk, AUDIO_CHUNK);
+  TEST_ASSERT_EQUAL_HEX16(SELECT, m.sound.filterSelect);
 }
 
 // Opcode fetches of the sound CPU at the heads of its idle loops. A parked

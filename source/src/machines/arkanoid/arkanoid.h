@@ -41,7 +41,7 @@ public:
 
   arkanoid();
   uint8_t machineType() override { return MCH_ARKANOID; }
-  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, soundregs, out, n); }
+  void renderAudio(int16_t *out, int n) override { Ay8910::renderBank(ay, out, n); }
   const int renderWidth() override { return WIDTH; }
   const int renderBuffer() override { return WIDTH * 2 * 8; }
   void reset() override;

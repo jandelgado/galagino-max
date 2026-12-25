@@ -60,7 +60,6 @@ private:
   uint8_t latches[4] = {0, 0, 0, 0};
   uint8_t statusByte = 0;
   uint8_t ayAddr[2] = {0, 0};
-  uint8_t regs[2 * Ay8910::REG_COUNT];
   uint8_t count14024 = 0;
   int countCycles = 0;
   int debt = 0;

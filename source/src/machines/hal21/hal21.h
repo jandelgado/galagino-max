@@ -69,7 +69,6 @@ private:
   static const uint8_t AY_CHIPS = 2;
   static const uint32_t AY_CLOCK = 2000000;
   static const uint8_t AY_GAIN = 5;  // 2 chips x 3 voices x 15 x 5 < AUDIO_MAX
-  static_assert(AY_CHIPS * Ay8910::REG_COUNT <= sizeof(soundregs), "AY registers do not fit soundregs");
 
   static uint8_t readIn1(unsigned keys);
 
@@ -86,9 +85,9 @@ private:
   volatile uint8_t led_bomb = 0; // frames left, set by the emulation core
 #endif
 
-  // sound board (emulation core): AY registers in machineBase::soundregs,
-  // the address latch of each chip, the NMI line as last seen, IRQ0 held until taken, cycles towards
-  // the next 220 Hz tick (in units of 1 / 220 cycle)
+  // sound board (emulation core): the address latch of each AY, the NMI
+  // line as last seen, IRQ0 held until taken, cycles towards the next
+  // 220 Hz tick (in units of 1 / 220 cycle)
   uint8_t ay_addr[AY_CHIPS] = {};
   bool snd_nmi_line = false;
   bool snd_irq = false;

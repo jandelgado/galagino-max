@@ -53,7 +53,7 @@ static const uint16_t SOUND_LATCH = 0xa000;
 static const uint16_t SOUND_TRIGGER = 0xa001;
 static const uint8_t TRIGGER_IRQ = 0x08;
 static const int CHUNKS_PER_FRAME = 6;
-static const int AY_REGS = 28;
+static const int AY_REGS = 32;
 
 // Register changes between the states the audio side renders, 100 frames
 // after a sound command. Command 34 writes about 950 AY registers in that
@@ -68,8 +68,10 @@ static int register_changes(int cmd, int frames) {
   m->start();
 
   int changes = 0;
+  uint8_t regs[AY_REGS] = {};
   uint8_t prev[AY_REGS] = {};
   int16_t out[AUDIO_CHUNK];
+  const auto apply = [&](uint8_t reg, uint8_t value) { regs[reg] = value; };
   for (int f = 0; f < frames; f++) {
     if (f == 20) {
       m->selectCpu(0, m->maps[0]);
@@ -79,7 +81,7 @@ static int register_changes(int cmd, int frames) {
     }
     m->run_frame();
     for (int c = 0; c < CHUNKS_PER_FRAME; c++) {
-      m->sound.log.play(out, AUDIO_CHUNK, [&](const uint8_t *regs, int16_t *, int) {
+      m->sound.log.play(out, AUDIO_CHUNK, apply, [&](int16_t *, int) {
         for (int r = 0; r < AY_REGS; r++) {
           changes += regs[r] != prev[r];
           prev[r] = regs[r];
