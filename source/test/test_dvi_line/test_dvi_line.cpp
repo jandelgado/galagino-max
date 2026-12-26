@@ -229,6 +229,28 @@ static void test_native_slot_tags(void) {
   TEST_ASSERT_TRUE(stripReady(strip, strip));
 }
 
+static void test_rotated_column(void) {
+  TEST_ASSERT_EQUAL_UINT32(0, rotatedColumn(0, 224, Mirror::OFF, Turn::CW));
+  TEST_ASSERT_EQUAL_UINT32(223, rotatedColumn(0, 224, Mirror::OFF, Turn::CCW));
+  TEST_ASSERT_EQUAL_UINT32(223, rotatedColumn(0, 224, Mirror::ON, Turn::CW));
+  TEST_ASSERT_EQUAL_UINT32(0, rotatedColumn(0, 224, Mirror::ON, Turn::CCW));
+  TEST_ASSERT_EQUAL_UINT32(10, rotatedColumn(10, 240, Mirror::OFF, Turn::CW));
+}
+
+// 3 rows of 2 columns, stride 4
+static void test_gather_column(void) {
+  const uint16_t frame[12] = {1, 2, 0, 0, 3, 4, 0, 0, 5, 6, 0, 0};
+  uint16_t out[3];
+  gatherColumn(frame, 4, 3, 1, Turn::CW, out);
+  TEST_ASSERT_EQUAL_HEX16(6, out[0]);
+  TEST_ASSERT_EQUAL_HEX16(4, out[1]);
+  TEST_ASSERT_EQUAL_HEX16(2, out[2]);
+  gatherColumn(frame, 4, 3, 0, Turn::CCW, out);
+  TEST_ASSERT_EQUAL_HEX16(1, out[0]);
+  TEST_ASSERT_EQUAL_HEX16(3, out[1]);
+  TEST_ASSERT_EQUAL_HEX16(5, out[2]);
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_swap565);
@@ -251,5 +273,7 @@ int main(int, char **) {
   RUN_TEST(test_native_first_strip);
   RUN_TEST(test_native_slot_free);
   RUN_TEST(test_native_slot_tags);
+  RUN_TEST(test_rotated_column);
+  RUN_TEST(test_gather_column);
   return UNITY_END();
 }

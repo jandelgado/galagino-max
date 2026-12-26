@@ -211,6 +211,33 @@ static inline void line2x(const uint16_t *a, const uint16_t *b, uint32_t q, uint
   }
 }
 
+// Rotated picture: the direction the picture is turned. An output line pair
+// shows one framebuffer column.
+enum class Turn : uint8_t { CW, CCW };
+
+// Framebuffer column of line pair `k` of a `width` wide game.
+static inline uint32_t rotatedColumn(uint32_t k, uint32_t width, Mirror flipX, Turn turn) {
+  const uint32_t x = turn == Turn::CW ? k : width - 1 - k;
+  return flipX == Mirror::ON ? width - 1 - x : x;
+}
+
+// Column `column` of `rows` rows into out, in output order: CW starts at the
+// bottom row. Pixels unchanged.
+static inline void gatherColumn(const uint16_t *frame, uint32_t stride, uint32_t rows,
+                                uint32_t column, Turn turn, uint16_t *out) {
+  const uint16_t *p = frame + column;
+  if (turn == Turn::CCW) {
+    for (uint32_t i = 0; i < rows; i++, p += stride) {
+      out[i] = *p;
+    }
+    return;
+  }
+  p += (rows - 1) * stride;
+  for (uint32_t i = 0; i < rows; i++, p -= stride) {
+    out[i] = *p;
+  }
+}
+
 } // namespace dvi
 } // namespace hal
 
