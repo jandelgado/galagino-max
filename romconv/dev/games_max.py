@@ -3,11 +3,14 @@
     uv run python -m dev.games_max OBJDIR --built BYTES [--budget N] [--margin N]
                                    [--built-dram BYTES --dram N] [--must X,Y] [--write]
 
-OBJDIR: objects of a firmware compiled with every game and without LTO,
-one section per function (pio_perf.ini env measure-all: mode_full flags,
-GAME_NO_IRAM, cmake -DGALAGINO_NO_LTO=1; its link fails on purpose, the
-ESP32 maps 4 MB of flash, the objects under .pio/build/measure-all/src
-remain). --built: the image size of the azdelivery-max build of the list
+OBJDIR: objects of a firmware compiled with every game and without LTO, so
+each function keeps its own section. Build env azdelivery-local with all
+games of core, 4mb and 16mb in GAMES, DEFINES=GAME_NO_IRAM and an extra ini
+(pio -c) that includes source/platformio.ini, sets its own build_dir and
+board_build.cmake_extra_args = -DGALAGINO_NO_LTO=1. The link fails on
+purpose (the image is over the 4 MB the ESP32 maps); the objects stay in
+<build_dir>/azdelivery-local/src.
+--built: the image size of the azdelivery-max build of the list
 that is in firmware.toml now: it calibrates the model (IDF libraries,
 linker relaxation) as one offset. See romconv.plan.flashpick for the model.
 
