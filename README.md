@@ -3,7 +3,7 @@
 Arcade emulator for the ESP32 with a 240x320 SPI display and for the RP2350 (Raspberry Pi Pico 2 W,
 Waveshare RP2350-PiZero) over HDMI. Fork of Galagino, now with **125+ games**.
 
-Using compression, galagino**max** can **squeeze up to 106 games into the classic ESP-WROOM-32's 4 MB 
+Using compression, galagino**max** can **squeeze up to 110 games into the classic ESP-WROOM-32's 4 MB 
 of flash**. You can also **have all 125+ games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
 
 * **New platforms and games:**
@@ -48,7 +48,7 @@ Same games and emulation on both. Differences in video, audio and input-support:
 | Bluetooth pad  | via galagino controller (I2C)      | built in, 8BitDo SN30 Pro            | no (no radio)                 |
 | Wired input    | GPIO, Nunchuk, galagino controller | same                                 | Nunchuk (default), GPIO       |
 | Frame rate     | 60 Hz (80 MHz SPI), 30 Hz (40 MHz) | 60 Hz                                | 60 Hz                         |
-| Games in flash | 75 or 106 (4 MB), all (S3, 16 MB)  | 72 (4 MB)                            | 72 or all (16 MB)             |
+| Games in flash | 75 or 110 (4 MB), all (S3, 16 MB)  | 72 (4 MB)                            | 72 or all (16 MB)             |
 | ROM downloads  | yes, WiFi                          | yes, WiFi                            | no                            |
 | Toolchain      | PlatformIO, ESP-IDF 6.1            | pico-sdk 2.2.0, CMake, no PlatformIO | same as Pico 2 W              |
 | Flashing       | USB serial                         | UF2 file onto the USB drive          | same as Pico 2 W              |
@@ -341,7 +341,7 @@ lists (`[games]`), and each mode picks lists (`[modes]`); every env of `[envs]` 
 | `[games] core`        | 40    | All modes except `max`. In `remote` these are the only games in flash |
 | `[games] 4mb`         | 36    | `local` and `full`: with `core` they fit 4 MB flash. Downloaded in `remote` |
 | `[games] 16mb`        | 68    | `full` only (16 MB flash). Downloaded in `remote`             |
-| `[games] max`         | 106   | `max` only. Overlaps the lists above, smallest games first    |
+| `[games] max`         | 110   | `max` only. Overlaps the lists above, smallest games first    |
 
 Modes: `local` = core + 4mb (76 games, 4 MB). `max` = the max list (4 MB). `full` = core + 4mb +
 16mb (16 MB). `local_bt` = local without `bublbobl`, `digdug2`, `baluba`, `esb` (72 games, Pico 2 W
