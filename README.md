@@ -535,3 +535,4 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | ASO (aso.zip)                 | ![ASO marquee](/logos/aso.png) | ![ASO screenshot](/images/aso.png) | ASO - Armored Scrum Object. FIRE=shot + missile, START=armor |
 | Bosconian (bosco.zip)         | ![Bosconian marquee](/logos/bosconian.png) | ![Bosconian screenshot](/images/bosconian.png) | Version 5. Also needs namco50.zip (50xx MCU program) and galaga.zip (54xx program). 8-way stick, FIRE=fire, START=start. Playfield whole, radar and scores in a band below |
 | Bio Attack (bioatack.zip)    | ![Bio Attack marquee](/logos/bioatack.png) | ![Bio Attack screenshot](/images/bioatack.png) | Taito SJ board without MCU. 8-way stick, FIRE=fire |
+| The Empire Strikes Back (esb.zip) | ![The Empire Strikes Back marquee](/logos/esb.png) | ![The Empire Strikes Back screenshot](/images/esb.png) | Star Wars board with banked ROM. Stick moves the yoke, position held on release. FIRE=trigger |
