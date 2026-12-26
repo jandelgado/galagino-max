@@ -24,7 +24,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Mr. Do!: mrdo.zip (4cc7623052161d858f78bda34f73bacc45413cc9)
 * Bagman: bagmanm2.zip (27232ad9b11c60960527c9de675df1e848c06e26)
 * Pengo: pengo.zip (05634373f34489bb7985090bd1605ed60a82032c), pacman.zip (dcb0bbc7e7fa5a22269715b79feb9140d4ee1b05) - sets pengoj (preferred, Popcorn tune) and pengo
-* MsPacman: mspacman.zip (1438c0c820aac16d25f20ea1e89ed080ae5c09b7), pacman.zip (dcb0bbc7e7fa5a22269715b79feb9140d4ee1b05)
+* MsPacman: mspacmab.zip (b67d6c192b18765d2a2d4012fa49965486acf488), mspacman.zip (1438c0c820aac16d25f20ea1e89ed080ae5c09b7), pacman.zip (dcb0bbc7e7fa5a22269715b79feb9140d4ee1b05) - bootleg program, graphics from mspacman.zip; mspacmbe.zip (132f222aac6f3c619d61d3d416973647a56b2a1c) works instead of mspacmab.zip
 * Galaxian: galaxian.zip (17cf6aa2cfb3a5c9341856a1fc37c830727d3c76)
 * LadyBug: ladybug.zip (766b510749149f5c3e79576fb03c0280fefb7a74)
 * Space Invaders: invaders.zip (2e971b48fcada68eedd69f94ab0924c48e9e557a)
@@ -41,6 +41,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Phoenix: phoenix.zip (5a6b39a66872940fb5c83e691c681ef908784695)
 * Burger Time: btime.zip (22c3416c76fb1e2cf38f88e655b3d5dbc8bda72f)
 * Xevious: xevious.zip (12735ab7ab5ac1b7a56874d1afe4fbbdf79a7ed5), galaga.zip (bf07d0b87e621ac4d89cf814566ee7d5bcb41978)
+* Pole Position: polepos.zip (1fe7145b883afcf5f1b7230ae7c1bf9768252a1c), galaga.zip (bf07d0b87e621ac4d89cf814566ee7d5bcb41978) - World set; galaga.zip is the 54xx program
 * Bump 'n' Jump: bnj.zip (864965a00336ed3d18dd520b98170e1bddab7929), btime.zip (22c3416c76fb1e2cf38f88e655b3d5dbc8bda72f)
 * Mappy: mappy.zip (7a0f0c6ecabf996c427a7bcf98702ec746c90cdb)
 * Gaplus: gaplus.zip (f665cda19716eebf9429bd99e7451b8ef7b3d172), gaplus-samples.zip (9b79ea9a9e22e054ab6d04117588d0d3da1b2e10) - gaplus.zip may be galaga3.zip; gaplus-samples.zip: MAME samples `gaplus.zip`, renamed ([progetto-SNAPS](https://www.progettosnaps.net/samples/))
@@ -121,6 +122,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Satan's Hollow: shollow.zip (8955d419894fe60f4f67972439ebae08dba779da), midssio.zip (54275c9833e497f71f76ab239030cc386c863991) - midssio.zip is the sound board
 * Motos: motos.zip (7498a168d5e6e5b0185219bf3b8ad8fe7d4cfba3)
 * Jungle Hunt: junglek.zip (74072d8f71cc796bd6892f2848bdc83363cebec8) - set jungleh (US)
+* Alpine Ski: alpine.zip (b28c6122a46cc58ce7f172a2c8fc2e2069718b77) - set 1
 * Mega Zone: megazone.zip (e6fd0c4af0d0365dc581ef64be88961eb0c19912)
 * Choplifter: choplift.zip (66acea8fae0583738607d92ac8ba40633834fc2e) - set chopliftu
 * Toki no Senshi (Chrono Soldier): tokisens.zip (f3a8bd4cdf1097dda102244e9f32753e4cd52780)
