@@ -1,10 +1,10 @@
 ![galaginomax logo](logos/maxlogo.png)
 
 Arcade emulator for the ESP32 with a 240x320 SPI display and for the RP2350 (Raspberry Pi Pico 2 W,
-Waveshare RP2350-PiZero) over HDMI. Fork of Galagino, now with **125+ games**.
+Waveshare RP2350-PiZero) over HDMI. Fork of Galagino, now with **144 games**.
 
 Using compression, galagino**max** can **squeeze up to 110 games into the classic ESP-WROOM-32's 4 MB 
-of flash**. You can also **have all 125+ games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
+of flash**. You can also **have all 144 games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
 
 * **New platforms and games:**
   * Atari DVG/AVG vector machines: Asteroids, Star Wars, Battle Zone, Lunar Lander, Tempest, Space Duel, Gravitar,
@@ -437,7 +437,7 @@ galagino**max** supports downloading ROMs over WiFi on demand. This allows to bu
 with fewer games built-in, and have others (the big ones) downloaded on demand over WiFi from your
 private server. Downloaded data stays in a flash cache (ESP32: 1 MB, Pico 2 W: the free flash,
 ~1.3 MB), until evicted (oldest first). Menu entries not cached yet show a little `NET` marker in
-the lower right area of the game's logo. That way, a 4 MB board **can host all 125+ games at
+the lower right area of the game's logo. That way, a 4 MB board **can host all 144 games at
 once**. Use a `*-remote` env to build images with that feature enabled.
 
 
