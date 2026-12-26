@@ -231,6 +231,29 @@ The board has 16 MB flash and no radio, so there is no Bluetooth gamepad and no 
 | `waveshare_rp2350_pizero-local`  | 72 games in flash  |
 | `waveshare_rp2350_pizero-full`   | All games in flash |
 
+#### Screen rotation (portrait monitor)
+
+Most games are upright pictures, so they fit a monitor turned into portrait much better. Both
+HDMI variants can rotate the picture:
+
+```
+make build ENV=waveshare_rp2350_pizero-local DEFINES="DVI_ROTATE=90"
+```
+
+or `#define DVI_ROTATE 90` in `config_local.h`.
+
+| `DVI_ROTATE` | Turn the monitor |
+| ---          | ---              |
+| 0 (default)  | not at all       |
+| 90           | counterclockwise |
+| 270          | clockwise        |
+
+A 224x288 game then fills 448x576 of the 640x480 signal with square pixels, instead of 448x432
+stretched sideways. Set the monitor to 4:3 or "keep aspect", else it stretches the picture.
+
+The price: moving content can show a diagonal tear, games are at most 240 columns wide (as on
+the ESP32), and vector games look less sharp on the Pico 2 W.
+
 ## Build and flash
 
 ### Tools and ROMs (both platforms)

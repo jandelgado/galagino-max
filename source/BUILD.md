@@ -61,6 +61,14 @@ buttons to ground on the 40-pin header instead (pins in the board profile). 16 M
 game), both in the `rp2350_dvi_bt` Arena with a 40 KB heap reserve checked at link. The full
 image leaves 40 KB. Test image without emulator: `ports/rp2350/dvi_pio_test/build.sh`.
 
+Rotated DVI picture (both DVI backends): `DEFINES=DVI_ROTATE=90` (or 270, degrees clockwise;
+90: top of the game at the right edge, turn the monitor counterclockwise). 2x both ways, a
+224 x 288 game fills 448 x 576 of 480 x 640. Limits: needs `DVI_SCALE` 2, games at most 240
+wide, no native vector mode, and a diagonal tear on moving content (every output line reads
+the whole framebuffer). Set the monitor to keep the 4:3 aspect. The column copy costs the
+emulation core up to ~3 ms a frame. The PiZero scanout IRQ has the least slack: check it for
+`DVI: scanout resync`.
+
 RP2350 game code overlay (every RP2350 image): the hot code of all games shares one RAM area,
 as large as the largest group. `tools/overlay.py generate` (called by `build.sh`) groups the
 machine directories that include each other, plus the CPU cores only one group uses (`_CORES`),

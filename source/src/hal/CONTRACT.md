@@ -57,8 +57,8 @@ signature. Portable code includes only `hal/hal.h` (and `hal_attr.h`). Backend s
 `HAL_VIDEO_DVI_HSTX` and `HAL_VIDEO_DVI_PIO` (RP2350-PiZero); the hardware half is
 `hal::scanout` (`rp2350/dvi/scanout.h`), one implementation per build. Strips are
 `renderWidth()` x 8 RGB565 pixels in the order the machines render them (SPI byte order).
-- `MAX_WIDTH` (compile-time): widest strip, SPI TFT and null 240, DVI 256. A property of the
-  backend, not the platform. Machines read it as `hal::VIDEO_MAX_WIDTH` (`video_width.h`, no SDK
+- `MAX_WIDTH` (compile-time): widest strip, SPI TFT and null 240, DVI 256 (240 rotated,
+  `DVI_ROTATE`). A property of the backend, not the platform. Machines read it as `hal::VIDEO_MAX_WIDTH` (`video_width.h`, no SDK
   headers); `main.cpp` asserts both agree.
 - `void begin()`, `void setViewport(uint16_t width)` (224, 240 or an even width up to
   `MAX_WIDTH`, every frame),
@@ -73,9 +73,11 @@ signature. Portable code includes only `hal/hal.h` (and `hal_attr.h`). Backend s
 - `void endFrame(uint8_t part, uint32_t frameStartUs)`: after the last strip of a part; returns
   when the next part may start (backend pacing: deadline sleep, or scanout position).
 - `CANVAS_W`, `CANVAS_H` (compile-time): game pixels the output can show (SPI TFT and null
-  240 x 320; DVI 640 x 480 at 1x, 320 x 320 at 2x).
+  240 x 320; DVI 640 x 480 at 1x, 320 x 320 at 2x, 240 x 320 rotated).
 - `uint8_t stripIndex(uint8_t i) const`: strip to render as the i-th of a screen. Identity where
   the panel flips (SPI TFT); DVI scans top to bottom, so a flipY machine renders strip `35 - i`.
+- `DVI_ROTATE` 90 / 270 (DVI): the backend turns the picture at scanout, strips and `flip()`
+  stay as they are. No native mode.
 - Native mode (HSTX DVI only, `HAL_VIDEO_NATIVE` from `video_width.h`; `hal::VIDEO_NATIVE_W` x
   `VIDEO_NATIVE_H` = 640 x 480): the HDMI raster at 1x, for vector games. `setNative(width)`
   (even, <= 640, centered; `setViewport` leaves the mode, both switch at a scanout pass), then per
