@@ -342,6 +342,12 @@
     #include "machines/dowild/dowild_bundle.h"
   #endif
 #endif
+#ifdef GAME_JJACK
+  #include "machines/jjack/jjack.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/jjack/jjack_bundle.h"
+  #endif
+#endif
 #ifdef GAME_POLEPOS
   #include "machines/polepos/polepos.h"
   #ifdef ASSETS_REMOTE
@@ -1906,6 +1912,13 @@ constexpr machineInfo machines[] = {
     dowild::MENU_LEDS,
 #endif
     MCH_DOWILD, &dowild_arena_plan BUNDLE_REF(dowild_bundle_ref) },
+#endif
+#ifdef GAME_JJACK
+  { createMachine<jjack>, jjack::logo,
+#ifdef LED_PIN
+    jjack::MENU_LEDS,
+#endif
+    MCH_JJACK, &jjack_arena_plan BUNDLE_REF(jjack_bundle_ref) },
 #endif
 #ifdef GAME_POLEPOS
   { createMachine<polepos>, polepos::logo,

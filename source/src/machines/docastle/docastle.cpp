@@ -7,7 +7,7 @@
 // through the latch, a byte every 21 cycles).
 // ============================================================================
 #include "../../catalog.h"
-#if defined(GAME_DOCASTLE) || defined(GAME_DORUNRUN) || defined(GAME_DOWILD)
+#if defined(GAME_DOCASTLE) || defined(GAME_DORUNRUN) || defined(GAME_DOWILD) || defined(GAME_JJACK)
 
 #include "docastle.h"
 #include "../../emulation/input.h"
