@@ -4,8 +4,8 @@ test fixture source/test/test_<set>_video/mame_frames.h (docastle board games).
 
 usage: uv run python -m dev.docastle.mame_fixture [--set S] <capture dir> <out.h> <frame> ...
        uv run python -m dev.docastle.mame_fixture [--set S] <capture dir> --overlaps
-S: MAME set (docastle default, dorunrun, dowild). Snapshot N in <capture dir>/snap/<S> is frame
-FIRST + STEP * N (300, 10). docastle snapshots are 192x240 (ROT270), dorunrun and dowild 240x192.
+S: MAME set (docastle default, dorunrun, dowild, jjack). Snapshot N in <capture dir>/snap/<S> is frame
+FIRST + STEP * N (300, 10). docastle and jjack snapshots are 192x240 (ROT270), dorunrun and dowild 240x192.
 Tiles and sprites from <frame>. --overlaps lists snapshot frames with
 overlapping sprites."""
 import sys
@@ -50,7 +50,8 @@ def overlaps(rows):
             print(f, n)
 
 
-SIZES = {"docastle": (192, 240), "dorunrun": (240, 192), "dowild": (240, 192)}
+SIZES = {"docastle": (192, 240), "dorunrun": (240, 192), "dowild": (240, 192),
+         "jjack": (192, 240)}
 
 
 def line_crcs(png, size):
