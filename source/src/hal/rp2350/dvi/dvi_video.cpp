@@ -32,6 +32,14 @@ const uint32_t PIC_TOP = (dvi::OUT_LINES - PIC_LINES) / 2;
 const uint32_t SRC_WIDTH = 256;
 uint16_t frame[SRC_ROWS][SRC_WIDTH];
 
+#if DVI_ROTATE
+// Rotated: two output lines show one framebuffer column, copied here as a row
+// for the line builders. Two buffers by column parity: the PIO scanout does
+// not encode a row again whose pointer repeats on the next line.
+const dvi::Turn TURN = DVI_ROTATE == 90 ? dvi::Turn::CW : dvi::Turn::CCW;
+uint16_t column_buf[2][SRC_ROWS];
+#endif
+
 // Native mode: `frame` holds the strip ring (dvi_line.h). slot_tag[slot] =
 // the strip written there last; the IRQ sends a line only from its own
 // strip, else black.
@@ -78,6 +86,7 @@ uint32_t resyncs;
 // between write and read, so a slow render never tears (rendering ahead of
 // the beam from vblank tore from mid screen on, 1943 at 1x in nearly every
 // heavy frame). Cost: one frame of latency.
+// Not with DVI_ROTATE: see lineDone().
 //
 // Beam position: pass number * PASS_SPAN + source rows read in that pass.
 // PASS_SPAN is a power of two, so the position wraps cleanly at 2^32.
@@ -213,6 +222,26 @@ DviVideo::Line HAL_FAST_CODE DviVideo::line(uint32_t active) {
     l.b = l.a;
     return l;
   }
+#if DVI_ROTATE
+  // picture line `at`, 2 per game column; above the picture it wraps
+  const uint32_t width = self->viewport_width;
+  const uint32_t at = active - (dvi::OUT_LINES / 2 - width);
+  if (at >= 2 * width) {
+    return l;
+  }
+  const uint32_t k = at / 2;
+  uint16_t *column = column_buf[k & 1];
+  if ((at & 1) == 0) {
+    dvi::gatherColumn(&frame[0][0], SRC_WIDTH, SRC_ROWS,
+                      dvi::rotatedColumn(k, width, self->flip_x, TURN), TURN, column);
+  }
+  l.kind = Line::Kind::PICTURE;
+  l.width = SRC_ROWS;
+  l.row = at == 2 * width - 1 ? SRC_ROWS : 0;
+  l.a = column;
+  l.b = column;
+  return l;
+#else
   if (active < PIC_TOP || active >= PIC_TOP + PIC_LINES) {
     return l;
   }
@@ -232,6 +261,7 @@ DviVideo::Line HAL_FAST_CODE DviVideo::line(uint32_t active) {
   l.a = frame[row];
   l.b = q ? frame[row + 1] : l.a;
   return l;
+#endif
 }
 
 // Advances the beam past a line whose pixels are copied.
@@ -251,9 +281,18 @@ void HAL_FAST_CODE DviVideo::lineDone(const Line &l, uint32_t active) {
     return;
   }
 
+#if DVI_ROTATE
+  // every picture line reads all rows: they count as read with the last one.
+  // The render starts there and tears where the next pass overtakes it.
+  const uint32_t done = l.row;
+  if (done == 0) {
+    return;
+  }
+#else
   // rows this pass no longer reads (2x: the next line may read `row` again);
   // endFrame waits for the first strip
   const uint32_t done = active == PIC_TOP + PIC_LINES - 1 ? SRC_ROWS : (DVI_SCALE == 1 ? l.row + 1u : l.row);
+#endif
   const bool firstStrip = pass_rows < STRIP_ROWS && done >= STRIP_ROWS;
   pass_rows = done;
   beam = pass_base + done;
@@ -388,8 +427,12 @@ void DviVideo::begin() {
 #else
   const char *mode = "DVI";
 #endif
+#if DVI_ROTATE
+  printf("%s 640x480 60 Hz, rotated %d\n", mode, DVI_ROTATE);
+#else
   printf("%s 640x480 60 Hz, DVI_SCALE %d, picture %u lines from %u\n", mode, DVI_SCALE,
          (unsigned)PIC_LINES, (unsigned)PIC_TOP);
+#endif
 }
 
 } // namespace hal

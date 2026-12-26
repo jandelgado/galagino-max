@@ -9,7 +9,7 @@
 // (many sprites) showed black lines. The scanout is the frame clock, the
 // render follows the beam one pass behind: submit() overwrites a strip once
 // the current pass has read it, the next pass shows it, so a slow render
-// does not tear.
+// does not tear. DVI_ROTATE does: every line reads all rows.
 //
 //   main task (video core)                DMA IRQ (emulation core, scanout)
 //   renderRow -> submit() --framebuffer--> line(): row, lineDone(): beam
@@ -89,6 +89,8 @@ public:
   // dvi::line2x), mirrored by `flip`. NATIVE: ring row `a` at 1x. LATE:
   // native strip not written yet, black. `width` pixels; lineDone() once
   // the pixels are copied, so the video core may reuse the rows.
+  // DVI_ROTATE: PICTURE is one framebuffer column as a row of 288 pixels
+  // (`a` == `b`, `q` 0, no flip), `row` 288 on the last picture line, else 0.
   struct Line {
     enum class Kind : uint8_t { BORDER, PICTURE, NATIVE, LATE };
     Kind kind;
