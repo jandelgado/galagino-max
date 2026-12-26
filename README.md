@@ -533,3 +533,4 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Gun.Smoke (gunsmoke.zip)      | ![Gun.Smoke marquee](/logos/gunsmoke.png) | ![Gun.Smoke screenshot](/images/gunsmoke.png) | World set. FIRE=shot forward, sideways while the stick points left or right (controller L1/R1 = left/right), START=coin and start |
 | Vanguard II (vangrd2.zip)     | ![Vanguard II marquee](/logos/vangrd2.png) | ![Vanguard II screenshot](/images/vangrd2.png) | FIRE=button 1, START=button 2 |
 | ASO (aso.zip)                 | ![ASO marquee](/logos/aso.png) | ![ASO screenshot](/images/aso.png) | ASO - Armored Scrum Object. FIRE=shot + missile, START=armor |
+| Bosconian (bosco.zip)         | ![Bosconian marquee](/logos/bosconian.png) | ![Bosconian screenshot](/images/bosconian.png) | Version 5. Also needs namco50.zip (50xx MCU program) and galaga.zip (54xx program). 8-way stick, FIRE=fire, START=start. Playfield whole, radar and scores in a band below |
