@@ -158,6 +158,24 @@ class Rules(unittest.TestCase):
         r = _preprocess(_CHECK, ["HAL_RP2350", "HAL_VIDEO_DVI_PIO", "HAL_AUDIO_DVI"] + _DVI_PIO + _ARENA)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_dvi_rotate_values(self):
+        self._rejects(["HAL_RP2350", "HAL_VIDEO_DVI_HSTX", "HAL_AUDIO_NULL", "DVI_ROTATE=180"] + _HSTX,
+                      "DVI_ROTATE must be 0, 90 or 270")
+
+    def test_dvi_rotate_needs_dvi_video(self):
+        self._rejects(["HAL_RP2350", "HAL_VIDEO_NULL", "DVI_ROTATE=90"],
+                      "DVI_ROTATE needs HAL_VIDEO_DVI_HSTX or HAL_VIDEO_DVI_PIO")
+
+    def test_dvi_rotate_needs_scale_2(self):
+        self._rejects(["HAL_RP2350", "HAL_VIDEO_DVI_HSTX", "HAL_AUDIO_NULL", "DVI_ROTATE=90", "DVI_SCALE=1"]
+                      + _HSTX[:-1], "DVI_ROTATE needs DVI_SCALE 2")
+
+    def test_dvi_rotate_passes(self):
+        for turn in ("90", "270"):
+            r = _preprocess(_CHECK, ["HAL_RP2350", "HAL_VIDEO_DVI_HSTX", "HAL_AUDIO_NULL",
+                                     "DVI_ROTATE=" + turn] + _HSTX + _ARENA)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_dvi_board_needs_rp2350(self):
         self._rejects(["HAL_ESP", "BOARD_FEATHER_RP2350"], "RP2350 board profiles need HAL_RP2350")
 

@@ -99,6 +99,16 @@
     !defined(DVI_PIO_D1_PIN) || !defined(DVI_PIO_D2_PIN))
 #error "config: HAL_VIDEO_DVI_PIO needs DVI_PIO_CK_PIN, DVI_PIO_D0_PIN, DVI_PIO_D1_PIN, DVI_PIO_D2_PIN (board profile)"
 #endif
+#if DVI_ROTATE != 0 && DVI_ROTATE != 90 && DVI_ROTATE != 270
+#error "config: DVI_ROTATE must be 0, 90 or 270"
+#endif
+#if DVI_ROTATE != 0 && !defined(HAL_VIDEO_DVI_HSTX) && !defined(HAL_VIDEO_DVI_PIO)
+#error "config: DVI_ROTATE needs HAL_VIDEO_DVI_HSTX or HAL_VIDEO_DVI_PIO"
+#endif
+// the column is read as a row of the 2x line builders
+#if DVI_ROTATE != 0 && DVI_SCALE != 2
+#error "config: DVI_ROTATE needs DVI_SCALE 2"
+#endif
 // 1x would encode 640 pixels a line: 10.4 ms of IRQ time a frame
 #if defined(HAL_VIDEO_DVI_PIO) && (!defined(DVI_SCALE) || DVI_SCALE != 2)
 #error "config: HAL_VIDEO_DVI_PIO needs DVI_SCALE 2 (the SIO encoder doubles pixels)"

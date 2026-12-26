@@ -9,13 +9,14 @@
 #include "../config.h"
 
 namespace hal {
-#if defined(HAL_VIDEO_DVI_HSTX) || defined(HAL_VIDEO_DVI_PIO)
+// rotated: 2 x 256 columns exceed the 480 output lines
+#if (defined(HAL_VIDEO_DVI_HSTX) || defined(HAL_VIDEO_DVI_PIO)) && !DVI_ROTATE
 constexpr uint16_t VIDEO_MAX_WIDTH = 256;
 #else
 constexpr uint16_t VIDEO_MAX_WIDTH = 240;
 #endif
 constexpr uint16_t VIDEO_NATIVE_W = 640, VIDEO_NATIVE_H = 480;
-#if defined(HAL_VIDEO_DVI_HSTX)
+#if defined(HAL_VIDEO_DVI_HSTX) && !DVI_ROTATE
 // native scanout (vector games): the HDMI raster 1:1, see DviVideo::setNative.
 // Not over PIO: the 1x encode costs 10.4 ms of IRQ time a frame.
 #define HAL_VIDEO_NATIVE 1

@@ -28,7 +28,8 @@ const uint32_t PIC_TOP = (dvi::OUT_LINES - PIC_LINES) / 2;
 
 // Source picture, RGB565 in SPI byte order (line builders swap), rows in
 // scan order (flips applied).
-const uint32_t SRC_WIDTH = DviVideo::MAX_WIDTH;
+// row stride; 256 also rotated, the native strip ring needs the room
+const uint32_t SRC_WIDTH = 256;
 uint16_t frame[SRC_ROWS][SRC_WIDTH];
 
 // Native mode: `frame` holds the strip ring (dvi_line.h). slot_tag[slot] =

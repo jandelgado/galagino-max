@@ -23,6 +23,7 @@
 
 #include <stdint.h>
 #include "../../../config.h"
+#include "../../video_width.h"
 #include "dvi_line.h"
 
 namespace hal {
@@ -30,13 +31,13 @@ namespace hal {
 class DviVideo {
 public:
   // game pixels available: the whole screen at 1x, half of it at 2x
-  // (rows scale 1.5x at least: 480 / 1.5 = 320)
+  // (rows scale 1.5x at least: 480 / 1.5 = 320), rotated 480 x 640 halved
   enum : uint16_t {
-    CANVAS_W = DVI_SCALE == 1 ? 640 : 320,
+    CANVAS_W = DVI_ROTATE ? 240 : DVI_SCALE == 1 ? 640 : 320,
     CANVAS_H = DVI_SCALE == 1 ? 480 : 320
   };
-  // widest strip (video_width.h), the framebuffer row width
-  enum : uint16_t { MAX_WIDTH = 256 };
+  // widest strip
+  enum : uint16_t { MAX_WIDTH = VIDEO_MAX_WIDTH };
 
   void begin();
   // framebuffer mode, picture `width` x 288 scaled (leaves native mode)

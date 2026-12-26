@@ -208,6 +208,13 @@
   #define INPUT_START_BUTTON
 #endif
 
+// DVI picture turned clockwise by 0, 90 or 270 degrees, for a monitor mounted
+// in portrait (90: top of the game at the right edge). Rotated: games at most
+// 240 wide, no native vector mode, tears on moving content.
+#ifndef DVI_ROTATE
+#define DVI_ROTATE 0
+#endif
+
 #include "hal/config_check.h"
 
 #endif // _CONFIG_H_
