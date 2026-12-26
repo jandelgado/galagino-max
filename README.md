@@ -86,8 +86,26 @@ This builds on a lot of other people's great work.
   Ernesto Corvi, basis of the Z8002 core
 * [PicoDVI](https://github.com/Wren6991/PicoDVI) (Luke Wren): libdvi, basis of the PIO TMDS
   serialiser (BSD-3-Clause).
-* [PicoPlus-devel/pico-galagino](https://github.com/PicoPlus-devel/pico-galagino): RP2350-PiZero
-  HDMI pins.
+* [PicoPlus-devel/pico-galagino](https://github.com/PicoPlus-devel/pico-galagino): HDMI encoding,
+  picture scaling and RP2350-PiZero HDMI pins.
+* [pico-examples](https://github.com/raspberrypi/pico-examples) (Raspberry Pi): basis of the HSTX
+  DVI setup.
+* [ymfm](https://github.com/aaronsgiles/ymfm) (Aaron Giles): basis of the YM2203 and YM3526 FM
+  sound.
+* TinySID from [Rockbox](https://www.rockbox.org/) (Tammo Hinrichs, Rainer Sinsch): basis of the
+  SID sound.
+* [asig/kosmos-cp1](https://github.com/asig/kosmos-cp1): basis of the 8048 core.
+* [Marble Love](https://github.com/magno73/marble-love): Marble Madness game logic.
+* [Bluepad32](https://github.com/ricardoquesada/bluepad32) (Ricardo Quesada) and
+  [BTstack](https://github.com/bluekitchen/btstack): Pico 2 W gamepad.
+* Espressif's es8311 driver: audio DAC setup.
+* oraQuadra Nano arcade emulator: the Lady Bug port.
+
+## License
+
+GPLv3, see [LICENSE](LICENSE). Some parts keep their own license, listed in
+[NOTICE.md](NOTICE.md). Do not distribute firmware binaries: the license of the Z80 core forbids
+commercial distribution, which GPLv3 does not allow.
 
 ## Hardware
 
