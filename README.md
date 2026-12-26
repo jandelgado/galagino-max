@@ -1,14 +1,14 @@
 ![galaginomax logo](logos/maxlogo.png)
 
-Arcade emulator for the ESP32 with a 240x320 SPI display and for the RP2350 (Raspberry Pi Pico 2 W)
-over HDMI. Fork of Galagino, now with **125+ games**.
+Arcade emulator for the ESP32 with a 240x320 SPI display and for the RP2350 (Raspberry Pi Pico 2 W,
+Waveshare RP2350-PiZero) over HDMI. Fork of Galagino, now with **125+ games**.
 
 Using compression, galagino**max** can **squeeze up to 106 games into the classic ESP-WROOM-32's 4 MB 
 of flash**. You can also **have all 125+ games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
 
 * **New platforms and games:**
   * Atari DVG/AVG vector machines: Asteroids, Star Wars, Battle Zone, Lunar Lander, Tempest, Space Duel, Gravitar,
-     Major Havoc, Black Widow. On the RP2350 when using HDMI output, the vector games use the higher
+     Major Havoc, Black Widow. With HDMI on the HSTX pins (Pico 2 W), the vector games use the higher
      resolution.
   * More Atari classics: Centipede, Missile Command, Tetris, Millipede, Crystal Castles
   * Sega System 1 and 2: Pitfall II, Flicky, Wonder Boy, Mister Viking, Up'n Down, Star Jacker,
@@ -39,18 +39,19 @@ of flash**. You can also **have all 125+ games in flash, with some ROMs download
 
 Same games and emulation on both. Differences in video, audio and input-support:
 
-| Feature           | ESP32                              | RP2350                                |
-| ---               | ---                                | ---                                   |
-| SPI TFT 240x320   | yes                                | soon                                  |
-| HDMI (DVI)        | no                                 | 640x480 60 Hz                         |
-| Audio             | built-in DAC, ES8311 (ESP32-S3)    | over HDMI                             |
-| Bluetooth pad     | via galagino controller (I2C)      | built in (Pico 2 W), 8BitDo SN30 Pro  |
-| Wired input       | GPIO, Nunchuk, galagino controller | same                                  |
-| Frame rate        | 60 Hz (80 MHz SPI), 30 Hz (40 MHz) | 60 Hz                                 |
-| Games in flash    | 75 or 106 (4 MB), all (S3, 16 MB)  | 72 (Pico 2 W, 4 MB)                   |
-| ROM downloads     | yes, WiFi                          | yes, WiFi (Pico 2 W)                  |
-| Toolchain         | PlatformIO, ESP-IDF 6.1            | pico-sdk 2.2.0, CMake, no PlatformIO  |
-| Flashing          | USB serial                         | UF2 file onto the USB drive           |
+| Feature        | ESP32                              | RP2350 HSTX (Pico 2 W)               | RP2350 PIO (Waveshare PiZero) |
+| ---            | ---                                | ---                                  | ---                           |
+| SPI TFT 240x320 | yes                               | soon                                 | no                            |
+| HDMI (DVI)     | no                                 | 640x480 60 Hz, adapter on GPIO 12..19 | 640x480 60 Hz, onboard socket |
+| Vector games   | scaled to the TFT                  | native 640x480                       | scaled up from 256x288        |
+| Audio          | built-in DAC, ES8311 (ESP32-S3)    | over HDMI                            | over HDMI                     |
+| Bluetooth pad  | via galagino controller (I2C)      | built in, 8BitDo SN30 Pro            | no (no radio)                 |
+| Wired input    | GPIO, Nunchuk, galagino controller | same                                 | Nunchuk (default), GPIO       |
+| Frame rate     | 60 Hz (80 MHz SPI), 30 Hz (40 MHz) | 60 Hz                                | 60 Hz                         |
+| Games in flash | 75 or 106 (4 MB), all (S3, 16 MB)  | 72 (4 MB)                            | 72 or all (16 MB)             |
+| ROM downloads  | yes, WiFi                          | yes, WiFi                            | no                            |
+| Toolchain      | PlatformIO, ESP-IDF 6.1            | pico-sdk 2.2.0, CMake, no PlatformIO | same as Pico 2 W              |
+| Flashing       | USB serial                         | UF2 file onto the USB drive          | same as Pico 2 W              |
 
 ## Prior work and credits
 
@@ -83,6 +84,10 @@ This builds on a lot of other people's great work.
 * [LZMA SDK](https://www.7-zip.org/sdk.html) (Igor Pavlov): decompression of ROM data.
 * [MAME](https://www.mamedev.org/): the reference; Z8000 core by Juergen Buchmueller and
   Ernesto Corvi, basis of the Z8002 core
+* [PicoDVI](https://github.com/Wren6991/PicoDVI) (Luke Wren): libdvi, basis of the PIO TMDS
+  serialiser (BSD-3-Clause).
+* [PicoPlus-devel/pico-galagino](https://github.com/PicoPlus-devel/pico-galagino): RP2350-PiZero
+  HDMI pins.
 
 ## Hardware
 
@@ -119,10 +124,23 @@ Builds and sources:
 
 ### RP2350
 
-A Raspberry Pi Pico 2 W with an HDMI (DVI) connector on the HSTX pins (GPIO 12..19). Picture and
-sound go over HDMI to a TV or monitor. Tested: an
-[Adafruit DVI Sock for Pico](https://www.adafruit.com/product/5957) wired to the HSTX pins, in the
-Pico DVI Sock order:
+The RP2350 boards show the games on a TV or monitor: 640x480 at 60 Hz, with sound, over an HDMI
+cable. There is no HDMI chip on the board. The RP2350 generates the DVI signal itself (plus the
+audio that HDMI adds) on eight GPIOs, which are wired to the HDMI socket through resistors. The
+eight GPIOs form four differential pairs: three data lanes (D0, D1, D2) and one clock (CK).
+
+Which GPIOs the socket is wired to decides how the firmware produces the signal:
+
+* **GPIO 12..19:** the RP2350 has a peripheral for fast serial output on these pins, called HSTX.
+  The Pico 2 W setup uses it.
+* **Any other GPIOs:** HSTX only works on GPIO 12..19, so the firmware uses PIO (programmable
+  I/O) instead. The Waveshare RP2350-PiZero needs this.
+
+#### DVI on HSTX (Pico 2 W)
+
+The Pico 2 W has no video socket, so you have to add one. The tested part is the
+[Adafruit DVI Sock for Pico](https://www.adafruit.com/product/5957), a small board with the HDMI
+socket and the resistors on it. Wire it to these pins:
 
 | Pico 2 W pin | GPIO | HDMI signal |
 | ---          | ---  | ---         |
@@ -137,10 +155,20 @@ Pico DVI Sock order:
 | 24           | 18   | D1+         |
 | 25           | 19   | D1-         |
 
-The Pico 2 W build supports a Bluetooth pad by default, tested with an 8BitDo SN30 Pro.
-Build with `NUNCHUCK_INPUT`, `GALAGINO_CONTROLLER` (I2C on GPIO 20/21)
-or `GPIO_BUTTONS` (GPIO 2..7) for wired input. Default pins: board profile
-`source/src/boards/pico2w_dvi.h`; override them in `config_local.h`.
+How it works: the game is drawn into a frame buffer in RAM. The CPU scales it to the screen line
+by line, and DMA hands each line to HSTX, which encodes it and sends it out on the eight pins.
+Vector games are drawn directly at 640x480, so their lines are sharp.
+
+Input is a Bluetooth gamepad, tested with an 8BitDo SN30 Pro. For wired input, build with one of
+these defines instead:
+
+* `NUNCHUCK_INPUT`: Nunchuk on I2C, GPIO 20 (SDA) and 21 (SCL)
+* `GALAGINO_CONTROLLER`: galagino controller on the same two pins
+* `GPIO_BUTTONS`: buttons on GPIO 2..7
+
+The default pins are in `source/src/boards/pico2w_dvi.h`. Override them in `config_local.h`.
+
+The board has 4 MB flash. It can use WiFi to download games that are not in flash.
 
 | Board                         | Env                    | Notes                                 |
 | ---                           | ---                    | ---                                   |
@@ -149,6 +177,41 @@ or `GPIO_BUTTONS` (GPIO 2..7) for wired input. Default pins: board profile
 | Adafruit Feather RP2350 + DVI | `feather_rp2350-local` | Untested. GPIO buttons, no radio      |
 
 Envs are rows of `[envs]` in `source/firmware.toml`, as on the ESP32.
+
+#### DVI on PIO (Waveshare RP2350-PiZero)
+
+This board already has an HDMI socket, so there is no video wiring to do: plug in the cable. The
+socket is connected to GPIO 32..39 through 200 Ω resistors:
+
+| GPIO   | HDMI signal |
+| ---    | ---         |
+| 32, 33 | D2+, D2-    |
+| 34, 35 | D1+, D1-    |
+| 36, 37 | D0+, D0-    |
+| 38, 39 | CK+, CK-    |
+
+How it works: the CPU encodes each line with the TMDS encoder built into the RP2350. DMA then
+feeds three PIO state machines, one per data lane, which send the bits out. A fourth one
+generates the clock. Vector games are drawn at 256x288 and scaled up, so they look less sharp
+than on the Pico 2 W.
+
+Input is a Nunchuk on the 40-pin header: SDA on GPIO 2 (header pin 3), SCL on GPIO 3 (pin 5),
+plus 3V3 and GND. The stick moves, Z is FIRE, C is coin/start. To use buttons instead, build with
+`DEFINES="GPIO_BUTTONS"` and connect each button between its GPIO and ground (not tried on the
+board yet):
+
+| Button | left | right | up  | down | FIRE | START | COIN |
+| ---    | ---  | ---   | --- | ---  | ---  | ---   | ---  |
+| GPIO   | 5    | 6     | 13  | 26   | 16   | 17    | 27   |
+
+The default pins are in `source/src/boards/waveshare_rp2350_pizero.h`.
+
+The board has 16 MB flash and no radio, so there is no Bluetooth gamepad and no game download.
+
+| Env                              | Notes              |
+| ---                              | ---                |
+| `waveshare_rp2350_pizero-local`  | 72 games in flash  |
+| `waveshare_rp2350_pizero-full`   | All games in flash |
 
 ## Build and flash
 
@@ -232,13 +295,15 @@ Python 3.11 or newer.
    make pico2w_dvi-local_bt             # build, upload with picotool, open the serial monitor
    ```
 
+   PiZero: `ENV=waveshare_rp2350_pizero-full`, or `make waveshare_rp2350_pizero-full`.
+
    The image is `source/ports/rp2350/build/pico2w_dvi-local_bt/GALAGINOMAX_v1.0.0.uf2`.
    `GAMES=` replaces the env's games, `DEFINES=` adds defines, e.g.
    `make build ENV=pico2w_dvi-local_bt GAMES=galaga,dkong DEFINES="NUNCHUCK_INPUT"`.
 3. Flash: `make pico2w_dvi-local_bt` uploads with picotool; it reboots a running Pico into
    BOOTSEL first (on Linux picotool needs its udev rules or root). Without picotool: hold BOOTSEL
    on the Pico while plugging in USB, a drive named `RP2350` appears, copy the `.uf2` file onto it.
-4. Pair the pad: the emulator scans for pads after boot. 8BitDo SN30 Pro: START+Y (Switch mode),
+4. Pico 2 W, pair the pad: the emulator scans for pads after boot. 8BitDo SN30 Pro: START+Y (Switch mode),
    then hold the pair button for 3 s. The pairing is stored in flash: next time the pad
    connects by itself. A = FIRE, SELECT = COIN, START = START, Home = menu.
 5. Serial console (log, crashes): USB serial at `/dev/ttyACM0`, any terminal program.
@@ -256,14 +321,14 @@ lists (`[games]`), and each mode picks lists (`[modes]`); every env of `[envs]` 
 | List                  | Games | Used by                                                       |
 | ---                   | ---   | ---                                                           |
 | `[games] builtin`     | 40    | All modes except `max`. In `remote` these are the only games in flash |
-| `[games] local`       | 35    | `local` and `full`. Downloaded in `remote`                    |
-| `[games] rest`        | 54    | `full` only (16 MB flash). Downloaded in `remote`             |
+| `[games] local`       | 36    | `local` and `full`. Downloaded in `remote`                    |
+| `[games] rest`        | 68    | `full` only (16 MB flash). Downloaded in `remote`             |
 | `[games] max`         | 106   | `max` only. Overlaps the lists above, smallest games first    |
 
-Modes: `local` = builtin + local (75 games, 4 MB). `max` = the max list (4 MB). `full` = builtin +
+Modes: `local` = builtin + local (76 games, 4 MB). `max` = the max list (4 MB). `full` = builtin +
 local + rest (16 MB). `builtin` = the builtin list. `local_bt` = local without
-`bublbobl`, `digdug2`, `baluba`
-(72 games, Pico 2 W: the Bluetooth stack takes 406 KB of flash and RAM).
+`bublbobl`, `digdug2`, `baluba`,
+`esb` (72 games, Pico 2 W and PiZero `local`: on the Pico the Bluetooth stack takes 406 KB of flash and RAM).
 `remote` = builtin in flash, local + rest downloaded.
 
 To change the set, edit the lists. ROM-convert only the games you enable. Games that are not
