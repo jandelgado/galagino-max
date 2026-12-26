@@ -95,11 +95,11 @@ rp2350_dvi = [118784, 84000]
 rp2350_dvi_remote = [89088, 84000]
 rp2350_dvi_bt = [94208, 84000]
 
-# Game sets, lower-case names, each becomes ENABLE_<NAME>. builtin, local and
-# rest are disjoint, each game appears once; max overlaps them.
+# Game sets, lower-case names, each becomes ENABLE_<NAME>. core, 4mb and 16mb
+# are disjoint, each game appears once; max overlaps them.
 [games]
 # built in for every mode, in priority order
-builtin = [
+core = [
   "pacman",
   "galaga",
   "dkong",
@@ -142,7 +142,7 @@ builtin = [
   "atetris",
 ]
 # built in for local and full mode, downloaded in remote mode
-local = [
+4mb = [
   "marble",
   "esb",
   "zaxxon",
@@ -181,7 +181,7 @@ local = [
   "tron",
 ]
 # built in for full mode only (16 MB flash), downloaded in remote mode
-rest = [
+16mb = [
   "arkanoid",
   "spacduel",
   "alibaba",
@@ -368,16 +368,16 @@ max = [
 # platform.
 [modes]
 # 4 MB flash, games built in
-local = { games = ["builtin", "local"] }
+local = { games = ["core", "4mb"] }
 # 4 MB flash with the Bluetooth stack (Pico 2 W): local without bublbobl
 # (352 KB; with it the image is 259 KB too big), digdug2 and baluba (flash
 # for the smaller rp2350_dvi_bt Arena), esb (12 KB too big with it)
-local_bt = { games = ["builtin", "local"], exclude = ["bublbobl", "digdug2", "baluba", "esb"] }
+local_bt = { games = ["core", "4mb"], exclude = ["bublbobl", "digdug2", "baluba", "esb"] }
 # 4 MB flash, most games: per-game IRAM code in flash (IRAM full)
 max = { games = ["max"], defines = ["GAME_NO_IRAM"] }
 # 16 MB flash, every game built in
-full = { games = ["builtin", "local", "rest"] }
-# built-in games + every other catalog game downloaded over WiFi.
+full = { games = ["core", "4mb", "16mb"] }
+# core games + every other catalog game downloaded over WiFi.
 # GALAGINO_WIFI_SSID/PASS and GALAGINO_ASSETS_URL from config_local.h.
 # WiFi takes IRAM: game functions and the 6502 core stay in flash.
-remote = { games = ["builtin"], defines = ["ASSETS_REMOTE", "GAME_NO_IRAM", "M6502_NO_IRAM"] }
+remote = { games = ["core"], defines = ["ASSETS_REMOTE", "GAME_NO_IRAM", "M6502_NO_IRAM"] }

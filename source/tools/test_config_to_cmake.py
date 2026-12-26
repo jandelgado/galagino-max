@@ -9,8 +9,8 @@ from tools import firmware_config as fc
 CFG = {
     "options": {"defines": ["BOOT_SELFTEST"]},
     "arena": {"rp2350": [200000, 0], "rp2350_remote": [100000, 0]},
-    "games": {"builtin": ["pacman", "galaga"], "local": ["dkong"]},
-    "modes": {"local": {"games": ["builtin", "local"]}, "remote": {"games": ["builtin"], "defines": ["ASSETS_REMOTE"]}},
+    "games": {"core": ["pacman", "galaga"], "4mb": ["dkong"]},
+    "modes": {"local": {"games": ["core", "4mb"]}, "remote": {"games": ["core"], "defines": ["ASSETS_REMOTE"]}},
     "envs": {"p-local": {"platform": "rp2350", "board": "pico2", "mode": "local", "layout": "rp2350"},
              "p-remote": {"platform": "rp2350", "board": "pico2", "mode": "remote", "layout": "rp2350_remote"}},
 }

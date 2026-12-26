@@ -72,7 +72,7 @@ _MAX_FILE = """\
 # head
 [games]
 # built in
-builtin = [
+core = [
   "pacman",
 ]
 # the pick

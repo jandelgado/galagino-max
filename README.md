@@ -125,7 +125,7 @@ Supported boards (`source/platformio.ini`, `[board_*]`):
 | Freenove FNK0104 (S3)     | `fnk0104`        | ESP32-S3, 16 MB flash, ES8311 DAC, all games built in |
 | Hand-wired CYD (JC2432W328C) | `cydmanual`   | ST7789, 80 MHz SPI, pins in `boards/cyd_manual.h`  |
 
-Env names are `<board>-<mode>`. Modes: `local` (built-in games), `max` (100+ games at once), `remote` (flash + WiFi download), `full` (16 MB, everything in flash). Board mounted with the USB connector up: `BOARD_USBUP` in `config_local.h`.
+Env names are `<board>-<mode>`. Modes: `local` (76 games), `max` (100+ games at once), `remote` (flash + WiFi download), `full` (16 MB, everything in flash). Board mounted with the USB connector up: `BOARD_USBUP` in `config_local.h`.
 
 Builds and sources:
 
@@ -338,16 +338,15 @@ lists (`[games]`), and each mode picks lists (`[modes]`); every env of `[envs]` 
 
 | List                  | Games | Used by                                                       |
 | ---                   | ---   | ---                                                           |
-| `[games] builtin`     | 40    | All modes except `max`. In `remote` these are the only games in flash |
-| `[games] local`       | 36    | `local` and `full`. Downloaded in `remote`                    |
-| `[games] rest`        | 68    | `full` only (16 MB flash). Downloaded in `remote`             |
+| `[games] core`        | 40    | All modes except `max`. In `remote` these are the only games in flash |
+| `[games] 4mb`         | 36    | `local` and `full`: with `core` they fit 4 MB flash. Downloaded in `remote` |
+| `[games] 16mb`        | 68    | `full` only (16 MB flash). Downloaded in `remote`             |
 | `[games] max`         | 106   | `max` only. Overlaps the lists above, smallest games first    |
 
-Modes: `local` = builtin + local (76 games, 4 MB). `max` = the max list (4 MB). `full` = builtin +
-local + rest (16 MB). `builtin` = the builtin list. `local_bt` = local without
-`bublbobl`, `digdug2`, `baluba`,
-`esb` (72 games, Pico 2 W and PiZero `local`: on the Pico the Bluetooth stack takes 406 KB of flash and RAM).
-`remote` = builtin in flash, local + rest downloaded.
+Modes: `local` = core + 4mb (76 games, 4 MB). `max` = the max list (4 MB). `full` = core + 4mb +
+16mb (16 MB). `local_bt` = local without `bublbobl`, `digdug2`, `baluba`, `esb` (72 games, Pico 2 W
+and PiZero `local`: on the Pico the Bluetooth stack takes 406 KB of flash and RAM).
+`remote` = core in flash, 4mb + 16mb downloaded.
 
 To change the set, edit the lists. ROM-convert only the games you enable. Games that are not
 converted cannot be built in.
