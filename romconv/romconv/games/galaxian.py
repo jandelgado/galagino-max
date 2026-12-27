@@ -1,4 +1,4 @@
-"""Galaxian family: galaxian, mooncresta, amidar, scramble, supercobra, turtles.
+"""Galaxian family: galaxian, mooncresta, jumpbug, amidar, scramble, supercobra, turtles.
 
 Tile and sprite decode is in romconv.hw.galaxian."""
 from collections.abc import Sequence
@@ -115,6 +115,31 @@ def _convert_mooncresta(ctx: Context) -> None:
     _colormap(ctx, "mooncresta", "Moon Cresta", palette(ctx.rom("l06_prom.bin")))
 
 
+def _convert_jumpbug(ctx: Context) -> None:
+    # CPU ROM at 0000-3fff and 8000-a7ff, stored without the gap: CPU 8000 is offset 0x4000
+    program = bytearray()
+    for name, sha1 in (("jb1", "4f9edd7e9720acf085dd8910849c2f2fac5cb547"),
+                       ("jb2", "66fbe0b94b6c101cb50d7a3ff78160110415dff9"),
+                       ("jb3", "1beb9fbc3a52610b416af8b5fee156d8b6b3125a"),
+                       ("jb4", "26c68cfb59596ae164ee9ae4a24ddf8dc7a923a7"),
+                       ("jb5", "3dec0796642856359de57afb896cc668c0245b40"),
+                       ("jb6", "8d89d9cd7134b153264fdc49d2c68e8c14004b0d"),
+                       ("jb7", "9292088d26ba29fbf8817df03461b8bb6bf27639")):
+        program += ctx.rom(name, sha1)
+    # MAME's gfx1: jbl, jbm, jbn (pen bit 1), then jbi, jbj, jbk (pen bit 0)
+    plane1 = (ctx.rom("jbl", "19b88f802ee80ff8901ef99e3688f2869f1a69c5")
+              + ctx.rom("jbm", "58b72a3161950a2fb71cdab3f30bb3abb19c7978")
+              + ctx.rom("jbn", "717ddaecc52a4ef03a01fcddb520acdbfb0d722a"))
+    plane0 = (ctx.rom("jbi", "55071ce04708bd52177644298f76ae79d23f6ac9")
+              + ctx.rom("jbj", "d04f1503d9fde5aae92652cb9d2eb16bd6a0fe9c")
+              + ctx.rom("jbk", "043de444890a93459789dc99c43ef88ff66b79e4"))
+    prom = ctx.rom("l06_prom.bin", "140335d85c67c75b65689d4e76d29863c209cf32")
+
+    _write_rom(ctx, "jumpbug_rom.h", "jumpbug_rom", "Jump Bug", program)
+    _write_graphics(ctx, "jumpbug", "Jump Bug", plane0, plane1)
+    _colormap(ctx, "jumpbug", "Jump Bug", palette(prom))
+
+
 def _convert_amidar(ctx: Context) -> None:
     # ROM set amidar (MAME); main CPU 5 x 4K, audio CPU 2 x 4K, gfx 5f/5d, PROM amidar.clr
     main_cpu = (ctx.rom("1.2c", "f064eccfb7da18119ed3088a5f939085eb446c90")
@@ -215,6 +240,7 @@ def _job(name: str, convert, zip: str, deps: tuple[str, ...] = ()) -> Job:
 JOBS = (
     _job("galaxian", _convert_galaxian, "galaxian.zip"),
     _job("mooncresta", _convert_mooncresta, "mooncrst.zip"),
+    _job("jumpbug", _convert_jumpbug, "jumpbug.zip"),
     _job("scramble", _convert_scramble, "scramble.zip"),
     _job("supercobra", _convert_supercobra, "scobra.zip", deps=("scramble",)),
     _job("turtles", _convert_turtles, "turtles.zip", deps=("scramble",)),
