@@ -54,9 +54,23 @@ static void test_deselected_ignored(void) {
   TEST_ASSERT_EQUAL_HEX8(0xff, read_at(e, 1));
 }
 
+static void test_power_up_fill(void) {
+  Er2055 e(0x00);
+  TEST_ASSERT_EQUAL_HEX8(0x00, read_at(e, 5));
+}
+
+// boards with C1 = !DB2, C2 = DB1
+static void test_swapped_wiring(void) {
+  TEST_ASSERT_EQUAL_HEX8(MODE_READ | 1, Er2055::swapC1C2(0x09));
+  TEST_ASSERT_EQUAL_HEX8(MODE_WRITE, Er2055::swapC1C2(0x0c));
+  TEST_ASSERT_EQUAL_HEX8(MODE_ERASE, Er2055::swapC1C2(0x0e));
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_power_up_erased);
+  RUN_TEST(test_power_up_fill);
+  RUN_TEST(test_swapped_wiring);
   RUN_TEST(test_write_after_erase);
   RUN_TEST(test_write_without_erase_ands);
   RUN_TEST(test_deselected_ignored);

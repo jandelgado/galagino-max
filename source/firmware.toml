@@ -253,6 +253,7 @@ core = [
   "pandoras",
   "bubbles",
   "hyperspt",
+  "astdelux",
   "polepos",
   "polepos2",
   "bosconian",

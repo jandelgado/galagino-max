@@ -661,6 +661,12 @@
     #include "machines/asteroids/asteroids_bundle.h"
   #endif
 #endif
+#ifdef GAME_ASTDELUX
+  #include "machines/astdelux/astdelux.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/astdelux/astdelux_bundle.h"
+  #endif
+#endif
 #ifdef GAME_LLANDER
   #include "machines/llander/llander.h"
   #ifdef ASSETS_REMOTE
@@ -1391,6 +1397,13 @@ constexpr machineInfo machines[] = {
     asteroids::MENU_LEDS,
 #endif
     MCH_ASTEROIDS, nullptr BUNDLE_REF(asteroids_bundle_ref) },
+#endif
+#ifdef GAME_ASTDELUX
+  { createMachine<astdelux>, astdelux::logo,
+#ifdef LED_PIN
+    astdelux::MENU_LEDS,
+#endif
+    MCH_ASTDELUX, nullptr BUNDLE_REF(astdelux_bundle_ref) },
 #endif
 #ifdef GAME_LLANDER
   { createMachine<llander>, llander::logo,

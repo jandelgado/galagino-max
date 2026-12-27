@@ -70,10 +70,8 @@ void bwidowMachine::pokey_write(uint8_t n, uint8_t reg, uint8_t v) {
   }
 }
 
-// Er2055::control() takes the Centipede wiring (C1 = !b1, C2 = b2); this
-// board has C1 = !b2, C2 = b1
 void bwidowMachine::earom_control(uint8_t v) {
-  earom.control((v & ~0x06) | ((v & 0x02) << 1) | ((v & 0x04) >> 1));
+  earom.control(Er2055::swapC1C2(v));
 }
 
 // MAME avg_vgrst, halts the AVG

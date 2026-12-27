@@ -773,6 +773,7 @@ const char *mchName(uint8_t machineType) {
     case MCH_CENTIPEDE:     return "Centipede";
     case MCH_MILLIPEDE:     return "Millipede";
     case MCH_ASTEROIDS:     return "Asteroids";
+    case MCH_ASTDELUX:      return "Asteroids Deluxe";
     case MCH_BALUBA:        return "Baluba-louk";
     case MCH_COMMANDO:      return "Commando";
     case MCH_GNG:           return "Ghosts'n Goblins";
