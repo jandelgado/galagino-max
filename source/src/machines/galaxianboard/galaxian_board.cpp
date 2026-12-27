@@ -1,7 +1,7 @@
 #include "../../catalog.h"
 #if defined(GAME_GALAXIAN) || defined(GAME_MOONCRESTA) || defined(GAME_SCRAMBLE) || \
     defined(GAME_SUPERCOBRA) || defined(GAME_TURTLES) || defined(GAME_AMIDAR) ||   \
-    defined(GAME_FROGGER) || defined(GAME_ANTEATER)
+    defined(GAME_FROGGER) || defined(GAME_ANTEATER) || defined(GAME_JUMPBUG)
 
 #include "galaxian_board.h"
 

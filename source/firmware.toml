@@ -248,6 +248,7 @@ core = [
   "dowild",
   "jjack",
   "invadpt2",
+  "jumpbug",
   "polepos",
   "polepos2",
   "bosconian",

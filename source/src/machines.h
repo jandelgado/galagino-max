@@ -392,6 +392,13 @@
   #endif
 #endif
 
+#ifdef GAME_JUMPBUG
+  #include "machines/jumpbug/jumpbug.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/jumpbug/jumpbug_bundle.h"
+  #endif
+#endif
+
 #ifdef GAME_SCRAMBLE
   #include "machines/scramble/scramble.h"
   #ifdef ASSETS_REMOTE
@@ -1148,6 +1155,13 @@ constexpr machineInfo machines[] = {
     mooncresta::MENU_LEDS,
 #endif
     MCH_MOONCRESTA, nullptr BUNDLE_REF(mooncresta_bundle_ref) },
+#endif
+#ifdef GAME_JUMPBUG
+  { createMachine<jumpbug>, jumpbug::logo,
+#ifdef LED_PIN
+    jumpbug::MENU_LEDS,
+#endif
+    MCH_JUMPBUG, nullptr BUNDLE_REF(jumpbug_bundle_ref) },
 #endif
 #ifdef GAME_SCRAMBLE
   { createMachine<scramble>, scramble::logo,

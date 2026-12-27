@@ -541,6 +541,7 @@ const char *mchName(uint8_t machineType) {
     case MCH_DKONGJR:       return "Donkey Kong Jr.";
     case MCH_STARFORCE:     return "Star Force";
     case MCH_MOONCRESTA:    return "Moon Cresta";
+    case MCH_JUMPBUG:       return "Jump Bug";
     case MCH_SCRAMBLE:      return "Scramble";
     case MCH_SUPERCOBRA:    return "Super Cobra";
     case MCH_DKONG3:        return "Donkey Kong 3";
