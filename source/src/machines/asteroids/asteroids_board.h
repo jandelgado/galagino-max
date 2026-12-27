@@ -30,7 +30,9 @@ protected:
     uint16_t players;              // RAM: players in the current game, 0 in attract
     uint8_t dsw;
     uint8_t sound_regs;            // index of AST_SND_* in soundregs
-    unsigned int action_keys;      // hyperspace, shields; in game only
+    // buttons of the hyperspace / shields input in game, and outside of it,
+    // where it confirms the letters of the high score initials
+    unsigned int action_keys, initials_keys;
   };
 
   explicit asteroidsBoard(const Game &game);

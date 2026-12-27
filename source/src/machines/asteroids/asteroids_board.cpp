@@ -146,7 +146,7 @@ uint8_t asteroidsBoard::in0(uint8_t bit) const {
   const unsigned int k = input->buttons_get();
   switch (bit) {
     case IN0_CLOCK_3K: return input_bit(clock_3k());
-    case IN0_ACTION: return input_bit(in_game() && (k & game.action_keys));
+    case IN0_ACTION: return input_bit(k & (in_game() ? game.action_keys : game.initials_keys));
     case IN0_FIRE: return input_bit(k & BUTTON_FIRE);
   }
   return input_bit(false); // DVG done, diag step, tilt, self test off

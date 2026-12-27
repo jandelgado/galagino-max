@@ -109,8 +109,41 @@ static uint32_t check(int frames, bool play, uint32_t expect) {
 static void test_asteroids(void) {
   check(6000, false, 0xde5194ab);
   const uint32_t attract = check(12000, false, 0x7e91c75d);
-  const uint32_t play = check(12000, true, 0x8f0581b0);
+  const uint32_t play = check(12000, true, 0x64a18799);
   TEST_ASSERT_NOT_EQUAL(attract, play);
+}
+
+static void frames(int n, unsigned int k) {
+  keys = k;
+  for (int i = 0; i < n; i++) {
+    machine->run_frame();
+  }
+  keys = 0;
+}
+
+// a scoring game ends in the initials entry (either flag byte positive);
+// START is coin and start there, so FIRE or B confirm a letter
+static void test_enter_initials(void) {
+  static const uint16_t ENTRY = 0x32, LETTER = 0x31;  // zero page
+  boot();
+  frames(400, 0);
+  frames(6, BUTTON_COIN);
+  frames(94, 0);
+  frames(6, BUTTON_START);
+  frames(200, 0);
+  TEST_ASSERT_TRUE(machine->in_game());
+  for (int f = 0; machine->in_game() && f < 20000; f++) {
+    frames(1, f % 12 < 4 ? BUTTON_FIRE : f / 60 % 2 ? BUTTON_LEFT : 0);
+  }
+  TEST_ASSERT_FALSE(machine->in_game());
+  frames(30, 0);
+  TEST_ASSERT_BITS_LOW(0x80, memory[ENTRY] & memory[ENTRY + 1]);
+  for (int letter = 0; letter < 3; letter++) {
+    TEST_ASSERT_EQUAL(letter, memory[LETTER]);
+    frames(10, letter & 1 ? BUTTON_B : BUTTON_FIRE);
+    frames(10, 0);
+  }
+  TEST_ASSERT_BITS_HIGH(0x80, memory[ENTRY] & memory[ENTRY + 1]);
 }
 
 // RAMSEL swaps player RAM 0x200 and 0x300 (player 2 only, the hash runs
@@ -138,6 +171,7 @@ int main(int, char **) {
   UNITY_BEGIN();
 #ifdef HAVE_ROM
   RUN_TEST(test_asteroids);
+  RUN_TEST(test_enter_initials);
   RUN_TEST(test_ramsel);
 #endif
   return UNITY_END();

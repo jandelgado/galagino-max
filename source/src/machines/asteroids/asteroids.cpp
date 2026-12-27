@@ -20,6 +20,8 @@ static const uint16_t RAM_PLAYERS = 0x1c;
 // START pressed: BUTTON_START with a COIN pin, else START reports as
 // BUTTON_EXTRA (and a delayed virtual coin + start, see input.cpp)
 static const unsigned int HYPERSPACE_KEYS = BUTTON_START | BUTTON_EXTRA | BUTTON_B;
+// START inserts a coin outside a game, so FIRE confirms the initials
+static const unsigned int INITIALS_KEYS = BUTTON_FIRE | BUTTON_B;
 
 enum : uint8_t { OUTLATCH_LAMPS = 0x03, OUTLATCH_RAMSEL = 0x04 };
 
@@ -38,7 +40,8 @@ static void enlarge_copyright(unsigned char *vrom) {
 }
 
 asteroids::asteroids()
-  : asteroidsBoard({VROM, VROM_SIZE, ROM, RAM_PLAYERS, ASTEROIDS_DSW, 0, HYPERSPACE_KEYS}),
+  : asteroidsBoard({VROM, VROM_SIZE, ROM, RAM_PLAYERS, ASTEROIDS_DSW, 0, HYPERSPACE_KEYS,
+                    INITIALS_KEYS}),
     asteroids_rom(asteroids_rom_blob),
     asteroids_vrom(asteroids_vrom_blob) {
   if (!native) { // HDMI: at its own size
