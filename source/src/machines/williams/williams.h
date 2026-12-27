@@ -17,7 +17,7 @@ static_assert(BOARD_KEY_LEFT == BUTTON_LEFT && BOARD_KEY_RIGHT == BUTTON_RIGHT &
 
 // Galagino side of the Williams gen 1 machines: forwards the 6809 bus to
 // the board, renders the scanout through the column map, feeds the DAC.
-// Native 292 x 240 (ROT0) -> 239 x 240 (256 x 240 on DVI), rows 24..263 of
+// Native 292 x 240 (ROT0) -> up to 240 x 240 (256 x 240 on DVI), rows 24..263 of
 // the 288; ROT270
 // (Sinistar) upright: 240 x 288, see uprightX().
 class williams : public machineBase {

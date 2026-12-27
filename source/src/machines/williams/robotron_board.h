@@ -29,7 +29,7 @@ private:
   static const uint16_t ADVANCE_FRAME = 750;
 
   static const BoardConfig &config() {
-    static const BoardConfig cfg = { 3, 0, 0x3ff, 0xf000, ADVANCE_FRAME };
+    static const BoardConfig cfg = { 3, 0, 0x3ff, 0xf000, ADVANCE_FRAME, 20, 0, 0 };
     return cfg;
   }
 

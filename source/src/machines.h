@@ -240,6 +240,12 @@
     #include "machines/sinistar/sinistar_bundle.h"
   #endif
 #endif
+#ifdef GAME_BUBBLES
+  #include "machines/bubbles/bubbles.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/bubbles/bubbles_bundle.h"
+  #endif
+#endif
 #ifdef GAME_YIEAR
   #include "machines/yiear/yiear.h"
   #ifdef ASSETS_REMOTE
@@ -1834,6 +1840,13 @@ constexpr machineInfo machines[] = {
     sinistar::MENU_LEDS,
 #endif
     MCH_SINISTAR, &sinistar_arena_plan BUNDLE_REF(sinistar_bundle_ref) },
+#endif
+#ifdef GAME_BUBBLES
+  { createMachine<bubbles>, bubbles::logo,
+#ifdef LED_PIN
+    bubbles::MENU_LEDS,
+#endif
+    MCH_BUBBLES, &bubbles_arena_plan BUNDLE_REF(bubbles_bundle_ref) },
 #endif
 #ifdef GAME_YIEAR
   { createMachine<yiear>, yiear::logo,

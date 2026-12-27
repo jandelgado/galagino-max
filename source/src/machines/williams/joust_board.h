@@ -23,7 +23,7 @@ private:
 
   // IN2 b0 = 0 at boot (MAME probe); Advance after the RAM test
   static const BoardConfig &config() {
-    static const BoardConfig cfg = { 3, 0, 0x3ff, 0xf000, ADVANCE_FRAME };
+    static const BoardConfig cfg = { 3, 0, 0x3ff, 0xf000, ADVANCE_FRAME, 20, 0, 0 };
     return cfg;
   }
 

@@ -1,6 +1,6 @@
 #include "../../catalog.h"
 #if defined(GAME_DEFENDER) || defined(GAME_JOUST) || defined(GAME_ROBOTRON) || \
-    defined(GAME_SINISTAR)
+    defined(GAME_SINISTAR) || defined(GAME_BUBBLES)
 
 #include "williams.h"
 #include "williams_palette.h"

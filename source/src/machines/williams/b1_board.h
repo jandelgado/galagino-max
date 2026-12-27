@@ -5,13 +5,13 @@
 #include "williams_blitter.h"
 
 struct B1Map {
-  uint16_t fixedBase;    // fixed ROM 0xd000 (Robotron, Joust) / 0xe000 (Sinistar)
+  uint16_t fixedBase;    // fixed ROM 0xd000 (Robotron, Joust, Bubbles) / 0xe000 (Sinistar)
   uint16_t clipAddress;  // blitter window end (0xc900 b2), 0 = no window
 };
 static const B1Map B1_STANDARD = { 0xd000, 0 };
 static const B1Map B1_SINISTAR = { 0xe000, 0x7400 };
 
-// Williams board with SC1 blitter (Robotron, Joust, Sinistar): ROM
+// Williams board with SC1 blitter (Robotron, Joust, Sinistar, Bubbles): ROM
 // 0x0000-0x8fff overlays RAM reads while 0xc900 b0 = 1; fixed ROM from
 // map.fixedBase. rom: 0x0000-0x8fff, then the fixed ROM at offset 0x9000.
 // Sinistar adds 4 KB SRAM at 0xd000 and the blitter window.

@@ -23,6 +23,7 @@ void test_layouts_fit_240(void) {
   checkLayout<240>(DEFENDER_COLUMNS, 239);
   checkLayout<240>(ROBOTRON_COLUMNS, 239);
   checkLayout<240>(JOUST_COLUMNS, 239);
+  checkLayout<240>(BUBBLES_COLUMNS, 240);
 }
 
 // DVI: 1 of 8 dropped (292 -> 256), robotron 1 of 12 (278 -> 255)
@@ -30,6 +31,7 @@ void test_layouts_fit_256(void) {
   checkLayout<256>(DEFENDER_COLUMNS_256, 256);
   checkLayout<256>(ROBOTRON_COLUMNS_256, 255);
   checkLayout<256>(JOUST_COLUMNS_256, 256);
+  checkLayout<256>(BUBBLES_COLUMNS_256, 256);
 
   ColumnMap<256> m;
   m.build(DEFENDER_COLUMNS_256);
@@ -38,6 +40,21 @@ void test_layouts_fit_256(void) {
   TEST_ASSERT_EQUAL(4, m.src(4));
   TEST_ASSERT_TRUE(m.merge(4));
   TEST_ASSERT_EQUAL(6, m.src(5));
+}
+
+// the sink (x 8..275, MAME frames) is not cropped
+template <uint16_t W>
+static void checkSink(const ColumnLayout &l) {
+  ColumnMap<W> m;
+  m.build(l);
+  const int last = m.count() - 1;
+  TEST_ASSERT_TRUE(m.src(0) <= 8);
+  TEST_ASSERT_TRUE(m.src(last) + (m.merge(last) ? 1 : 0) >= 275);
+}
+
+void test_bubbles_shows_the_whole_sink(void) {
+  checkSink<240>(BUBBLES_COLUMNS);
+  checkSink<256>(BUBBLES_COLUMNS_256);
 }
 
 void test_defender_drops_3_and_8_of_11(void) {
@@ -129,6 +146,7 @@ int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_layouts_fit_240);
   RUN_TEST(test_layouts_fit_256);
+  RUN_TEST(test_bubbles_shows_the_whole_sink);
   RUN_TEST(test_defender_drops_3_and_8_of_11);
   RUN_TEST(test_pixel_nibbles);
   RUN_TEST(test_capture_copies_visible_lines_to_back);

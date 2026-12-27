@@ -19,6 +19,10 @@
 #define HAVE_SINISTAR 1
 #include "../../src/machines/sinistar/sinistar_rom.h"
 #endif
+#if __has_include("../../src/machines/bubbles/bubbles_rom.h") && defined(HAVE_ROBOTRON)
+#define HAVE_BUBBLES 1
+#include "../../src/machines/bubbles/bubbles_rom.h"
+#endif
 #include "../../src/cpus/m6803/m6803.c"
 #include "../../src/cpus/m6809/m6809.c"
 #include "../../src/machines/williams/williams_sound.cpp"
@@ -27,12 +31,13 @@
 #include "../../src/machines/williams/robotron_board.h"
 #include "../../src/machines/williams/joust_board.h"
 #include "../../src/machines/williams/sinistar_board.h"
+#include "../../src/machines/williams/bubbles_board.h"
 #include "../../src/emulation/dc_block.h"
 
-// Boots the blitter board games (Robotron, Joust) through the board layer
+// Boots the blitter board games (Robotron, Joust, Sinistar, Bubbles) through the board layer
 // on the real ROMs (romconv headers, skipped without them); PPM frames to
 // .pio/ for comparing with MAME. RAM and scanout are static: the Arena
-// only holds the ROM assets of both games.
+// only holds the ROM assets of the games.
 static WilliamsBoard *board = nullptr;
 unsigned char m6809_read(m6809_state *, uint16_t a) { return board->read(a); }
 unsigned char m6809_read_opcode(m6809_state *, uint16_t a) { return board->read(a); }
@@ -160,6 +165,81 @@ void test_joust_mux(void) {
   j->setKeys(BOARD_KEY_LEFT | BOARD_KEY_FIRE);
   TEST_ASSERT_EQUAL_HEX8(0x05, j->in0ForTest(true) & 0x0f);
   TEST_ASSERT_EQUAL_HEX8(0x00, j->in0ForTest(false) & 0x0f);
+}
+#endif
+
+#ifdef HAVE_BUBBLES
+static const int BUBBLES_ATTRACT_STEP = 700;  // title and score table hold longer
+
+static BubblesBoard *bootBubbles() {
+  arena();
+  static const uint8_t *m = blobData(bubbles_rom_main_blob);
+  static const uint8_t *s = blobData(bubbles_rom_sound_blob);
+  delete board;
+  BubblesBoard *b = new BubblesBoard(&ram, scanA, scanB, m, s);
+  board = b;
+  b->bindMemory(cmos, soundRam);
+  b->reset();
+  while (!b->booted()) {
+    b->runFrame();
+  }
+  return b;
+}
+
+void test_bubbles_boot_reaches_attract(void) {
+  bootBubbles();
+  runAttract("bubbles", BUBBLES_ATTRACT_STEP);
+}
+
+// 8-way stick on IN0, START1 b5 (MAME INPUT_PORTS bubbles)
+void test_bubbles_inputs(void) {
+  static const uint16_t IN0 = 0xc804, IN1 = 0xc806;
+  BubblesBoard *b = bootBubbles();
+  b->setKeys(BOARD_KEY_UP | BOARD_KEY_LEFT | BOARD_KEY_START);
+  TEST_ASSERT_EQUAL_HEX8(0x25, b->read(IN0));
+  b->setKeys(BOARD_KEY_DOWN | BOARD_KEY_RIGHT);
+  TEST_ASSERT_EQUAL_HEX8(0x0a, b->read(IN0));
+  b->setKeys(0);
+  TEST_ASSERT_EQUAL_HEX8(0x00, b->read(IN0));
+  TEST_ASSERT_EQUAL_HEX8(0x00, b->read(IN1));
+}
+
+// Bubbles has 8 bit CMOS, the other games 4 bit
+void test_bubbles_cmos_8_bit(void) {
+  static const uint16_t CMOS = 0xcc00;
+  WilliamsBoard *b = bootBubbles();
+  b->write(CMOS, 0x25);
+  TEST_ASSERT_EQUAL_HEX8(0x25, b->read(CMOS));
+  b = bootRobotron();
+  b->write(CMOS, 0x25);
+  TEST_ASSERT_EQUAL_HEX8(0xf5, b->read(CMOS));
+}
+
+// coin + start leave attract, the stick steers the bubble
+static uint32_t bubblesPlay(unsigned int startKeys, unsigned int stick) {
+  static const int COIN_FRAME = 300, START_FRAME = 360, STICK_FRAME = 700, LAST = 760, PRESS = 10;
+  BubblesBoard *b = bootBubbles();
+  for (int f = 0; f < LAST; f++) {
+    unsigned int k = f >= STICK_FRAME ? stick : 0;
+    if (f >= COIN_FRAME && f < COIN_FRAME + PRESS) {
+      k = startKeys & BOARD_KEY_COIN;
+    } else if (f >= START_FRAME && f < START_FRAME + PRESS) {
+      k = startKeys & BOARD_KEY_START;
+    }
+    b->setKeys(k);
+    b->runFrame();
+  }
+  return frameHash();
+}
+
+void test_bubbles_coin_start_and_stick(void) {
+  const uint32_t attract = bubblesPlay(0, 0);
+  const uint32_t play = bubblesPlay(BOARD_KEY_COIN | BOARD_KEY_START, 0);
+  dump(".pio/bubbles_play.ppm");
+  const uint32_t left = bubblesPlay(BOARD_KEY_COIN | BOARD_KEY_START, BOARD_KEY_LEFT);
+  dump(".pio/bubbles_left.ppm");
+  TEST_ASSERT_NOT_EQUAL(attract, play);
+  TEST_ASSERT_NOT_EQUAL(play, left);
 }
 #endif
 
@@ -347,6 +427,12 @@ int main(int, char **) {
 #ifdef HAVE_JOUST
   RUN_TEST(test_joust_boot_reaches_attract);
   RUN_TEST(test_joust_mux);
+#endif
+#ifdef HAVE_BUBBLES
+  RUN_TEST(test_bubbles_boot_reaches_attract);
+  RUN_TEST(test_bubbles_inputs);
+  RUN_TEST(test_bubbles_cmos_8_bit);
+  RUN_TEST(test_bubbles_coin_start_and_stick);
 #endif
 #ifdef HAVE_SINISTAR
   RUN_TEST(test_sinistar_boot_reaches_attract);

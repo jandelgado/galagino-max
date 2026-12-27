@@ -15,7 +15,9 @@ struct BoardConfig {
   uint16_t cmosMask;      // CMOS address mask: Defender 0xff, others 0x3ff
   uint16_t soundRomBase;  // 0xf800 Defender, 0xf000 others
   uint16_t advanceFrame;  // Advance pulse once the restore prompt shows (boot test)
+  uint8_t advanceFrames;  // its length: Bubbles 4 (held longer it enters the test menu), others 20
   uint8_t speech;         // HC-55516 on the sound PIA (Sinistar)
+  uint8_t cmos8bit;       // CMOS stores all 8 bits (Bubbles), else b4-7 read 1
 };
 
 // Williams gen 1 board (MAME williams/williams.cpp), host-compilable:
@@ -28,7 +30,6 @@ public:
   static const int LINES = 260, SLICE_LINES = 4, CYCLES_PER_LINE = 64;
   static const uint32_t FRAME_CYCLES = LINES * CYCLES_PER_LINE;  // 16640
   static const uint16_t RAM_SIZE = 0xc000;
-  static const int ADVANCE_FRAMES = 20;
 
   // main RAM and the 6809 map, one Arena block (the Williams games' four
   // Arena extras are the most romconv plans in any order)

@@ -1,7 +1,7 @@
 #include "williams_board.h"
 #include <string.h>
 
-// IN2 bits (same on all three games)
+// IN2 bits (same on all games)
 static const uint8_t IN2_AUTO_UP = 0x01, IN2_ADVANCE = 0x02, IN2_COIN1 = 0x10;
 static const int VA11_PERIOD = 32, VA11_LAST = 224, COUNT240_LINE = 240;
 static const uint8_t PIA_INPUTS = 0, PIA_SYSTEM = 1;
@@ -36,7 +36,7 @@ void WilliamsBoard::reset() {
   m6809_reset_map(&cpu6809, mem.pages());
 }
 
-bool WilliamsBoard::booted() const { return frame >= cfg.advanceFrame + ADVANCE_FRAMES; }
+bool WilliamsBoard::booted() const { return frame >= (uint32_t)cfg.advanceFrame + cfg.advanceFrames; }
 void WilliamsBoard::setKeys(unsigned int k) { keyState = k; }
 unsigned int WilliamsBoard::keys() const { return booted() ? keyState : 0; }
 m6809_state *WilliamsBoard::cpu() { return &cpu6809; }
@@ -127,7 +127,7 @@ uint8_t HAL_HOT_CODE WilliamsBoard::videoCounter() const {
 uint8_t WilliamsBoard::in2() {
   uint8_t v = cfg.autoUp ? IN2_AUTO_UP : 0;
   // zeroed CMOS: the game waits for Advance to restore factory settings
-  if (frame >= cfg.advanceFrame && frame < cfg.advanceFrame + ADVANCE_FRAMES) {
+  if (frame >= cfg.advanceFrame && !booted()) {
     v |= IN2_ADVANCE;
   }
   if (keys() & BOARD_KEY_COIN) {
@@ -170,7 +170,7 @@ void HAL_HOT_CODE WilliamsBoard::piaWrite(uint8_t index, uint8_t reg, uint8_t va
 void WilliamsBoard::paletteWrite(uint8_t index, uint8_t val) { palette[index & (PENS - 1)] = val; }
 uint8_t WilliamsBoard::cmosRead(uint16_t addr) const { return cmos[addr & cfg.cmosMask]; }
 void WilliamsBoard::cmosWrite(uint16_t addr, uint8_t val) {
-  cmos[addr & cfg.cmosMask] = val | CMOS_HIGH_BITS;
+  cmos[addr & cfg.cmosMask] = cfg.cmos8bit ? val : (val | CMOS_HIGH_BITS);
 }
 
 uint8_t HAL_HOT_CODE WilliamsBoard::readLow(uint16_t addr) { return ram[addr]; }

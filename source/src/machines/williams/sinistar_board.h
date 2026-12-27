@@ -51,7 +51,7 @@ private:
   static const uint16_t ADVANCE_FRAME = 750;  // as Robotron; Step 5 checks it
 
   static const BoardConfig &config() {
-    static const BoardConfig cfg = { 3, 0, 0x3ff, 0xb000, ADVANCE_FRAME, 1 };
+    static const BoardConfig cfg = { 3, 0, 0x3ff, 0xb000, ADVANCE_FRAME, 20, 1, 0 };
     return cfg;
   }
 

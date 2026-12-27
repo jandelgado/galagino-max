@@ -4,7 +4,7 @@
 // ~720-780 (MAME and host boot test agree)
 static const uint16_t ADVANCE_FRAME = 750;
 
-const BoardConfig DefenderBoard::CONFIG = { 6, 1, 0xff, 0xf800, ADVANCE_FRAME };
+const BoardConfig DefenderBoard::CONFIG = { 6, 1, 0xff, 0xf800, ADVANCE_FRAME, 20, 0, 0 };
 
 // I/O view decode (defender_main_map): mirrors 0x3e0 / 0x300
 static const uint16_t IO_PAL_MASK = 0xfc10, IO_PAL = 0xc000;

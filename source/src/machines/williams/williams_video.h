@@ -27,6 +27,11 @@ static const ColumnLayout JOUST_COLUMNS = { 0, 292, 11, 3, 8 };
 static const ColumnLayout DEFENDER_COLUMNS_256 = { 0, 292, 8, 5, NO_DROP };
 static const ColumnLayout ROBOTRON_COLUMNS_256 = { 6, 278, 12, 5, NO_DROP };
 static const ColumnLayout JOUST_COLUMNS_256 = { 0, 292, 8, 5, NO_DROP };
+// Bubbles: sink at x 8..275, plain border outside. The text on the border
+// ("SINK 01") has no pen 0 to merge into: the phase keeps it readable at 240,
+// whole at 256.
+static const ColumnLayout BUBBLES_COLUMNS = { 7, 270, 9, 8, NO_DROP };        // 240
+static const ColumnLayout BUBBLES_COLUMNS_256 = { 8, 270, 19, 18, NO_DROP };  // 256
 
 template <uint16_t OUT>
 class ColumnMap {
