@@ -420,6 +420,13 @@
   #endif
 #endif
 
+#ifdef GAME_CKONG
+  #include "machines/ckong/ckong.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/ckong/ckong_bundle.h"
+  #endif
+#endif
+
 #ifdef GAME_POOYAN
   #include "machines/pooyan/pooyan.h"
   #ifdef ASSETS_REMOTE
@@ -1183,6 +1190,13 @@ constexpr machineInfo machines[] = {
     dkong3::MENU_LEDS,
 #endif
     MCH_DKONG3, nullptr BUNDLE_REF(dkong3_bundle_ref) },
+#endif
+#ifdef GAME_CKONG
+  { createMachine<ckong>, ckong::logo,
+#ifdef LED_PIN
+    ckong::MENU_LEDS,
+#endif
+    MCH_CKONG, nullptr BUNDLE_REF(ckong_bundle_ref) },
 #endif
 #ifdef GAME_POOYAN
   { createMachine<pooyan>, pooyan::logo,
