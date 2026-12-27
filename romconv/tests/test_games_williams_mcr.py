@@ -6,7 +6,7 @@ def test_williams_games_depend_on_the_palette_owner():
     owner, *games = williams.JOBS
     assert owner.name == "williams_palette" and owner.machine == "williams" and not owner.plan
     assert "williams" in SHARED_DIRS
-    assert [g.name for g in games] == ["defender", "robotron", "joust", "sinistar"]
+    assert [g.name for g in games] == ["defender", "robotron", "joust", "bubbles", "sinistar"]
     assert all(g.plan and g.deps == ("williams_palette",) for g in games)
 
 

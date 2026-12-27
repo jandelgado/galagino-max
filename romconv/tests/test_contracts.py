@@ -343,7 +343,7 @@ NEW_NAMES = frozenset({"namco54", "system1_palette", "williams_palette", "pokey_
                        "scotrsht", "qbert", "krull", "tylz", "junofrst", "ikari", "tnk3", "hal21", "alpine",
                        "polepos", "polepos2", "gunsmoke", "vangrd2", "aso", "sqbert", "bosconian", "bioatack",
                        "esb", "spacecr", "dorunrun", "dowild", "jjack", "invadpt2", "jumpbug",
-                       "ckong", "pandoras"})
+                       "ckong", "pandoras", "bubbles"})
 
 
 def test_cli_names_unchanged():

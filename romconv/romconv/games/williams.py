@@ -1,4 +1,5 @@
-"""Williams gen 1 (MAME williams/williams.cpp): defender, robotron, joust, sinistar.
+"""Williams gen 1 (MAME williams/williams.cpp): defender, robotron, joust, sinistar,
+bubbles.
 
 CPU ROMs as LZMA assets, planned. The shared 256 entry RGB565 palette (palette_init: R/G
 resistors 1200/560/330, B 560/330, BBGGGRRR) is written once by the williams_palette job."""
@@ -39,6 +40,20 @@ _JOUST = (("joust_rom_1b_3006-13.e4", "0443e00ae2eb3e66cf805562ee04309487bb0ba4"
           ("joust_rom_11b_3006-23.c7", "6d38003d56bebeb1f5b4d2287d587342847aa195"),
           ("joust_rom_12b_3006-24.e7", "7d01764e8251c60b3cab96f7dc6dcc1c624f9d12"))
 _JOUST_SOUND = ("video_sound_rom_4_std_780.ic12", "af7c066d2949d36b87ea8c425ca7d12f82b5c653")
+
+_BUBBLES = (("bubbles.1b", "4d60942320c03ae50b0b17267062a321cf49e240"),
+            ("bubbles.2b", "2788c4a21659799e59ab82bc8d1864a3abe3b6d7"),
+            ("bubbles.3b", "2a2c6dd8c2196dcd5e71b38554a56ee03d2aa454"),
+            ("bubbles.4b", "de4d212cd2967b2dcd7b2c09dea2c1b06ce4c5bd"),
+            ("bubbles.5b", "ae52f8c69c8b821abb458288c8ee0bc6c28fe535"),
+            ("bubbles.6b", "d55aa8fb8f2974ce5ba7155b01bc3e3622f202af"),
+            ("bubbles.7b", "2da6213df6c15735a8bbd6750cfb1a1b6232a6f5"),
+            ("bubbles.8b", "9d71caa30bc3f4151789279d21651e5a4fe4a484"),
+            ("bubbles.9b", "551a49a12353044dbbf28dba2bd860c2d00c50bd"),
+            ("bubbles.10b", "db428e79fc325ae3c8cab460267c27cdbc35a3bd"),
+            ("bubbles.11b", "f0c3a330abf9c8cfb6007ee372409450d2a15a93"),
+            ("bubbles.12b", "be4b9800c846660ce2b2ddd75ad872dcf174979a"))
+_BUBBLES_SOUND = ("bubbles.snd", "b70d2553f731f9a20ddaf9af2f93b7e9c44d4d99")
 
 _SINISTAR = (("sinistar_rom_1-b_16-3004-53.1d", "026d8cab07734fa294a5645edbe65a904bcbc302"),
              ("sinistar_rom_2-b_16-3004-54.1c", "423d1e3b0c07333ec582529bc4d0b7baf591820a"),
@@ -135,5 +150,6 @@ JOBS = (
     _job("defender", _convert_defender),
     _job("robotron", partial(_convert_two_cpus, game="robotron", roms=_ROBOTRON, snd=_ROBOTRON_SOUND)),
     _job("joust", partial(_convert_two_cpus, game="joust", roms=_JOUST, snd=_JOUST_SOUND)),
+    _job("bubbles", partial(_convert_two_cpus, game="bubbles", roms=_BUBBLES, snd=_BUBBLES_SOUND)),
     _job("sinistar", _convert_sinistar),
 )
