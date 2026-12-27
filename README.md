@@ -4,7 +4,7 @@ Arcade emulator for the ESP32 with a 240x320 SPI display and for the RP2350 (Ras
 Waveshare RP2350-PiZero) over HDMI. Fork of Galagino, now with **145 games**.
 
 Using compression, galagino**max** can **squeeze up to 110 games into the classic ESP-WROOM-32's 4 MB 
-of flash**. You can also **have all 145 games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
+of flash**, and up to 103 into the 4 MB of the Pico 2 W. You can also **have all 145 games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
 
 * **New platforms and games:**
   * Atari DVG/AVG vector machines: Asteroids, Star Wars, Battle Zone, Lunar Lander, Tempest, Space Duel, Gravitar,
@@ -58,7 +58,7 @@ The following table gives an overview of per-platform features:
 | Bluetooth pad   | via galagino controller (I2C)         | built in, tested with 8BitDo SN30 Pro         | via galagino controller (set pins)      |
 | Wired input     | GPIO, Nunchuk, galagino controller    | same                                          | same              |
 | Frame rate      | 60 Hz (80 MHz SPI), 30 Hz (40 MHz)    | 60 Hz                                         | 60 Hz                                   |
-| Games in flash  | 76 or 110 (4 MB), all 145 (S3, 16 MB) | 72 (4 MB)                                     | all 145 (16 MB)                         |
+| Games in flash  | up to 110 (4 MB), all 145 (S3, 16 MB) | up to 103 (4 MB)                              | all 145 (16 MB)                         |
 | ROM downloads   | yes, WiFi                             | yes, WiFi                                     | no                                      |
 | Toolchain       | PlatformIO, ESP-IDF 6.1               | pico-sdk 2.2.0, CMake, no PlatformIO          | same as Pico 2 W                        |
 | Flashing        | USB serial                            | UF2 file onto the USB drive                   | same as Pico 2 W                        |
@@ -200,6 +200,7 @@ The board has 4 MB flash. It can use WiFi to download games that are not in flas
 | Board                         | Env                    | Notes                                 |
 | ---                           | ---                    | ---                                   |
 | Raspberry Pi Pico 2 W + DVI   | `pico2w_dvi-local_bt`  | 72 games in flash                     |
+| Raspberry Pi Pico 2 W + DVI   | `pico2w_dvi-max_bt`    | Most games in flash: 103              |
 | Raspberry Pi Pico 2 W + DVI   | `pico2w_dvi-remote`    | 40 games in flash, the rest over WiFi |
 | Adafruit Feather RP2350 + DVI | `feather_rp2350-local` | Untested. GPIO buttons, no radio      |
 
@@ -373,17 +374,20 @@ lists (`[games]`), and each mode picks lists (`[modes]`); every env of `[envs]` 
 
 | List                  | Games | Used by                                                       |
 | ---                   | ---   | ---                                                           |
-| `[games] core`        | 40    | All modes except `max`. In `remote` these are the only games in flash |
+| `[games] core`        | 40    | All modes except `max` and `max_bt`. In `remote` these are the only games in flash |
 | `[games] 4mb`         | 36    | `local` and `full`: with `core` they fit 4 MB flash. Downloaded in `remote` |
-| `[games] 16mb`        | 68    | `full` only (16 MB flash). Downloaded in `remote`             |
-| `[games] max`         | 110   | `max` only. Overlaps the lists above, smallest games first    |
+| `[games] 16mb`        | 69    | `full` only (16 MB flash). Downloaded in `remote`             |
+| `[games] max`         | 110   | `max` only (ESP32). Overlaps the lists above, smallest games first |
+| `[games] max_bt`      | 103   | `max_bt` only (Pico 2 W), as `max`                            |
 
 Modes: `local` = core + 4mb (76 games, 4 MB). `max` = the max list (4 MB). `full` = core + 4mb +
 16mb (16 MB). `local_bt` = local without `bublbobl`, `digdug2`, `baluba`, `esb` (72 games, Pico 2 W
 and PiZero `local`: on the Pico the Bluetooth stack takes 406 KB of flash and RAM).
+`max_bt` = the max_bt list (Pico 2 W, 4 MB).
 `remote` = core in flash, 4mb + 16mb downloaded.
 
-To change the set, edit the lists. ROM-convert only the games you enable. Games that are not
+To change the set, edit the lists. `max` and `max_bt` hold as many games as fit: `romconv/dev/games_max.py`
+picks them. ROM-convert only the games you enable. Games that are not
 converted cannot be built in.
 
 ### Local settings

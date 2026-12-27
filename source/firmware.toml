@@ -30,6 +30,7 @@ fnk0103b-remote = { platform = "esp", board = "fnk0103b", mode = "remote", layou
 fnk0104-full = { platform = "esp", board = "fnk0104", mode = "full", layout = "esp32s3_local" }
 pico2-local = { platform = "rp2350", board = "pico2", mode = "local", layout = "rp2350" }
 pico2w_dvi-local_bt = { platform = "rp2350", board = "pico2w_dvi", mode = "local_bt", layout = "rp2350_dvi_bt" }
+pico2w_dvi-max_bt = { platform = "rp2350", board = "pico2w_dvi", mode = "max_bt", layout = "rp2350_dvi_bt" }
 pico2w_dvi-remote = { platform = "rp2350", board = "pico2w_dvi", mode = "remote", layout = "rp2350_dvi_remote" }
 feather_rp2350-local = { platform = "rp2350", board = "feather_rp2350", mode = "local", layout = "rp2350_dvi" }
 # PiZero (16 MB flash, no radio): the PIO scanout buffers (13 KB) leave the
@@ -250,10 +251,12 @@ core = [
   "polepos2",
   "bosconian",
 ]
-# most games in 4 MB flash: the pick of romconv's dev/games_max.py (MILP over
-# the reference graph of an all-games build, shared code paid once; sorted by
-# a game's own bytes, 2026-10-28). Rerun it after a size change instead of
-# editing by hand: `uv run python -m dev.games_max --write` rewrites this array.
+# most games in 4 MB flash, one list per platform: the pick of romconv's
+# dev/games_max.py (MILP over the reference graph of an all-games build, shared
+# code paid once; sorted by a game's own bytes). Rerun it after a size change or
+# for a new game instead of editing by hand:
+# `uv run python -m dev.games_max ENV OBJDIR --built BYTES --write` rewrites the
+# env's array. max: azdelivery-max, max_bt: pico2w_dvi-max_bt.
 max = [
   "pacman",
   "turtles",
@@ -366,6 +369,111 @@ max = [
   "gaplus",
   "jailbrek",
 ]
+max_bt = [
+  "pacman",
+  "turtles",
+  "dkong",
+  "frogger",
+  "scramble",
+  "burgertime",
+  "asteroids",
+  "centipede",
+  "spaceinvaders",
+  "missile",
+  "llander",
+  "galaxian",
+  "xevious",
+  "nibbler",
+  "sxevious",
+  "hero",
+  "lizwiz",
+  "mrtnt",
+  "bzone",
+  "anteater",
+  "theglob",
+  "millipede",
+  "thepit",
+  "crush",
+  "berzerk",
+  "eyes",
+  "amidar",
+  "mspacman",
+  "mooncresta",
+  "alibaba",
+  "spacduel",
+  "pleiads",
+  "tempest",
+  "phoenix",
+  "vanvan",
+  "qbert",
+  "cbdash",
+  "alpine",
+  "bagman",
+  "supercobra",
+  "tutankhm",
+  "mappy",
+  "defender",
+  "sqbert",
+  "ladybug",
+  "pengo",
+  "gravitar",
+  "cavenger",
+  "bwidow",
+  "mpatrol",
+  "scregg",
+  "bioatack",
+  "ccastles",
+  "galaga",
+  "gorf",
+  "timeplt",
+  "todruaga",
+  "elevator",
+  "dkongjr",
+  "docastle",
+  "digdug2",
+  "mrdo",
+  "digdug",
+  "tylz",
+  "motos",
+  "pooyan",
+  "bnj",
+  "junofrst",
+  "jungleh",
+  "mario",
+  "phozon",
+  "shollow",
+  "dowild",
+  "tron",
+  "jjack",
+  "dorunrun",
+  "gyruss",
+  "motorace",
+  "krull",
+  "starwars",
+  "dkong3",
+  "starjack",
+  "rocnrope",
+  "spacecr",
+  "flicky",
+  "atetris",
+  "tp84",
+  "bosconian",
+  "arkanoid",
+  "upndown",
+  "pitfall2",
+  "robotron",
+  "yiear",
+  "joust",
+  "megazone",
+  "dotron",
+  "gberet",
+  "vulgus",
+  "raflesia",
+  "circusc",
+  "mikie",
+  "trackfld",
+  "roadfighter",
+]
 
 # Modes: game sets built in, plus mode defines. Partitions live with the
 # platform.
@@ -378,6 +486,8 @@ local = { games = ["core", "4mb"] }
 local_bt = { games = ["core", "4mb"], exclude = ["bublbobl", "digdug2", "baluba", "esb"] }
 # 4 MB flash, most games: per-game IRAM code in flash (IRAM full)
 max = { games = ["max"], defines = ["GAME_NO_IRAM"] }
+# 4 MB flash with the Bluetooth stack, most games
+max_bt = { games = ["max_bt"] }
 # 16 MB flash, every game built in
 full = { games = ["core", "4mb", "16mb"] }
 # core games + every other catalog game downloaded over WiFi.

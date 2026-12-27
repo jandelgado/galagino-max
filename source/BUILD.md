@@ -69,6 +69,10 @@ the whole framebuffer). Set the monitor to keep the 4:3 aspect. The column copy 
 emulation core up to ~3 ms a frame. The PiZero scanout IRQ has the least slack: check it for
 `DVI: scanout resync`.
 
+Max images (`azdelivery-max`, `pico2w_dvi-max_bt`): as many games as fit 4 MB. The lists `[games] max`
+and `max_bt` are written by `romconv/dev/games_max.py`, which reads the objects of an all-games build
+of that platform (usage in its docstring). A new platform is one row in its `_TARGETS`.
+
 RP2350 game code overlay (every RP2350 image): the hot code of all games shares one RAM area,
 as large as the largest group. `tools/overlay.py generate` (called by `build.sh`) groups the
 machine directories that include each other, plus the CPU cores only one group uses (`_CORES`),
