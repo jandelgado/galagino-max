@@ -105,7 +105,9 @@
 #define MASTER_ATTRACT_MENU_COUNTDOWN_BAR_COLOR565 0x1234  // byte-swapped RGB565 0x3412, #318294 teal blue
 #endif
 
-//#define MENU_CYLINDER   // scrolling menu: logos on a rotating drum instead of a flat list
+// scrolling menu, default: a flat list. Define one:
+//#define MENU_CYLINDER   // logos on a rotating drum
+//#define MENU_FOCUS      // 640x480 over HSTX: 1x logos, the selected one 2x
 
 //#define COMMANDO_INVINCIBLE // cheat: Commando player never dies
 //#define COMMANDO_NO_MUSIC   // test: Commando sound effects only, no SID music

@@ -85,6 +85,15 @@ class Rules(unittest.TestCase):
     def test_spi_tft_needs_pins(self):
         self._rejects(["HAL_ESP", "HAL_VIDEO_SPI_TFT", "TFT_CS=5"], "needs TFT_CS and TFT_DC")
 
+    def test_menu_focus_needs_native_video(self):
+        for video in (_DVI_PIO + ["HAL_VIDEO_DVI_PIO", "HAL_AUDIO_DVI"],
+                      _HSTX + ["HAL_VIDEO_DVI_HSTX", "HAL_AUDIO_DVI", "DVI_ROTATE=90"]):
+            self._rejects(["HAL_RP2350", "MENU_FOCUS"] + video, "MENU_FOCUS needs the 640x480 native mode")
+
+    def test_one_menu_style(self):
+        self._rejects(["HAL_RP2350", "MENU_FOCUS", "MENU_CYLINDER"] + _HSTX + ["HAL_VIDEO_DVI_HSTX"],
+                      "only one of MENU_CYLINDER, MENU_FOCUS")
+
     def test_one_audio(self):
         self._rejects(["HAL_ESP", "HAL_AUDIO_ESP_DAC", "HAL_AUDIO_ES8311"], "only one HAL_AUDIO_")
 

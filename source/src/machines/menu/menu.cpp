@@ -4,11 +4,10 @@
 #include "../../emulation/hud.h"
 #include "../../net/loader.h"
 
-// NET marker, bottom right of a logo (224 x 96): green text, dark gray box
-static constexpr short NET_W = 3 * HUD_GLYPH_SIZE + 4;
-static constexpr short NET_H = HUD_GLYPH_SIZE + 4;
-static constexpr short NET_X = 224 - NET_W - 2;
-static constexpr short NET_Y = 96 - NET_H - 2;
+// NET marker, 2 pixels off the bottom right of a logo: green text, dark
+// gray box
+static constexpr int NET_W = 3 * HUD_GLYPH_SIZE + 4;
+static constexpr int NET_H = HUD_GLYPH_SIZE + 4;
 #endif
 #ifdef MENU_CYLINDER
 #include <math.h>
@@ -61,7 +60,7 @@ Menu::Menu(const machineInfo *machines, int16_t machinesCount, int16_t shown, in
   last_mask = ~0u;
 
   // start at the last game, scroll() moves on to the preselection
-  if(machinesCount > 3) {
+  if(scrolls()) {
     scroll_offset = scrollTarget(shown + 1);
   }
 
@@ -106,8 +105,8 @@ void Menu::prepare_frame() {
   if(pressed & BUTTON_UP) { menu_sel--; }
   if(pressed & BUTTON_DOWN) { menu_sel++; }
 
-  // up to 3 logos fit the screen: clamp; more scroll: wrap
-  if(machinesCount <= 3) {
+  // few logos: clamp; more: wrap
+  if(!wraps()) {
     if(menu_sel < 1) { menu_sel = 1; }
     if(menu_sel > machinesCount) { menu_sel = machinesCount; }
   }
@@ -117,6 +116,9 @@ void Menu::prepare_frame() {
   }
 
   scroll();
+#ifdef MENU_FOCUS
+  requestLogos();
+#endif
 
   if(pressed & (BUTTON_FIRE | BUTTON_START)) {
     select();
@@ -130,7 +132,7 @@ void Menu::prepare_frame() {
     // Highlight moves on to the next downloaded game, which starts once
     // scrolled into the middle.
     menu_sel = nextAvailable(menu_sel);
-    if(machinesCount > 3 && scroll_offset != scrollTarget(menu_sel)) { return; }
+    if(scrolls() && scroll_offset != scrollTarget(menu_sel)) { return; }
 #endif
     printf("MASTER ATTRACT ");
     select();
@@ -144,12 +146,15 @@ void Menu::prepare_frame() {
 void Menu::scroll() {
   static const int STEP = 12;  // lines per screen, divides 96
 
-  if(machinesCount <= 3) { return; }
+  if(!scrolls()) { return; }
 
   const int total = machinesCount * 96;
-  int diff = (scrollTarget(menu_sel) - scroll_offset) % total;
-  if(diff < 0) { diff += total; }
-  if(diff > total / 2) { diff -= total; }
+  int diff = scrollTarget(menu_sel) - scroll_offset;
+  if(wraps()) {
+    diff %= total;
+    if(diff < 0) { diff += total; }
+    if(diff > total / 2) { diff -= total; }
+  }
 
   int jump = 0;
   if(diff > 96) { jump = diff - 96; }
@@ -162,21 +167,34 @@ void Menu::scroll() {
 
 // scroll_offset that puts machine sel (1-based) in the middle slot
 int Menu::scrollTarget(int16_t sel) {
+#ifdef MENU_FOCUS
+  return 96 * (sel - 1);
+#else
   if(sel == 1) {
     return (machinesCount - 1) * 96;
   }
   return 96 * ((unsigned)(sel - 2) % machinesCount);
+#endif
 }
 
 // Pool lives as long as the menu. The last machine is deleted by now, so
 // reset() reclaims its assets.
 void Menu::enterMenu() {
   static_assert(LOGO_CACHE_SIZE * Logo::SLOT_BYTES <= Arena::BLOCK_A_SIZE, "logo pool fits block A");
+#ifdef MENU_FOCUS
+  static_assert(sizeof(Focus) <= Arena::BLOCK_B_SIZE, "2x blends fit block B");
+#endif
   Arena::reset();
   for(logo_pool_count = 0; logo_pool_count < LOGO_CACHE_SIZE; logo_pool_count++) {
     logo_pool[logo_pool_count] = Arena::alloc(Logo::SLOT_BYTES, alignof(uint16_t));
     slot_logo[logo_pool_count] = nullptr;
+#ifdef MENU_FOCUS
+    slot_state[logo_pool_count] = SlotState::EMPTY;
+#endif
   }
+#ifdef MENU_FOCUS
+  focus = Arena::create<Focus>();
+#endif
 
 #ifdef MENU_CYLINDER
   // after the pool, same block
@@ -211,6 +229,9 @@ void Menu::enterMenu() {
 }
 
 void Menu::render_row(short row) {
+#ifdef MENU_FOCUS
+  render_row_focus(row);
+#else
   if(row == 0) {
     refreshLogoCache();
   }
@@ -259,6 +280,7 @@ void Menu::render_row(short row) {
     }
 #endif
   }
+#endif
 
 #if defined(MASTER_ATTRACT_MENU_TIMEOUT) && defined(MASTER_ATTRACT_MENU_SHOW_COUNTDOWN)
   if(row == 0) {
@@ -266,14 +288,140 @@ void Menu::render_row(short row) {
     // Signed math clamps to 0; unsigned would wrap.
     long elapsed = (long)(hal::millis() - attract_start);
     long t_remaining = elapsed >= (long)MASTER_ATTRACT_MENU_TIMEOUT ? 0 : MASTER_ATTRACT_MENU_TIMEOUT - elapsed;
-    int bar = (int)(224L * t_remaining / MASTER_ATTRACT_MENU_TIMEOUT);
-    for(int x=0; x<bar && x<224; x++) {
+    int bar = (int)((long)renderWidth() * t_remaining / MASTER_ATTRACT_MENU_TIMEOUT);
+    for(int x=0; x<bar && x<renderWidth(); x++) {
         frame_buffer[x] = MASTER_ATTRACT_MENU_COUNTDOWN_BAR_COLOR565;
     }
   }
 #endif
 }
 
+// the logo's palette, grey unless active: once per entry, not per pixel
+void Menu::logoColors(const uint8_t *slot, bool active, uint16_t *colors) {
+  const uint16_t *palette = Logo::palette(slot);
+  for(uint8_t c = 0; c < Logo::COLORS; c++) {
+    colors[c] = active ? palette[c] : convert_RGB565_to_greyscale(palette[c]);
+  }
+}
+
+#ifdef MENU_FOCUS
+// machine `rel` logos below the one scroll_offset points at, -1: none
+int Menu::machineAt(int rel) const {
+  const int idx = scroll_offset / 96 + rel;
+  if(wraps()) {
+    return (idx + machinesCount) % machinesCount;
+  }
+  return idx >= 0 && idx < machinesCount ? idx : -1;
+}
+
+// 8 lines of the native screen; the strip is black already
+void Menu::render_row_focus(short row) {
+  int shown = -1;
+  int drawn = -1;  // source row the line above shows
+  const uint8_t *slot = nullptr;
+  uint16_t colors[Logo::COLORS];
+
+  unsigned short *dst = frame_buffer;
+  for(int y = row * 8; y < row * 8 + 8; y++, dst += FOCUS_WIDTH) {
+    const logo_zoom::Place at = logo_zoom::place(y, scroll_offset % 96);
+    const int idx = machineAt(at.rel);
+    if(idx < 0) { continue; }
+
+    if(idx != shown) {
+      shown = idx;
+      drawn = -1;
+      slot = logoBuffer(machines[idx].logo());
+      if(slot) { logoColors(slot, menu_sel - 1 == idx, colors); }
+    }
+    if(!slot) { continue; }
+
+    unsigned short *line = dst + (FOCUS_WIDTH - logo_zoom::width(at.height)) / 2;
+    if(at.height == logo_zoom::LARGE) {
+      focus->smoother.setColors(colors);
+      smoothLine(slot, at.line, line, y == row * 8 + 7);
+    }
+    else {
+      const int width = logo_zoom::width(at.height);
+      const int source = logo_zoom::sourceRow(at.line, at.height);
+      if(source == drawn) {
+        memcpy(line, line - FOCUS_WIDTH, width * sizeof(*line));
+      }
+      else {
+        logo_zoom::stretch(Logo::pixels(slot), colors, source, width, line);
+      }
+      drawn = source;
+    }
+#ifdef ASSETS_REMOTE
+    if(netOnly(idx)) { netLine(line, at.line, at.height); }
+#endif
+  }
+}
+
+// Line y of the 2x logo. An odd line brings the next one with it: into the
+// strip, or into focus->line if this is the strip's last.
+void Menu::smoothLine(const uint8_t *slot, int y, unsigned short *line, bool last) {
+  uint16_t *spare = focus->line + 1;
+  if(y & 1) {
+    const bool keep = last || y + 1 == logo_zoom::LARGE;
+    focus->smoother.rows(Logo::pixels(slot), y / 2, line, keep ? spare : line + FOCUS_WIDTH);
+    focus->slot = keep ? slot : nullptr;
+    focus->y = y + 1;
+    return;
+  }
+
+  // even: drawn with the line above, unless a strip starts here
+  if(focus->y != y || (focus->slot && focus->slot != slot)) {
+    focus->smoother.rows(Logo::pixels(slot), y / 2 - 1, spare, line);
+  }
+  else if(focus->slot) {
+    memcpy(line, spare, 2 * Logo::WIDTH * sizeof(*line));
+  }
+}
+
+// Assigns slots to the logos on screen and the next on either side, nearest
+// first; run_frame() decodes them.
+void Menu::requestLogos() {
+  static const int8_t ORDER[LOGO_CACHE_SIZE] = { 0, 1, -1, 2, -2, 3, -3, 4 };
+  const Logo *needed[LOGO_CACHE_SIZE];
+  for(unsigned char n = 0; n < LOGO_CACHE_SIZE; n++) {
+    const int idx = machineAt(ORDER[n]);
+    needed[n] = idx < 0 ? nullptr : &machines[idx].logo();
+  }
+
+  auto slotOf = [&](const Logo *logo) {
+    unsigned char i = 0;
+    while(i < LOGO_CACHE_SIZE && slot_logo[i] != logo) { i++; }
+    return i;
+  };
+  auto isNeeded = [&](const Logo *logo) {
+    for(const Logo *n : needed) {
+      if(n == logo) { return true; }
+    }
+    return false;
+  };
+
+  for(const Logo *logo : needed) {
+    if(!logo || slotOf(logo) < LOGO_CACHE_SIZE) { continue; }
+
+    for(unsigned char i = 0; i < LOGO_CACHE_SIZE; i++) {
+      const SlotState state = slot_state[i].load(std::memory_order_acquire);
+      if(state == SlotState::LOADING || (state == SlotState::READY && isNeeded(slot_logo[i]))) { continue; }
+      slot_logo[i] = logo;
+      slot_state[i].store(SlotState::LOADING, std::memory_order_release);
+      break;
+    }
+  }
+}
+
+// emulation core
+void Menu::run_frame() {
+  for(unsigned char i = 0; i < LOGO_CACHE_SIZE; i++) {
+    if(slot_state[i].load(std::memory_order_acquire) != SlotState::LOADING) { continue; }
+    slot_logo[i]->decodeInto(logo_pool[i]);
+    slot_state[i].store(SlotState::READY, std::memory_order_release);
+  }
+}
+#else
 // render one of three the menu logos. Only the active one is colorful
 // render logo into current buffer starting with line "row" of the logo
 void Menu::menu_logo(short row, const uint8_t *slot, char active) {
@@ -288,12 +436,8 @@ void Menu::menu_logo(short row, const uint8_t *slot, char active) {
     return;
   }
 
-  // grey once per palette entry, not per pixel
-  const uint16_t *palette = Logo::palette(slot);
   uint16_t colors[Logo::COLORS];
-  for(uint8_t c = 0; c < Logo::COLORS; c++) {
-    colors[c] = active ? palette[c] : convert_RGB565_to_greyscale(palette[c]);
-  }
+  logoColors(slot, active, colors);
 
   // logo pixel shown at frame_buffer[0], negative above the logo
   const int32_t first = row * 224;
@@ -302,6 +446,7 @@ void Menu::menu_logo(short row, const uint8_t *slot, char active) {
     frame_buffer[ipix] = colors[Logo::colorIndex(pixels, first + ipix)];
   }
 }
+#endif
 
 #ifdef MENU_CYLINDER
 // draw 8 screen lines of the drum: each line picks its logo line from the
@@ -377,26 +522,28 @@ void Menu::netStrip(short logo_y, int idx) {
   }
 }
 
-// one screen line of the marker, logo_line: line of the logo it shows
-void Menu::netLine(unsigned short *line, int logo_line) {
-  if(logo_line < NET_Y || logo_line >= NET_Y + NET_H) {
+// one screen line of the marker. line: left edge of the logo, which shows its
+// line logo_line of logo_height; the marker doubles with a 2x logo
+void Menu::netLine(unsigned short *line, int logo_line, int logo_height) {
+  const int scale = logo_height / (int)Logo::HEIGHT;
+  const int left = logo_height * (int)Logo::WIDTH / (int)Logo::HEIGHT - (NET_W + 2) * scale;
+  const int top = logo_height - (NET_H + 2) * scale;
+  if(logo_line < top || logo_line >= top + NET_H * scale) {
     return;
   }
-  for(short x = NET_X; x < NET_X + NET_W; x++) {
+  for(int x = left; x < left + NET_W * scale; x++) {
     line[x] = HUD_DARKGRAY;
   }
 
-  const int glyph_line = logo_line - NET_Y - 2;
+  const int glyph_line = (logo_line - top) / scale - 2;
   if(glyph_line < 0 || glyph_line >= HUD_GLYPH_SIZE) {
     return;
   }
   const char *text = "NET";
-  for(short c = 0; text[c]; c++) {
-    uint8_t bits = hud_glyph_line(text[c], glyph_line);
-    for(short x = NET_X + 2 + c * HUD_GLYPH_SIZE; bits; bits <<= 1, x++) {
-      if(bits & 0x80) {
-        line[x] = HUD_GREEN;
-      }
+  for(int x = 0; x < 3 * HUD_GLYPH_SIZE * scale; x++) {
+    const int column = x / scale;
+    if(hud_glyph_line(text[column / HUD_GLYPH_SIZE], glyph_line) & (0x80 >> column % HUD_GLYPH_SIZE)) {
+      line[left + 2 * scale + x] = HUD_GREEN;
     }
   }
 }
@@ -415,6 +562,7 @@ int16_t Menu::nextAvailable(int16_t sel) {
 #endif
 #endif
 
+#ifndef MENU_FOCUS
 // Decode only logos visible this frame. Caching all ~50 does not fit in RAM.
 void Menu::refreshLogoCache() {
   const Logo *needed[LOGO_CACHE_SIZE] = { };
@@ -480,11 +628,16 @@ void Menu::refreshLogoCache() {
     slot_logo[victim] = needed[n];
   }
 }
+#endif
 
-// nullptr unless refreshLogoCache() made the logo resident this frame.
+// nullptr unless the logo is decoded: by refreshLogoCache() this frame, or
+// (MENU_FOCUS) by run_frame().
 const uint8_t *Menu::logoBuffer(const Logo &logo) {
   for(unsigned char i = 0; i < LOGO_CACHE_SIZE; i++) {
     if(slot_logo[i] == &logo) {
+#ifdef MENU_FOCUS
+      if(slot_state[i].load(std::memory_order_acquire) != SlotState::READY) { return nullptr; }
+#endif
       return logo_pool[i];
     }
   }

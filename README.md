@@ -445,6 +445,7 @@ Set in `config_local.h` (`#define X`), `[options]` of `firmware.toml` (every dev
 | `NO_DOWNLOADS_IN_ATTRACT`             | 1                | Remote builds: attract starts only cached games           |
 | `SILENT_ATTRACT_MODE`                 | on in ini        | Demo sounds off                                           |
 | `MENU_CYLINDER`                       | off              | Menu logos on a rotating drum                             |
+| `MENU_FOCUS`                          | off              | HDMI over HSTX: sharp 1x menu logos, the selected one 2x  |
 | `BOOT_SELFTEST`                       | on in ini        | Arcade style boot screen, about 5 s                       |
 | `DEBUG_TIMING_FPS_HUD`                | on in ini        | Emulation frame rate at the bottom of the screen          |
 | `DEBUG_TIMING`                        | off              | Per-frame timing on serial                                |

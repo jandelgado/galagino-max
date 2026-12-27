@@ -1,73 +1,11 @@
-#include <stdio.h>
-#include <string.h>
-#include <unity.h>
-
-// Menu scrolling and the remote build's menu attract. Logos are stubs: logo
-// i decodes to one color, (i + 1) << 8, which only the highlighted logo
-// shows (the others render grey), so the highlight is found by color.
-// Arduino.h / FastLED.h / esp_attr.h in this directory are host stubs. Time: hal host clock.
-#define ASSETS_REMOTE
-#include "../../src/emulation/arena.cpp"
-#include "../../src/machines/menu/menu.cpp"
-
-static const int COUNT = 10;
-// the remote image's 131 games: indices above 127 do not fit int8_t
-static const int MANY = 131;
-
-
-static unsigned int keys;
-unsigned int Input::buttons_get(void) { return keys; }
-
-uint8_t hud_glyph_line(char, uint8_t) { return 0; }
-// machineBase::reset(), never called
-extern "C" void ResetZ80(Z80 *) {}
-
-static const FlashAsset<uint8_t, COMPRESSED> blob = { };
-static const Logo logos[COUNT] = { {blob}, {blob}, {blob}, {blob}, {blob},
-                                   {blob}, {blob}, {blob}, {blob}, {blob} };
-
-static uint16_t logoColor(int i) { return (uint16_t)((i + 1) << 8); }
-
-void Logo::decodeInto(uint8_t *slot) const {
-  uint16_t *palette = (uint16_t *)slot;
-  for(uint32_t c = 0; c < COLORS; c++) {
-    palette[c] = logoColor(this - logos);
-  }
-  memset(slot + COLORS * sizeof(uint16_t), 0, PIXELS / 2);
-}
-
-template<int I> static const Logo &logo() { return logos[I]; }
-static const Logo &(*const logoFns[COUNT])() = { logo<0>, logo<1>, logo<2>, logo<3>, logo<4>,
-                                                 logo<5>, logo<6>, logo<7>, logo<8>, logo<9> };
-
-// uncached[i]: remote game i not downloaded yet
-static bool uncached[MANY];
-static BundleRef refs[MANY];
-bool Loader::available(const BundleRef *ref) { return !ref || !uncached[ref - refs]; }
-
-static machineInfo machines[MANY];
-static Input input;
-static unsigned short frame_buffer[240 * 8];
-static sprite_S sprites[128];
-static unsigned char memory[RAMSIZE];
-static Menu *menu;
+// Menu scrolling and the remote build's menu attract. The highlight is found
+// by color, see menu_host.h.
+#include "../menu_host.h"
 
 // highlighted logo seen in the last frame()
 static int shown_idx;
 static int shown_first;  // first and last screen line
 static int shown_last;
-
-static void open(int8_t shown, int8_t preselect, int16_t count = COUNT) {
-  for(int i = 0; i < count; i++) {
-    machines[i] = machineInfo();
-    machines[i].logo = logoFns[i % COUNT];
-    machines[i].bundle = &refs[i];
-  }
-  delete menu;
-  menu = new Menu(machines, count, shown, preselect);
-  menu->init(&input, frame_buffer, sprites, memory);
-  keys = 0;
-}
 
 // one screen: input, then 36 strips, scanned for the highlight color
 static void frame() {
@@ -83,7 +21,7 @@ static void frame() {
         const uint16_t px = frame_buffer[y * 224 + x];
         // greys set red or green bits
         if(px == 0 || (px & 0xe0ff)) { continue; }
-        const int idx = (px >> 8) - 1;
+        const int idx = (px >> 8) - 2;
         TEST_ASSERT_TRUE_MESSAGE(shown_idx == -1 || shown_idx == idx, "one highlight");
         shown_idx = idx;
         if(shown_first < 0) { shown_first = row * 8 + y; }
@@ -106,21 +44,6 @@ static void assertCentred(int idx) {
 
 static void settle() {
   for(int i = 0; i < 16; i++) { frame(); }
-}
-
-void setUp(void) {
-  static bool arena = false;
-  if(!arena) {
-    Arena::init();
-    arena = true;
-  }
-  memset(uncached, 0, sizeof(uncached));
-  hal::host::setMicros(1000000);
-}
-
-void tearDown(void) {
-  delete menu;
-  menu = nullptr;
 }
 
 // UP/DOWN faster than the scroll: the highlight never leaves the screen
