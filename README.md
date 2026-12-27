@@ -28,7 +28,7 @@ of flash**, and up to 104 into the 4 MB of the Pico 2 W. You can also **have all
 * **Smoother video:** smoother scrolling and less sprite wobble. Wide playfields pan with the
   player (Mario Bros., Marble Madness, Solomon's Key, Motoracer USA).
 * **Performance optimizations** so heavy games reach 60 Hz.
-* Bootup "self-test", FPS display, rotating cylinder menu added.
+* Bootup "self-test", FPS display, new [menu styles](#menu-styles).
 * **Fast, portable ROM conversion.** Converts games in parallel and uses 
   [uv](https://docs.astral.sh/uv/) to ease the setup.
 * ESP32 version builds on ESP-IDF SDK now, no Arduino or FastLED dependencies needed.
@@ -444,8 +444,7 @@ Set in `config_local.h` (`#define X`), `[options]` of `firmware.toml` (every dev
 | `MASTER_ATTRACT_MENU_COUNTDOWN_BAR_COLOR565` | `0x1234`  | Bar color, byte-swapped RGB565                            |
 | `NO_DOWNLOADS_IN_ATTRACT`             | 1                | Remote builds: attract starts only cached games           |
 | `SILENT_ATTRACT_MODE`                 | on in ini        | Demo sounds off                                           |
-| `MENU_CYLINDER`                       | off              | Menu logos on a rotating drum                             |
-| `MENU_FOCUS`                          | off              | HDMI over HSTX: sharp 1x menu logos, the selected one 2x  |
+| `MENU_CYLINDER`, `MENU_FOCUS`, `MENU_FOCUS_HALF` | flat list | See [Menu styles](#menu-styles)                       |
 | `BOOT_SELFTEST`                       | on in ini        | Arcade style boot screen, about 5 s                       |
 | `DEBUG_TIMING_FPS_HUD`                | on in ini        | Emulation frame rate at the bottom of the screen          |
 | `DEBUG_TIMING`                        | off              | Per-frame timing on serial                                |
@@ -455,6 +454,20 @@ Set in `config_local.h` (`#define X`), `[options]` of `firmware.toml` (every dev
 | `HERO_SCALE_Y`, `HERO_NTSC_COLORS`    | off              | H.E.R.O.: fill 288 rows, NTSC colors                      |
 | `STARWARS_INVERT_Y`                   | off              | Star Wars: invert stick Y axis                            |
 | `GALAGINO_WIFI_SSID`, `_PASS`, `GALAGINO_ASSETS_URL` | none | Remote builds, see [Downloading ROMs](#downloading-roms) |
+
+### Menu styles
+
+Define at most one.
+
+| Define            | Selected logo | Other logos      | Logos visible | Boards                                         |
+| ---               | ---           | ---              | ---           | ---                                            |
+| none              | 1x            | 1x               | 3             | all                                            |
+| `MENU_CYLINDER`   | 1x            | on a drum        | 3             | all                                            |
+| `MENU_FOCUS`      | 2x            | 1x               | 3 + 2 halves  | HDMI over HSTX (Pico 2 W + DVI Sock, Feather)  |
+| `MENU_FOCUS_HALF` | 1x            | half size        | 5             | all                                            |
+
+With the last two, logos grow and shrink as they scroll. `MENU_FOCUS` draws 640x480 and does not
+work with `DVI_ROTATE`; on HDMI the other styles are stretched to fill the screen.
 
 ### Controls
 

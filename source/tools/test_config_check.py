@@ -91,8 +91,10 @@ class Rules(unittest.TestCase):
             self._rejects(["HAL_RP2350", "MENU_FOCUS"] + video, "MENU_FOCUS needs the 640x480 native mode")
 
     def test_one_menu_style(self):
-        self._rejects(["HAL_RP2350", "MENU_FOCUS", "MENU_CYLINDER"] + _HSTX + ["HAL_VIDEO_DVI_HSTX"],
-                      "only one of MENU_CYLINDER, MENU_FOCUS")
+        for styles in (["MENU_FOCUS", "MENU_CYLINDER"], ["MENU_FOCUS", "MENU_FOCUS_HALF"],
+                       ["MENU_CYLINDER", "MENU_FOCUS_HALF"]):
+            self._rejects(["HAL_RP2350"] + styles + _HSTX + ["HAL_VIDEO_DVI_HSTX"],
+                          "only one of MENU_CYLINDER, MENU_FOCUS, MENU_FOCUS_HALF")
 
     def test_one_audio(self):
         self._rejects(["HAL_ESP", "HAL_AUDIO_ESP_DAC", "HAL_AUDIO_ES8311"], "only one HAL_AUDIO_")

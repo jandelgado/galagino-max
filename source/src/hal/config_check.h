@@ -125,8 +125,8 @@
 #if defined(MENU_FOCUS) && !defined(HAL_HOST) && (!defined(HAL_VIDEO_DVI_HSTX) || DVI_ROTATE != 0)
 #error "config: MENU_FOCUS needs the 640x480 native mode (HAL_VIDEO_DVI_HSTX, DVI_ROTATE 0)"
 #endif
-#if defined(MENU_FOCUS) && defined(MENU_CYLINDER)
-#error "config: define only one of MENU_CYLINDER, MENU_FOCUS"
+#if defined(MENU_CYLINDER) + defined(MENU_FOCUS) + defined(MENU_FOCUS_HALF) > 1
+#error "config: define only one of MENU_CYLINDER, MENU_FOCUS, MENU_FOCUS_HALF"
 #endif
 
 // Bluetooth pad: radio of the Pico 2 W (host: scripted tests), the only

@@ -116,7 +116,7 @@ void Menu::prepare_frame() {
   }
 
   scroll();
-#ifdef MENU_FOCUS
+#ifdef MENU_ZOOM
   requestLogos();
 #endif
 
@@ -167,7 +167,7 @@ void Menu::scroll() {
 
 // scroll_offset that puts machine sel (1-based) in the middle slot
 int Menu::scrollTarget(int16_t sel) {
-#ifdef MENU_FOCUS
+#ifdef MENU_ZOOM
   return 96 * (sel - 1);
 #else
   if(sel == 1) {
@@ -180,7 +180,12 @@ int Menu::scrollTarget(int16_t sel) {
 // Pool lives as long as the menu. The last machine is deleted by now, so
 // reset() reclaims its assets.
 void Menu::enterMenu() {
+#ifdef MENU_FOCUS_HALF
+  static_assert(Arena::BLOCK_A_SIZE / Logo::SLOT_BYTES + Arena::BLOCK_B_SIZE / Logo::SLOT_BYTES >= LOGO_CACHE_SIZE,
+                "logo pool fits the Arena");
+#else
   static_assert(LOGO_CACHE_SIZE * Logo::SLOT_BYTES <= Arena::BLOCK_A_SIZE, "logo pool fits block A");
+#endif
 #ifdef MENU_FOCUS
   static_assert(sizeof(Focus) <= Arena::BLOCK_B_SIZE, "2x blends fit block B");
 #endif
@@ -188,7 +193,7 @@ void Menu::enterMenu() {
   for(logo_pool_count = 0; logo_pool_count < LOGO_CACHE_SIZE; logo_pool_count++) {
     logo_pool[logo_pool_count] = Arena::alloc(Logo::SLOT_BYTES, alignof(uint16_t));
     slot_logo[logo_pool_count] = nullptr;
-#ifdef MENU_FOCUS
+#ifdef MENU_ZOOM
     slot_state[logo_pool_count] = SlotState::EMPTY;
 #endif
   }
@@ -229,8 +234,8 @@ void Menu::enterMenu() {
 }
 
 void Menu::render_row(short row) {
-#ifdef MENU_FOCUS
-  render_row_focus(row);
+#ifdef MENU_ZOOM
+  render_row_zoom(row);
 #else
   if(row == 0) {
     refreshLogoCache();
@@ -304,7 +309,9 @@ void Menu::logoColors(const uint8_t *slot, bool active, uint16_t *colors) {
   }
 }
 
-#ifdef MENU_FOCUS
+#ifdef MENU_ZOOM
+constexpr logo_zoom::Layout Menu::LAYOUT;
+
 // machine `rel` logos below the one scroll_offset points at, -1: none
 int Menu::machineAt(int rel) const {
   const int idx = scroll_offset / 96 + rel;
@@ -314,56 +321,70 @@ int Menu::machineAt(int rel) const {
   return idx >= 0 && idx < machinesCount ? idx : -1;
 }
 
-// 8 lines of the native screen; the strip is black already
-void Menu::render_row_focus(short row) {
+// the strip is black already
+void Menu::render_row_zoom(short row) {
   int shown = -1;
+#ifdef MENU_FOCUS
   int drawn = -1;  // source row the line above shows
+#endif
   const uint8_t *slot = nullptr;
   uint16_t colors[Logo::COLORS];
 
   unsigned short *dst = frame_buffer;
-  for(int y = row * 8; y < row * 8 + 8; y++, dst += FOCUS_WIDTH) {
-    const logo_zoom::Place at = logo_zoom::place(y, scroll_offset % 96);
+  for(int y = row * 8; y < row * 8 + 8; y++, dst += ZOOM_WIDTH) {
+    const logo_zoom::Place at = logo_zoom::place(LAYOUT, y, scroll_offset % 96);
     const int idx = machineAt(at.rel);
     if(idx < 0) { continue; }
 
     if(idx != shown) {
       shown = idx;
+#ifdef MENU_FOCUS
       drawn = -1;
+#endif
       slot = logoBuffer(machines[idx].logo());
       if(slot) { logoColors(slot, menu_sel - 1 == idx, colors); }
     }
     if(!slot) { continue; }
 
-    unsigned short *line = dst + (FOCUS_WIDTH - logo_zoom::width(at.height)) / 2;
-    if(at.height == logo_zoom::LARGE) {
+    const int width = logo_zoom::width(at.height);
+    unsigned short *line = dst + (ZOOM_WIDTH - width) / 2;
+#ifdef MENU_FOCUS
+    if(at.height == LAYOUT.large()) {
       focus->smoother.setColors(colors);
       smoothLine(slot, at.line, line, y == row * 8 + 7);
     }
     else {
-      const int width = logo_zoom::width(at.height);
       const int source = logo_zoom::sourceRow(at.line, at.height);
       if(source == drawn) {
-        memcpy(line, line - FOCUS_WIDTH, width * sizeof(*line));
+        memcpy(line, line - ZOOM_WIDTH, width * sizeof(*line));
       }
       else {
         logo_zoom::stretch(Logo::pixels(slot), colors, source, width, line);
       }
       drawn = source;
     }
+#else
+    if(at.height == LAYOUT.large()) {
+      logo_zoom::stretch(Logo::pixels(slot), colors, at.line, width, line);
+    }
+    else {
+      logo_zoom::shrink(Logo::pixels(slot), colors, at.line, at.height, line);
+    }
+#endif
 #ifdef ASSETS_REMOTE
     if(netOnly(idx)) { netLine(line, at.line, at.height); }
 #endif
   }
 }
 
+#ifdef MENU_FOCUS
 // Line y of the 2x logo. An odd line brings the next one with it: into the
 // strip, or into focus->line if this is the strip's last.
 void Menu::smoothLine(const uint8_t *slot, int y, unsigned short *line, bool last) {
   uint16_t *spare = focus->line + 1;
   if(y & 1) {
-    const bool keep = last || y + 1 == logo_zoom::LARGE;
-    focus->smoother.rows(Logo::pixels(slot), y / 2, line, keep ? spare : line + FOCUS_WIDTH);
+    const bool keep = last || y + 1 == LAYOUT.large();
+    focus->smoother.rows(Logo::pixels(slot), y / 2, line, keep ? spare : line + ZOOM_WIDTH);
     focus->slot = keep ? slot : nullptr;
     focus->y = y + 1;
     return;
@@ -377,6 +398,7 @@ void Menu::smoothLine(const uint8_t *slot, int y, unsigned short *line, bool las
     memcpy(line, spare, 2 * Logo::WIDTH * sizeof(*line));
   }
 }
+#endif
 
 // Assigns slots to the logos on screen and the next on either side, nearest
 // first; run_frame() decodes them.
@@ -523,9 +545,10 @@ void Menu::netStrip(short logo_y, int idx) {
 }
 
 // one screen line of the marker. line: left edge of the logo, which shows its
-// line logo_line of logo_height; the marker doubles with a 2x logo
+// line logo_line of logo_height; the marker doubles with a 2x logo, but never
+// shrinks
 void Menu::netLine(unsigned short *line, int logo_line, int logo_height) {
-  const int scale = logo_height / (int)Logo::HEIGHT;
+  const int scale = logo_height < 2 * (int)Logo::HEIGHT ? 1 : 2;
   const int left = logo_height * (int)Logo::WIDTH / (int)Logo::HEIGHT - (NET_W + 2) * scale;
   const int top = logo_height - (NET_H + 2) * scale;
   if(logo_line < top || logo_line >= top + NET_H * scale) {
@@ -562,7 +585,7 @@ int16_t Menu::nextAvailable(int16_t sel) {
 #endif
 #endif
 
-#ifndef MENU_FOCUS
+#ifndef MENU_ZOOM
 // Decode only logos visible this frame. Caching all ~50 does not fit in RAM.
 void Menu::refreshLogoCache() {
   const Logo *needed[LOGO_CACHE_SIZE] = { };
@@ -631,11 +654,11 @@ void Menu::refreshLogoCache() {
 #endif
 
 // nullptr unless the logo is decoded: by refreshLogoCache() this frame, or
-// (MENU_FOCUS) by run_frame().
+// (MENU_ZOOM) by run_frame().
 const uint8_t *Menu::logoBuffer(const Logo &logo) {
   for(unsigned char i = 0; i < LOGO_CACHE_SIZE; i++) {
     if(slot_logo[i] == &logo) {
-#ifdef MENU_FOCUS
+#ifdef MENU_ZOOM
       if(slot_state[i].load(std::memory_order_acquire) != SlotState::READY) { return nullptr; }
 #endif
       return logo_pool[i];

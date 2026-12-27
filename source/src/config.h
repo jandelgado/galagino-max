@@ -108,6 +108,7 @@
 // scrolling menu, default: a flat list. Define one:
 //#define MENU_CYLINDER   // logos on a rotating drum
 //#define MENU_FOCUS      // 640x480 over HSTX: 1x logos, the selected one 2x
+//#define MENU_FOCUS_HALF // the same at half the size, for every display
 
 //#define COMMANDO_INVINCIBLE // cheat: Commando player never dies
 //#define COMMANDO_NO_MUSIC   // test: Commando sound effects only, no SID music

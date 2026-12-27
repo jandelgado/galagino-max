@@ -5,7 +5,9 @@
 #include "../../emulation/input.h"
 #include "../../config.h"
 #include "../machineBase.h"
-#ifdef MENU_FOCUS
+// logos zoom as they scroll through the middle
+#if defined(MENU_FOCUS) || defined(MENU_FOCUS_HALF)
+#define MENU_ZOOM
 #include <atomic>
 #include "logo_zoom.h"
 #endif
@@ -24,10 +26,12 @@ public:
   void start() override;
   void prepare_frame() override;
   void render_row(short row) override;
-#ifdef MENU_FOCUS
+#ifdef MENU_ZOOM
   void run_frame() override;
-  const int renderWidth() override { return FOCUS_WIDTH; }
-  const int renderBuffer() override { return FOCUS_WIDTH * 2 * 8; }
+  const int renderWidth() override { return ZOOM_WIDTH; }
+  const int renderBuffer() override { return ZOOM_WIDTH * 2 * 8; }
+#endif
+#ifdef MENU_FOCUS
   const int renderRows() override { return hal::VIDEO_NATIVE_H; }
 #endif
 #ifdef LED_PIN
@@ -38,15 +42,21 @@ public:
   int16_t selected() const { return selection; }
 
 private:
-#ifdef MENU_FOCUS
+#ifdef MENU_ZOOM
   // 6 logos on screen while scrolling (logo_zoom::place()) and the next one
   // on either side, decoded ahead.
   static const unsigned char LOGO_CACHE_SIZE = 8;
   // logos the centred, scrolling strip shows without repeating one
   static const int16_t NO_WRAP_MAX = 5;
-  // 2x logo and a margin
-  static const int FOCUS_MARGIN = 8;
-  static const int FOCUS_WIDTH = 2 * Logo::WIDTH + 2 * FOCUS_MARGIN;
+#ifdef MENU_FOCUS
+  // neighbours 1x, the centred logo 2x and a margin of 8 pixels
+  static constexpr logo_zoom::Layout LAYOUT = { 480, Logo::HEIGHT };
+  static const int ZOOM_WIDTH = 2 * Logo::WIDTH + 2 * 8;
+#else
+  // neighbours half size, the centred logo 1x
+  static constexpr logo_zoom::Layout LAYOUT = { 288, Logo::HEIGHT / 2 };
+  static const int ZOOM_WIDTH = Logo::WIDTH;
+#endif
 #else
   // Max logos on screen: 3 full + 1 partial while scrolling.
   static const unsigned char LOGO_CACHE_SIZE = 4;
@@ -55,7 +65,7 @@ private:
 #endif
 
   bool wraps() const { return machinesCount > NO_WRAP_MAX; }
-#ifdef MENU_FOCUS
+#ifdef MENU_ZOOM
   bool scrolls() const { return true; }
 #else
   bool scrolls() const { return wraps(); }
@@ -63,11 +73,13 @@ private:
 
   void logoColors(const uint8_t *slot, bool active, uint16_t *colors);
   unsigned short convert_RGB565_to_greyscale(unsigned short in);
-#ifdef MENU_FOCUS
+#ifdef MENU_ZOOM
   void requestLogos();
   int machineAt(int rel) const;
-  void render_row_focus(short row);
+  void render_row_zoom(short row);
+#ifdef MENU_FOCUS
   void smoothLine(const uint8_t *slot, int y, unsigned short *line, bool last);
+#endif
 #else
   void menu_logo(short row, const uint8_t *slot, char active);
   void refreshLogoCache();
@@ -96,8 +108,8 @@ private:
   unsigned char logo_pool_count = 0;
   uint8_t *logo_pool[LOGO_CACHE_SIZE] = { };
   const Logo *slot_logo[LOGO_CACHE_SIZE] = { };
-#ifdef MENU_FOCUS
-  // The beam does not wait for a decode, so the emulation core decodes:
+#ifdef MENU_ZOOM
+  // A decode takes longer than a strip may, so the emulation core decodes:
   //
   //   video core                          emulation core
   //   requestLogos(): slot_logo, LOADING  run_frame(): decode, READY
@@ -106,7 +118,9 @@ private:
   // on screen.
   enum class SlotState : uint8_t { EMPTY, LOADING, READY };
   std::atomic<SlotState> slot_state[LOGO_CACHE_SIZE];
+#endif
 
+#ifdef MENU_FOCUS
   // Lines of the 2x logo come in pairs, 7 and 8 lie in two strips: line 8
   // waits here. Lives in Arena.
   struct Focus {
