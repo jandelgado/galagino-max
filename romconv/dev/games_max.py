@@ -23,75 +23,24 @@ import argparse
 import collections
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
-from romconv.plan import flashpick, layout
+from romconv.plan import flashpick, layout, objgraph
 
 _REPO = Path(__file__).resolve().parents[2]
 _CONFIG = _REPO / "source" / "firmware.toml"
 _MACHINES_H = _REPO / "source" / "src" / "machines.h"
-_OBJDUMP = Path.home() / ".platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32-elf-objdump"
 _APP0 = 0x3f0000          # partitions.csv app0
-_FLASH = (".text", ".literal", ".rodata", ".iram", ".data", ".init_array")
-_DRAM = (".data", ".bss", ".dram", ".noinit")
+_ENTRY = ("app_main", "main")   # ESP-IDF, pico-sdk
 _CREATE = re.compile(r"_Z13createMachineI(\d+)([A-Za-z0-9_]+?)EP11machineBasev")
 _LOGO = re.compile(r"_ZN(\d+)([A-Za-z0-9_]+?)(4logoEv|8menuLeds)")
 _GUARD = re.compile(r"\s*#\s*if(?:def)?\s+(?:defined\()?GAME_([A-Z0-9_]+)")
 
 
-def _objdump(args):
-    return subprocess.run([str(_OBJDUMP), *args], capture_output=True, text=True, check=True).stdout
-
-
 def _length_prefixed(m):
     n = int(m.group(1))
     return m.group(2)[:n] if len(m.group(2)) >= n else None
-
-
-def _read_objects(objdir):
-    """(sections, symbols): Section per (object, section name); symbol name
-    -> key for globals, (object, name) -> key for locals."""
-    sizes, refs, symbols = {}, collections.defaultdict(set), {}
-    objects = sorted(Path(objdir).rglob("*.o"))
-    for obj in objects:
-        o = str(obj)
-        for line in _objdump(["-h", o]).splitlines():
-            p = line.split()
-            if len(p) >= 3 and p[0].isdigit() and p[1].startswith("."):
-                sizes[(o, p[1])] = int(p[2], 16)
-        for line in _objdump(["-t", o]).splitlines():
-            m = re.match(r"^[0-9a-f]{8} (.{7}) (\S+)\t[0-9a-f]{8} (\S+)$", line)
-            if not m or m.group(2) == "*UND*":
-                continue
-            flags, section, name = m.groups()
-            key = (o, section)
-            if flags[0] == "l":
-                symbols[(o, name)] = key
-            else:
-                symbols.setdefault(name, key)     # first definition wins, as the linker's comdat pick
-        section = None
-        for line in _objdump(["-r", o]).splitlines():
-            m = re.match(r"RELOCATION RECORDS FOR \[(\S+)\]:", line)
-            if m:
-                section = (o, m.group(1))
-                continue
-            p = line.split()
-            if section and len(p) == 3 and p[1].startswith("R_XTENSA"):
-                refs[section].add(re.split(r"[+-]0x", p[2])[0])
-    sections = {}
-    for key, size in sizes.items():
-        o, name = key
-        targets = set()
-        for sym in refs.get(key, ()):
-            target = symbols.get((o, sym)) or symbols.get(sym)
-            if target:
-                targets.add(target)
-        sections[key] = flashpick.Section(flash=size if name.startswith(_FLASH) else 0,
-                                          dram=size if name.startswith(_DRAM) else 0,
-                                          refs=frozenset(targets))
-    return sections, symbols
 
 
 def _classes_by_game():
@@ -109,19 +58,21 @@ def _classes_by_game():
     return out
 
 
-def _roots(sections, symbols, classes):
-    """(base roots, {game: roots}): app_main and the static constructors,
+def _roots(graph, classes):
+    """(base roots, {game: roots}): the entry point and the static constructors,
     createMachine<X> / X::logo / X::menuLeds per game."""
+    entry = next((graph.symbols[name] for name in _ENTRY if name in graph.symbols), None)
+    if entry is None:
+        sys.exit("no entry point in the objects: " + " or ".join(_ENTRY))
+
     game_of = {cls: game for game, cl in classes.items() for cls in cl}
-    base = [symbols["app_main"]] + [k for k in sections if k[1].startswith(".init_array")]
     per_game = collections.defaultdict(list)
-    for sym, key in symbols.items():
-        name = sym if isinstance(sym, str) else sym[1]
+    for name, key in graph.symbols.items():
         m = _CREATE.match(name) or _LOGO.match(name)
         cls = _length_prefixed(m) if m else None
         if cls in game_of:
             per_game[game_of[cls]].append(key)
-    return base, per_game
+    return [entry, *graph.constructors], per_game
 
 
 # upper case, as the ENABLE_ guards of machines.h
@@ -153,13 +104,13 @@ def main(argv):
     if a.dram is not None and a.built_dram is None:
         ap.error("--dram needs --built-dram")
 
-    sections, symbols = _read_objects(a.objdir)
+    graph = objgraph.read(a.objdir)
     classes = _classes_by_game()
-    base_roots, game_roots = _roots(sections, symbols, classes)
+    base_roots, game_roots = _roots(graph, classes)
     missing = sorted(set(classes) - set(game_roots))
     if missing:
         print("not compiled into OBJDIR (not in [games]?), left out:", " ".join(missing))
-    groups = flashpick.groups(sections, base_roots, game_roots)
+    groups = flashpick.groups(graph.sections, base_roots, game_roots)
 
     current = _current_list()
     model_flash, model_dram = _cost(groups, current)
