@@ -44,23 +44,24 @@ From left to right: the [original Galagino build](https://github.com/harbaum/gal
 Harbaum, a Waveshare RP2350-PiZero with the Nunchuk wires connected, and a Raspberry Pi Pico 2 W
 with a soldered Adafruit DVI Sock on the HSTX pins (top and bottom).
 
-## ESP32 or RP2350
+## ESP32 vs RP2350
 
-Same games and emulation on both. Differences in video, audio and input-support:
+The following table gives an overview of per-platform features:
 
-| Feature        | ESP32                              | RP2350 HSTX (Pico 2 W)               | RP2350 PIO (Waveshare PiZero) |
-| ---            | ---                                | ---                                  | ---                           |
-| SPI TFT 240x320 | yes                               | soon                                 | no                            |
-| HDMI (DVI)     | no                                 | 640x480 60 Hz, adapter on GPIO 12..19 | 640x480 60 Hz, onboard socket |
-| Vector games   | scaled to the TFT                  | native 640x480                       | scaled up from 256x288        |
-| Audio          | built-in DAC, ES8311 (ESP32-S3)    | over HDMI                            | over HDMI                     |
-| Bluetooth pad  | via galagino controller (I2C)      | built in, 8BitDo SN30 Pro            | no (no radio)                 |
-| Wired input    | GPIO, Nunchuk, galagino controller | same                                 | Nunchuk (default), GPIO       |
-| Frame rate     | 60 Hz (80 MHz SPI), 30 Hz (40 MHz) | 60 Hz                                | 60 Hz                         |
-| Games in flash | 75 or 110 (4 MB), all (S3, 16 MB)  | 72 (4 MB)                            | 72 or all (16 MB)             |
-| ROM downloads  | yes, WiFi                          | yes, WiFi                            | no                            |
-| Toolchain      | PlatformIO, ESP-IDF 6.1            | pico-sdk 2.2.0, CMake, no PlatformIO | same as Pico 2 W              |
-| Flashing       | USB serial                         | UF2 file onto the USB drive          | same as Pico 2 W              |
+| Feature         | ESP32                                 | RP2350 Pico 2 W                               | RP2350 Waveshare PiZero                 |
+| ---             | ---                                   | ---                                           | ---                                     |
+| SPI TFT 240x320 | yes                                   | planned                                          | planned                                    |
+| HDMI (DVI)      | no                                    | 640x480 60 Hz, HSTX, adapter on GPIO 12..19   | 640x480 60 Hz, PIO, onboard socket      |
+| VGA      | no                                    | planned   | planned      |
+| Vector games    | scaled to the TFT                     | native 640x480                                | scaled up from 256x288                  |
+| Audio           | built-in DAC, ES8311 codec (FNK0104)  | over HDMI                                     | over HDMI                               |
+| Bluetooth pad   | via galagino controller (I2C)         | built in, tested with 8BitDo SN30 Pro         | via galagino controller (set pins)      |
+| Wired input     | GPIO, Nunchuk, galagino controller    | same                                          | same              |
+| Frame rate      | 60 Hz (80 MHz SPI), 30 Hz (40 MHz)    | 60 Hz                                         | 60 Hz                                   |
+| Games in flash  | 76 or 110 (4 MB), all 145 (S3, 16 MB) | 72 (4 MB)                                     | all 145 (16 MB)                         |
+| ROM downloads   | yes, WiFi                             | yes, WiFi                                     | no                                      |
+| Toolchain       | PlatformIO, ESP-IDF 6.1               | pico-sdk 2.2.0, CMake, no PlatformIO          | same as Pico 2 W                        |
+| Flashing        | USB serial                            | UF2 file onto the USB drive                   | same as Pico 2 W                        |
 
 ## Prior work and credits
 
@@ -113,8 +114,7 @@ This builds on a lot of other people's great work.
 ## License
 
 GPLv3, see [LICENSE](LICENSE). Some parts keep their own license, listed in
-[NOTICE.md](NOTICE.md). Do not distribute firmware binaries: the license of the Z80 core forbids
-commercial distribution, which GPLv3 does not allow.
+[NOTICE.md](NOTICE.md).
 
 ## Hardware
 
@@ -231,9 +231,12 @@ board yet):
 | ---    | ---  | ---   | --- | ---  | ---  | ---   | ---  |
 | GPIO   | 5    | 6     | 13  | 26   | 16   | 17    | 27   |
 
+A galagino controller can replace the Nunchuk on the same two pins (not tried on the board yet):
+`DEFINES="GALAGINO_CONTROLLER GALAGINO_CONTROLLER_SDA=2 GALAGINO_CONTROLLER_SCL=3 GALAGINO_CONTROLLER_USE_I2C_PORT1"`
+
 The default pins are in `source/src/boards/waveshare_rp2350_pizero.h`.
 
-The board has 16 MB flash and no radio, so there is no Bluetooth gamepad and no game download.
+The board has 16 MB flash and no radio, so there is no built-in Bluetooth and no game download.
 
 | Env                              | Notes              |
 | ---                              | ---                |
