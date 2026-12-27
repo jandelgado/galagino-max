@@ -19,6 +19,7 @@
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/trackfld/trackfld_board.cpp"
 #include "../../src/machines/trackfld/trackfld.cpp"
 #undef private
 #undef protected
@@ -66,12 +67,12 @@ static void boot(void) {
 // 62 phrase table entries: the table ends where phrase 0 starts (0x7c)
 static void test_vlm_phrases(void) {
   boot();
-  const int count = ((machine->vlm_rom[0] << 8) | machine->vlm_rom[1]) / 2;
+  const int count = ((machine->rom.vlm[0] << 8) | machine->rom.vlm[1]) / 2;
   TEST_ASSERT_EQUAL_INT(62, count);
   Vlm5030 vlm;
   int shortest = 1 << 30, longest = 0, quietest = 512, loudest = 0;
   for (int p = 0; p < count; p++) {
-    vlm.reset(machine->vlm_rom, 0x2000);
+    vlm.reset(machine->rom.vlm, 0x2000);
     vlm.data_w(p * 2);
     vlm.st_w(true);
     vlm.st_w(false);

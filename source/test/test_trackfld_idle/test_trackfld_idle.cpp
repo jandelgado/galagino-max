@@ -25,6 +25,7 @@ static int counted_step(m6809_state *s, char count) {
 #define private public
 #define protected public
 #include "../../src/machines/mappedZ80.cpp"
+#include "../../src/machines/trackfld/trackfld_board.cpp"
 #include "../../src/machines/trackfld/trackfld.cpp"
 #undef private
 #undef protected
@@ -97,7 +98,7 @@ static void test_idle_pass_cycles(void) {
     for (int i = 0; i < IDLE_PASS_INSTR; i++) {
       cycles += m6809_step(&copy, 1);
     }
-    TEST_ASSERT_EQUAL_HEX16(IDLE_PC, copy.PC);
+    TEST_ASSERT_EQUAL_HEX16(machine->cfg.idle_pc, copy.PC);
     TEST_ASSERT_EQUAL_INT(IDLE_PASS_CYCLES, cycles);
     checked++;
   }
