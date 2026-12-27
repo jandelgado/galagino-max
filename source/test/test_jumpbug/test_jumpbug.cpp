@@ -3,7 +3,9 @@
 #include <unity.h>
 
 // Jump Bug on the Galaxian board: memory map, protection, inputs, graphics
-// bank and sound port as in MAME's driver. ROM headers come from romconv
+// bank and sound port as in MAME's driver. RAM, sound registers and frames
+// hash to values recorded from code whose render matched MAME snapshots pixel
+// for pixel and whose AY writes matched MAME's. ROM headers come from romconv
 // (./convert.sh jumpbug): without them the tests are skipped.
 #if __has_include("../../src/machines/jumpbug/jumpbug_rom.h")
 #define HAVE_ROM 1
@@ -25,6 +27,7 @@
 #undef private
 #undef protected
 #include "../frame_trace.h"
+#include "../ay_state.h"
 #endif
 
 void setUp(void) {}
@@ -241,6 +244,34 @@ static void test_boots(void) {
   }
   TEST_ASSERT_TRUE(machine->game_started);
 }
+
+static uint32_t stateHash(bool play) {
+  static const int FRAMES = 6000;
+  boot();
+  uint32_t seed = TRACE_SEED;
+  for (int f = 0; f < FRAMES; f++) {
+    keys = play ? traceKeys(f, seed) : 0;
+    machine->run_frame();
+  }
+  keys = 0;
+
+  uint8_t ayRegs[SOUNDREGS_SIZE];
+  aySoundregs(machine->ay, ayRegs, WITH_PORTS);
+  uint32_t h = frameBytesHash(2166136261u, memory, sizeof(memory));
+  h = frameBytesHash(h, ayRegs, sizeof(ayRegs));
+  printf("jumpbug %d frames%s: 0x%08x\n", FRAMES, play ? " play" : "", h);
+  return h;
+}
+
+static void test_attract_and_play(void) {
+  TEST_ASSERT_EQUAL_HEX32(0x79bf9f12, stateHash(false));
+  TEST_ASSERT_EQUAL_HEX32(0x8b08aae9, stateHash(true));
+}
+
+static void test_frames(void) {
+  boot();
+  checkFrames("jumpbug", machine, frame_buffer, keys, 0x7e63d0c4);
+}
 #endif
 
 int main(int, char **) {
@@ -254,6 +285,8 @@ int main(int, char **) {
   RUN_TEST(test_stars_end_at_status);
   RUN_TEST(test_ay);
   RUN_TEST(test_boots);
+  RUN_TEST(test_attract_and_play);
+  RUN_TEST(test_frames);
 #endif
   return UNITY_END();
 }
