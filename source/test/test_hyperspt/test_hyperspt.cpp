@@ -2,9 +2,10 @@
 #include <string.h>
 #include <unity.h>
 
-// Hyper Sports: memory maps, inputs, sound board I/O, idle skips and video on
-// the real ROMs. Frames hash to values recorded from code whose render matched
-// MAME snapshots pixel for pixel (attract, all seven events, random RAM). ROM headers come from romconv (./convert.sh hyperspt): without
+// Hyper Sports: memory maps, inputs, sound board I/O, idle skips, video and
+// sound on the real ROMs. Hashes were recorded from code whose render matched
+// MAME snapshots pixel for pixel (attract, all seven events, random RAM) and
+// whose SN76489, DAC and VLM5030 writes matched MAME's. ROM headers come from romconv (./convert.sh hyperspt): without
 // them the tests are skipped.
 #if __has_include("../../src/machines/hyperspt/hyperspt_rom_main.h")
 #define HAVE_ROM 1
@@ -40,6 +41,7 @@ static int countedZ80(Z80 &z) {
 #undef m6809_step
 #undef z80StepCycles
 #include "../frame_trace.h"
+#include "../audio_trace.h"
 #endif
 
 void setUp(void) {}
@@ -382,8 +384,83 @@ static void test_sprite_wrap(void) {
   }
 }
 
+static void test_audio(void) {
+  boot();
+  checkAudio("hyperspt", machine, keys, 0xba768158);
+  boot();
+  TEST_ASSERT_EQUAL_UINT32(0, audioAtLimit(machine, keys));
+}
+
+// every phrase of the speech ROM speaks and ends; the table ends where
+// phrase 0 starts
+static void test_vlm_phrases(void) {
+  boot();
+  const uint8_t *rom = machine->rom.vlm;
+  const int count = ((rom[0] << 8) | rom[1]) / 2;
+  int speaking = 0, longest = 0;
+  for (int p = 0; p < count; p++) {
+    Vlm5030 vlm;
+    vlm.reset(rom, VLM_ROM_SIZE);
+    vlm.data_w(p * 2);
+    vlm.st_w(true);
+    vlm.st_w(false);
+    int n = 0, peak = 0;
+    while (vlm.bsy() && n < 3 * (int)VLM_HZ) {
+      const int v = abs(vlm.sample() >> 6);
+      peak = v > peak ? v : peak;
+      n++;
+    }
+    TEST_ASSERT_FALSE_MESSAGE(vlm.bsy(), "phrase never ends");
+    speaking += peak > 0;
+    longest = n > longest ? n : longest;
+  }
+  printf("phrases: %d, speaking %d, longest %d samples\n", count, speaking, longest);
+  TEST_ASSERT_EQUAL_INT(74, count);
+  TEST_ASSERT_EQUAL_INT(73, speaking);  // phrase 72 is a pause
+}
+
+// SILENT_ATTRACT_MODE sets the DIP switch: attract silent, a game not. The
+// self-test before it moves the DAC to 0 once.
+static void test_silent_attract(void) {
+  static const int ATTRACT = 6000, COIN = 100, START = 200, PLAY = 800, PRESS = 10;
+  int16_t out[AUDIO_CHUNK];
+  uint32_t attract = 0, play = 0;
+  boot();
+  demo_sounds_off = true;
+  for (int f = 0; f < ATTRACT + PLAY; f++) {
+    const int p = f - ATTRACT;
+    keys = p >= COIN && p < COIN + PRESS ? BUTTON_COIN : 0;
+    keys |= p >= START && p < START + PRESS ? BUTTON_START : 0;
+    machine->run_frame();
+    for (int c = 0; c < AUDIO_CHUNKS_PER_FRAME; c++) {
+      machine->renderAudio(out, AUDIO_CHUNK);
+      for (int i = 0; i < AUDIO_CHUNK && machine->game_started; i++) {
+        (p < 0 ? attract : play) += out[i] != 0;
+      }
+    }
+  }
+  keys = 0;
+  printf("audible samples: attract %u, play %u\n", attract, play);
+  TEST_ASSERT_EQUAL_UINT32(0, attract);
+  TEST_ASSERT_GREATER_THAN_UINT32(0, play);
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
+
+static void test_leds_speech(void) {
+  CRGB leds[NUM_LEDS];
+  boot();
+  machine->gameLeds(leds);
+  TEST_ASSERT_EQUAL_MEMORY(hyperspt::MENU_LEDS, leds, sizeof(leds));
+  machine->wrZ80(0xa000, 0);
+  machine->wrZ80(0xc010, 0);
+  machine->wrZ80(0xc000, 0);
+  machine->gameLeds(leds);
+  for (int i = 0; i < NUM_LEDS; i++) {
+    TEST_ASSERT_EQUAL_MEMORY(&HYPERSPT_LED_GOLD, &leds[i], sizeof(CRGB));
+  }
+}
 
 static void test_leds(void) {
   boot();
@@ -409,7 +486,11 @@ int main(int, char **) {
   RUN_TEST(test_frames);
   RUN_TEST(test_forced_frames);
   RUN_TEST(test_sprite_wrap);
+  RUN_TEST(test_audio);
+  RUN_TEST(test_vlm_phrases);
+  RUN_TEST(test_silent_attract);
 #ifdef LED_PIN
+  RUN_TEST(test_leds_speech);
   RUN_TEST(test_leds);
 #endif
 #endif
