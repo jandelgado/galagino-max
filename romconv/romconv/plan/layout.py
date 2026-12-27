@@ -11,8 +11,8 @@ from romconv.core.paths import Paths
 _SECTION = "arena"
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _REMOTE_SUFFIX = "_remote"
-_MAX_START = "max = [\n"
-_MAX_END = "]\n"
+_GAMES = "games"
+_LIST_END = "\n]"
 
 
 def config_path(paths: Paths) -> Path:
@@ -48,16 +48,23 @@ def read_layouts(path: Path) -> dict[str, tuple[int, int]]:
     return layouts
 
 
-def read_max_list(path: Path) -> list[str]:
-    """[games] max: the games of the 4 MB max build, file order."""
-    return list(_load(path)["games"]["max"])
+def read_list(path: Path, name: str) -> list[str]:
+    """One game list of [games], file order."""
+    lists = _load(path).get(_GAMES, {})
+    if name not in lists:
+        raise ValueError(f"{path}: no list '{name}' in [{_GAMES}]")
+    return list(lists[name])
 
 
-def write_max_list(path: Path, games: list[str]) -> None:
-    """Replaces only the max array's lines, the rest of the file stays as it is."""
+def write_list(path: Path, name: str, games: list[str]) -> None:
+    """Replaces only this array's lines, the rest of the file stays as it is."""
     text = path.read_text()
-    a = text.index("\n" + _MAX_START) + 1 + len(_MAX_START)
-    b = text.index(_MAX_END, a)
+    start = f"\n{name} = [\n"
+    if start not in text:
+        raise ValueError(f"{path}: no list '{name}' in [{_GAMES}]")
+
+    a = text.index(start) + len(start)
+    b = text.index(_LIST_END, a - 1) + 1    # a - 1: an empty list ends at once
     path.write_text(text[:a] + "".join(f'  "{g}",\n' for g in games) + text[b:])
 
 

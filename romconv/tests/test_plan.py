@@ -11,8 +11,8 @@ from romconv.core.manifest import Asset, Manifest
 from romconv.core.paths import Paths
 from romconv.plan.arena import (SCRATCH_BYTES, extras_key, parse_machine_header, plan_assets, plan_header, solve,
                                 write_arena_plan)
-from romconv.plan.layout import (config_path, define_name, min_blocks, min_capacity, read_layouts, read_max_list,
-                                 remote_layouts, write_max_list)
+from romconv.plan.layout import (config_path, define_name, min_blocks, min_capacity, read_layouts, read_list,
+                                 remote_layouts, write_list)
 from romconv.plan.solver import ExhaustiveSolver, HighsSolver
 
 W = [49152, 35040, 35040]  # Williams RAM + 2 scanout buffers
@@ -80,6 +80,9 @@ max = [
   "a",
   "b",
 ]
+max_bt = [
+  "c",
+]
 
 [modes]
 max = { games = ["max"] }
@@ -87,13 +90,34 @@ max = { games = ["max"] }
 
 
 def test_write_list_keeps_rest(tmp_path):
-    # dev.games_max --write rewrites only the max array; comments and other keys stay byte-identical
+    # dev.games_max --write rewrites only its own array; comments, other lists and keys stay byte-identical
     p = tmp_path / "firmware.toml"
     p.write_text(_MAX_FILE)
-    assert read_max_list(p) == ["a", "b"]
-    write_max_list(p, ["c", "a"])
-    assert p.read_text() == _MAX_FILE.replace('  "a",\n  "b",\n', '  "c",\n  "a",\n')
-    assert read_max_list(p) == ["c", "a"]
+    assert read_list(p, "max") == ["a", "b"]
+    write_list(p, "max", ["c", "a"])
+    with_max = _MAX_FILE.replace('  "a",\n  "b",\n', '  "c",\n  "a",\n')
+    assert p.read_text() == with_max
+    write_list(p, "max_bt", ["d"])
+    assert p.read_text() == with_max.replace('max_bt = [\n  "c",\n', 'max_bt = [\n  "d",\n')
+    assert (read_list(p, "max"), read_list(p, "max_bt")) == (["c", "a"], ["d"])
+
+
+def test_write_list_stops_at_its_own_bracket(tmp_path):
+    p = tmp_path / "firmware.toml"
+    commented = _MAX_FILE.replace('  "b",\n]\n', '  "b",\n]  # the pick\n')
+    p.write_text(commented)
+    write_list(p, "max", ["d"])
+    assert p.read_text() == commented.replace('  "a",\n  "b",\n', '  "d",\n')
+
+
+def test_unknown_list(tmp_path):
+    p = tmp_path / "firmware.toml"
+    p.write_text(_MAX_FILE)
+    with pytest.raises(ValueError, match="nope"):
+        read_list(p, "nope")
+    with pytest.raises(ValueError, match="nope"):
+        write_list(p, "nope", ["a"])
+    assert p.read_text() == _MAX_FILE
 
 
 def test_min_blocks_and_capacity():

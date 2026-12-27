@@ -12,11 +12,12 @@ references. Closures over that graph give what a game really costs:
 
 pick() chooses the games: maximize their number (or weights) with every
 shared group paid once when any of its games is in, flash and static RAM
-within their budgets. HiGHS, like plan/solver.py.
+within their budgets. HiGHS, like plan/solver.py. fit() is pick() in bytes of
+the real image.
 """
 import collections
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import highspy
 
@@ -39,6 +40,12 @@ class Pick:
     games: frozenset
     flash: int
     dram: int
+
+
+@dataclass(frozen=True)
+class Limit:
+    built: int           # bytes of the current list's real image
+    cap: int             # most bytes of the new image
 
 
 def reach(sections: Mapping, roots: Iterable, stop: Iterable = ()) -> set:
@@ -108,5 +115,34 @@ def pick(groups: _Groups, flash: int, dram: int | None = None, must: Iterable = 
     h.addConstr(value == round(solve(value, h.maximize)))
     solve(used_flash, h.minimize)   # among the equal picks the smallest image
     chosen = frozenset(g for g in games if h.val(x[g]) > 0.5)
-    paid = [size for m, size in groups.shared.items() if m & chosen]
-    return Pick(games=chosen, flash=groups.base[0] + sum(s[0] for s in paid), dram=groups.base[1] + sum(s[1] for s in paid))
+    used = cost(groups, chosen)
+    return Pick(games=chosen, flash=used[0], dram=used[1])
+
+
+def cost(groups: _Groups, games: Iterable) -> tuple[int, int]:
+    """(flash, dram) the model gives a list of games."""
+    games = set(games)
+    paid = [size for members, size in groups.shared.items() if members & games]
+    return groups.base[0] + sum(s[0] for s in paid), groups.base[1] + sum(s[1] for s in paid)
+
+
+def fit(groups: _Groups, current: Iterable, flash: Limit, dram: Limit | None = None, must: Iterable = (),
+        weights: Mapping = None) -> Pick:
+    """pick() for a real image, sizes in bytes of that image.
+
+    The model misses what the objects do not hold (SDK libraries, alignment).
+    The image of the current list gives that as one offset per memory:
+    offset = built - model(current).
+    """
+    current, must = set(current), set(must)
+    known = {g for members in groups.shared for g in members}
+    unknown = sorted((current | must) - known)
+    if unknown:
+        raise ValueError("no objects of " + " ".join(unknown))
+
+    model_flash, model_dram = cost(groups, current)
+    flash_offset = flash.built - model_flash
+    dram_offset = dram.built - model_dram if dram else 0
+    chosen = pick(groups, flash=flash.cap - flash_offset, dram=dram.cap - dram_offset if dram else None, must=must,
+                  weights=weights)
+    return replace(chosen, flash=chosen.flash + flash_offset, dram=chosen.dram + dram_offset)
