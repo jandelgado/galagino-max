@@ -43,7 +43,8 @@ def _decode_tiles(rom):
     return mame_decode(rom, 8, 8, step(0, 1, 4), step(0, 4, 8), step(0, 32, 8), 256, count)
 
 
-def _decode_sprites(rom):
+def decode_sprites(rom):
+    """16x16x4 sprites of the Track & Field board (also Hyper Sports)."""
     # spritelayout: planes {half+4, half+0, 4, 0}, 4 columns of 4 px, 64 bytes per sprite
     half = len(rom) * 4
     count = half // 512
@@ -53,7 +54,8 @@ def _decode_sprites(rom):
     return mame_decode(rom, 16, 16, planes, xoffs, yoffs, 512, count)
 
 
-def _palette(prom):
+def palette(prom):
+    """32 RGB565 colors of the board's palette PROM."""
     # compute_resistor_weights(0, 255, -1, 3, {1000, 470, 220}, 1000, 0 (r, g), 2, {470, 220}, 1000, 0)
     (rw, gw, bw), _ = resistor_weights(0, 255, -1.0, [([1000, 470, 220], 1000, 0),
                                                       ([1000, 470, 220], 1000, 0),
@@ -68,15 +70,16 @@ def _palette(prom):
     return out
 
 
-def _write_cmap(ctx, pal, tile_clut, spr_clut):
+def write_cmap(ctx, prefix, title, pal, tile_clut, spr_clut, lut_names):
+    """`<prefix>_cmap.h`: tile and sprite color maps; lut_names: (tile, sprite) lookup PROM names."""
     def emit(f):
-        f.write("// Track & Field color maps, RGB565 byte-swapped for the SPI display.\n\n")
-        f.write("// Characters: 16 colors x 16 pens, lookup 361b18 -> palette 0x10 | nibble\n")
-        write_color_tables(f, "trackfld_tile", pal, tile_clut, 0x10, "")
-        f.write("// Sprites: 16 colors x 16 pens, lookup 361b17 -> palette nibble\n")
-        write_color_tables(f, "trackfld_spr", pal, spr_clut, 0x00, "")
+        f.write(f"// {title} color maps, RGB565 byte-swapped for the SPI display.\n\n")
+        f.write(f"// Characters: 16 colors x 16 pens, lookup {lut_names[0]} -> palette 0x10 | nibble\n")
+        write_color_tables(f, f"{prefix}_tile", pal, tile_clut, 0x10, "")
+        f.write(f"// Sprites: 16 colors x 16 pens, lookup {lut_names[1]} -> palette nibble\n")
+        write_color_tables(f, f"{prefix}_spr", pal, spr_clut, 0x00, "")
 
-    write_asset(ctx, "trackfld_cmap.h", None, emit, __file__)
+    write_asset(ctx, f"{prefix}_cmap.h", None, emit, __file__)
 
 
 def _convert(ctx: Context) -> None:
@@ -84,7 +87,7 @@ def _convert(ctx: Context) -> None:
     sound_rom = rom_bytes(ctx, _SOUND)
     vlm = rom_bytes(ctx, _VLM)
     tiles = _decode_tiles(rom_bytes_all(ctx, _TILES))
-    sprites = _decode_sprites(rom_bytes_all(ctx, _SPRITES))
+    sprites = decode_sprites(rom_bytes_all(ctx, _SPRITES))
 
     write_bytes(ctx, "trackfld_rom_main.h", "trackfld_rom_main", main_rom,
                 "KONAMI-1 6809 ROM 0x6000-0xffff (encrypted opcodes)", __file__)
@@ -92,7 +95,8 @@ def _convert(ctx: Context) -> None:
                 __file__)
     write_bytes(ctx, "trackfld_vlm.h", "trackfld_vlm", vlm, "VLM5030 speech ROM", __file__)
     tile_size, sprite_size = write_cells(ctx, "trackfld", tiles, sprites)
-    _write_cmap(ctx, _palette(rom_bytes(ctx, _PAL)), rom_bytes(ctx, _TILE_CLUT), rom_bytes(ctx, _SPR_CLUT))
+    write_cmap(ctx, "trackfld", "Track & Field", palette(rom_bytes(ctx, _PAL)), rom_bytes(ctx, _TILE_CLUT),
+               rom_bytes(ctx, _SPR_CLUT), ("361b18", "361b17"))
 
     ctx.log.info(f"  tiles {len(tiles)}, sprites {len(sprites)}")
     log_sizes(ctx, {"main": len(main_rom), "sound": len(sound_rom), "vlm": len(vlm),

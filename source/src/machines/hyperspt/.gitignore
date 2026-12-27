@@ -1,0 +1,3 @@
+# romconv output (./convert.sh hyperspt); hand-written headers excepted
+hyperspt_*.h
+!hyperspt_dipswitches.h

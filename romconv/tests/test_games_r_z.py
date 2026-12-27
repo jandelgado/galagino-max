@@ -155,7 +155,7 @@ def test_timeplt_palette_and_packing():
 
 
 def test_trackfld_and_yiear_palettes():
-    assert trackfld._palette(bytes([0, 0xff]))[0] == 0
+    assert trackfld.palette(bytes([0, 0xff]))[0] == 0
     # yiear: red/green as 0x21/0x47/0x97, blue 0x52/0xad
     assert yiear._palette(bytes([0xff]))[0] == rgb565_swapped(255, 255, 0x52 + 0xad)
     tiles = trackfld._decode_tiles(bytes(32 * 3))

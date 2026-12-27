@@ -158,6 +158,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Crazy Kong: ckong.zip (d310def5acc344a083a2d61c172aa0d4a8c48fc6)
 * Pandora's Palace: pandoras.zip (dcf66db647dd7a57c82a63722f6d1983c5e6ce8c)
 * Bubbles: bubbles.zip (97bcbdbaf6be37b55f4fda766c31afb9db8b34a6)
+* Hyper Sports: hyperspt.zip (d51ee9a2f03832505940e71b843e5917eff440b1)
 
 ## CPU cores and tools
 
