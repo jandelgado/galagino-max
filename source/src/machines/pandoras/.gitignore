@@ -1,0 +1,7 @@
+pandoras_rom_main.h
+pandoras_rom_sub.h
+pandoras_rom_sound.h
+pandoras_rom_i8039.h
+pandoras_tiles.h
+pandoras_sprites.h
+pandoras_palette.h
