@@ -33,7 +33,16 @@ of flash**. You can also **have all 145 games in flash, with some ROMs downloade
   [uv](https://docs.astral.sh/uv/) to ease the setup.
 * ESP32 version builds on ESP-IDF SDK now, no Arduino or FastLED dependencies needed.
 
-![Cabinet](images/galagino_cabinet.jpg)
+<p>
+  <img src="images/galagino_cabinet.jpg" height="340" alt="Galagino cabinet">
+  <img src="images/pizero.webp" height="340" alt="Waveshare RP2350-PiZero">
+  <img src="images/rp2350_hstx_top.webp" height="340" alt="Pico 2 W with DVI Sock, top">
+  <img src="images/rp2350_hstx_back.webp" height="340" alt="Pico 2 W with DVI Sock, bottom">
+</p>
+
+From left to right: the [original Galagino build](https://github.com/harbaum/galagino) by Till
+Harbaum, a Waveshare RP2350-PiZero with the Nunchuk wires connected, and a Raspberry Pi Pico 2 W
+with a soldered Adafruit DVI Sock on the HSTX pins (top and bottom).
 
 ## ESP32 or RP2350
 
