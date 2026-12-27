@@ -22,7 +22,7 @@
 #ifndef GALAGINO_CONTROLLER_SCL
 #define GALAGINO_CONTROLLER_SCL 19
 #endif
-#ifndef MENU_CYLINDER
+#if !defined(MENU_FLAT) && !defined(MENU_CYLINDER) && !defined(MENU_FOCUS) && !defined(MENU_FOCUS_HALF)
 #define MENU_CYLINDER
 #endif
 

@@ -92,9 +92,9 @@ class Rules(unittest.TestCase):
 
     def test_one_menu_style(self):
         for styles in (["MENU_FOCUS", "MENU_CYLINDER"], ["MENU_FOCUS", "MENU_FOCUS_HALF"],
-                       ["MENU_CYLINDER", "MENU_FOCUS_HALF"]):
+                       ["MENU_CYLINDER", "MENU_FOCUS_HALF"], ["MENU_FLAT", "MENU_FOCUS"]):
             self._rejects(["HAL_RP2350"] + styles + _HSTX + ["HAL_VIDEO_DVI_HSTX"],
-                          "only one of MENU_CYLINDER, MENU_FOCUS, MENU_FOCUS_HALF")
+                          "only one of MENU_FLAT, MENU_CYLINDER, MENU_FOCUS, MENU_FOCUS_HALF")
 
     def test_one_audio(self):
         self._rejects(["HAL_ESP", "HAL_AUDIO_ESP_DAC", "HAL_AUDIO_ES8311"], "only one HAL_AUDIO_")
@@ -254,6 +254,24 @@ class Profiles(unittest.TestCase):
         self.assertIn("#define TFT_CS 7\n", r.stdout)
         self.assertIn("#define HAL_AUDIO_NULL", r.stdout)
         self.assertNotIn("HAL_AUDIO_ESP_DAC", r.stdout)
+
+    def test_menu_style_default(self):
+        styles = ("MENU_FLAT", "MENU_CYLINDER", "MENU_FOCUS", "MENU_FOCUS_HALF")
+        hstx = ["HAL_RP2350", "BOARD_PICO2W_DVI"] + _DVI_ARENA
+        for defines, style in ((hstx, "MENU_FOCUS"),
+                               (["HAL_RP2350", "BOARD_FEATHER_RP2350"] + _DVI_ARENA, "MENU_FOCUS"),
+                               (hstx + ["DVI_ROTATE=90"], "MENU_FLAT"),
+                               (hstx + ["MENU_FLAT"], "MENU_FLAT"),
+                               (hstx + ["MENU_CYLINDER"], "MENU_CYLINDER"),
+                               (["HAL_RP2350", "BOARD_WAVESHARE_RP2350_PIZERO"] + _DVI_ARENA, "MENU_FLAT"),
+                               (["HAL_ESP", "BOARD_FNK0103B"], "MENU_FLAT"),
+                               (["HAL_ESP", "BOARD_FNK0103F"], "MENU_CYLINDER"),
+                               (["HAL_ESP", "BOARD_FNK0103F", "MENU_FOCUS_HALF"], "MENU_FOCUS_HALF")):
+            with self.subTest(defines=defines):
+                r = _macros(defines + _ARENA)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                defined = [s for s in styles if "#define %s " % s in r.stdout or "#define %s\n" % s in r.stdout]
+                self.assertEqual(defined, [style])
 
     def test_default_backend_is_checked(self):
         # no profile (pins from config_local.h): the platform default

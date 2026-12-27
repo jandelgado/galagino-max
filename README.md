@@ -444,7 +444,7 @@ Set in `config_local.h` (`#define X`), `[options]` of `firmware.toml` (every dev
 | `MASTER_ATTRACT_MENU_COUNTDOWN_BAR_COLOR565` | `0x1234`  | Bar color, byte-swapped RGB565                            |
 | `NO_DOWNLOADS_IN_ATTRACT`             | 1                | Remote builds: attract starts only cached games           |
 | `SILENT_ATTRACT_MODE`                 | on in ini        | Demo sounds off                                           |
-| `MENU_CYLINDER`, `MENU_FOCUS`, `MENU_FOCUS_HALF` | flat list | See [Menu styles](#menu-styles)                       |
+| `MENU_FLAT`, `MENU_CYLINDER`, `MENU_FOCUS`, `MENU_FOCUS_HALF` | per board | See [Menu styles](#menu-styles)          |
 | `BOOT_SELFTEST`                       | on in ini        | Arcade style boot screen, about 5 s                       |
 | `DEBUG_TIMING_FPS_HUD`                | on in ini        | Emulation frame rate at the bottom of the screen          |
 | `DEBUG_TIMING`                        | off              | Per-frame timing on serial                                |
@@ -457,11 +457,12 @@ Set in `config_local.h` (`#define X`), `[options]` of `firmware.toml` (every dev
 
 ### Menu styles
 
-Define at most one.
+Define at most one. Default: `MENU_CYLINDER` on `fnk0103f`, `MENU_FOCUS` where it
+runs, else `MENU_FLAT`.
 
 | Define            | Selected logo | Other logos      | Logos visible | Boards                                         |
 | ---               | ---           | ---              | ---           | ---                                            |
-| none              | 1x            | 1x               | 3             | all                                            |
+| `MENU_FLAT`       | 1x            | 1x               | 3             | all                                            |
 | `MENU_CYLINDER`   | 1x            | on a drum        | 3             | all                                            |
 | `MENU_FOCUS`      | 2x            | 1x               | 3 + 2 halves  | HDMI over HSTX (Pico 2 W + DVI Sock, Feather)  |
 | `MENU_FOCUS_HALF` | 1x            | half size        | 5             | all                                            |

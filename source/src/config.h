@@ -105,7 +105,9 @@
 #define MASTER_ATTRACT_MENU_COUNTDOWN_BAR_COLOR565 0x1234  // byte-swapped RGB565 0x3412, #318294 teal blue
 #endif
 
-// scrolling menu, default: a flat list. Define one:
+// menu style, default: the board profile's, else MENU_FOCUS where it runs,
+// else MENU_FLAT. Define one:
+//#define MENU_FLAT       // flat list
 //#define MENU_CYLINDER   // logos on a rotating drum
 //#define MENU_FOCUS      // 640x480 over HSTX: 1x logos, the selected one 2x
 //#define MENU_FOCUS_HALF // the same at half the size, for every display
@@ -216,6 +218,14 @@
 // 240 wide, no native vector mode, tears on moving content.
 #ifndef DVI_ROTATE
 #define DVI_ROTATE 0
+#endif
+
+#if !defined(MENU_FLAT) && !defined(MENU_CYLINDER) && !defined(MENU_FOCUS) && !defined(MENU_FOCUS_HALF)
+  #if defined(HAL_VIDEO_DVI_HSTX) && DVI_ROTATE == 0
+    #define MENU_FOCUS
+  #else
+    #define MENU_FLAT
+  #endif
 #endif
 
 #include "hal/config_check.h"
