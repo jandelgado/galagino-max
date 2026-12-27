@@ -266,9 +266,10 @@ max = [
   "qbert",
   "scramble",
   "burgertime",
-  "asteroids",
-  "centipede",
   "spaceinvaders",
+  "asteroids",
+  "invadpt2",
+  "centipede",
   "llander",
   "missile",
   "galaxian",
@@ -336,6 +337,7 @@ max = [
   "dowild",
   "gyruss",
   "tron",
+  "jjack",
   "dorunrun",
   "motorace",
   "krull",
@@ -368,7 +370,6 @@ max = [
   "pbaction",
   "regulus",
   "gaplus",
-  "jailbrek",
 ]
 max_bt = [
   "pacman",
