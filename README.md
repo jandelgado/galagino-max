@@ -1,10 +1,10 @@
 ![galaginomax logo](logos/maxlogo.png)
 
 Arcade emulator for the ESP32 with a 240x320 SPI display and for the RP2350 (Raspberry Pi Pico 2 W,
-Waveshare RP2350-PiZero) over HDMI. Fork of Galagino, now with **149 games**.
+Waveshare RP2350-PiZero) over HDMI. Fork of Galagino, now with **150 games**.
 
 Using compression, galagino**max** can **squeeze up to 112 games into the classic ESP-WROOM-32's 4 MB 
-of flash**, and up to 104 into the 4 MB of the Pico 2 W. You can also **have all 149 games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
+of flash**, and up to 104 into the 4 MB of the Pico 2 W. You can also **have all 150 games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
 
 * **New platforms and games:**
   * Atari DVG/AVG vector machines: Asteroids, Star Wars, Battle Zone, Lunar Lander, Tempest, Space Duel, Gravitar,
@@ -13,7 +13,7 @@ of flash**, and up to 104 into the 4 MB of the Pico 2 W. You can also **have all
   * More Atari classics: Centipede, Missile Command, Tetris, Millipede, Crystal Castles
   * Sega System 1 and 2: Pitfall II, Flicky, Wonder Boy, Mister Viking, Up'n Down, Star Jacker,
     Choplifter. 
-  * Williams: Defender, Robotron, Joust, Sinistar
+  * Williams: Defender, Robotron, Joust, Sinistar, Bubbles
   * Midway MCR: Tron, Discs of Tron, Tapper, Satan's Hollow
   * Gottlieb: Q*bert, Faster, Harder, More Challenging Q*bert, Krull, Tylz
   * Data East DECO Cassette: Boulder Dash
@@ -58,7 +58,7 @@ The following table gives an overview of per-platform features:
 | Bluetooth pad   | via galagino controller (I2C)         | built in, tested with 8BitDo SN30 Pro         | via galagino controller (set pins)      |
 | Wired input     | GPIO, Nunchuk, galagino controller    | same                                          | same              |
 | Frame rate      | 60 Hz (80 MHz SPI), 30 Hz (40 MHz)    | 60 Hz                                         | 60 Hz                                   |
-| Games in flash  | up to 112 (4 MB), all 149 (S3, 16 MB) | up to 104 (4 MB)                              | all 149 (16 MB)                         |
+| Games in flash  | up to 112 (4 MB), all 150 (S3, 16 MB) | up to 104 (4 MB)                              | all 150 (16 MB)                         |
 | ROM downloads   | yes, WiFi                             | yes, WiFi                                     | no                                      |
 | Toolchain       | PlatformIO, ESP-IDF 6.1               | pico-sdk 2.2.0, CMake, no PlatformIO          | same as Pico 2 W                        |
 | Flashing        | USB serial                            | UF2 file onto the USB drive                   | same as Pico 2 W                        |
@@ -376,7 +376,7 @@ lists (`[games]`), and each mode picks lists (`[modes]`); every env of `[envs]` 
 | ---                   | ---   | ---                                                           |
 | `[games] core`        | 40    | All modes except `max` and `max_bt`. In `remote` these are the only games in flash |
 | `[games] 4mb`         | 36    | `local` and `full`: with `core` they fit 4 MB flash. Downloaded in `remote` |
-| `[games] 16mb`        | 73    | `full` only (16 MB flash). Downloaded in `remote`             |
+| `[games] 16mb`        | 74    | `full` only (16 MB flash). Downloaded in `remote`             |
 | `[games] max`         | 112   | `max` only (ESP32). Overlaps the lists above, smallest games first |
 | `[games] max_bt`      | 104   | `max_bt` only (Pico 2 W), as `max`                            |
 
@@ -491,7 +491,7 @@ galagino**max** supports downloading ROMs over WiFi on demand. This allows to bu
 with fewer games built-in, and have others (the big ones) downloaded on demand over WiFi from your
 private server. Downloaded data stays in a flash cache (ESP32: 1 MB, Pico 2 W: the free flash,
 ~1.3 MB), until evicted (oldest first). Menu entries not cached yet show a little `NET` marker in
-the lower right area of the game's logo. That way, a 4 MB board **can host all 149 games at
+the lower right area of the game's logo. That way, a 4 MB board **can host all 150 games at
 once**. Use a `*-remote` env to build images with that feature enabled.
 
 
@@ -637,6 +637,7 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Pleiads (pleiads.zip)         | ![Pleiads marquee](/logos/pleiads.png) | ![Pleiads screenshot](/images/pleiads.png) | FIRE=fire |
 | Arkanoid (arkanoid.zip)       | ![Arkanoid marquee](/logos/arkanoid.png) | ![Arkanoid screenshot](/images/arkanoid.png) | Game Corporation bootleg set arkangc (no MCU). Left/right=paddle, FIRE=launch/laser |
 | Sinistar (sinistar.zip)       | ![Sinistar marquee](/logos/sinistar.png) | ![Sinistar screenshot](/images/sinistar.png) | Rev 3 upright. 49-way stick from the 8-way stick. FIRE=fire, START=sinibomb (EXTRA without COIN pin) |
+| Bubbles (bubbles.zip)         | ![Bubbles marquee](/logos/bubbles.png) | ![Bubbles screenshot](/images/bubbles.png) | 8-way stick, no button |
 | Yie Ar Kung-Fu (yiear.zip)    | ![Yie Ar Kung-Fu marquee](/logos/yiear.png) | ![Yie Ar Kung-Fu screenshot](/images/yiear.png) | VLM5030 speech. FIRE=punch, START=kick |
 | Track & Field (trackfld.zip)  | ![Track & Field marquee](/logos/trackfld.png) | ![Track & Field screenshot](/images/trackfld.png) | VLM5030 speech. Left/right=run, FIRE=jump |
 | Tron (tron.zip)               | ![Tron marquee](/logos/tron.png) | ![Tron screenshot](/images/tron.png) | Also needs midssio.zip. The aim dial turns toward the stick direction. FIRE=fire |
