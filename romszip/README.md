@@ -64,6 +64,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Centipede: centiped.zip (7b00b0b523ec0f07b9b28be0c616ca7d7f9190db) - Rev 3 (MAME centiped3)
 * Millipede: milliped.zip (4c9a07f4df373c25d560601dd743e0713df04d4a)
 * Asteroids: asteroid.zip (18beaef2089e5135c89c25ce702b4ec7c6284684)
+* Asteroids Deluxe: astdelux.zip (83b13a5adec996c9d6fe08a25e63e03e16071fa7)
 * Baluba-louk no Densetsu: baluba.zip (de9bfd1291768f84ebf3f7fdaecb345a615882fe), starforc.zip (d03ce89a6ea1ad4080359d9df5e6094a2d480580)
 * Commando: commando.zip (151e4741f0364aca5298c2ad776ec30a8e3d1422), Commando.sid (8549166918b51bfde88f3f059588c4618dfbfc75) - Commando.sid: HVSC Hubbard_Rob/Commando.sid
 * Lunar Lander: llander.zip (bf405fe9f30cbfa45a412c06c9ff934913e333f7) - Rev 2

@@ -1,14 +1,14 @@
 ![galaginomax logo](logos/maxlogo.png)
 
 Arcade emulator for the ESP32 with a 240x320 SPI display and for the RP2350 (Raspberry Pi Pico 2 W,
-Waveshare RP2350-PiZero) over HDMI. Fork of Galagino, now with **151 games**.
+Waveshare RP2350-PiZero) over HDMI. Fork of Galagino, now with **152 games**.
 
 Using compression, galagino**max** can **squeeze up to 112 games into the classic ESP-WROOM-32's 4 MB 
-of flash**, and up to 104 into the 4 MB of the Pico 2 W. You can also **have all 151 games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
+of flash**, and up to 104 into the 4 MB of the Pico 2 W. You can also **have all 152 games in flash, with some ROMs downloaded on demand**. No need for more flash or PSRAM.
 
 * **New platforms and games:**
-  * Atari DVG/AVG vector machines: Asteroids, Star Wars, Battle Zone, Lunar Lander, Tempest, Space Duel, Gravitar,
-     Major Havoc, Black Widow. With HDMI on the HSTX pins (Pico 2 W), the vector games use the higher
+  * Atari DVG/AVG vector machines: Asteroids, Asteroids Deluxe, Star Wars, Battle Zone, Lunar Lander, Tempest, Space Duel,
+     Gravitar, Major Havoc, Black Widow. With HDMI on the HSTX pins (Pico 2 W), the vector games use the higher
      resolution.
   * More Atari classics: Centipede, Missile Command, Tetris, Millipede, Crystal Castles
   * Sega System 1 and 2: Pitfall II, Flicky, Wonder Boy, Mister Viking, Up'n Down, Star Jacker,
@@ -58,7 +58,7 @@ The following table gives an overview of per-platform features:
 | Bluetooth pad   | via galagino controller (I2C)         | built in, tested with 8BitDo SN30 Pro         | via galagino controller (set pins)      |
 | Wired input     | GPIO, Nunchuk, galagino controller    | same                                          | same              |
 | Frame rate      | 60 Hz (80 MHz SPI), 30 Hz (40 MHz)    | 60 Hz                                         | 60 Hz                                   |
-| Games in flash  | up to 112 (4 MB), all 151 (S3, 16 MB) | up to 104 (4 MB)                              | all 151 (16 MB)                         |
+| Games in flash  | up to 112 (4 MB), all 152 (S3, 16 MB) | up to 104 (4 MB)                              | all 152 (16 MB)                         |
 | ROM downloads   | yes, WiFi                             | yes, WiFi                                     | no                                      |
 | Toolchain       | PlatformIO, ESP-IDF 6.1               | pico-sdk 2.2.0, CMake, no PlatformIO          | same as Pico 2 W                        |
 | Flashing        | USB serial                            | UF2 file onto the USB drive                   | same as Pico 2 W                        |
@@ -376,7 +376,7 @@ lists (`[games]`), and each mode picks lists (`[modes]`); every env of `[envs]` 
 | ---                   | ---   | ---                                                           |
 | `[games] core`        | 40    | All modes except `max` and `max_bt`. In `remote` these are the only games in flash |
 | `[games] 4mb`         | 36    | `local` and `full`: with `core` they fit 4 MB flash. Downloaded in `remote` |
-| `[games] 16mb`        | 75    | `full` only (16 MB flash). Downloaded in `remote`             |
+| `[games] 16mb`        | 76    | `full` only (16 MB flash). Downloaded in `remote`             |
 | `[games] max`         | 112   | `max` only (ESP32). Overlaps the lists above, smallest games first |
 | `[games] max_bt`      | 104   | `max_bt` only (Pico 2 W), as `max`                            |
 
@@ -491,7 +491,7 @@ galagino**max** supports downloading ROMs over WiFi on demand. This allows to bu
 with fewer games built-in, and have others (the big ones) downloaded on demand over WiFi from your
 private server. Downloaded data stays in a flash cache (ESP32: 1 MB, Pico 2 W: the free flash,
 ~1.3 MB), until evicted (oldest first). Menu entries not cached yet show a little `NET` marker in
-the lower right area of the game's logo. That way, a 4 MB board **can host all 151 games at
+the lower right area of the game's logo. That way, a 4 MB board **can host all 152 games at
 once**. Use a `*-remote` env to build images with that feature enabled.
 
 
@@ -586,7 +586,8 @@ once**. Use a `*-remote` env to build images with that feature enabled.
 | Zaxxon (zaxxon.zip)            | ![Zaxxon marquee](/logos/zaxxon.png)       | ![Zaxxon screenshot](/images/zaxxon.webp)  | US Rev D. Audio samples: zaxxon-audio.zip |
 | Centipede (centiped.zip)            | ![Centipede marquee](/logos/centipede.png)       | ![Centipede screenshot](/images/centipede.png) |  |
 | Millipede (milliped.zip)            | ![Millipede marquee](/logos/milliped.png)        | ![Millipede screenshot](/images/millipede.png) |  |
-| Asteroids (asteroid.zip)       | ![Asteroids marquee](/logos/asteroids.png)    | ![Asteroids screenshot](/images/asteroids.png) |  |
+| Asteroids (asteroid.zip)       | ![Asteroids marquee](/logos/asteroids.png)    | ![Asteroids screenshot](/images/asteroids.png) | START=hyperspace. FIRE confirms the high score initials |
+| Asteroids Deluxe (astdelux.zip) | ![Asteroids Deluxe marquee](/logos/astdelux.png) | ![Asteroids Deluxe screenshot](/images/astdelux.png) | Rev 3. Left/right=rotate, UP=thrust, DOWN or B=shields (also confirms the high score initials), FIRE=fire |
 | Baluba-louk no Densetsu (baluba.zip) | ![Baluba-louk no Densetsu marquee](/logos/baluba.png) | ![Baluba screenshot](/images/baluba.png)                         | Star Force board |
 | Commando (commando.zip)        | ![Commando marquee](/logos/commando.png) | ![Commando screenshot](/images/commando.webp) | L1-Fire START+R1=Grenade. C64 SID music: romszip/Commando.sid (HVSC) |
 | Lunar Lander (llander.zip)     | ![Lunar Lander marquee](/logos/llander.png) | ![Lunar Lander screenshot](/images/llander.png) | Rev 2. Up/down=thrust lever, FIRE=select mission/abort |
