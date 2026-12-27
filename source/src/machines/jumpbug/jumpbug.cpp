@@ -3,7 +3,7 @@
 
 #include "jumpbug.h"
 #include "jumpbug_dipswitches.h"
-#include "../mooncresta/mooncresta_logo.h"
+#include "jumpbug_logo.h"
 #include "jumpbug_rom.h"
 #include "jumpbug_tilemap.h"
 #include "jumpbug_spritemap.h"
@@ -171,19 +171,22 @@ void jumpbug::render_row(short row) {
 }
 
 const Logo &jumpbug::logo() {
-  return mooncresta_logo;
+  return jumpbug_logo;
 }
 
 #ifdef LED_PIN
+static constexpr CRGB LOGO_RED = CRGB(0xe00000), LOGO_CYAN = CRGB(0x00c3d9);
+
+// the red bug bounces over cyan
 void jumpbug::gameLeds(CRGB *leds) {
-  static constexpr LedDotFx DOT = {33, LedPath::BOUNCE, LED_YELLOW, LED_BLACK,
-                                   {LED_BLUE, LED_BLUE, LED_BLUE, LED_BLUE,
-                                    LED_BLUE, LED_BLUE, LED_BLUE}};
+  static constexpr LedDotFx DOT = {8, LedPath::BOUNCE, LOGO_RED, LED_BLACK,
+                                   {LOGO_CYAN, LOGO_CYAN, LOGO_CYAN, LOGO_CYAN,
+                                    LOGO_CYAN, LOGO_CYAN, LOGO_CYAN}};
   ledDot(leds, led_state, DOT);
 }
 
-const CRGB jumpbug::MENU_LEDS[NUM_LEDS] = {LED_YELLOW, LED_BLUE, LED_GREEN, LED_WHITE,
-                                           LED_GREEN, LED_BLUE, LED_YELLOW};
+const CRGB jumpbug::MENU_LEDS[NUM_LEDS] = {LOGO_CYAN, LOGO_CYAN, LOGO_RED, LOGO_RED,
+                                           LOGO_RED, LOGO_CYAN, LOGO_CYAN};
 #endif
 
 #endif  // GAME_JUMPBUG

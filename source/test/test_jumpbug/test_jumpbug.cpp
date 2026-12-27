@@ -272,6 +272,15 @@ static void test_frames(void) {
   boot();
   checkFrames("jumpbug", machine, frame_buffer, keys, 0x7e63d0c4);
 }
+
+#ifdef LED_PIN
+#include "../led_trace.h"
+
+static void test_leds(void) {
+  boot();
+  checkLeds("jumpbug", machine, keys, jumpbug::MENU_LEDS, 0xb7239de1, 0x81cc3a97);
+}
+#endif
 #endif
 
 int main(int, char **) {
@@ -287,6 +296,9 @@ int main(int, char **) {
   RUN_TEST(test_boots);
   RUN_TEST(test_attract_and_play);
   RUN_TEST(test_frames);
+#ifdef LED_PIN
+  RUN_TEST(test_leds);
+#endif
 #endif
   return UNITY_END();
 }

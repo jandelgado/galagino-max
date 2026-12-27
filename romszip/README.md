@@ -154,6 +154,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Mr. Do's Wild Ride: dowild.zip (89db8f372920e5eb1404cdf5ce12347c5738affc)
 * Jumping Jack: jjack.zip (64a6b1234606aedbfabf868d7c677c86d01aba2d)
 * Space Invaders Part II: invadpt2.zip (228cadc2b54fcedc131a8a46cae6818bae255b1a), invaders.zip (2e971b48fcada68eedd69f94ab0924c48e9e557a)
+* Jump Bug: jumpbug.zip (d0e2de5867d064fb75e483c502b8b2f93577f24f)
 
 ## CPU cores and tools
 
