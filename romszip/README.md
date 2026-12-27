@@ -156,6 +156,7 @@ checks the SHA1 of each ROM inside the zips, so other zip builds work.
 * Space Invaders Part II: invadpt2.zip (228cadc2b54fcedc131a8a46cae6818bae255b1a), invaders.zip (2e971b48fcada68eedd69f94ab0924c48e9e557a)
 * Jump Bug: jumpbug.zip (d0e2de5867d064fb75e483c502b8b2f93577f24f)
 * Crazy Kong: ckong.zip (d310def5acc344a083a2d61c172aa0d4a8c48fc6)
+* Pandora's Palace: pandoras.zip (dcf66db647dd7a57c82a63722f6d1983c5e6ce8c)
 
 ## CPU cores and tools
 
