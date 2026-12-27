@@ -13,7 +13,8 @@ and linker flags) and RP2350 (`ports/rp2350/build.sh <name>`). Dev builds, both 
 
 PlatformIO inputs live in `pio/`: board definitions (`pio/boards/`), partition tables
 (`pio/partitions/`) and the IDF configuration (`pio/sdkconfigs/`): `sdkconfig.defaults` (240 MHz,
-QIO 80 MHz flash, 4 MB, 1000 Hz tick, `-Os`, log level warn, BT off), `sdkconfig.defaults.16mb`
+QIO 80 MHz flash, 4 MB, 1000 Hz tick, `-Os`, log level warn, BT off, WiFi as station over IPv4
+only: 74 KB less flash in remote builds), `sdkconfig.defaults.16mb`
 for 16 MB boards (`board_build.cmake_extra_args`), `sdkconfig.defaults.<layout>` for an Arena
 layout that needs its own task stacks (appended by `extraScript.py` for the env's layout, e.g.
 `esp32_local`). Also `CMakeLists.txt`, `src/CMakeLists.txt`. The generated sdkconfig is

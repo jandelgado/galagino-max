@@ -29,3 +29,11 @@ CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
 # Less log, no Bluetooth (WiFi only in remote builds)
 CONFIG_LOG_DEFAULT_LEVEL_WARN=y
 CONFIG_BT_ENABLED=n
+# The remote loader only joins an access point as a station over IPv4
+# (hal/esp/wifi_radio.cpp). Off: access point mode with its DHCP server, WPA
+# enterprise, GMAC, IPv6. 74 KB of flash, the app partition is nearly full.
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+CONFIG_ESP_WIFI_GMAC_SUPPORT=n
+CONFIG_LWIP_DHCPS=n
+CONFIG_LWIP_IPV6=n
