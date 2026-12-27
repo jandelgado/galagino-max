@@ -22,6 +22,7 @@
 #define private public
 #define protected public
 #include "../../src/machines/dvgMachine.cpp"
+#include "../../src/machines/asteroids/asteroids_board.cpp"
 #include "../../src/machines/asteroids/asteroids.cpp"
 #undef private
 #undef protected

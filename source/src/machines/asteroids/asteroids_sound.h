@@ -23,12 +23,32 @@ enum : uint8_t {
   AST_LATCH_LIFE = 0x20,
 };
 
+// Noise circuits, the same on Asteroids and Asteroids Deluxe: a 16 bit LFSR
+// feeds the thrust filters and the explosion's sample and hold.
+class AsteroidsNoise {
+public:
+  explicit AsteroidsNoise(float thrust_gain) : thrust_gain(thrust_gain) { reset(); }
+  void reset();
+  // one sample added to v; regs: AST_SND_*
+  float step(const uint8_t *regs, float v);
+
+private:
+  float explode_step(uint8_t reg, float noise);
+
+  const float thrust_gain;
+  discrete::Noise noise;
+  uint8_t explode_count;
+  float explode_hold;
+  discrete::LowPass thrust_lp1, thrust_lp2, explode_lp;
+  discrete::BandPass thrust_bp;
+};
+
 // Asteroids discrete sound (MAME atari/asteroid_a.cpp, asteroid_discrete)
 // as a small synthesizer: 24 kHz mono, output +-511 like the other
 // renderers. Voice levels follow MAME's relative gain table.
 class AsteroidsSound {
 public:
-  AsteroidsSound() { reset(); }
+  AsteroidsSound();
   void reset();
   void render(const uint8_t *regs, int16_t *out, int n);
 
@@ -43,18 +63,14 @@ private:
 
   float thump_step(uint8_t reg);
   float saucer_step(uint8_t latch);
-  float explode_step(uint8_t reg, float noise);
 
-  discrete::Noise noise;
+  AsteroidsNoise noise;
   uint16_t thump_count;
   bool thump_high;
   float lfo_phase, saucer_phase;
   Fire ship_fire, saucer_fire;
-  uint8_t explode_count;
-  float explode_hold;
   uint8_t life_count;
-  discrete::LowPass thump_lp, thrust_lp1, thrust_lp2, explode_lp;
-  discrete::BandPass thrust_bp;
+  discrete::LowPass thump_lp;
 };
 
 #endif

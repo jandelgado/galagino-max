@@ -70,6 +70,20 @@ float AsteroidsSound::Fire::step(bool on) {
   return phase > 1.0f - duty ? a / 2 : -a / 2;
 }
 
+void AsteroidsNoise::reset() {
+  noise.reset();
+  explode_count = 0;
+  explode_hold = 0;
+  thrust_lp1.set(72.3f);  // RC 2200, 1u
+  thrust_lp2.set(160.0f); // active low pass
+  explode_lp.set(52.3f);  // RC 3042, 1u
+  thrust_bp.set(89.5f, 1.0f / 7.6f);
+}
+
+AsteroidsSound::AsteroidsSound() : noise(GAIN_THRUST) {
+  reset();
+}
+
 void AsteroidsSound::reset() {
   noise.reset();
   thump_count = 0;
@@ -77,14 +91,8 @@ void AsteroidsSound::reset() {
   lfo_phase = saucer_phase = 0;
   ship_fire.set(820.0f, 110.0f, 46.0f, 0.081f);  // R 2.7k * 3, C 10u
   saucer_fire.set(830.0f, 630.0f, 42.5f, 0.3f);   // R 10k * 3, C 10u
-  explode_count = 0;
-  explode_hold = 0;
   life_count = 0;
-  thump_lp.set(482.0f);   // RC 3.3k, 0.1u
-  thrust_lp1.set(72.3f);  // RC 2200, 1u
-  thrust_lp2.set(160.0f); // active low pass
-  explode_lp.set(52.3f);  // RC 3042, 1u
-  thrust_bp.set(89.5f, 1.0f / 7.6f);
+  thump_lp.set(482.0f); // RC 3.3k, 0.1u
 }
 
 float AsteroidsSound::thump_step(uint8_t reg) {
@@ -124,7 +132,7 @@ float AsteroidsSound::saucer_step(uint8_t latch) {
 }
 
 // Noise sampled at 12 kHz / divider, scaled by the 4 bit volume.
-float AsteroidsSound::explode_step(uint8_t reg, float n) {
+float AsteroidsNoise::explode_step(uint8_t reg, float n) {
   if (noise.ticked() && ++explode_count >= EXPLODE_DIV[reg >> 6]) {
     explode_count = 0;
     explode_hold = n;
@@ -133,19 +141,22 @@ float AsteroidsSound::explode_step(uint8_t reg, float n) {
   return explode_lp.step(explode_hold * volume);
 }
 
+float AsteroidsNoise::step(const uint8_t *regs, float v) {
+  const float nz = noise.step(regs[AST_SND_NOISE_RESET]);
+  const bool on = regs[AST_SND_LATCH] & AST_LATCH_THRUST;
+  const float thrust = thrust_lp1.step(nz * thrust_gain) * (on ? 1 : 0);
+  v += thrust_lp2.step(thrust_bp.step(thrust));
+  return v + explode_step(regs[AST_SND_EXPLODE], nz);
+}
+
 void AsteroidsSound::render(const uint8_t *regs, int16_t *out, int n) {
   const uint8_t latch = regs[AST_SND_LATCH];
   for (int i = 0; i < n; i++) {
-    const float nz = noise.step(regs[AST_SND_NOISE_RESET]);
     float v = thump_step(regs[AST_SND_THUMP]);
     v += saucer_step(latch);
     v += ship_fire.step(latch & AST_LATCH_SHIP_FIRE);
     v += saucer_fire.step(latch & AST_LATCH_SAUCER_FIRE);
-
-    const float thrust = thrust_lp1.step(nz * GAIN_THRUST) * ((latch & AST_LATCH_THRUST) ? 1 : 0);
-    v += thrust_lp2.step(thrust_bp.step(thrust));
-    v += explode_step(regs[AST_SND_EXPLODE], nz);
-
+    v = noise.step(regs, v);
     if (latch & AST_LATCH_LIFE) {
       v += life_count < LIFE_PERIOD / 2 ? GAIN_LIFE / 2 : -GAIN_LIFE / 2;
     }
