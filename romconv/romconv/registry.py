@@ -4,7 +4,7 @@ from romconv.core.errors import ConversionError
 from romconv.core.job import Job
 from romconv.cpu import z80
 from romconv.games import (alibaba, anteater, arkanoid, aso, asteroids, atetris, bagman, berzerk, bnj, bombjack, bosconian, esb,
-                           btime, bublbobl, bwidow, bzone, cavenger, cbdash, ccastles, centipede, circusc,
+                           btime, bublbobl, bwidow, bzone, cavenger, cbdash, ccastles, centipede, circusc, ckong,
                            commando, contra, crush, digdug, dkong, dkong3, dkongjr, docastle, dorunrun, dowild, elevator, eyes, fantasy,
                            frogger, galaga, galaxian, game_1942, game_1943, gberet, gng, gorf, gravitar,
                            gunsmoke, gyruss, hal21, hero, ikari, invaders, invadpt2, jailbrek, jjack, junofrst, krull, ladybug, lizwiz, llander, marble, mario, mcr,
@@ -83,6 +83,7 @@ ALL: tuple[Job, ...] = (
     ccastles.JOB,
     centipede.JOB,
     circusc.JOB,
+    ckong.JOB,
     *elevator.JOBS,
     fantasy.JOB,
     gberet.JOB,
