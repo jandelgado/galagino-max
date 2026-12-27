@@ -4,8 +4,8 @@
 
 // Jump Bug on the Galaxian board: memory map, protection, inputs, graphics
 // bank and sound port as in MAME's driver. RAM, sound registers and frames
-// hash to values recorded from code whose render matched MAME snapshots pixel
-// for pixel and whose AY writes matched MAME's. ROM headers come from romconv
+// hash to values recorded from code whose render (stars off) matched MAME
+// snapshots and whose AY writes matched MAME's. ROM headers come from romconv
 // (./convert.sh jumpbug): without them the tests are skipped.
 #if __has_include("../../src/machines/jumpbug/jumpbug_rom.h")
 #define HAVE_ROM 1
@@ -268,9 +268,32 @@ static void test_attract_and_play(void) {
   TEST_ASSERT_EQUAL_HEX32(0x8b08aae9, stateHash(true));
 }
 
+// the scenes with banked graphics come late: every tile and sprite of all
+// 8 blocks, one block a frame
+static void forceBank(machineBase *, int n) {
+  machine->vblank.publish([n](jumpbug::VideoState &v) {
+    for (int i = 0; i < 0x400; i++) {
+      v.vram[i] = 0x80 + i % 64;
+    }
+    for (int s = 0; s < 8; s++) {
+      uint8_t *spr = v.objram + 0x40 + 4 * s;
+      spr[0] = 40 + 22 * s;
+      spr[1] = 0x20 + (n / 8 * 8 + s) % 16;
+      spr[2] = s;
+      spr[3] = 30 + 24 * s;
+    }
+    v.gfxBank[0] = n & 1;
+    v.gfxBank[1] = n >> 1 & 1;
+    v.gfxBank[2] = 1;
+    v.gfxBank[4] = n >> 2 & 1;
+  });
+}
+
 static void test_frames(void) {
   boot();
   checkFrames("jumpbug", machine, frame_buffer, keys, 0x7e63d0c4);
+  boot();
+  checkFrames("jumpbug banks", machine, frame_buffer, keys, 0xc0478c06, forceBank);
 }
 
 #ifdef LED_PIN
