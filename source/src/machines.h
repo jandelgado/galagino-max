@@ -312,6 +312,13 @@
     #include "machines/megazone/megazone_bundle.h"
   #endif
 #endif
+
+#ifdef GAME_PANDORAS
+  #include "machines/pandoras/pandoras.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/pandoras/pandoras_bundle.h"
+  #endif
+#endif
 #ifdef GAME_JUNGLEH
   #include "machines/jungleh/jungleh.h"
   #ifdef ASSETS_REMOTE
@@ -1911,6 +1918,13 @@ constexpr machineInfo machines[] = {
     megazone::MENU_LEDS,
 #endif
     MCH_MEGAZONE, nullptr BUNDLE_REF(megazone_bundle_ref) },
+#endif
+#ifdef GAME_PANDORAS
+  { createMachine<pandoras>, pandoras::logo,
+#ifdef LED_PIN
+    pandoras::MENU_LEDS,
+#endif
+    MCH_PANDORAS, nullptr BUNDLE_REF(pandoras_bundle_ref) },
 #endif
 #ifdef GAME_JUNGLEH
   { createMachine<jungleh>, jungleh::logo,

@@ -250,6 +250,7 @@ core = [
   "invadpt2",
   "jumpbug",
   "ckong",
+  "pandoras",
   "polepos",
   "polepos2",
   "bosconian",
