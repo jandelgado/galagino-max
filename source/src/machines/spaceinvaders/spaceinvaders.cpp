@@ -1,11 +1,16 @@
 #include "../../catalog.h"
-#ifdef GAME_SPACEINVADERS
+#if defined(GAME_SPACEINVADERS) || defined(GAME_INVADPT2)
 
 #include "spaceinvaders.h"
+
+#ifdef GAME_SPACEINVADERS
 #include "spaceinvaders_rom.h"
 
-spaceinvaders::spaceinvaders()
-  : spaceinvaders_rom(spaceinvaders_rom_blob),
+spaceinvaders::spaceinvaders() : spaceinvaders(spaceinvaders_rom_blob) { }
+#endif
+
+spaceinvaders::spaceinvaders(const FlashAsset<unsigned char, COMPRESSED> &rom)
+  : spaceinvaders_rom(rom),
     si_sample_shot(si_sample_shot_blob),
     si_sample_invhit(si_sample_invhit_blob),
     sound(si_sample_shot.data(), si_sample_shot_samples, si_sample_invhit.data(), si_sample_invhit_samples) { }
@@ -251,4 +256,4 @@ void spaceinvaders::gameLeds(CRGB *leds) {
 const CRGB spaceinvaders::MENU_LEDS[NUM_LEDS] = {LED_GREEN, LED_WHITE, LED_GREEN, LED_WHITE, LED_GREEN, LED_WHITE, LED_GREEN};
 #endif
 
-#endif // GAME_SPACEINVADERS
+#endif // GAME_SPACEINVADERS || GAME_INVADPT2

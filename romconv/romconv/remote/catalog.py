@@ -36,6 +36,7 @@ BASES = MappingProxyType({
     "baluba": ("starforce",),
     "bnj": ("burgertime",),
     "dkongjr": ("dkong",),
+    "invadpt2": ("spaceinvaders",),
     "mrgoemon": ("gberet",),
     "sxevious": ("xevious",),
     "szaxxon": ("zaxxon",),

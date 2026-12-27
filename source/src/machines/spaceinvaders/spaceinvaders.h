@@ -73,6 +73,12 @@ public:
 #endif
 
 protected:
+    // a set on the Space Invaders board (invadpt2): own CPU ROM
+    explicit spaceinvaders(const FlashAsset<unsigned char, COMPRESSED> &rom);
+
+    static const uint16_t MIRROR = 0x4000;  // ROM + RAM repeat every 16 KB
+    Z80Map map;
+
     void ioWrite(unsigned short Addr, unsigned char Value) override;
 
     // Space Invaders uses bitmap framebuffer, no tiles/sprites
@@ -88,8 +94,6 @@ private:
 
     // Cached: hot path reads these per access; data() checks the cache on every call.
     const unsigned char *rom_ptr = nullptr;
-    static const uint16_t MIRROR = 0x4000;  // ROM + RAM repeat every 16 KB
-    Z80Map map;
     void mapVideoWrites(void);
 };
 

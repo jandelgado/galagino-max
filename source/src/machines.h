@@ -148,6 +148,12 @@
     #include "machines/spaceinvaders/spaceinvaders_bundle.h"
   #endif
 #endif
+#ifdef GAME_INVADPT2
+  #include "machines/invadpt2/invadpt2.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/invadpt2/invadpt2_bundle.h"
+  #endif
+#endif
 
 #ifdef GAME_TIMEPLT
   #include "machines/timeplt/timeplt.h"
@@ -1086,6 +1092,13 @@ constexpr machineInfo machines[] = {
     spaceinvaders::MENU_LEDS,
 #endif
     MCH_SPACEINVADERS, nullptr BUNDLE_REF(spaceinvaders_bundle_ref) },
+#endif
+#ifdef GAME_INVADPT2
+  { createMachine<invadpt2>, invadpt2::logo,
+#ifdef LED_PIN
+    invadpt2::MENU_LEDS,
+#endif
+    MCH_INVADPT2, nullptr BUNDLE_REF(invadpt2_bundle_ref) },
 #endif
 #ifdef GAME_TIMEPLT
   { createMachine<timeplt>, timeplt::logo,

@@ -534,6 +534,7 @@ const char *mchName(uint8_t machineType) {
     case MCH_GALAXIAN:      return "Galaxian";
     case MCH_LADYBUG:       return "Lady Bug";
     case MCH_SPACEINVADERS: return "Space Invaders";
+    case MCH_INVADPT2:      return "Space Invaders Part II";
     case MCH_TIMEPLT:       return "Time Pilot";
     case MCH_GYRUSS:        return "Gyruss";
     case MCH_TUTANKHM:      return "Tutankam";
