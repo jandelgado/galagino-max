@@ -2,8 +2,9 @@
 #include <string.h>
 #include <unity.h>
 
-// Hyper Sports: memory maps, inputs, sound board I/O and idle skips on the
-// real ROMs. ROM headers come from romconv (./convert.sh hyperspt): without
+// Hyper Sports: memory maps, inputs, sound board I/O, idle skips and video on
+// the real ROMs. Frames hash to values recorded from code whose render matched
+// MAME snapshots pixel for pixel (attract, all seven events, random RAM). ROM headers come from romconv (./convert.sh hyperspt): without
 // them the tests are skipped.
 #if __has_include("../../src/machines/hyperspt/hyperspt_rom_main.h")
 #define HAVE_ROM 1
@@ -339,6 +340,48 @@ static void test_second_launch(void) {
   TEST_ASSERT_EQUAL_HEX32(first, playHash(FRAMES, true));
 }
 
+static void test_frames(void) {
+  boot();
+  checkFrames("hyperspt", machine, frame_buffer, keys, 0x393f848d);
+}
+
+// what the game may never show: every code, color, flip, scroll and position
+static void forceVideo(machineBase *, int n) {
+  uint32_t seed = TRACE_SEED + n;
+  machine->vblank.publish([&seed](hyperspt::VideoState &v) {
+    uint8_t *b = (uint8_t *)&v;
+    for (size_t i = 0; i < sizeof(v); i++) {
+      seed = seed * 1664525u + 1013904223u;
+      b[i] = seed >> 24;
+    }
+  });
+}
+
+static void test_forced_frames(void) {
+  boot();
+  checkFrames("hyperspt forced", machine, frame_buffer, keys, 0x111991a6, forceVideo);
+}
+
+// 240 columns show native x 8..247; a sprite past x 240 wraps to the left
+static void test_sprite_wrap(void) {
+  static const uint8_t X[] = {8, 241, 247, 248, 249, 250, 255, 0};
+  static const int16_t OUT[] = {0, 233, 239, -999, -15, -14, -9, -8};  // -999: hidden
+  for (uint8_t i = 0; i < sizeof(X); i++) {
+    boot();
+    memset(memory + HS_MEM_SPR, 0, 0xc0);
+    const uint8_t spr[] = {0x20, 100, 0x12, X[i]};  // attribute, y, code, x
+    memcpy(memory + HS_MEM_SPR, spr, sizeof(spr));
+    machine->publish_video();
+    machine->prepare_frame();
+    TEST_ASSERT_EQUAL_INT(OUT[i] == -999 ? 0 : 1, machine->active_sprites);
+    if (machine->active_sprites) {
+      TEST_ASSERT_EQUAL_INT16(OUT[i], machine->sprite[0].x);
+      TEST_ASSERT_EQUAL_INT16(241 - 100 - 16, machine->sprite[0].y);
+      TEST_ASSERT_EQUAL_HEX16(0x112, machine->sprite[0].color_block << 8 | machine->sprite[0].code);
+    }
+  }
+}
+
 #ifdef LED_PIN
 #include "../led_trace.h"
 
@@ -363,6 +406,9 @@ int main(int, char **) {
   RUN_TEST(test_attract_and_play);
   RUN_TEST(test_held_start_at_boot);
   RUN_TEST(test_second_launch);
+  RUN_TEST(test_frames);
+  RUN_TEST(test_forced_frames);
+  RUN_TEST(test_sprite_wrap);
 #ifdef LED_PIN
   RUN_TEST(test_leds);
 #endif
