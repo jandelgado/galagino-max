@@ -258,6 +258,12 @@
     #include "machines/trackfld/trackfld_bundle.h"
   #endif
 #endif
+#ifdef GAME_HYPERSPT
+  #include "machines/hyperspt/hyperspt.h"
+  #ifdef ASSETS_REMOTE
+    #include "machines/hyperspt/hyperspt_bundle.h"
+  #endif
+#endif
 #ifdef GAME_TRON
   #include "machines/tron/tron.h"
   #ifdef ASSETS_REMOTE
@@ -1861,6 +1867,13 @@ constexpr machineInfo machines[] = {
     trackfld::MENU_LEDS,
 #endif
     MCH_TRACKFLD, nullptr BUNDLE_REF(trackfld_bundle_ref) },
+#endif
+#ifdef GAME_HYPERSPT
+  { createMachine<hyperspt>, hyperspt::logo,
+#ifdef LED_PIN
+    hyperspt::MENU_LEDS,
+#endif
+    MCH_HYPERSPT, &hyperspt_arena_plan BUNDLE_REF(hyperspt_bundle_ref) },
 #endif
 #ifdef GAME_TRON
   { createMachine<tron>, tron::logo,

@@ -83,7 +83,7 @@ protected:
 
   void add_sprite(int x, int y, uint16_t code, uint8_t attr);
   void latch_w(uint8_t bit, bool q);
-  void take_sound_irq();
+  bool take_sound_irq();          // true: still pending
   uint32_t sound_timer() const;
   bool speech_busy();
   void vlm_pins(uint16_t addr);

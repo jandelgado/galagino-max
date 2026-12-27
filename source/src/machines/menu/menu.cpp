@@ -740,6 +740,7 @@ const char *mchName(uint8_t machineType) {
     case MCH_SINISTAR:      return "Sinistar";
     case MCH_YIEAR:         return "Yie Ar Kung-Fu";
     case MCH_TRACKFLD:      return "Track & Field";
+    case MCH_HYPERSPT:      return "Hyper Sports";
     case MCH_TRON:          return "Tron";
     case MCH_DOTRON:        return "Discs of Tron";
     case MCH_ELEVATOR:      return "Elevator Action";

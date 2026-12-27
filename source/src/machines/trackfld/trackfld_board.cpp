@@ -1,5 +1,5 @@
 #include "../../catalog.h"
-#ifdef GAME_TRACKFLD
+#if defined(GAME_TRACKFLD) || defined(GAME_HYPERSPT)
 
 #include "trackfld_board.h"
 #include "../../emulation/z80_step.h"
@@ -70,11 +70,12 @@ void trackfldBoard::latch_w(uint8_t bit, bool q) {
 
 // ── sound board ──
 
-void trackfldBoard::take_sound_irq() {
+bool trackfldBoard::take_sound_irq() {
   if (snd_irq && z80IrqReady(cpu[0])) {
     IntZ80(&cpu[0], INT_RST38);
     snd_irq = false;
   }
+  return snd_irq;
 }
 
 uint32_t trackfldBoard::sound_timer() const {
@@ -265,4 +266,4 @@ void trackfldBoard::renderAudio(int16_t *out, int n) {
   }
 }
 
-#endif // GAME_TRACKFLD
+#endif // GAME_TRACKFLD || GAME_HYPERSPT

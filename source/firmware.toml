@@ -252,6 +252,7 @@ core = [
   "ckong",
   "pandoras",
   "bubbles",
+  "hyperspt",
   "polepos",
   "polepos2",
   "bosconian",
